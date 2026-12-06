@@ -1,11 +1,14 @@
 // `pnpm release`: after `pnpm build`, puts the built app in a disk image, the installer:
-// open it and drag Endurance onto the Applications folder next to it. Local, for this Mac only,
-// like the app itself: ad hoc signed, not notarized.
+// open it and drag Endurance onto the Applications folder next to it. Like the app, it is only
+// signed and notarized when the environment names a Developer ID (apple-signing.mts); without
+// one it is for this Mac only.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { builtApp, bundleId, bundleName, outputFolder, readBundleId } from './app-bundle.mts'
+import { appleSettings } from './apple-settings.mts'
+import { notarize, signImage } from './apple-signing.mts'
 
 const root = resolve(import.meta.dirname, '..')
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
@@ -47,6 +50,14 @@ try {
     { stdio: 'inherit' },
   )
 
+  // With a Developer ID in the environment: the image is signed, and with an API key notarized
+  // and stapled. The app inside was notarized by `pnpm build`.
+  const apple = appleSettings(process.env)
+  if (apple) {
+    signImage(image, apple)
+    notarize(image, apple)
+  }
+
   // Check what was made: the image is sound, and the app in it is ours, in this version, and its
   // signature holds.
   execFileSync('/usr/bin/hdiutil', ['verify', image], { stdio: 'inherit' })
@@ -60,6 +71,12 @@ try {
     if (readBundleId(app) !== bundleId) throw new Error('Die App im Installer hat eine andere Kennung.')
     if (builtVersion(app) !== version) throw new Error('Die App im Installer hat eine andere Version.')
     execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' })
+    // What Gatekeeper on another Mac says: accepted with a notarization ticket.
+    if (apple?.notary) {
+      execFileSync('/usr/sbin/spctl', ['--assess', '--type', 'execute', '--verbose=2', app], {
+        stdio: 'inherit',
+      })
+    }
   } finally {
     execFileSync('/usr/bin/hdiutil', ['detach', mountPoint, '-force'], { stdio: 'ignore' })
   }

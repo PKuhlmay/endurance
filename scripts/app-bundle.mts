@@ -6,7 +6,10 @@ import { join, resolve } from 'node:path'
 export const bundleName = 'Endurance'
 
 /** Our own identifier. The install script never replaces an app that has another one. */
-export const bundleId = 'local.endurance-ide.app'
+export const bundleId = 'de.kuhlmay.endurance'
+
+/** The identifier of the builds before the first signed release; the install script replaces them too. */
+export const earlierBundleIds = ['local.endurance-ide.app']
 
 /** Where `pnpm build` leaves the app. */
 export const outputFolder = resolve(import.meta.dirname, '../dist')

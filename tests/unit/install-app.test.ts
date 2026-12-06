@@ -57,6 +57,27 @@ describe('installing the app', () => {
     expect(readBundleId(target)).toBe(bundleId)
   })
 
+  it('replaces an app that has the identifier of the builds before the first release', () => {
+    createBundle(target, 'local.endurance-ide.app', 'old build')
+
+    install()
+
+    expect(buildAt(target)).toBe('new build')
+    expect(readBundleId(target)).toBe(bundleId)
+  })
+
+  it('refuses to install while an app with the earlier identifier runs from another place', () => {
+    const elsewhere = createBundle(
+      join(temp, 'elsewhere', 'Endurance.app'),
+      'local.endurance-ide.app',
+      'running',
+    )
+
+    expect(() =>
+      install({ runningExecutables: () => [join(elsewhere, 'Contents', 'MacOS', 'Endurance')] }),
+    ).toThrow(/läuft noch/)
+  })
+
   it('replaces an app with our identifier as a whole', () => {
     createBundle(target, bundleId, 'old build')
     writeFileSync(join(target, 'Contents', 'only-in-old'), '')

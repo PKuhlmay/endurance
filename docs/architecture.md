@@ -1185,7 +1185,8 @@ A macOS notification says that a session has started to wait where the user does
 
 **macOS.** Electron 45 shows notifications through `UNUserNotificationCenter`, and its docs say
 that an app has to be code-signed for them to appear; otherwise it only reports `failed`. The
-packaged app is signed ad hoc. The docs do not say whether that is enough, and **it has not been
+packaged app is signed ad hoc unless a Developer ID is given (see "Names" below and
+`scripts/apple-signing.mts`). The docs do not say whether ad hoc is enough, and **it has not been
 tried**. A refusal is only logged, by the main process, as "macOS did not show a notification:
 …"; a start from Finder shows no such log. From Electron's source, not tried either: it asks for
 permission when the first notification is created and does not wait for the answer; banners also
@@ -3016,7 +3017,8 @@ can be erased and import each other with the `.mts` extension.
 - **Icon:** `resources/icon.svg`, turned into an `.icns` on every build by `sips` and
   `iconutil` (`scripts/icon.mts`).
 - **Names:** the bundle, its executable and the menu bar title are "Endurance", the identifier is
-  `local.endurance-ide.app` (`scripts/app-bundle.mts`). `productName` is "Endurance IDE": it is
+  `de.kuhlmay.endurance` (`scripts/app-bundle.mts`; up to 1.4.0 it was `local.endurance-ide.app`,
+  which `pnpm install:app` still replaces; the Jira token in the keychain may need a new sign-in). `productName` is "Endurance IDE": it is
   `app.getName()`, so it also shows in the app menu ("Quit Endurance IDE"), and it names
   Electron's default folders. Electron does not create the data folder on its own before the app
   code runs (checked with 45.5.0 and a temporary home), but it does as soon as anything asks for
@@ -3044,8 +3046,12 @@ can be erased and import each other with the `.mts` extension.
   app and a link to `/Applications` to drag it to). The version is the one of `package.json`;
   the script refuses an app of another version. It then verifies the image, mounts it read-only
   and checks that the app in it has our identifier, that version and a valid signature. Local
-  only: ad hoc signed, not notarized, no CI. On another Mac, Gatekeeper would refuse it. 1.0.0
-  is the first one (tag `v1.0.0`).
+  only unless `APPLE_SIGNING_IDENTITY` names a Developer ID certificate: then the app is signed
+  with it (hardened runtime, `resources/entitlements.mac.plist`, `@electron/osx-sign`) and, with
+  the App Store Connect API key in `APPLE_API_KEY_PATH`, `APPLE_API_KEY` and `APPLE_API_ISSUER`,
+  notarized and stapled together with the image (`scripts/apple-signing.mts`). Without an identity
+  it is ad hoc signed and Gatekeeper on another Mac refuses it. 1.0.0 is the first one (tag
+  `v1.0.0`).
 
 Not checked by any of this: that a shell starts in the app that was installed to
 `/Applications` and opened from Finder.

@@ -2,7 +2,11 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, mkdtempSync, renameSync, rmSync, type Stats } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { bundleId, bundleName, readBundleId } from './app-bundle.mts'
+import { bundleId, bundleName, earlierBundleIds, readBundleId } from './app-bundle.mts'
+
+/** Our identifier now, or the one of earlier builds. */
+const isOurIdentifier = (identifier: string | null): boolean =>
+  identifier === bundleId || (identifier !== null && earlierBundleIds.includes(identifier))
 
 export interface InstallOptions {
   /** The built app. */
@@ -33,7 +37,7 @@ function assertReplaceable(target: string): void {
     throw new Error(`${target} ist kein Programmordner und wird nicht ersetzt.`)
   }
   const identifier = readBundleId(target)
-  if (identifier === bundleId) return
+  if (isOurIdentifier(identifier)) return
   throw new Error(
     identifier === null
       ? `${target} hat keine lesbare Bundle-Kennung und wird nicht ersetzt.`
@@ -49,7 +53,7 @@ function isOurApp(executable: string, target: string): boolean {
   if (bundle === target) return true
   // Without an identifier to read (the bundle was moved or deleted), assume it is ours.
   const identifier = readBundleId(bundle)
-  return identifier === bundleId || identifier === null
+  return identifier === null || isOurIdentifier(identifier)
 }
 
 function assertNotRunning(target: string, executables: string[]): void {

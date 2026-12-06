@@ -1,11 +1,13 @@
-// The second half of `pnpm build`: turns out/ into dist/…/Endurance.app, for this Mac only. No
-// developer signature, no notarization, no updates.
+// The second half of `pnpm build`: turns out/ into dist/…/Endurance.app. Signed ad hoc, for this
+// Mac only, unless the environment names a Developer ID (apple-signing.mts). No updates.
 import { flipFuses, FuseV1Options, FuseVersion } from '@electron/fuses'
 import { packager } from '@electron/packager'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { builtApp, bundleId, bundleName, outputFolder } from './app-bundle.mts'
+import { appleSettings } from './apple-settings.mts'
+import { notarize, signBundle } from './apple-signing.mts'
 import { createIcns } from './icon.mts'
 import {
   copyLanguageServers,
@@ -94,13 +96,21 @@ await flipFuses(builtApp, {
   [FuseV1Options.OnlyLoadAppFromAsar]: true,
 })
 
-// Ad-hoc, and after everything that changes the bundle: Apple Silicon starts nothing whose
-// signature does not fit. node-pty's binaries come first: the bundle's signature seals them.
-signNodePty(builtApp)
-execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', builtApp], {
-  stdio: 'inherit',
-})
-execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', builtApp], { stdio: 'inherit' })
+// After everything that changes the bundle: Apple Silicon starts nothing whose signature does
+// not fit. With `APPLE_SIGNING_IDENTITY` the app gets the Developer ID signature (and, with an
+// API key too, Apple's notarization); without it, an ad-hoc signature that holds on this Mac only.
+const apple = appleSettings(process.env)
+if (apple) {
+  await signBundle(builtApp, apple)
+  notarize(builtApp, apple)
+} else {
+  // node-pty's binaries come first: the bundle's signature seals them.
+  signNodePty(builtApp)
+  execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', builtApp], {
+    stdio: 'inherit',
+  })
+  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', builtApp], { stdio: 'inherit' })
+}
 verifyPackagedPty(builtApp)
 verifyPackagedLanguageServers(builtApp, join(builtApp, 'Contents/MacOS', bundleName))
 

@@ -44,9 +44,13 @@ There is no auto-update. To update, get the new source, quit Endurance (⌘Q) an
 commands again. Projects, tabs and settings are kept.
 
 `pnpm install:app` refuses while Endurance is running, and it only ever replaces an app with
-Endurance's own bundle identifier (`local.endurance-ide.app`). The app is signed ad hoc, for the
-Mac it was built on, and not notarized. The installer from `pnpm release` is not notarized either:
-on another Mac, Gatekeeper asks for confirmation on the first start.
+Endurance's own bundle identifier (`de.kuhlmay.endurance`; builds from before the first release had
+`local.endurance-ide.app` and are replaced too). A build you make yourself is signed ad hoc, for the
+Mac it was built on, and not notarized: on another Mac, Gatekeeper asks for confirmation on the
+first start. With `APPLE_SIGNING_IDENTITY` set to a "Developer ID Application" certificate, `pnpm
+build` signs with it and the hardened runtime; with the App Store Connect API key as well
+(`APPLE_API_KEY_PATH`, `APPLE_API_KEY`, `APPLE_API_ISSUER`) it also notarizes the app and the
+installer.
 
 ## Development
 
