@@ -1,0 +1,38 @@
+import { app } from 'electron'
+import { registerAppIpc } from './app'
+import { registerClaudeIpc } from './claude'
+import type { MainContext } from './domain'
+import { registerEditorIpc } from './editor'
+import { registerFilesIpc } from './files'
+import { registerGitIpc } from './git'
+import { registerJiraIpc } from './jira'
+import { registerLanguageIpc } from './language'
+import { registerProjectsIpc } from './projects'
+import { chooseProjectFolders } from './projects/dialog'
+import { registerSearchIpc } from './search'
+import { registerStartIpc } from './start'
+import { registerStateIpc } from './state'
+import type { SessionStore } from './state/session'
+import { registerTerminalIpc, type TerminalHost } from './terminal'
+import { registerUsageIpc } from './usage'
+
+/** One line per domain. Returns what other parts of the main process need. */
+export function registerDomains(
+  context: MainContext,
+  session: SessionStore,
+): { terminals: TerminalHost } {
+  registerAppIpc(context.ipc, app)
+  registerProjectsIpc(context.ipc, context.projects, () => chooseProjectFolders(context.window()))
+  registerEditorIpc(context)
+  registerFilesIpc(context)
+  registerGitIpc(context)
+  registerJiraIpc(context)
+  registerLanguageIpc(context)
+  registerSearchIpc(context)
+  registerStartIpc(context)
+  registerStateIpc(context, session)
+  const terminals = registerTerminalIpc(context)
+  registerClaudeIpc(context, terminals, session)
+  registerUsageIpc(context)
+  return { terminals }
+}

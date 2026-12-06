@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Werkbank – Projekt auswählen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+</style>
+</helmet>
+<div style="width: 960px; height: 640px; box-sizing: border-box; display: flex; flex-direction: column; background: #FFFFFF; color: #1B2130; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; line-height: 1.4; overflow: hidden">
+  <div style="height: 40px; flex-shrink: 0; display: flex; align-items: center; padding: 0 12px; background: #E6E8EE; border-bottom: 1px solid #D3D7E0">
+    <div aria-hidden="true" style="display: flex; gap: 8px">
+      <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+      <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+      <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+    </div>
+    <span style="flex-grow: 1; text-align: center; font-weight: 500; color: #3A4254; margin-right: 52px">Projekte</span>
+  </div>
+  <div style="flex-grow: 1; min-height: 0; display: flex">
+    <div style="width: 250px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 24px 16px; background: #F4F5F8; border-right: 1px solid #D3D7E0">
+      <h1 style="margin: 0 0 12px 4px; font-size: 20px; font-weight: 600">Projekt öffnen</h1>
+      <button style="height: 38px; padding: 0 14px; border-radius: 7px; background: #2B55E0; color: #FFFFFF; font-weight: 600">Ordner öffnen …</button>
+      <button style="height: 38px; padding: 0 14px; border-radius: 7px; background: #FFFFFF; border: 1px solid #C5CAD6; font-weight: 500">Aus Git klonen …</button>
+      <button style="height: 38px; padding: 0 14px; border-radius: 7px; background: #FFFFFF; border: 1px solid #C5CAD6; font-weight: 500">Neues Projekt anlegen …</button>
+      <div style="flex-grow: 1"></div>
+      <label style="display: flex; gap: 8px; align-items: flex-start; color: #3A4254; font-size: 13px"><input type="checkbox" checked style="margin-top: 3px"><span>Beim Start die Projekte vom letzten Mal wieder öffnen</span></label>
+    </div>
+    <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; padding: 24px 24px 0">
+      <input aria-label="Projekte durchsuchen" placeholder="Projekte durchsuchen" style="height: 38px; box-sizing: border-box; border: 1px solid #C5CAD6; border-radius: 7px; font: inherit; color: inherit; padding: 0 12px">
+      <div style="display: flex; justify-content: space-between; margin: 20px 4px 8px; color: #586174; font-size: 13px"><span>Zuletzt geöffnet</span><span>Mehrere auswählen: ⌘-Klick – jedes Projekt wird ein Tab</span></div>
+      <div style="display: flex; flex-direction: column">
+        <button style="display: flex; align-items: center; gap: 14px; padding: 11px 12px; border-radius: 8px; background: #DCE4FB">
+          <span aria-hidden="true" style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; background: #2B55E0; color: #FFFFFF; font-weight: 600; display: flex; align-items: center; justify-content: center">W</span>
+          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">wetterstation</span><span style="color: #3A4254; font-size: 13px; font-family: 'IBM Plex Mono', monospace">~/dev/wetterstation</span></span>
+          <span style="color: #3A4254; font-size: 13px">main · vor 5 Minuten</span>
+        </button>
+        <button style="display: flex; align-items: center; gap: 14px; padding: 11px 12px; border-radius: 8px; background: #EEF2FE; margin-top: 2px">
+          <span aria-hidden="true" style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; background: #0F766E; color: #FFFFFF; font-weight: 600; display: flex; align-items: center; justify-content: center">K</span>
+          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">kassenbuch</span><span style="color: #3A4254; font-size: 13px; font-family: 'IBM Plex Mono', monospace">~/dev/kassenbuch</span></span>
+          <span style="color: #3A4254; font-size: 13px">feature/export · heute</span>
+        </button>
+        <button style="display: flex; align-items: center; gap: 14px; padding: 11px 12px; border-radius: 8px">
+          <span aria-hidden="true" style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; background: #9A3412; color: #FFFFFF; font-weight: 600; display: flex; align-items: center; justify-content: center">F</span>
+          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">fotoarchiv</span><span style="color: #586174; font-size: 13px; font-family: 'IBM Plex Mono', monospace">~/dev/fotoarchiv</span></span>
+          <span style="color: #586174; font-size: 13px">main · gestern</span>
+        </button>
+        <button style="display: flex; align-items: center; gap: 14px; padding: 11px 12px; border-radius: 8px">
+          <span aria-hidden="true" style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; background: #6D28D9; color: #FFFFFF; font-weight: 600; display: flex; align-items: center; justify-content: center">D</span>
+          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">dotfiles</span><span style="color: #586174; font-size: 13px; font-family: 'IBM Plex Mono', monospace">~/.dotfiles</span></span>
+          <span style="color: #586174; font-size: 13px">main · vor 3 Tagen</span>
+        </button>
+        <button style="display: flex; align-items: center; gap: 14px; padding: 11px 12px; border-radius: 8px">
+          <span aria-hidden="true" style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; background: #3A4254; color: #FFFFFF; font-weight: 600; display: flex; align-items: center; justify-content: center">S</span>
+          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">sensor-firmware</span><span style="color: #586174; font-size: 13px; font-family: 'IBM Plex Mono', monospace">~/dev/sensor-firmware</span></span>
+          <span style="color: #586174; font-size: 13px">develop · letzte Woche</span>
+        </button>
+      </div>
+      <div style="flex-grow: 1"></div>
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 4px; border-top: 1px solid #E6E8EE">
+        <span style="color: #3A4254">2 Projekte ausgewählt</span>
+        <button style="height: 36px; padding: 0 18px; border-radius: 7px; background: #2B55E0; color: #FFFFFF; font-weight: 600">Als Tabs öffnen</button>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

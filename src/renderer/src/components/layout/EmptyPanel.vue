@@ -1,0 +1,32 @@
+<script setup lang="ts">
+/** Stands in for an area that nothing fills yet. */
+defineProps<{
+  /** Heading of the area. Without one, only the hint is shown. */
+  title?: string
+  hint: string
+  /** The header as a bar with its own background, optionally in the lower height. */
+  header?: 'bar' | 'compact-bar'
+}>()
+</script>
+
+<template>
+  <div
+    v-if="title || header"
+    class="panel-header"
+    :class="{
+      'panel-header--bar': header,
+      'panel-header--compact': header === 'compact-bar',
+    }"
+  >
+    {{ title }}
+  </div>
+  <p class="hint">{{ hint }}</p>
+</template>
+
+<style scoped>
+.hint {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--color-text-muted);
+}
+</style>

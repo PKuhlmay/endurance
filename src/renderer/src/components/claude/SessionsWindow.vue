@@ -1,0 +1,148 @@
+<script setup lang="ts">
+import { onMounted, useTemplateRef, type CSSProperties } from 'vue'
+import type { SessionGroup } from '../../claude/status-summary'
+import FloatingWindow from '../layout/FloatingWindow.vue'
+
+/**
+ * All running Claude sessions, grouped by project. A click on one jumps to it; arrow keys move
+ * between the entries.
+ */
+defineProps<{ groups: readonly SessionGroup[]; anchor: CSSProperties }>()
+const emit = defineEmits<{ close: []; jump: [projectId: string, sessionId: string] }>()
+
+const window = useTemplateRef<InstanceType<typeof FloatingWindow>>('window')
+const list = useTemplateRef<HTMLElement>('list')
+
+const entries = (): HTMLButtonElement[] =>
+  Array.from(list.value?.querySelectorAll<HTMLButtonElement>('button.entry') ?? [])
+
+onMounted(() => entries()[0]?.focus())
+
+function onKeydown(event: KeyboardEvent): void {
+  const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+  if (step === 0) return
+  event.preventDefault()
+  const all = entries()
+  const next = all[all.indexOf(document.activeElement as HTMLButtonElement) + step]
+  next?.focus()
+}
+
+function jump(projectId: string, sessionId: string): void {
+  // Closes first, so that the focus goes back before the jump moves it into the terminal.
+  window.value?.close()
+  emit('jump', projectId, sessionId)
+}
+</script>
+
+<template>
+  <FloatingWindow
+    ref="window"
+    title="Claude-Sitzungen"
+    testid="sessions-window"
+    :anchor="anchor"
+    :width="420"
+    @close="emit('close')"
+  >
+    <div ref="list" class="groups" @keydown="onKeydown">
+      <p v-if="groups.length === 0" class="empty">Keine laufende Sitzung.</p>
+      <section v-for="group in groups" :key="group.projectId" class="group">
+        <h3>{{ group.projectName }}</h3>
+        <ul>
+          <li v-for="session in group.sessions" :key="session.id">
+            <button
+              type="button"
+              class="entry"
+              :class="{ 'entry--waiting': session.waiting }"
+              data-testid="session-entry"
+              @click="jump(group.projectId, session.id)"
+            >
+              <span class="title">{{ session.title }}</span>
+              <span v-if="session.copy" class="copy" title="Läuft in einer eigenen Kopie">
+                Kopie {{ session.copy }}
+              </span>
+              <span class="state">{{ session.state }}</span>
+            </button>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </FloatingWindow>
+</template>
+
+<style scoped>
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.group h3 {
+  margin: 0 0 4px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+
+ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.entry:hover {
+  background: var(--color-selection);
+}
+
+.entry:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copy {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.state {
+  margin-left: auto;
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.entry--waiting .state {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+</style>

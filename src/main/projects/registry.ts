@@ -1,0 +1,174 @@
+import { createHash } from 'node:crypto'
+import { lstatSync, statSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
+import { basename } from 'node:path'
+import type { Project } from '../../shared/projects'
+import {
+  isCleanPath,
+  isSameFile,
+  resolveEntryInside,
+  resolveInside,
+  type FileIdentity,
+} from './paths'
+
+/**
+ * The open projects, and with them the only folders whose files the UI can reach. Everything a
+ * domain reads, writes, watches or runs on behalf of the UI goes through `resolvePath` or
+ * `resolveEntry`.
+ */
+export interface ProjectRegistry {
+  /** In the order they were opened. */
+  list(): Project[]
+  /**
+   * Grants access to a folder and opens it. Only for a folder that the user chose, or that the
+   * main process created for the user. Never pass a path that came from the UI.
+   */
+  open(folder: string): Promise<Project>
+  /**
+   * Lets the UI open this folder later through `openAllowed`. Takes the root of a project as
+   * `Project.root` reported it, and does not resolve it again: if a link takes its place, the
+   * UI cannot open what the link points to. The same rule as for `open` applies.
+   */
+  allow(root: string): void
+  /** Opens a folder that `allow` was given. The only way for a path from the UI. */
+  openAllowed(path: string): Promise<Project>
+  /** Ends the access to the project's folder. Does nothing for an unknown id. */
+  close(projectId: string): void
+  /**
+   * The real location of `path`, to read or write what it leads to. Rejects if the project is
+   * not open or the location is outside of it. Use the returned path, not the given one.
+   */
+  resolvePath(projectId: string, path: string): Promise<string>
+  /**
+   * Like `resolvePath`, for creating, renaming or deleting the entry at `path`: a link in the
+   * last place stays a link. Rejects the project's root itself.
+   */
+  resolveEntry(projectId: string, path: string): Promise<string>
+  /** After a project was opened. Not called again when an open project is opened again. */
+  onDidOpen(listener: (project: Project) => void): () => void
+  /** After a project was closed: the place to stop its watchers, processes and servers. */
+  onDidClose(listener: (project: Project) => void): () => void
+}
+
+interface Entry {
+  project: Project
+  /** What the folder was when it was opened. A replacement at the same path is not it. */
+  identity: FileIdentity
+}
+
+type Listener = (project: Project) => void
+
+const projectId = (root: string): string =>
+  createHash('sha256').update(root).digest('hex').slice(0, 16)
+
+function identifyNow(path: string): FileIdentity | null {
+  try {
+    const { dev, ino } = statSync(path, { bigint: true })
+    return { dev, ino }
+  } catch {
+    return null
+  }
+}
+
+function subscribe(listeners: Set<Listener>, listener: Listener): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function notify(listeners: Set<Listener>, project: Project): void {
+  for (const listener of listeners) {
+    try {
+      listener({ ...project })
+    } catch (error) {
+      console.error(error)
+    }
+  }
+}
+
+export function createProjectRegistry(): ProjectRegistry {
+  const entries = new Map<string, Entry>()
+  const allowed = new Set<string>()
+  const opened = new Set<Listener>()
+  const closed = new Set<Listener>()
+
+  /** The open entry for this folder, also if it is reached by a second name (firmlinks). */
+  function findOpen(root: string, identity: FileIdentity): Entry | undefined {
+    return [...entries.values()].find((entry) => {
+      if (entry.project.root === root) return true
+      if (!isSameFile(entry.identity, identity)) return false
+      // A folder that was renamed is not reachable by its old name any more.
+      const still = identifyNow(entry.project.root)
+      return still !== null && isSameFile(still, identity)
+    })
+  }
+
+  /** Synchronous, so that two calls at the same time cannot add the same folder twice. */
+  function admit(root: string): Project {
+    // Without following links: `root` was resolved, so a link here has just taken its place.
+    const stats = lstatSync(root, { bigint: true })
+    if (!stats.isDirectory()) throw new Error(`Not a folder: ${root}`)
+    const identity = { dev: stats.dev, ino: stats.ino }
+
+    const existing = findOpen(root, identity)
+    if (existing) {
+      // The user opened this place again, even if the folder there is a new one.
+      if (existing.project.root === root) existing.identity = identity
+      return { ...existing.project }
+    }
+    const project: Project = { id: projectId(root), root, name: basename(root) || root }
+    entries.set(project.id, { project, identity })
+    notify(opened, project)
+    return { ...project }
+  }
+
+  function entryOf(id: string): Entry {
+    const entry = entries.get(id)
+    if (!entry) throw new Error(`Project is not open: ${id}`)
+    return entry
+  }
+
+  async function checked(
+    id: string,
+    path: string,
+    resolveIn: (root: FileIdentity, path: string) => Promise<string | null>,
+  ): Promise<string> {
+    const entry = entryOf(id)
+    const location = await resolveIn(entry.identity, path)
+    // The project may have been closed while the file system was answering.
+    if (entries.get(id) !== entry) throw new Error(`Project is not open: ${id}`)
+    if (location === null) throw new Error(`Path is outside of the project: ${path}`)
+    return location
+  }
+
+  return {
+    list: () => [...entries.values()].map((entry) => ({ ...entry.project })),
+
+    open: async (folder) => admit(await realpath(folder)),
+
+    allow(root) {
+      if (!isCleanPath(root)) throw new Error(`Cannot allow, not a clean absolute path: ${root}`)
+      allowed.add(root)
+    },
+
+    async openAllowed(path) {
+      const root = isCleanPath(path) ? await realpath(path).catch(() => null) : null
+      if (root === null || !allowed.has(root)) {
+        throw new Error(`Opening this folder is not allowed: ${path}`)
+      }
+      return admit(root)
+    },
+
+    close(id) {
+      const entry = entries.get(id)
+      if (!entry) return
+      entries.delete(id)
+      notify(closed, entry.project)
+    },
+
+    resolvePath: (id, path) => checked(id, path, resolveInside),
+    resolveEntry: (id, path) => checked(id, path, resolveEntryInside),
+
+    onDidOpen: (listener) => subscribe(opened, listener),
+    onDidClose: (listener) => subscribe(closed, listener),
+  }
+}

@@ -1,0 +1,370 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { nextTick } from 'vue'
+import { useEditorStore, type FileBuffer } from '../../src/renderer/src/stores/editor'
+import { useLayoutStore } from '../../src/renderer/src/stores/layout'
+import { useProjectsStore } from '../../src/renderer/src/stores/projects'
+import { useStateStore } from '../../src/renderer/src/stores/state'
+import type { DiskFile, EditorApi } from '../../src/shared/editor'
+import type { Project, ProjectsApi } from '../../src/shared/projects'
+import type { LoadedSession, Session, SessionFile, StateApi } from '../../src/shared/state'
+
+const project = (name: string): Project => ({ id: `id-${name}`, root: `/p/${name}`, name })
+const [weather, cash, photos] = [project('weather'), project('cash'), project('photos')]
+
+/** 20 lines of "line <n>". */
+const text = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`).join('\n')
+
+let disk: Map<string, DiskFile>
+let changed: (file: { projectId: string; path: string }) => void
+let editorBridge: EditorApi
+let projectsBridge: ProjectsApi
+let stateBridge: { [K in keyof StateApi]: Mock<StateApi[K]> }
+let reports: Session[]
+
+const nothing: LoadedSession = {
+  restoreOnStart: true,
+  activeProjectId: null,
+  projects: [],
+  panes: null,
+  notices: [],
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  disk = new Map()
+  reports = []
+  editorBridge = {
+    read: vi.fn(
+      async (_id: string, path: string): Promise<DiskFile> =>
+        disk.get(path) ?? { kind: 'text', text, eol: 'lf', bom: false, version: 'v1' },
+    ),
+    readImage: vi.fn(),
+    openExternal: vi.fn(),
+    write: vi.fn(),
+    watch: vi.fn(async () => {}),
+    onChanged: (listener) => {
+      changed = listener
+      return () => {}
+    },
+    onCloseTab: () => () => {},
+  }
+  projectsBridge = {
+    list: vi.fn(async () => [weather, cash, photos]),
+    openDialog: vi.fn(),
+    openPath: vi.fn(),
+    close: vi.fn(async () => {}),
+  }
+  stateBridge = {
+    load: vi.fn(async () => nothing),
+    report: vi.fn(async (session: Session) => {
+      // What the real bridge does with it: a copy, which a reactive object would not survive.
+      reports.push(structuredClone(session))
+    }),
+    setRestoreOnStart: vi.fn(async () => {}),
+  }
+  vi.stubGlobal('document', { querySelector: () => null })
+  vi.stubGlobal('window', {
+    endurance: { editor: editorBridge, projects: projectsBridge, state: stateBridge },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const path = (name: string, of: Project = weather): string => `${of.root}/${name}`
+
+const file = (name: string, line: number | null = null, column = 1): SessionFile => ({
+  path: path(name),
+  cursor: line === null ? null : { line, column },
+  scroll: line === null ? null : { line: Math.max(line - 2, 1), offset: 3 },
+})
+
+describe('editor: tabs from the last run', () => {
+  const editor = () => useEditorStore()
+  beforeEach(() => useProjectsStore().show([weather]))
+
+  async function shown(name: string): Promise<FileBuffer> {
+    const buffer = editor().ensureBuffer(weather.id, path(name))
+    expect(buffer, `there is a tab for ${name}`).toBeDefined()
+    if (!buffer) throw new Error(`no tab: ${name}`)
+    await vi.waitFor(() => expect(buffer.status).not.toBe('loading'))
+    return buffer
+  }
+
+  const cursorIn = (buffer: FileBuffer): number | undefined =>
+    editor().stateOfBuffer(buffer)?.selection.main.head
+
+  function documentIn(buffer: FileBuffer) {
+    const state = editor().stateOfBuffer(buffer)
+    if (!state) throw new Error('not loaded')
+    return state
+  }
+
+  it('brings tabs back in their order, without reading a file', () => {
+    editor().restoreTabs(weather.id, [file('b', 5), file('a'), file('c', 9)], path('a'))
+
+    expect(editor().stateOf(weather.id)).toEqual({
+      openPaths: [path('b'), path('a'), path('c')],
+      activePath: path('a'),
+    })
+    expect(editorBridge.read).not.toHaveBeenCalled()
+    // A tab that nobody looks at keeps its place for the next time.
+    expect(editor().sessionOf(weather.id)).toEqual({
+      files: [file('b', 5), file('a'), file('c', 9)],
+      activeFile: path('a'),
+    })
+  })
+
+  it('shows the first tab if none was in front', () => {
+    editor().restoreTabs(weather.id, [file('b'), file('a')], null)
+
+    expect(editor().stateOf(weather.id)?.activePath).toBe(path('b'))
+  })
+
+  it('puts the cursor back once the file is there, and keeps the scroll position', async () => {
+    editor().restoreTabs(weather.id, [file('a', 12, 4)], path('a'))
+
+    const buffer = await shown('a')
+
+    expect(buffer).toMatchObject({ line: 12, column: 4, dirty: false })
+    expect(cursorIn(buffer)).toBe(documentIn(buffer).doc.line(12).from + 3)
+    expect(buffer.scroll).toEqual({ line: 10, offset: 3 })
+    expect(editor().sessionOf(weather.id).files).toEqual([file('a', 12, 4)])
+  })
+
+  it('stays within a file that has become shorter', async () => {
+    editor().restoreTabs(weather.id, [file('a', 900, 70)], path('a'))
+
+    const buffer = await shown('a')
+
+    expect(buffer).toMatchObject({ line: 20, column: 8 })
+    expect(buffer.scroll).toEqual({ line: 20, offset: 3 })
+  })
+
+  it('gives a view a line that is still there, if the file shrank before it was shown', async () => {
+    editor().restoreTabs(weather.id, [file('a', 18)], path('a'))
+    editor().connect()
+    const buffer = await shown('a')
+    disk.set(path('a'), { kind: 'text', text: 'one\ntwo', eol: 'lf', bom: false, version: 'v2' })
+    changed({ projectId: weather.id, path: path('a') })
+    await vi.waitFor(() => expect(documentIn(buffer).doc.lines).toBe(2))
+
+    const view = {} as Parameters<ReturnType<typeof editor>['attach']>[1]
+
+    expect(editor().attach(buffer, view)?.top).toEqual({ line: 2, offset: 3 })
+  })
+
+  it('reports where the cursor and the view are now', async () => {
+    editor().openFile(weather.id, path('a'))
+    const buffer = await shown('a')
+    expect(editor().sessionOf(weather.id).files).toEqual([
+      { path: path('a'), cursor: { line: 1, column: 1 }, scroll: null },
+    ])
+
+    const state = documentIn(buffer)
+    editor().sync(buffer, state.update({ selection: { anchor: state.doc.line(3).from + 2 } }).state)
+    editor().scrolled(buffer, { line: 2, offset: 11 })
+
+    expect(editor().sessionOf(weather.id).files).toEqual([
+      { path: path('a'), cursor: { line: 3, column: 3 }, scroll: { line: 2, offset: 11 } },
+    ])
+  })
+
+  it('keeps the place while the file cannot be shown, and goes there once it can', async () => {
+    disk.set(path('a'), { kind: 'refused', reason: 'no-access', version: null })
+    editor().restoreTabs(weather.id, [file('a', 12, 4)], path('a'))
+    editor().connect()
+    const buffer = await shown('a')
+    expect(editor().sessionOf(weather.id).files).toEqual([file('a', 12, 4)])
+
+    disk.delete(path('a'))
+    changed({ projectId: weather.id, path: path('a') })
+
+    await vi.waitFor(() => expect(buffer.status).toBe('ready'))
+    expect(buffer).toMatchObject({ line: 12, column: 4 })
+  })
+
+  it('takes the place along when a tab that was never shown is renamed', async () => {
+    editor().restoreTabs(weather.id, [file('a', 12, 4), file('b')], path('b'))
+
+    await editor().followRename(weather.id, path('a'), path('z'), async () => ({ ok: true }))
+
+    expect(editor().sessionOf(weather.id).files[0]).toEqual({ ...file('a', 12, 4), path: path('z') })
+  })
+
+  it('forgets the place with the tab', async () => {
+    editor().restoreTabs(weather.id, [file('a', 12, 4), file('b')], path('b'))
+
+    await editor().closeFile(weather.id, path('a'))
+    editor().openFile(weather.id, path('a'))
+
+    expect(editor().sessionOf(weather.id).files[1]).toEqual(file('a'))
+  })
+
+  it('leaves a tab alone that is open already', () => {
+    editor().openFile(weather.id, path('b'))
+
+    editor().restoreTabs(weather.id, [file('a'), file('b', 3)], path('a'))
+
+    expect(editor().stateOf(weather.id)).toEqual({
+      openPaths: [path('b'), path('a')],
+      activePath: path('b'),
+    })
+  })
+})
+
+describe('state store', () => {
+  const store = () => useStateStore()
+  const last = (): Session | undefined => reports.at(-1)
+
+  const saved: LoadedSession = {
+    restoreOnStart: false,
+    activeProjectId: cash.id,
+    panes: { left: 300, right: 400, bottom: 200 },
+    bottomShown: { terminal: false, gitLog: true },
+    notices: ['Erstens.', 'Zweitens.'],
+    projects: [
+      { projectId: weather.id, files: [file('a', 4), file('b')], activeFile: path('b') },
+      {
+        projectId: cash.id,
+        files: [{ path: path('c', cash), cursor: null, scroll: null }],
+        activeFile: path('c', cash),
+      },
+      { projectId: photos.id, files: [], activeFile: null },
+    ],
+  }
+
+  it('asks for the saved state first, and is ready once all of it is applied', async () => {
+    stateBridge.load.mockResolvedValue(saved)
+    expect(store().ready).toBe(false)
+
+    await store().start()
+
+    expect(stateBridge.load).toHaveBeenCalledOnce()
+    expect(stateBridge.load.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(projectsBridge.list).mock.invocationCallOrder[0] ?? 0,
+    )
+    expect(store().ready).toBe(true)
+    expect(useProjectsStore().activeId).toBe(cash.id)
+    expect(useLayoutStore().preferred).toEqual(saved.panes)
+    expect(useLayoutStore().bottomShown).toEqual({ terminal: false, gitLog: true })
+    expect(useEditorStore().stateOf(weather.id)).toEqual({
+      openPaths: [path('a'), path('b')],
+      activePath: path('b'),
+    })
+    expect(store().restoreOnStart).toBe(false)
+    expect(store().notice).toBe('Erstens. Zweitens.')
+    store().dismissNotice()
+    expect(store().notice).toBeNull()
+  })
+
+  it('reports nothing before the saved state is there: that would wipe it', async () => {
+    let answer: (session: LoadedSession) => void = () => {}
+    stateBridge.load.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const starting = store().start()
+    useProjectsStore().show([weather])
+    useLayoutStore().preferred = { left: 200, right: 300, bottom: 150 }
+    await nextTick()
+    expect(reports).toEqual([])
+
+    answer(saved)
+    await starting
+    await nextTick()
+
+    expect(last()).toEqual({
+      activeProjectId: cash.id,
+      panes: saved.panes,
+      bottomShown: saved.bottomShown,
+      projects: saved.projects,
+    })
+  })
+
+  it('reports every change that a restart should keep', async () => {
+    await store().start()
+    await nextTick()
+    const projects = useProjectsStore()
+    const editor = useEditorStore()
+    expect(last()?.activeProjectId).toBe(weather.id)
+    expect(last()?.panes).toEqual({ left: 250, right: 380, bottom: 250 })
+
+    async function after(change: () => unknown): Promise<Session | undefined> {
+      const count = reports.length
+      await change()
+      await nextTick()
+      expect(reports.length, String(change)).toBeGreaterThan(count)
+      return last()
+    }
+
+    expect((await after(() => projects.activate(photos.id)))?.activeProjectId).toBe(photos.id)
+    expect(
+      (await after(() => useLayoutStore().resize('left', 333)))?.panes?.left,
+    ).toBe(333)
+    expect((await after(() => useLayoutStore().toggleBottom('gitLog')))?.bottomShown).toEqual({
+      terminal: true,
+      gitLog: false,
+    })
+    expect((await after(() => editor.openFile(cash.id, path('c', cash))))?.projects[1]).toEqual({
+      projectId: cash.id,
+      files: [{ path: path('c', cash), cursor: null, scroll: null }],
+      activeFile: path('c', cash),
+    })
+    const buffer = editor.ensureBuffer(cash.id, path('c', cash))
+    if (!buffer) throw new Error('no buffer')
+    await vi.waitFor(() => expect(buffer.status).toBe('ready'))
+    await nextTick()
+    expect(
+      (await after(() => editor.scrolled(buffer, { line: 7, offset: 1 })))?.projects[1]?.files[0]
+        ?.scroll,
+    ).toEqual({ line: 7, offset: 1 })
+    expect(
+      (
+        await after(() => {
+          const state = editor.stateOfBuffer(buffer)
+          if (!state) throw new Error('not loaded')
+          editor.sync(buffer, state.update({ selection: { anchor: 3 } }).state)
+        })
+      )?.projects[1]?.files[0]?.cursor,
+    ).toEqual({ line: 1, column: 4 })
+    expect((await after(() => projects.close(weather.id)))?.projects.map((p) => p.projectId)).toEqual(
+      [cash.id, photos.id],
+    )
+
+    // Nothing new, nothing to say.
+    const count = reports.length
+    projects.activate(photos.id)
+    editor.scrolled(buffer, { line: 7, offset: 1 })
+    await nextTick()
+    expect(reports).toHaveLength(count)
+  })
+
+  it('never reports after the saved state could not be loaded', async () => {
+    stateBridge.load.mockRejectedValue(new Error('blocked'))
+
+    await store().start()
+    useProjectsStore().activate(cash.id)
+    await nextTick()
+
+    expect(store().ready).toBe(true)
+    expect(useProjectsStore().projects).toHaveLength(3)
+    expect(store().notice).toBe('Der Zustand vom letzten Mal konnte nicht geladen werden.')
+    expect(reports).toEqual([])
+  })
+
+  it('turns restoring off and on, and back if that cannot be saved', async () => {
+    await store().start()
+
+    await store().setRestoreOnStart(false)
+    expect(stateBridge.setRestoreOnStart).toHaveBeenLastCalledWith(false)
+    expect(store().restoreOnStart).toBe(false)
+
+    stateBridge.setRestoreOnStart.mockRejectedValue(new Error('blocked'))
+    await store().setRestoreOnStart(true)
+    expect(store().restoreOnStart).toBe(false)
+    expect(store().notice).toBe('Die Einstellung konnte nicht gespeichert werden.')
+  })
+})

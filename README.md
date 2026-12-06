@@ -1,0 +1,88 @@
+# Endurance
+
+A lean IDE built on Electron: several projects as tabs in one window, a code editor that
+understands the code, Claude Code with several sessions per project, a terminal and everyday git.
+
+![Endurance with an example project](docs/screenshot.png)
+
+## What it does
+
+- **Project tabs.** Every project is a tab with its own file tree, editor tabs, terminals and
+  Claude sessions. The last session is restored on start.
+- **Editor.** CodeMirror 6 with language servers: TypeScript and JavaScript, Vue, CSS and SCSS,
+  Python and Swift (through the language server of Xcode), plus Markdown preview, an image viewer
+  and git blame. Quick open and project search use ripgrep.
+- **Claude Code.** Several sessions per project, each with a visible status (working, waiting for
+  you, done). Endurance starts the unchanged `claude` program that you installed yourself, in a
+  terminal. It manages neither your login nor any key for it.
+- **Terminal.** xterm.js on node-pty, several tabs per project. Paths to HTML files in the output
+  open in the browser on a click.
+- **Git.** Status, diff, commit, branches, pull and push, and a window for branches and copies
+  (worktrees) with their disk space.
+- **Jira window.** The open tickets of a Jira Cloud project next to your code (read only).
+
+## Where it runs
+
+Today only on **macOS with Apple Silicon**. Linux and Windows are planned. The interface is in
+German; an English one is planned as well.
+
+## Build and install
+
+You need Node 24 or newer, pnpm 12, git, [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`
+in the `PATH`) and, for the Claude sessions, [Claude Code](https://claude.com/claude-code).
+
+```sh
+pnpm install       # also downloads the Electron binary
+pnpm build         # builds dist/Endurance-darwin-arm64/Endurance.app
+pnpm install:app   # copies it to /Applications/Endurance.app
+pnpm release       # pnpm build, then the installer dist/Endurance-<version>-arm64.dmg
+```
+
+There is no auto-update. To update, get the new source, quit Endurance (⌘Q) and run the same
+commands again. Projects, tabs and settings are kept.
+
+`pnpm install:app` refuses while Endurance is running, and it only ever replaces an app with
+Endurance's own bundle identifier (`local.endurance-ide.app`). The app is signed ad hoc, for the
+Mac it was built on, and not notarized. The installer from `pnpm release` is not notarized either:
+on another Mac, Gatekeeper asks for confirmation on the first start.
+
+## Development
+
+```sh
+pnpm dev          # run the app with hot reload (Vite dev server, port 5173 if free)
+pnpm dev:own      # like pnpm dev, with its own data folder ~/.endurance-dev: use it while an
+                  # installed Endurance runs, which has the real one
+pnpm lint         # ESLint
+pnpm typecheck    # tsc and vue-tsc, including .vue files
+pnpm test         # unit tests (Vitest); starts real zsh processes
+pnpm test:e2e     # build into out/ (no .app), then Playwright with unseen windows (needs a GUI session)
+pnpm notices      # rewrite the third-party license texts after changing dependencies
+```
+
+The app keeps its data in `~/Library/Application Support/Endurance IDE/`. The folder
+`Endurance/` next to it belongs to an older, unrelated app and is never written to. That is why
+`productName` in `package.json` is "Endurance IDE", while the app itself is called "Endurance".
+`ENDURANCE_USER_DATA=<folder>` replaces the data folder. Every E2E test uses its own temporary
+one.
+
+Architecture and interfaces are described in [docs/architecture.md](docs/architecture.md); the
+layout this app follows ("Werkbank") is in [docs/design/](docs/design/).
+
+| Path | Content |
+|---|---|
+| `src/main/` | Main process: window, IPC, user environment, one folder per domain |
+| `src/preload/` | Typed bridge, `window.endurance.<domain>` |
+| `src/renderer/` | The UI: Vue 3 and Pinia, no system access |
+| `src/shared/` | Interface types and channel names |
+| `scripts/` | Packaging and installing the app |
+| `resources/` | Source of the app icon (`icon.svg`) |
+| `tests/unit/` | Vitest |
+| `tests/e2e/` | Playwright against the built app |
+
+## License
+
+Endurance is free software under the [GNU General Public License v3.0 or later](LICENSE). The
+app bundles other software under its own licenses (Electron, node-pty, the language servers,
+CodeMirror, xterm.js, Vue and more, and the fonts IBM Plex and Symbols Nerd Font); their texts are
+in [`src/renderer/public/licenses/`](src/renderer/public/licenses/) and in the built app under
+`Contents/Resources/licenses/`.

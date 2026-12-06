@@ -1,0 +1,154 @@
+/**
+ * The side-by-side view of a change (IDE-33). Each comparison has a tab in the editor area of
+ * its project. While one is in front, no file is (see `coverFiles` of the editor store). The
+ * one in front is read again whenever what it shows may have changed; the others are read when
+ * they are seen again.
+ */
+import { defineStore } from 'pinia'
+import { onScopeDispose, shallowReactive, watch } from 'vue'
+import type { DiffRequest, DiffResult } from '../../../shared/git-diff'
+import { useEditorStore } from './editor'
+import { createProjectStates } from './project-state'
+import { useProjectsStore } from './projects'
+
+export interface DiffTab {
+  /** One tab per file, and per commit of it. */
+  readonly key: string
+  /** Replaced when the change is asked for again. */
+  request: DiffRequest
+  /** Null until the first answer is there. Only replaced by a different one. */
+  result: DiffResult | null
+  /** Where the view of the two sides was scrolled to. */
+  scrollTop: number
+}
+
+interface ProjectDiffs {
+  tabs: DiffTab[]
+  /** The comparison to show while no file is in front. */
+  currentKey: string | null
+}
+
+/** The reads of one tab: one at a time. */
+interface Reading {
+  /** Something has happened that the read under way may not have seen. */
+  again: boolean
+}
+
+const keyOf = (request: DiffRequest): string =>
+  JSON.stringify([request.kind === 'commit' ? request.commit : null, request.path])
+
+export const useGitDiffStore = defineStore('git-diff', () => {
+  const projects = useProjectsStore()
+  const editor = useEditorStore()
+  const readings = new WeakMap<DiffTab, Reading>()
+
+  const states = createProjectStates(() =>
+    shallowReactive<ProjectDiffs>({ tabs: shallowReactive<DiffTab[]>([]), currentKey: null }),
+  )
+
+  const tabsOf = (projectId: string): readonly DiffTab[] => states.of(projectId)?.tabs ?? []
+
+  /** The comparison that is in front in the editor area of the project, if one is. */
+  function frontOf(projectId: string): DiffTab | undefined {
+    const state = states.of(projectId)
+    if (!state || editor.stateOf(projectId)?.activePath !== null) return undefined
+    return state.tabs.find((tab) => tab.key === state.currentKey)
+  }
+
+  async function fetchResult(request: DiffRequest): Promise<DiffResult> {
+    try {
+      return await window.endurance.git.readDiff(request)
+    } catch (cause) {
+      console.error(cause)
+      return { kind: 'failed', detail: 'Der Vergleich konnte nicht gelesen werden.', onDisk: false }
+    }
+  }
+
+  async function load(tab: DiffTab): Promise<void> {
+    const underWay = readings.get(tab)
+    if (underWay) {
+      underWay.again = true
+      return
+    }
+    const reading: Reading = { again: false }
+    readings.set(tab, reading)
+    do {
+      reading.again = false
+      const result = await fetchResult(tab.request)
+      // The same answer keeps the same object, so that the view is left as it is.
+      if (JSON.stringify(result) !== JSON.stringify(tab.result)) tab.result = result
+    } while (reading.again)
+    readings.delete(tab)
+  }
+
+  /** Puts a tab of a comparison in front. */
+  function show(projectId: string, key: string): void {
+    const state = states.of(projectId)
+    if (!state || !state.tabs.some((tab) => tab.key === key)) return
+    state.currentKey = key
+    editor.coverFiles(projectId)
+  }
+
+  /**
+   * Shows the change as a tab in the editor area of its project. A click on a changed file
+   * calls this, and so does the history (IDE-37). It does not move the focus. Ignored for a
+   * project that is not open.
+   */
+  function openDiff(request: DiffRequest): void {
+    const state = states.of(request.projectId)
+    if (!state) return
+    const key = keyOf(request)
+    const existing = state.tabs.find((tab) => tab.key === key)
+    const wasInFront = existing !== undefined && frontOf(request.projectId) === existing
+    // A plain copy: what is reactive cannot be sent to the main process.
+    if (existing) existing.request = { ...request }
+    else {
+      state.tabs.push(
+        shallowReactive<DiffTab>({ key, request: { ...request }, result: null, scrollTop: 0 }),
+      )
+    }
+    show(request.projectId, key)
+    // One that comes to the front is read anyway, see below.
+    if (wasInFront) void load(existing)
+  }
+
+  function close(projectId: string, key: string): void {
+    const state = states.of(projectId)
+    const index = state?.tabs.findIndex((tab) => tab.key === key) ?? -1
+    if (!state || index < 0) return
+    state.tabs.splice(index, 1)
+    if (state.currentKey !== key) return
+    // The right neighbour, after the last one the left one, and then the file of before.
+    state.currentKey = (state.tabs[index] ?? state.tabs[index - 1])?.key ?? null
+    if (state.currentKey === null) editor.uncoverFiles(projectId)
+  }
+
+  editor.onCloseCovering((projectId) => {
+    const tab = frontOf(projectId)
+    if (tab) close(projectId, tab.key)
+  })
+
+  /** The comparison that the user sees. */
+  const seen = (): DiffTab | undefined =>
+    projects.activeId === null ? undefined : frontOf(projects.activeId)
+
+  const readSeen = (): void => {
+    const tab = seen()
+    if (tab) void load(tab)
+  }
+
+  watch(seen, readSeen)
+
+  // The git domain watches the project's files, the index and HEAD.
+  const stop = window.endurance.git.onChanged(({ projectId }) => {
+    if (projectId === projects.activeId) readSeen()
+  })
+  // In case a change has gone unnoticed.
+  window.addEventListener('focus', readSeen)
+  onScopeDispose(() => {
+    stop()
+    window.removeEventListener('focus', readSeen)
+  })
+
+  return { openDiff, tabsOf, frontOf, show, close }
+})

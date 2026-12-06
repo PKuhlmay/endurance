@@ -1,0 +1,406 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
+import { registerProjectsIpc, type ChooseFolders } from '../../src/main/projects'
+import { createProjectRegistry, type ProjectRegistry } from '../../src/main/projects/registry'
+import { projectChannels } from '../../src/shared/projects'
+
+let base: string
+
+beforeEach(() => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-projects-')))
+})
+afterEach(() => rmSync(base, { recursive: true, force: true }))
+
+function folder(...parts: string[]): string {
+  const path = join(base, ...parts)
+  mkdirSync(path, { recursive: true })
+  return path
+}
+
+const caseInsensitive = existsSync(tmpdir().toUpperCase())
+
+describe('project registry', () => {
+  let registry: ProjectRegistry
+
+  beforeEach(() => {
+    registry = createProjectRegistry()
+  })
+
+  it('opens a folder as a project named after it', async () => {
+    const root = folder('weather')
+
+    const project = await registry.open(root)
+
+    expect(project).toEqual({ id: expect.stringMatching(/^[0-9a-f]{16}$/), root, name: 'weather' })
+    expect(registry.list()).toEqual([project])
+  })
+
+  it('gives the same folder the same id in every run, and other folders other ids', async () => {
+    const root = folder('weather')
+    const first = await registry.open(root)
+    const other = await registry.open(folder('cash'))
+
+    const nextRun = await createProjectRegistry().open(root)
+
+    expect(first.id).not.toBe('')
+    expect(nextRun.id).toBe(first.id)
+    expect(other.id).not.toBe(first.id)
+  })
+
+  it('lists the projects in the order they were opened', async () => {
+    for (const name of ['c', 'a', 'b']) await registry.open(folder(name))
+
+    expect(registry.list().map((project) => project.name)).toEqual(['c', 'a', 'b'])
+  })
+
+  it('opens the same folder only once, however it is reached', async () => {
+    const root = folder('weather')
+    symlinkSync(root, join(base, 'alias'))
+    const first = await registry.open(root)
+
+    const spellings = [root, `${root}/`, join(base, 'alias')]
+    if (caseInsensitive) spellings.push(join(base, 'WEATHER'))
+    // The same folder under its second name on macOS.
+    spellings.push(`/System/Volumes/Data${root}`)
+    for (const spelling of spellings) {
+      expect(await registry.open(spelling), spelling).toEqual(first)
+    }
+
+    expect(registry.list()).toEqual([first])
+  })
+
+  it('opens it only once when asked twice at the same time', async () => {
+    const root = folder('weather')
+
+    const [first, second] = await Promise.all([registry.open(root), registry.open(root)])
+
+    expect(second).toEqual(first)
+    expect(registry.list()).toHaveLength(1)
+  })
+
+  it('stores the root with links resolved', async () => {
+    const root = folder('real', 'weather')
+    symlinkSync(root, join(base, 'alias'))
+
+    expect(await registry.open(join(base, 'alias'))).toMatchObject({ root, name: 'weather' })
+  })
+
+  it('names the whole disk after its path', async () => {
+    expect(await registry.open('/')).toMatchObject({ root: '/', name: '/' })
+  })
+
+  it.each([
+    ['a file', () => join(base, 'file.txt')],
+    ['a folder that is not there', () => join(base, 'missing')],
+  ])('refuses to open %s', async (_label, path) => {
+    writeFileSync(join(base, 'file.txt'), '')
+
+    await expect(registry.open(path())).rejects.toThrow()
+    expect(registry.list()).toEqual([])
+  })
+
+  describe('opening on behalf of the UI', () => {
+    it('refuses a folder that nothing has allowed, "/" included', async () => {
+      const root = folder('weather')
+
+      for (const path of ['/', root, base]) {
+        await expect(registry.openAllowed(path), path).rejects.toThrow('not allowed')
+      }
+      expect(registry.list()).toEqual([])
+    })
+
+    it('opens a folder that was allowed, in any spelling that leads to it', async () => {
+      const root = folder('weather')
+      symlinkSync(root, join(base, 'alias'))
+      registry.allow(root)
+
+      const project = await registry.openAllowed(join(base, 'alias'))
+
+      expect(project.root).toBe(root)
+      expect(registry.list()).toEqual([project])
+    })
+
+    it('does not extend an allowed folder to its parent or its children', async () => {
+      const root = folder('parent', 'weather')
+      folder('parent', 'weather', 'child')
+      registry.allow(root)
+
+      await expect(registry.openAllowed(join(base, 'parent'))).rejects.toThrow('not allowed')
+      await expect(registry.openAllowed(join(root, 'child'))).rejects.toThrow('not allowed')
+      await expect(registry.openAllowed(root)).resolves.toMatchObject({ root })
+    })
+
+    it('does not follow an allowed folder that became a link to somewhere else', async () => {
+      const root = folder('weather')
+      registry.allow(root)
+      renameSync(root, join(base, 'weather-before'))
+      symlinkSync('/', root)
+
+      await expect(registry.openAllowed(root)).rejects.toThrow('not allowed')
+      expect(registry.list()).toEqual([])
+    })
+
+    it.each(['weather', '', '/tmp/../etc'])('refuses the unclean path "%s"', async (path) => {
+      await expect(registry.openAllowed(path)).rejects.toThrow('not allowed')
+    })
+
+    it('only takes a clean absolute path as a folder to allow', () => {
+      expect(() => registry.allow('weather')).toThrow('not a clean absolute path')
+      expect(() => registry.allow('/a/../b')).toThrow('not a clean absolute path')
+    })
+
+    it('does not allow a folder just because it was open before', async () => {
+      const project = await registry.open(folder('weather'))
+      registry.close(project.id)
+
+      await expect(registry.openAllowed(project.root)).rejects.toThrow('not allowed')
+    })
+  })
+
+  describe('access to files', () => {
+    it('resolves paths inside the project', async () => {
+      const root = folder('weather')
+      const { id } = await registry.open(root)
+
+      await expect(registry.resolvePath(id, join(root, 'a.ts'))).resolves.toBe(join(root, 'a.ts'))
+      await expect(registry.resolveEntry(id, join(root, 'a.ts'))).resolves.toBe(join(root, 'a.ts'))
+    })
+
+    it('rejects a path outside, also one inside another open project', async () => {
+      const weather = await registry.open(folder('weather'))
+      const cash = await registry.open(folder('cash'))
+
+      for (const path of ['/etc/hosts', base, join(cash.root, 'a.ts')]) {
+        await expect(registry.resolvePath(weather.id, path), path).rejects.toThrow('outside')
+        await expect(registry.resolveEntry(weather.id, path), path).rejects.toThrow('outside')
+      }
+    })
+
+    it('treats the root as content, but not as an entry to rename or delete', async () => {
+      const { id, root } = await registry.open(folder('weather'))
+
+      await expect(registry.resolvePath(id, root)).resolves.toBe(root)
+      await expect(registry.resolveEntry(id, root)).rejects.toThrow('outside')
+    })
+
+    it('rejects every path once the project is closed, and for unknown ids', async () => {
+      const { id, root } = await registry.open(folder('weather'))
+      await expect(registry.resolvePath(id, root)).resolves.toBe(root)
+
+      registry.close(id)
+
+      await expect(registry.resolvePath(id, root)).rejects.toThrow('not open')
+      await expect(registry.resolveEntry(id, join(root, 'a'))).rejects.toThrow('not open')
+      await expect(registry.resolvePath('unknown', root)).rejects.toThrow('not open')
+    })
+
+    it('rejects a check that is still running when the project closes', async () => {
+      const { id, root } = await registry.open(folder('weather'))
+
+      const pending = registry.resolvePath(id, root)
+      registry.close(id)
+
+      await expect(pending).rejects.toThrow('not open')
+    })
+
+    it('keeps out a link that replaced the root after opening', async () => {
+      const outside = folder('outside')
+      const { id, root } = await registry.open(folder('weather'))
+      renameSync(root, join(base, 'weather-before'))
+      symlinkSync(outside, root)
+
+      await expect(registry.resolvePath(id, join(root, 'x'))).rejects.toThrow('outside')
+    })
+
+    it('works again when the user opens a root that was deleted and created anew', async () => {
+      const root = folder('weather')
+      const before = await registry.open(root)
+      renameSync(root, join(base, 'weather-before'))
+      folder('weather')
+
+      const again = await registry.open(root)
+
+      expect(again).toEqual(before)
+      expect(registry.list()).toHaveLength(1)
+      await expect(registry.resolvePath(again.id, root)).resolves.toBe(root)
+    })
+
+    it('opens the new name of a renamed folder as another project', async () => {
+      const before = await registry.open(folder('weather'))
+      renameSync(before.root, join(base, 'climate'))
+
+      const renamed = await registry.open(join(base, 'climate'))
+
+      expect(renamed).toMatchObject({ name: 'climate', root: join(base, 'climate') })
+      expect(registry.list()).toEqual([before, renamed])
+    })
+  })
+
+  describe('lifecycle', () => {
+    it('reports each project once when it opens and once when it closes', async () => {
+      const opened = vi.fn()
+      const closed = vi.fn()
+      registry.onDidOpen(opened)
+      registry.onDidClose(closed)
+      const root = folder('weather')
+
+      const project = await registry.open(root)
+      await registry.open(root)
+      registry.close(project.id)
+      registry.close(project.id)
+
+      expect(opened).toHaveBeenCalledExactlyOnceWith(project)
+      expect(closed).toHaveBeenCalledExactlyOnceWith(project)
+      expect(registry.list()).toEqual([])
+    })
+
+    it('stops reporting to a listener that unsubscribed', async () => {
+      const kept = vi.fn()
+      const removed = vi.fn()
+      registry.onDidOpen(kept)
+      registry.onDidOpen(removed)()
+
+      await registry.open(folder('weather'))
+
+      expect(kept).toHaveBeenCalledOnce()
+      expect(removed).not.toHaveBeenCalled()
+    })
+
+    it('carries on when a listener throws', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const second = vi.fn()
+      registry.onDidClose(() => {
+        throw new Error('broken listener')
+      })
+      registry.onDidClose(second)
+      const { id } = await registry.open(folder('weather'))
+
+      registry.close(id)
+
+      expect(second).toHaveBeenCalledOnce()
+      expect(registry.list()).toEqual([])
+      expect(error).toHaveBeenCalledOnce()
+      error.mockRestore()
+    })
+  })
+})
+
+describe('projects domain, IPC', () => {
+  function setup(chooseFolders: ChooseFolders = async () => []) {
+    const handlers = new Map<string, { guards: Guard<unknown>[]; run: (...args: unknown[]) => unknown }>()
+    const ipc: IpcRegistrar = {
+      on: () => {},
+      handle: (channel, guards, handler) => {
+        handlers.set(channel, {
+          guards: guards as Guard<unknown>[],
+          run: handler as (...args: unknown[]) => unknown,
+        })
+      },
+    }
+    const registry = createProjectRegistry()
+    registerProjectsIpc(ipc, registry, chooseFolders)
+    const call = async (channel: string, ...args: unknown[]): Promise<unknown> => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`no handler for ${channel}`)
+      return handler.run(...args)
+    }
+    return { registry, handlers, call }
+  }
+
+  it('registers every channel, with a string for each path or id', () => {
+    const { handlers } = setup()
+
+    const guarded = [...handlers].map(([channel, { guards }]) => [
+      channel,
+      guards.map((guard) => [guard('a'), guard(1), guard(undefined), guard(['a'])]),
+    ])
+
+    expect(Object.fromEntries(guarded)).toEqual({
+      [projectChannels.list]: [],
+      // No argument: the UI cannot suggest a folder to the dialog.
+      [projectChannels.openDialog]: [],
+      [projectChannels.openPath]: [[true, false, false, false]],
+      [projectChannels.close]: [[true, false, false, false]],
+    })
+  })
+
+  it('opens what the user chose in the dialog, and lists it', async () => {
+    const [weather, cash] = [folder('weather'), folder('cash')]
+    const { call } = setup(async () => [weather, cash])
+
+    const result = await call(projectChannels.openDialog)
+
+    expect(result).toMatchObject({ opened: [{ root: weather }, { root: cash }], failed: [] })
+    expect(await call(projectChannels.list)).toMatchObject([{ root: weather }, { root: cash }])
+  })
+
+  it('opens the others when one chosen folder cannot be opened', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const weather = folder('weather')
+    const missing = join(base, 'missing')
+    const { call } = setup(async () => [missing, weather])
+
+    const result = await call(projectChannels.openDialog)
+
+    expect(result).toMatchObject({ opened: [{ root: weather }], failed: [missing] })
+    error.mockRestore()
+  })
+
+  it('shows one dialog at a time', async () => {
+    let answer: (folders: string[]) => void = () => {}
+    const chooseFolders = vi.fn(() => new Promise<string[]>((resolve) => (answer = resolve)))
+    const { call } = setup(chooseFolders)
+    const weather = folder('weather')
+
+    const first = call(projectChannels.openDialog)
+    const second = await call(projectChannels.openDialog)
+    answer([weather])
+
+    expect(second).toEqual({ opened: [], failed: [] })
+    expect(await first).toMatchObject({ opened: [{ root: weather }] })
+    expect(chooseFolders).toHaveBeenCalledOnce()
+  })
+
+  it('shows the dialog again after one that failed', async () => {
+    const chooseFolders = vi
+      .fn<ChooseFolders>()
+      .mockRejectedValueOnce(new Error('no window'))
+      .mockResolvedValueOnce([])
+    const { call } = setup(chooseFolders)
+
+    await expect(call(projectChannels.openDialog)).rejects.toThrow('no window')
+    await expect(call(projectChannels.openDialog)).resolves.toEqual({ opened: [], failed: [] })
+    expect(chooseFolders).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not let a path from the UI open a folder that is not allowed', async () => {
+    const { call, registry } = setup()
+
+    await expect(call(projectChannels.openPath, '/')).rejects.toThrow('not allowed')
+    expect(registry.list()).toEqual([])
+  })
+
+  it('opens an allowed path and closes by id', async () => {
+    const root = folder('weather')
+    const { call, registry } = setup()
+    registry.allow(root)
+
+    const project = (await call(projectChannels.openPath, root)) as { id: string }
+    expect(registry.list()).toHaveLength(1)
+    await call(projectChannels.close, project.id)
+
+    expect(registry.list()).toEqual([])
+  })
+})

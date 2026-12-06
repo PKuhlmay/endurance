@@ -1,0 +1,162 @@
+/**
+ * The worktrees of a project's repository: what `git worktree list` says, which of them
+ * Endurance has made, and how many files are changed in each. Looking only: nothing here changes
+ * a repository.
+ */
+import { homedir } from 'node:os'
+import { basename } from 'node:path'
+import { isAtOrBelowPath } from '../../shared/files'
+import { gitWorktreesChannels, type Worktree, type WorktreeListing } from '../../shared/git-worktrees'
+import { readCopy } from '../claude/worktree'
+import { uncommittedFiles } from './branches'
+import type { GitContext, RegisterGitPart } from './context'
+import { createLimit } from './limit'
+import { readGit, type Repository } from './repository'
+import { errorDetail } from './run'
+
+const isString = (value: unknown): value is string => typeof value === 'string'
+
+/** One record of `git worktree list --porcelain -z`. */
+export interface ListedWorktree {
+  folder: string
+  /** The full id of the commit; null in a repository without one. */
+  head: string | null
+  /** The short name; null on no branch. */
+  branch: string | null
+  bare: boolean
+  locked: boolean
+  prunable: boolean
+}
+
+const localPrefix = 'refs/heads/'
+
+/**
+ * Reads the output of `git worktree list --porcelain -z`: per worktree a record of attributes
+ * that each end with NUL, and an empty one after the record. A path or a reason may hold a line
+ * break, which is why the NUL counts and not the line.
+ */
+export function parseWorktreeList(output: string): ListedWorktree[] {
+  const found: ListedWorktree[] = []
+  for (const field of output.split('\0')) {
+    if (field.startsWith('worktree ')) {
+      found.push({
+        folder: field.slice('worktree '.length),
+        head: null,
+        branch: null,
+        bare: false,
+        locked: false,
+        prunable: false,
+      })
+      continue
+    }
+    const last = found.at(-1)
+    if (!last) continue
+    if (field.startsWith('HEAD ')) {
+      const id = field.slice('HEAD '.length)
+      // A repository without a commit says 40 zeros.
+      last.head = /^0+$/.test(id) ? null : id
+    } else if (field.startsWith('branch ')) {
+      const ref = field.slice('branch '.length)
+      last.branch = ref.startsWith(localPrefix) ? ref.slice(localPrefix.length) : ref
+    } else if (field === 'bare') {
+      last.bare = true
+    } else if (field === 'locked' || field.startsWith('locked ')) {
+      last.locked = true
+    } else if (field === 'prunable' || field.startsWith('prunable ')) {
+      last.prunable = true
+    }
+  }
+  return found
+}
+
+/**
+ * How a folder is written in the window: below the project's folder relative to it, otherwise
+ * with "~" for the home folder.
+ */
+export function displayPathOf(folder: string, projectRoot: string, home: string): string {
+  if (folder !== projectRoot && isAtOrBelowPath(folder, projectRoot)) {
+    return folder.slice(projectRoot.length).replace(/^\//, '')
+  }
+  if (isAtOrBelowPath(folder, home)) return `~${folder.slice(home.length)}`
+  return folder
+}
+
+export type WorktreeRead =
+  | { kind: 'worktrees'; worktrees: Worktree[] }
+  | { kind: 'error'; detail: string }
+
+/** The worktrees of the repository, the main one first, with what the UI needs to show them. */
+export async function readWorktrees(
+  repository: Repository,
+  home = homedir(),
+): Promise<WorktreeRead> {
+  const result = await readGit(repository, ['worktree', 'list', '--porcelain', '-z'])
+  if (result.code !== 0) return { kind: 'error', detail: errorDetail(result) }
+  const listed = parseWorktreeList(result.stdout)
+  const main = listed[0]
+  const worktrees = await Promise.all(
+    listed
+      // A bare repository has no files to look at.
+      .filter((each) => !each.bare)
+      .map(async (each): Promise<Worktree> => {
+        const isMain = each === main
+        // The way Endurance makes copies puts a note into the worktree's git folder; it takes
+        // the main folder to be where the copy came from.
+        const copy = isMain || each.prunable ? null : await readCopy(each.folder)
+        const made = copy !== null && copy.repository === main?.folder ? copy : null
+        return {
+          folder: each.folder,
+          displayPath: displayPathOf(each.folder, repository.uiRoot, home),
+          name: made?.name ?? basename(each.folder),
+          branch: each.branch,
+          commit: each.head === null ? null : each.head.slice(0, 7),
+          isMain,
+          here: each.folder === repository.top,
+          locked: each.locked,
+          missing: each.prunable,
+          copy: made === null ? null : { name: made.name },
+        }
+      }),
+  )
+  return { kind: 'worktrees', worktrees: worktrees.sort(byKind) }
+}
+
+/**
+ * The main folder first, then the copies of Endurance by name, then the strangers by folder, so
+ * that those in one folder stand together. Git's own order follows the names of its inner
+ * folders and says nothing a reader could use.
+ */
+function byKind(a: Worktree, b: Worktree): number {
+  const rank = (worktree: Worktree): number => (worktree.isMain ? 0 : worktree.copy ? 1 : 2)
+  if (rank(a) !== rank(b)) return rank(a) - rank(b)
+  const [one, other] = rank(a) === 1 ? [a.name, b.name] : [a.folder, b.folder]
+  return one < other ? -1 : one > other ? 1 : 0
+}
+
+export const registerGitWorktrees: RegisterGitPart = ({ ipc, status }: GitContext) => {
+  /** `git status` of a large working tree takes a while: not more than two at a time. */
+  const limit = createLimit(2)
+
+  ipc.handle(gitWorktreesChannels.list, [isString], async (projectId): Promise<WorktreeListing> => {
+    const found = await status.lookup(projectId)
+    if (found.kind === 'no-repository') return { kind: 'no-repository' }
+    if (found.kind === 'git-missing') return { kind: 'error', detail: 'git wurde nicht gefunden.' }
+    if (found.kind === 'error') return { kind: 'error', detail: found.detail }
+    return readWorktrees(found.repository)
+  })
+
+  ipc.handle(
+    gitWorktreesChannels.changes,
+    [isString, isString],
+    async (projectId, folder): Promise<number | null> => {
+      const found = await status.lookup(projectId)
+      if (found.kind !== 'repository') return null
+      const read = await readWorktrees(found.repository)
+      // Only a folder that git lists for this repository: the page names nothing else.
+      if (read.kind !== 'worktrees' || !read.worktrees.some((each) => each.folder === folder)) {
+        return null
+      }
+      return limit(() => uncommittedFiles({ ...found.repository, top: folder }))
+    },
+  )
+}

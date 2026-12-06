@@ -1,0 +1,454 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch, type CSSProperties } from 'vue'
+import { allFilterId, type JiraFilter } from '../../../../shared/jira'
+import { countJiraTickets, jiraRows } from '../../../../shared/jira-tree'
+import { useJiraStore } from '../../stores/jira'
+import { useProjectsStore } from '../../stores/projects'
+import FloatingWindow from '../layout/FloatingWindow.vue'
+import JiraFilterBar from './JiraFilterBar.vue'
+import JiraFilterDialog from './JiraFilterDialog.vue'
+import JiraTree from './JiraTree.vue'
+
+/**
+ * The tickets of the Jira project of the project in front: sign-in with an API token, the key
+ * of the Jira project, and the open tickets as a tree (epic, story, subtask) that saved filters
+ * and a search box cut down. Read only.
+ */
+defineProps<{ anchor: CSSProperties }>()
+const emit = defineEmits<{ close: [] }>()
+
+const jira = useJiraStore()
+const projects = useProjectsStore()
+
+const projectId = computed(() => projects.activeId)
+const site = ref('')
+const email = ref('')
+const token = ref('')
+const keyText = ref('')
+
+onMounted(() => {
+  // The tickets of an earlier visit to this project are there at once and are fetched again.
+  if (projectId.value) void jira.open(projectId.value)
+})
+// Another project in front shows its own tickets.
+watch(projectId, (id) => {
+  if (id) void jira.open(id)
+})
+watch(
+  () => jira.projectKey,
+  (key) => (keyText.value = key ?? ''),
+  { immediate: true },
+)
+
+const rows = computed(() => jiraRows(jira.tree, new Set(jira.view.collapsed)))
+const shown = computed(() => countJiraTickets(jira.tree))
+
+/**
+ * What a filter can be made of. Statuses: all of the Jira project, then any a loaded ticket has
+ * that Jira did not list, then any a saved filter still names. Epics: those of the loaded tickets.
+ */
+const statuses = computed(() => [
+  ...new Set([
+    ...jira.projectStatuses,
+    ...(jira.list.kind === 'ready' ? jira.list.issues.map(({ status }) => status) : []),
+    ...jira.view.filters.flatMap((filter) => filter.statuses),
+  ]),
+])
+const epics = computed(() =>
+  jira.list.kind === 'ready'
+    ? jira.list.issues
+        .filter(({ kind }) => kind === 'epic')
+        .map(({ key, summary }) => ({ key, summary }))
+    : [],
+)
+
+/** The filter dialog that is open: a new filter, or one to change or rename. */
+const editing = ref<{ mode: 'create' | 'edit' | 'rename'; filter: JiraFilter | null } | null>(null)
+
+function edit(mode: 'edit' | 'rename', id: string): void {
+  const filter = jira.view.filters.find((each) => each.id === id) ?? null
+  if (filter) editing.value = { mode, filter }
+}
+
+function saveFilter(filter: JiraFilter): void {
+  editing.value = null
+  if (projectId.value) void jira.saveFilter(projectId.value, filter)
+}
+
+function useFilter(id: string): void {
+  if (projectId.value) void jira.useFilter(projectId.value, id)
+}
+
+function removeFilter(id: string): void {
+  if (projectId.value) void jira.deleteFilter(projectId.value, id)
+}
+
+function moveFilter(id: string, to: number): void {
+  if (projectId.value) void jira.moveFilter(projectId.value, id, to)
+}
+
+function fold(id: string): void {
+  if (projectId.value) void jira.toggleFold(projectId.value, id)
+}
+
+async function signIn(): Promise<void> {
+  if (!projectId.value) return
+  await jira.signIn(projectId.value, site.value, email.value, token.value)
+  if (jira.status?.signedIn) token.value = ''
+}
+
+function saveKey(): void {
+  if (projectId.value) void jira.setProjectKey(projectId.value, keyText.value)
+}
+
+function retry(): void {
+  if (projectId.value) void jira.load(projectId.value)
+}
+
+function refresh(): void {
+  if (projectId.value) void jira.refresh(projectId.value)
+}
+</script>
+
+<template>
+  <FloatingWindow
+    title="Jira"
+    testid="jira-window"
+    :anchor="anchor"
+    :width="jira.windowSize.width"
+    :height="jira.windowSize.height"
+    resizable
+    pinnable
+    :pinned="jira.windowPinned"
+    @pin="(pinned) => (jira.windowPinned = pinned)"
+    @close="emit('close')"
+    @resized="(width, height) => (jira.windowSize = { width, height })"
+  >
+    <p v-if="jira.status === null" role="status" class="note">Lädt …</p>
+
+    <form v-else-if="!jira.status.signedIn" class="signin" @submit.prevent="signIn">
+      <div class="signin-head">
+        <span class="signin-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <path d="M12 2 2 12l10 10 10-10L12 2Zm0 5.2L16.8 12 12 16.8 7.2 12 12 7.2Z" />
+          </svg>
+        </span>
+        <h3>Bei Jira anmelden</h3>
+        <p>Mit deinem Atlassian-Konto und einem API-Token. Mehr braucht es nicht.</p>
+      </div>
+
+      <label>
+        Jira-Adresse
+        <input v-model="site" type="text" placeholder="firma.atlassian.net" autocomplete="off" />
+      </label>
+      <label>
+        E-Mail
+        <input v-model="email" type="email" placeholder="name@firma.de" autocomplete="off" />
+      </label>
+      <label>
+        API-Token
+        <input v-model="token" type="password" autocomplete="off" />
+      </label>
+
+      <p v-if="jira.signInError" role="alert" class="problem">{{ jira.signInError }}</p>
+      <button type="submit" class="primary wide">Anmelden</button>
+
+      <details class="help">
+        <summary>Wo bekomme ich einen API-Token?</summary>
+        <ol>
+          <li>id.atlassian.com öffnen und anmelden.</li>
+          <li>Sicherheit → API-Token → „API-Token erstellen“.</li>
+          <li>Den Token hier einfügen.</li>
+        </ol>
+      </details>
+      <p class="safe">
+        <span aria-hidden="true">🔒</span> Der Token wird verschlüsselt im Schlüsselbund dieses Macs
+        gehalten und verlässt ihn nur Richtung Jira.
+      </p>
+    </form>
+
+    <template v-else>
+      <div class="account">
+        <span class="muted">{{ jira.status.email }} · {{ jira.status.site }}</span>
+        <span class="account-actions">
+          <button
+            type="button"
+            data-testid="jira-refresh"
+            :disabled="jira.refreshing || jira.list.kind === 'loading'"
+            @click="refresh"
+          >
+            {{ jira.refreshing ? 'Aktualisiert …' : 'Aktualisieren' }}
+          </button>
+          <button type="button" @click="jira.signOut()">Abmelden</button>
+        </span>
+      </div>
+      <p role="status" class="visually-hidden">
+        {{ jira.refreshing ? 'Tickets werden aktualisiert …' : '' }}
+      </p>
+
+      <form class="key" @submit.prevent="saveKey">
+        <label>
+          Jira-Projekt dieses Projekts
+          <input v-model="keyText" type="text" placeholder="IDE" autocomplete="off" />
+        </label>
+        <button type="submit">Übernehmen</button>
+      </form>
+      <p v-if="jira.keyError" role="alert" class="problem">{{ jira.keyError }}</p>
+
+      <p v-if="jira.list.kind === 'loading'" role="status" class="note">
+        Tickets werden geladen …
+      </p>
+      <div v-else-if="jira.list.kind === 'problem'" class="stack">
+        <p role="alert" class="problem">{{ jira.list.message }}</p>
+        <button v-if="!jira.list.needsKey" type="button" @click="retry">Erneut versuchen</button>
+      </div>
+      <p v-else-if="jira.list.kind === 'ready' && jira.list.issues.length === 0" class="note">
+        Keine offenen Tickets in {{ jira.projectKey }}.
+      </p>
+
+      <template v-else-if="jira.list.kind === 'ready'">
+        <JiraFilterBar
+          v-model:search="jira.search"
+          :filters="jira.view.filters"
+          :active-id="jira.activeFilter.id"
+          @use="useFilter"
+          @create="editing = { mode: 'create', filter: null }"
+          @edit="edit('edit', $event)"
+          @rename="edit('rename', $event)"
+          @remove="removeFilter"
+          @move="moveFilter"
+        />
+
+        <div v-if="rows.length === 0" class="stack" data-testid="jira-no-match">
+          <p class="note">Kein Ticket passt zu diesem Filter.</p>
+          <button type="button" @click="((jira.search = ''), useFilter(allFilterId))">
+            Zurück zu „Alles offen“
+          </button>
+        </div>
+        <JiraTree
+          v-else
+          :rows="rows"
+          @fold="fold"
+          @open="(key) => projectId && jira.openIssue(projectId, key)"
+        />
+
+        <JiraFilterDialog
+          v-if="editing"
+          :mode="editing.mode"
+          :filter="editing.filter"
+          :statuses="statuses"
+          :epics="epics"
+          @save="saveFilter"
+          @cancel="editing = null"
+        />
+      </template>
+    </template>
+
+    <template v-if="jira.list.kind === 'ready' && jira.list.issues.length > 0" #footer>
+      <p class="legend muted" data-testid="jira-legend">
+        {{ shown }} {{ shown === 1 ? 'Ticket' : 'Tickets' }} · E Epic · S Story · T Task · B Bug · U
+        Unteraufgabe
+      </p>
+    </template>
+  </FloatingWindow>
+</template>
+
+<style scoped>
+.signin {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 360px;
+  margin: 12px auto 0;
+}
+
+.signin-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 4px;
+  text-align: center;
+}
+
+.signin-head h3 {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.signin-head p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.signin-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--color-selection);
+  border-radius: 12px;
+  color: var(--color-accent);
+}
+
+.signin label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.signin input {
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--font-size-ui);
+}
+
+.signin input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.signin .wide {
+  width: 100%;
+  height: 32px;
+  font-size: var(--font-size-ui);
+  font-weight: 600;
+}
+
+.help {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
+.help summary {
+  cursor: pointer;
+}
+
+.help summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.help ol {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+.safe {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--color-ground);
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.form label,
+.key label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-small);
+  color: var(--color-text-secondary);
+}
+
+.form label {
+  align-self: stretch;
+}
+
+.key {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  margin: 10px 0;
+}
+
+.key label {
+  flex: 1;
+}
+
+input {
+  height: 28px;
+  padding: 0 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  color: var(--color-text);
+  font: inherit;
+}
+
+input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+button {
+  height: 26px;
+  padding: 0 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent, #fff);
+}
+
+.account {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.account-actions {
+  display: flex;
+  gap: 6px;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.note,
+.muted {
+  color: var(--color-text-muted);
+}
+
+.note {
+  margin: 0 0 8px;
+}
+
+.problem {
+  margin: 4px 0;
+  color: var(--color-error);
+}
+
+.legend {
+  margin: 0;
+  font-size: var(--font-size-small);
+}
+</style>

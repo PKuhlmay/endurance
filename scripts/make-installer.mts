@@ -1,0 +1,70 @@
+// `pnpm release`: after `pnpm build`, puts the built app in a disk image, the installer:
+// open it and drag Endurance onto the Applications folder next to it. Local, for this Mac only,
+// like the app itself: ad hoc signed, not notarized.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { builtApp, bundleId, bundleName, outputFolder, readBundleId } from './app-bundle.mts'
+
+const root = resolve(import.meta.dirname, '..')
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+  version: string
+}
+
+const volumeName = `${bundleName} ${version}`
+const image = join(outputFolder, `${bundleName}-${version}-arm64.dmg`)
+
+/** The version in the Info.plist of the app that was built: it has to be the one of the name. */
+function builtVersion(app: string): string {
+  return execFileSync(
+    'plutil',
+    ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', join(app, 'Contents', 'Info.plist')],
+    { encoding: 'utf8' },
+  ).trim()
+}
+
+if (builtVersion(builtApp) !== version) {
+  throw new Error(
+    `${builtApp} ist Version ${builtVersion(builtApp)}, package.json sagt ${version}. Zuerst „pnpm build“.`,
+  )
+}
+
+const work = mkdtempSync(join(tmpdir(), 'endurance-installer-'))
+try {
+  // What the image shows: the app, and the Applications folder to drag it to. ditto keeps the
+  // signature of the bundle.
+  const stage = join(work, 'stage')
+  mkdirSync(stage)
+  execFileSync('/usr/bin/ditto', [builtApp, join(stage, `${bundleName}.app`)])
+  symlinkSync('/Applications', join(stage, 'Applications'))
+
+  mkdirSync(outputFolder, { recursive: true })
+  rmSync(image, { force: true })
+  execFileSync(
+    '/usr/bin/hdiutil',
+    ['create', '-volname', volumeName, '-srcfolder', stage, '-fs', 'HFS+', '-format', 'UDZO', '-ov', image],
+    { stdio: 'inherit' },
+  )
+
+  // Check what was made: the image is sound, and the app in it is ours, in this version, and its
+  // signature holds.
+  execFileSync('/usr/bin/hdiutil', ['verify', image], { stdio: 'inherit' })
+  const mountPoint = join(work, 'mount')
+  mkdirSync(mountPoint)
+  execFileSync('/usr/bin/hdiutil', ['attach', image, '-readonly', '-nobrowse', '-mountpoint', mountPoint], {
+    stdio: 'ignore',
+  })
+  try {
+    const app = join(mountPoint, `${bundleName}.app`)
+    if (readBundleId(app) !== bundleId) throw new Error('Die App im Installer hat eine andere Kennung.')
+    if (builtVersion(app) !== version) throw new Error('Die App im Installer hat eine andere Version.')
+    execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' })
+  } finally {
+    execFileSync('/usr/bin/hdiutil', ['detach', mountPoint, '-force'], { stdio: 'ignore' })
+  }
+} finally {
+  rmSync(work, { recursive: true, force: true })
+}
+
+console.log(`\nInstaller: ${image}`)

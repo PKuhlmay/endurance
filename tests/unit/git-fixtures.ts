@@ -1,0 +1,155 @@
+// What the unit tests of the git domain share: real repositories in a temporary folder, with
+// nothing of the user's Git configuration.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { vi } from 'vitest'
+import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
+import { createProjectRegistry } from '../../src/main/projects/registry'
+import type { DiscardQuestion } from '../../src/main/git/discard'
+import { registerGitHandlers, type GitDependencies } from '../../src/main/git/service'
+import { gitChannels, type DiscardResult, type GitStatus } from '../../src/shared/git'
+import type { Project } from '../../src/shared/projects'
+
+export interface Sandbox {
+  /** A folder of its own, removed by `dispose`. */
+  base: string
+  /** An environment without the user's Git configuration. */
+  env: Record<string, string>
+  /** Runs git in `folder` and returns what it printed, without the last line break. */
+  git(folder: string, ...args: string[]): string
+  /** An empty folder below `base`. */
+  folder(...parts: string[]): string
+  /** Writes a file, with its folders. */
+  write(path: string, content: string): string
+  /** A new repository with one commit of these files, or without a commit if there are none. */
+  repository(name: string, files?: Record<string, string>): string
+  dispose(): void
+}
+
+export function createSandbox(): Sandbox {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-git-')))
+  const home = join(base, 'home')
+  mkdirSync(home)
+  const env: Record<string, string> = {
+    PATH: process.env.PATH ?? '',
+    HOME: home,
+    // Homebrew's git is translated, and picks the system language even without LANG.
+    LC_ALL: 'C',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_AUTHOR_NAME: 'Test',
+    GIT_AUTHOR_EMAIL: 'test@example.invalid',
+    GIT_COMMITTER_NAME: 'Test',
+    GIT_COMMITTER_EMAIL: 'test@example.invalid',
+  }
+  const git = (folder: string, ...args: string[]): string =>
+    execFileSync('git', ['-C', folder, ...args], {
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).replace(/\n$/, '')
+  const folder = (...parts: string[]): string => {
+    const path = join(base, ...parts)
+    mkdirSync(path, { recursive: true })
+    return path
+  }
+  const write = (path: string, content: string): string => {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, content)
+    return path
+  }
+  const repository = (name: string, files: Record<string, string> = {}): string => {
+    const root = folder(name)
+    git(root, 'init', '--quiet', '--initial-branch=main')
+    for (const [path, content] of Object.entries(files)) write(join(root, path), content)
+    if (Object.keys(files).length > 0) {
+      git(root, 'add', '--all')
+      git(root, 'commit', '--quiet', '--message=init')
+    }
+    return root
+  }
+  return {
+    base,
+    env,
+    git,
+    folder,
+    write,
+    repository,
+    dispose: () => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }),
+  }
+}
+
+type Handler = (...args: unknown[]) => unknown
+
+/** The git domain as the app registers it, with a stand-in for the user and the Trash. */
+export function createGitApp(sandbox: Sandbox, overrides: Partial<GitDependencies> = {}) {
+  const handlers = new Map<string, { guards: Guard<unknown>[]; handler: Handler }>()
+  const ipc: IpcRegistrar = {
+    handle: (channel, guards, handler) => {
+      handlers.set(channel, {
+        guards: guards as Guard<unknown>[],
+        handler: handler as unknown as Handler,
+      })
+    },
+    on: () => {},
+  }
+  const projects = createProjectRegistry()
+  const send = vi.fn<(channel: string, payload: unknown) => void>()
+  const trash = sandbox.folder('trash')
+  /** What went into the stand-in for the Trash: the path it had. */
+  const trashed: string[] = []
+  /** What was shown in the Finder. */
+  const shown: string[] = []
+  const asked: DiscardQuestion[] = []
+  const answers = { confirm: true }
+  const { git, dispose } = registerGitHandlers(
+    { ipc, projects, send, window: () => null },
+    {
+      environment: async () => sandbox.env,
+      confirm: async (question) => {
+        asked.push(question)
+        return answers.confirm
+      },
+      trashItem: async (path) => {
+        const { renameSync } = await import('node:fs')
+        renameSync(path, join(trash, `${trashed.length}`))
+        trashed.push(path)
+      },
+      showInFinder: (path) => void shown.push(path),
+      watchTree: () => ({ close: () => {} }),
+      ...overrides,
+    },
+  )
+
+  async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
+    const entry = handlers.get(channel)
+    if (!entry) throw new Error(`No handler: ${channel}`)
+    const valid =
+      args.length === entry.guards.length && entry.guards.every((guard, i) => guard(args[i]))
+    if (!valid) throw new Error(`Invalid arguments: ${channel}`)
+    return entry.handler(...args)
+  }
+
+  return {
+    git,
+    dispose,
+    projects,
+    send,
+    handlers,
+    asked,
+    answers,
+    trashed,
+    shown,
+    /** The content of the n-th entry of the stand-in for the Trash. */
+    trashFile: (index: number): string => join(trash, `${index}`),
+    open: (folder: string): Promise<Project> => projects.open(folder),
+    status: (project: Project) => invoke(gitChannels.status, project.id) as Promise<GitStatus>,
+    discard: (project: Project, path: string) =>
+      invoke(gitChannels.discard, project.id, path) as Promise<DiscardResult>,
+    invoke,
+  }
+}
+
+export type GitApp = ReturnType<typeof createGitApp>

@@ -1,0 +1,214 @@
+/**
+ * Xcode projects (`.xcodeproj`) for the Swift server (IDE-47). sourcekit-lsp only knows Swift
+ * packages. For an Xcode project it needs a build server that tells it the compiler flags of the
+ * files: xcode-build-server (Homebrew, `brew install xcode-build-server`). It is configured by a
+ * `buildServer.json` in the folder of the project, which sourcekit-lsp finds by itself, and it
+ * reads the flags from the logs that a build of the scheme wrote into DerivedData. Endurance does
+ * not build: it notices that a build is done and starts sourcekit-lsp again, which does not see
+ * a build that is made while it runs.
+ */
+import { accessSync, constants, readFileSync, statSync } from 'node:fs'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { LanguageSetupError, type Prepared } from './prepare'
+import type { RunTool } from './swift'
+
+export interface XcodeProject {
+  /** The folder with the `.xcodeproj`; `buildServer.json` goes here. */
+  folder: string
+  /** The name of the `.xcodeproj` folder. */
+  project: string
+}
+
+type Env = Readonly<Record<string, string | undefined>>
+
+export const buildServerFile = 'buildServer.json'
+const buildServerTool = 'xcode-build-server'
+
+export const noBuildNotice = 'Kein Build gefunden: einmal in Xcode oder mit xcodebuild bauen'
+export const missingToolNotice =
+  'xcode-build-server fehlt: in einem Terminal "brew install xcode-build-server" ausführen, dann das Projekt neu öffnen'
+
+/** Listing schemes and writing the configuration may resolve packages, which can take a while. */
+const toolTimeoutMs = 60_000
+
+/** The first executable file with this name in the `PATH` of `env`, or null. */
+export function findOnPath(name: string, env: Env): string | null {
+  for (const folder of (env.PATH ?? '').split(delimiter)) {
+    if (folder === '') continue
+    const file = join(folder, name)
+    try {
+      if (!statSync(file).isFile()) continue
+      accessSync(file, constants.X_OK)
+      return file
+    } catch {
+      // Not here.
+    }
+  }
+  return null
+}
+
+/**
+ * The scheme that buildServer.json is written for: the one that is named like the project, else
+ * the first of the list (that is the order of `xcodebuild -list`, alphabetical). The build
+ * server reads the build of this scheme only, so an app that builds another scheme than this one
+ * is rebound by deleting `buildServer.json`. Null if there is none.
+ */
+export function pickScheme(schemes: string[], projectName: string): string | null {
+  return schemes.find((scheme) => scheme === projectName) ?? schemes[0] ?? null
+}
+
+/** The folder of DerivedData that buildServer.json binds to, or null if it names none. */
+export function buildRootOf(json: string): string | null {
+  try {
+    const { build_root: root } = JSON.parse(json) as { build_root?: unknown }
+    return typeof root === 'string' && root !== '' ? root : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A mark that changes with every build: when the log index of the builds was written last (a
+ * build, whether from Xcode or `xcodebuild`, writes its log and this index when it is done, not
+ * before: measured). Null if no build has been made in that folder.
+ */
+export async function buildState(buildRoot: string): Promise<string | null> {
+  try {
+    const { mtimeMs, size } = await stat(join(buildRoot, 'Logs', 'Build', 'LogStoreManifest.plist'))
+    return `${mtimeMs}:${size}`
+  } catch {
+    return null
+  }
+}
+
+const exists = (file: string): boolean => {
+  try {
+    return statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Keeps `buildServer.json` out of git without touching a file of the project: its line goes into
+ * `.git/info/exclude`, which is only on this machine and never committed (a worktree shares the
+ * one of its repository). The file has absolute paths of this machine and one scheme in it.
+ * Resolves with whether a line was added: not for a folder outside of a repository, one that git
+ * ignores already, or one with the line.
+ */
+export async function excludeFromGit(folder: string, env: Env, run: RunTool): Promise<boolean> {
+  const git = '/usr/bin/git'
+  const options = { cwd: folder }
+  let prefix: string
+  let excludeFile: string
+  try {
+    const lines = (await run(git, ['rev-parse', '--show-prefix', '--git-path', 'info/exclude'], env, options)).split('\n')
+    prefix = lines[0] ?? ''
+    excludeFile = resolve(folder, lines[1] ?? '')
+    if (lines[1] === undefined || lines[1] === '') return false
+  } catch {
+    return false
+  }
+  try {
+    await run(git, ['check-ignore', '--quiet', '--', buildServerFile], env, options)
+    return false
+  } catch {
+    // Exit 1: not ignored yet.
+  }
+  const line = `/${prefix}${buildServerFile}`
+  const before = await readFile(excludeFile, 'utf8').catch(() => '')
+  if (before.split('\n').includes(line)) return false
+  await mkdir(dirname(excludeFile), { recursive: true })
+  await writeFile(excludeFile, `${before}${before === '' || before.endsWith('\n') ? '' : '\n'}${line}\n`)
+  return true
+}
+
+/** The schemes of `xcodebuild -list -json`: the shared ones and those that Xcode makes on its own. */
+async function listSchemes(project: XcodeProject, env: Env, run: RunTool): Promise<string[]> {
+  let output: string
+  try {
+    output = await run('/usr/bin/xcodebuild', ['-list', '-json', '-project', project.project], env, {
+      cwd: project.folder,
+      timeoutMs: toolTimeoutMs,
+    })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new LanguageSetupError(
+      `xcodebuild -list failed in ${project.folder}: ${reason}`,
+      'xcodebuild kann die Schemes des Xcode-Projekts nicht lesen',
+    )
+  }
+  try {
+    // Package resolution may print before the JSON.
+    const json = output.slice(output.indexOf('{'), output.lastIndexOf('}') + 1)
+    const { project: listed } = JSON.parse(json) as { project?: { schemes?: unknown } }
+    const schemes = Array.isArray(listed?.schemes) ? listed.schemes : []
+    return schemes.filter((scheme): scheme is string => typeof scheme === 'string')
+  } catch {
+    throw new LanguageSetupError(
+      `xcodebuild -list printed no JSON in ${project.folder}`,
+      'xcodebuild kann die Schemes des Xcode-Projekts nicht lesen',
+    )
+  }
+}
+
+/** What the server needs to know from the build state: whether there is one, and what to watch. */
+function buildWatch(buildRoot: string, initial: string | null): Prepared {
+  return {
+    notice: initial === null ? noBuildNotice : null,
+    watch: {
+      initial,
+      read: () => buildState(buildRoot),
+      noticeFor: (state) => (state === null ? noBuildNotice : null),
+    },
+  }
+}
+
+/**
+ * Makes an Xcode project ready for sourcekit-lsp. A `buildServer.json` in the folder of the
+ * project is used as it is (it may be the user's own, or from an earlier run). Without one,
+ * xcode-build-server is looked for in the PATH of the user and asked to write it, for the scheme
+ * of `pickScheme`; the app never installs anything. Throws `LanguageSetupError` if that is not
+ * possible, with a sentence for the status bar. The result says whether there is a build yet
+ * (without one every `import` of the project is `No such module`) and how to notice one.
+ */
+export async function prepareXcodeProject(project: XcodeProject, env: Env, run: RunTool): Promise<Prepared> {
+  const file = join(project.folder, buildServerFile)
+  if (!exists(file)) {
+    const tool = findOnPath(buildServerTool, env)
+    if (tool === null) {
+      throw new LanguageSetupError(`${buildServerTool} is not in the PATH`, missingToolNotice)
+    }
+    const projectName = project.project.replace(/\.xcodeproj$/, '')
+    const scheme = pickScheme(await listSchemes(project, env, run), projectName)
+    if (scheme === null) {
+      throw new LanguageSetupError(
+        `${project.project} has no scheme`,
+        'Das Xcode-Projekt hat kein Scheme: in Xcode eines anlegen und teilen',
+      )
+    }
+    try {
+      // `tool` is absolute: the file it writes into buildServer.json to start itself again.
+      await run(tool, ['config', '-project', project.project, '-scheme', scheme], env, {
+        cwd: project.folder,
+        timeoutMs: toolTimeoutMs,
+      })
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new LanguageSetupError(
+        `${buildServerTool} config failed in ${project.folder}: ${reason}`,
+        'buildServer.json konnte nicht erzeugt werden: Gründe stehen im Log',
+      )
+    }
+    if (!exists(file)) {
+      throw new LanguageSetupError(
+        `${buildServerTool} config wrote no ${buildServerFile} in ${project.folder}`,
+        'buildServer.json konnte nicht erzeugt werden: Gründe stehen im Log',
+      )
+    }
+    await excludeFromGit(project.folder, env, run).catch(() => false)
+  }
+  const buildRoot = buildRootOf(readFileSync(file, 'utf8'))
+  return buildRoot === null ? { notice: null } : buildWatch(buildRoot, await buildState(buildRoot))
+}

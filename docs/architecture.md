@@ -1,0 +1,3106 @@
+# Architecture
+
+Three parts, as Electron splits them: the main process (`src/main`) does everything that touches
+the system, the preload script (`src/preload`) is the bridge, and the UI (`src/renderer`) is a
+sandboxed web page.
+
+## Domains
+
+Each domain (`projects`, `start`, `files`, `editor`, `search`, `state`, `terminal`, `claude`,
+`git`, `jira`, `language`) has its own files, so that parallel tickets stay out of each other's way. `app` (facts about the
+running application) is the smallest complete example.
+
+| Place | Content | `app` example |
+|---|---|---|
+| `src/shared/<domain>.ts` | Channel names, data types, the `<Domain>Api` interface | `appChannels`, `AppInfo`, `AppApi` |
+| `src/main/<domain>/` | Logic and `register<Domain>Ipc(ipc, ...)` | `registerAppIpc` |
+| `src/preload/<domain>.ts` | `<domain>Bridge: <Domain>Api` | `appBridge` |
+| `src/renderer/src/stores/<domain>.ts` | Pinia store, the only caller of the bridge | `useAppStore` |
+| `src/renderer/src/components/<area>/` | Vue components | `app/AppInfo.vue` |
+| `tests/unit/<domain>.test.ts`, `tests/e2e/<domain>.spec.ts` | Tests | `app.test.ts`, `app.spec.ts` |
+
+A new domain adds one line to each collection point (plus its import), in alphabetical order
+after `app` and `projects`:
+
+- `src/main/register-domains.ts`
+- `src/shared/bridge.ts` (`EnduranceApi`)
+- `src/preload/index.ts`
+- `src/renderer/src/App.vue`, if it takes a place in the window
+
+When two branches add their lines in the same place, keep both. `files`, `editor` and `start` are
+registered already, as empty stubs (see "Work in parallel").
+
+In the main process, a domain is a `RegisterDomain` (`src/main/domain.ts`). It gets the
+`MainContext` and takes what it needs: `ipc`, `send` (events to the UI), `projects` (the
+registry below) and `window()` (for native dialogs). A domain that needs more of this does not
+have to touch a collection point.
+
+## Window layout
+
+`components/layout/WorkbenchLayout.vue` is the frame of the "Werkbank" design. Each area is a
+named slot; its fallback is the German placeholder. A domain takes an area with one line in
+`App.vue`:
+
+```vue
+<template #files><FileTree /></template>
+```
+
+| Slot | Place | Filled by |
+|---|---|---|
+| `project-tabs` | Title bar, right of the window buttons | `projects/ProjectTabs.vue` |
+| `title-search` | Title bar, right end; empty without a placeholder | `search/QuickOpen.vue` |
+| `tool-rail` | 44 px rail at the left | `layout/ToolRail.vue`: files, search, usages (IDE-39), problems (IDE-42) |
+| `files` | Left column, takes the free height | `layout/LeftColumn.vue`, one per project: file tree, search, usages or problem list |
+| `changes` | Bottom of the left column, as high as its content, at most 60 % | `git/ChangesPane.vue`, for the project in front (IDE-31) |
+| `editor` | Middle column above the bottom pane | `editor/EditorPane.vue`, one per project (IDE-20) |
+| `terminal` | Bottom pane, left half | `terminal/TerminalPane.vue`, one per project |
+| `git-log` | Bottom pane, right half | `git/GitLogPane.vue`, empty until IDE-37 |
+| `claude` | Right column | `claude/ClaudePane.vue`, one per project (IDE-25) |
+| `status-start`, `status-end` | Status bar, left and right | several |
+
+The project search, the list of usages and the problem list have no area of their own in the
+design. They take the place of the file tree: `LeftColumn` holds all of them and shows one, as
+the tool rail says (⌥F7 in the editor shows the usages). Which one (`LeftView` in
+`stores/search.ts`) is kept per project. A new view is a new value there, a button in
+`ToolRail.vue` that calls `search.showView` and a `div.view` in `LeftColumn.vue`.
+
+Floating windows (the Claude session list in the status bar, IDE-67; the Jira window, IDE-66)
+are not an area of the layout: `layout/FloatingWindow.vue` is a modal `<dialog>` with a title,
+a close button and a slot. It lies above the workbench without changing any size, closes with
+Escape, the close button or a click outside, and gives the focus back. The parent places it
+with `anchor` and mounts it with `v-if`. The dialog is teleported to `<body>`.
+
+- **A click outside** is a `mousedown` on the dialog itself whose point lies outside its
+  rectangle (`isOutside` in `modal.ts`): the browser's resize handle and the border have the
+  dialog as `target` too, and must not close it (IDE-80).
+- **`pinnable`** (IDE-82, only the Jira window passes it) adds a pin to the head. The parent keeps
+  `pinned` (the Jira store, in memory like the window size) and hears `pin`. Pinned, the dialog is
+  opened with `show()`: nothing is dimmed or blocked, a click outside does nothing, `z-index`
+  keeps it over the areas, and Escape closes it only with the focus inside it (`onEscape`;
+  `isInnermost` leaves the Escape of a dialog inside of it alone). The switch is `close()` and
+  `show()`/`showModal()` on the same element; its `close` event arrives when the dialog is open
+  again, which `isCloseOf` takes for old news, so `close` is not emitted and the parent keeps it.
+
+What a component in a slot has to know:
+
+- It replaces the whole area, header included. `style.css` has the header strip:
+  `.panel-header`, with `--bar` (own background and line) and `--compact` (32 px instead of
+  36 px). Editor and Claude use a bar for their tabs, terminal and git log a compact bar.
+- The area boxes clip their content, so the component scrolls what can grow. `files`,
+  `editor`, `terminal`, `git-log` and `claude` are flex columns: use `flex: 1` and
+  `min-height: 0` to fill them. `changes` is a flex column too: what has `min-height: 0` in it
+  can scroll a part of its own (the list of changed files does), and the area scrolls as a
+  whole if the rest does not fit.
+- Status bar items are plain inline elements in a flex row with an 18 px gap. Several go into
+  the same template.
+- The title bar moves the window. Links, buttons, form fields, elements with `tabindex` and
+  the roles `button` and `tab` stay clickable. Anything else that reacts to the mouse needs
+  `-webkit-app-region: no-drag`. Items sit at the bottom edge (36 px tabs in the design);
+  others need `align-self: center`. A strip of at least 48 px stays free, to drag the window by.
+- The project tabs take the room that is left. They shrink to 112 px each, then their strip
+  scrolls: by trackpad, by mouse wheel and with the keyboard, and the active tab is kept in
+  sight. "+" stays outside of the strip.
+
+Design values (colors, fonts, fixed sizes) are CSS custom properties in `styles/tokens.css`.
+Use them instead of repeating a value. The copies outside are the window background
+(`windowBackground` in `main/window/appearance.ts`) and the colors of xterm.js
+(`terminal/theme.ts`), which cannot read custom properties. IBM Plex Sans (400, 500, 600) and
+Mono (400, 500) come from `@fontsource` packages, without italics; their licenses ship from
+`public/licenses/`.
+
+#### Light and dark (IDE-57)
+
+`tokens.css` holds the light palette in `:root` and the dark one, neutral gray with a lighter
+accent, in `@media (prefers-color-scheme: dark)` under the same names. A new color token gets a
+value in both (`tests/unit/appearance.test.ts` fails otherwise, and checks the contrast of the
+dark ones: 4.5 to 1 for text). Shadows and the shade behind a dialog are tokens too
+(`--shadow-popup`, `--shadow-menu`, `--shadow-tooltip`, `--color-scrim`, `--color-scrim-soft`),
+because they are dark in the dark palette. `style.css` says `color-scheme: light dark`, so that
+scrollbars and form controls follow.
+
+The page never learns the choice. The main process sets `nativeTheme.themeSource` and
+Electron makes `prefers-color-scheme` say it, so the system and the menu come out the same way.
+The menu "Darstellung > Erscheinungsbild" (`main/editor/menu.ts`) offers Automatisch (the
+system, the default), Hell and Dunkel as radio items, `appearance-system|light|dark`. The choice
+is kept in `appearance.json` in the data folder (`{ "appearance": "dark" }`), read before the
+window is made, so that it does not flash in the wrong color: `backgroundColor` of the window
+is `windowBackground(nativeTheme.shouldUseDarkColors)`, and follows on `nativeTheme`
+`updated`. The terminal listens to the media query (`xterm-display.ts`) and sets the xterm.js
+theme (`lightTerminalTheme`, `darkTerminalTheme`); the editor (`editor/theme.ts`) only uses
+tokens and needs nothing. Both have to say what applies, so a test run is always light
+(`hiddenTestRun`, whatever the system is set to).
+
+Tests: a window that is never shown does not pass a change of `nativeTheme` on to its page, so
+`tests/e2e/appearance.spec.ts` tests the two halves apart: the menu, the file and the window's
+color through the main process, and the page through `page.emulateMedia({ colorScheme })`. The
+terminal draws on a canvas, so it notes the ground of its theme in `data-ground`.
+
+### Pane sizes
+
+`stores/layout.ts` holds the widths of the side columns and the height of the bottom pane.
+
+- `preferred` is what the user chose, and what is kept across restarts (see "State"). It is
+  safe to assign any finite numbers; the limits are applied when reading.
+- `sizes` is what is drawn: `preferred` within the limits and the room there is. A small
+  window narrows the panes without changing `preferred`.
+
+| Pane | Minimum | Default | Maximum |
+|---|---|---|---|
+| left | 180 | 250 | 480 |
+| right | 280 | 380 | the room of the window |
+| bottom | 120 | 250 | 600 |
+
+The right column (Claude, with the cockpit beside it) has no fixed maximum. Dragging it wider
+takes the room from the left column, down to the left one's minimum; `resize` stores that
+narrower left width in `preferred`.
+
+The editor column keeps at least 360 px of width and the editor 160 px of height. The minimum
+window size (960 x 600) leaves room for all of that. A change to these limits, to the rail
+width or to the heights of title and status bar has to keep it that way. Page zoom shrinks the
+room further and is not covered by this.
+
+`PaneSeparator.vue` is the line that resizes a pane: drag it, or focus it and use the arrow
+keys (10 px, with Shift 50 px), Home and End.
+
+## Projects
+
+Each project tab is one open folder with its own workspace. While no project is open, the window
+shows `components/start/StartScreen.vue` instead of the workbench. With projects open, the
+button next to "+" shows the same screen over the workbench, see "Start screen" under "Domain
+interfaces".
+
+```ts
+interface Project {
+  id: string // derived from root: 16 hex digits, the same after a restart
+  root: string // absolute, links resolved, in the spelling on disk
+  name: string // name of the folder
+}
+```
+
+The main process owns the set of open projects (`src/main/projects/registry.ts`), the UI mirrors
+it. After a reload of the page, the UI gets the same projects again from `list()`, with what
+the `state` domain keeps about them (see "State"). Anything else the UI knows about a project is
+gone then. A folder that is open
+already is not opened twice, however it is reached (link, other spelling, firmlink); its tab
+comes to the front. A folder that is renamed while open keeps its old, now broken tab; its new
+name opens as another project.
+
+| Registry (main) | |
+|---|---|
+| `list()` | Open projects, in the order opened |
+| `open(folder)` | Grants access and opens. Only for a folder that the user chose, or that the main process created for the user. **Never with a path from the UI** |
+| `allow(root)` | Lets the UI open `root` later with `openPath`. Same rule as `open`. Takes a `Project.root`, and does not resolve it again |
+| `openAllowed(path)` | Behind `openPath`: only for what `allow` was given |
+| `close(id)` | Ends the access |
+| `resolvePath(id, path)`, `resolveEntry(id, path)` | The check for file access, below |
+| `onDidOpen(listener)`, `onDidClose(listener)` | `onDidClose` is where a domain stops the project's watchers, terminals, servers. Neither fires when the app quits |
+
+The UI's side of the bridge, `window.endurance.projects`: `list`, `openDialog`, `openPath`,
+`close`. Only `stores/projects.ts` calls it.
+
+### Who can grant access to a folder
+
+An open project is access to everything below its folder, so the UI cannot name a new one:
+
+- `openDialog()` takes no argument. The main process shows the native dialog, without a start
+  folder from the UI, and opens what the user confirms there.
+- `openPath(path)` only opens what the main process has allowed with `allow`. The callers are
+  the `start` domain, for the recent projects, and the `state` domain, for the projects of the
+  last run. Without that, a folder that was merely open before is not allowed.
+- A domain that creates a folder for the user (clone, new project) calls `open` itself and
+  returns the `Project`; the UI passes it to `store.show([project])`.
+- The `claude` domain opens the copy that a session works in. The UI names the session; the
+  folder is checked on disk first (see "Copies"), then opened with `allow` and `openAllowed`.
+- Whoever fills `allow` from a saved list has to keep that list in the main process: written
+  only there, from projects that were opened (`onDidOpen`). The UI may ask to remove an entry,
+  never to add one.
+
+Limits:
+
+- The UI can make the dialog appear at any time. Access still needs the user's confirmation.
+- Whatever the user confirms is granted, also `/` or the home folder. There is no block list.
+- The UI can open any allowed folder without a further question.
+- A project that contains the app's data folder (for example the home folder) lets file
+  functions reach that folder, the saved lists of projects included (`recent-projects.json`,
+  `state.json`).
+- All of this protects the file functions of the bridge against mistakes and against a page that
+  misbehaves. The UI can type into a shell (see "Terminal"), so a taken-over page can do
+  whatever the user can. Keeping foreign content out of the page (CSP, no remote content,
+  sanitized Markdown) stays the real defense.
+
+### Checking paths
+
+**All file access on behalf of the UI goes through the registry.** Every such IPC call takes a
+project id and an absolute path, and the main process then uses **the returned path**, never the
+given one.
+
+| Use | For | A link as last part |
+|---|---|---|
+| `await projects.resolvePath(id, path)` | Reading, writing, listing, watching, a working folder | is followed; the target has to be inside |
+| `await projects.resolveEntry(id, path)` | Creating, renaming, deleting an entry (rename: both paths) | stays a link, so the link is renamed or deleted, not its target. The root itself is rejected |
+
+Both reject if the project is not open, or the path is outside of its root, also if it is inside
+another open project. The pure functions are in `src/main/projects/paths.ts`:
+
+- Nothing compares strings. A path is inside if one of the folders on its real way up has the
+  device and inode that the root had when it was opened. That settles prefixes (`/a/bc` is not
+  in `/a/b`), case, Unicode normalization and firmlinks as the file system sees them. If
+  another folder or a link takes the root's place, access ends until the user opens it again.
+- Only clean absolute paths: no `.` or `..` parts, no doubled or trailing slash, no NUL. Behind
+  a link, `..` means something else to the file system than to string handling.
+- A missing file (also in missing folders) is judged by the real location of the nearest
+  existing folder. A link that leads nowhere is rejected, because writing to it would create
+  its target. So are loops, files used as folders and unreadable folders.
+- The returned path can differ from the given one (links, case). Do I/O with it. In the UI,
+  keep using the path built from `project.root`.
+- Not covered: something that changes the file system between the check and the use, and hard
+  links to files outside.
+
+## Projects in the UI
+
+`stores/projects.ts` (`useProjectsStore`):
+
+| Member | |
+|---|---|
+| `projects`, `activeId`, `active` | Read only. Tab order never changes |
+| `loaded` | Whether `list()` has answered |
+| `error` | The last failure, in German; the start screen and the status bar show it |
+| `activate(id)`, `find(id)` | |
+| `openFromDialog()` | The native dialog; the first chosen project comes to the front. Resolves to whether one was opened |
+| `openPaths(paths)` | Opens allowed folders as tabs, shows the first, returns the paths that failed |
+| `show(projects)` | For projects that the main process opened in another call |
+| `close(id)` | Asks the guards; resolves to whether the tab closed |
+| `registerCloseGuard(guard)` | `(project) => boolean \| Promise<boolean>`; returns the way to remove it |
+| `onDidClose(listener)` | Cleanup; for state per project use `createProjectStates` |
+
+**Closing** a tab: the guards are asked one after the other and the first `false` (or error) keeps
+the project open. A guard that wants to ask the user may `activate` the project first, and has to
+resolve in every case: until then, further requests to close that project get the same answer.
+Then the tab goes, the state of the project is dropped, and last the main process ends the
+access. Calls that the cleanup sends therefore still reach an open project. Guards only cover
+closing a tab. **Quitting, closing the window and reloading do not ask them**; unsaved text is
+protected there by the page's `beforeunload`, see "Editor".
+
+### State per project
+
+State that belongs to a project hangs on its id:
+
+```ts
+export const useFilesStore = defineStore('files', () => {
+  const states = createProjectStates((project) => {
+    const state = reactive({ expanded: new Set<string>() })
+    onScopeDispose(() => { /* stop watching project.id */ })
+    return state
+  })
+  return { stateOf: states.of }
+})
+```
+
+- Call `createProjectStates` (`stores/project-state.ts`) once, in the setup of a Pinia store.
+- `of(id)` creates the state on first use and is `undefined` for a project that is not open.
+- It survives switching tabs. On close, its effect scope stops (watchers, computeds,
+  `onScopeDispose`). Closing and opening again starts over, with the same id.
+- After an `await`, ask `of(id)` again, or compare it with the object held before: the project
+  may be closed, or closed and opened again.
+- Events from the main process are handled in the store, not in a component: the view of a
+  project may not be mounted.
+
+### Views per project
+
+`components/projects/ProjectViews.vue` gives an area one view per project:
+
+```vue
+<template #files>
+  <ProjectViews v-slot="{ project, active }">
+    <FilesPane :project="project" :active="active" />
+  </ProjectViews>
+</template>
+```
+
+- Switching only changes which view is visible. DOM, component state, scroll positions and what
+  runs inside stay.
+- A view mounts when its project first comes to the front, and unmounts when it closes. So it
+  renders from the state in the store; it must not depend on having seen earlier events.
+- Its `project` prop never changes. It may keep `stateOf(project.id)` from its setup; that
+  object stays valid for the life of the view.
+- Hidden views are `visibility: hidden` and `inert`: they keep their full size and follow when
+  panes are resized, so xterm.js and CodeMirror can measure. Do not set `visibility: visible`
+  inside a view. Hiding takes the focus away; use `active` to give it back, and to skip global
+  shortcuts and costly updates while hidden.
+- It is for areas that fill their box (`files`, `editor`, `terminal`, `claude`). `changes` is
+  as high as its content and would take the height of the highest view; show it for
+  `projects.active` instead, as for status bar items.
+
+### Opening a file in the editor
+
+The file tree asks the editor for a file with one call:
+
+```ts
+useEditorStore().openFile(projectId, absolutePath)
+const state = useEditorStore().stateOf(projectId) // { openPaths, activePath } | undefined
+```
+
+Quick open and the search use `showFile(projectId, absolutePath, position?)` instead, which
+also puts the cursor into the editor, at `{ line, column, length }` if given (counted from 1,
+in the positions of the editor). The file is read again before the editor goes there.
+
+With either call, the file gets a tab, or its tab becomes the active one. The project in front
+does not change. Ignored for a project that is not open. `absolutePath` is built from
+`project.root` and the names below it, so that one file has one tab (a file reached through a
+link inside the project counts as another path). The editor does not check the path itself;
+that happens when it asks the main process for the content.
+
+Nobody has to tell the editor that a file was deleted or changed on disk, it notices by itself.
+A rename in the app is the exception, see "Renames in the tree" under "Editor".
+
+## Work in parallel: IDE-16/17, IDE-19, IDE-20
+
+The registrations of all three are in place, so none of them has to edit `register-domains.ts`,
+`bridge.ts`, `preload/index.ts`, `tsconfig*`, or the E2E tests of the window and the layout.
+
+| | IDE-16 + IDE-17 (start screen) | IDE-19 (file tree) | IDE-20 (editor) |
+|---|---|---|---|
+| Fill (exists) | `shared/start.ts`, `main/start/index.ts`, `preload/start.ts`, `components/start/StartScreen.vue` | `shared/files.ts`, `main/files/index.ts`, `preload/files.ts`, `components/files/FilesPane.vue` | `shared/editor.ts`, `main/editor/index.ts`, `preload/editor.ts`, `components/editor/EditorPane.vue`, `stores/editor.ts` |
+| Create | `stores/start.ts`, more in `main/start/`, `components/start/` | `stores/files.ts`, more in `main/files/`, `components/files/` | more in `main/editor/`, `components/editor/` |
+| Tests to create | `tests/unit/start.test.ts`, `tests/e2e/start.spec.ts` | `tests/unit/files.test.ts`, `tests/e2e/files.spec.ts` | extend `tests/unit/editor.test.ts`, `tests/e2e/editor.spec.ts` |
+| Shared files | one assertion in `tests/e2e/projects.spec.ts` | none | `App.vue` for status bar items; `main/index.ts` for quit handling or the app menu |
+
+(Paths of the first two rows are below `src/` and `src/renderer/src/`.)
+
+Files that any of them may have to touch: `package.json` and `pnpm-lock.yaml` for new packages
+(on a conflict keep both entries in `package.json`, then let `pnpm install` rewrite the lock
+file), `styles/tokens.css` (keep both), `tests/e2e/harness.ts` (prefer helpers in the own spec
+file) and this document (each ticket adds its own section at the end of "Domain interfaces").
+
+- **Start screen.** Replace the content of `StartScreen.vue`. Keep `data-testid="start-screen"`,
+  a button named "Ordner öffnen …" that calls `openFromDialog()` (the E2E harness uses it),
+  `projects.error` as `role="alert"`, and a draggable header of `--titlebar-height` that leaves
+  room for the window buttons. The assertion to adapt is the text "Noch kein Projekt geöffnet."
+  in `projects.spec.ts`, if that text goes. Recent projects: see "Who can grant access". Open
+  several with `openPaths(roots)`. Clone and new project: the main process lets the user choose
+  the place, creates the folder, calls `open` and returns the `Project` for `show`. For
+  `git clone`, use `getUserEnvironment()`, put `--` before the URL, refuse URLs that name a
+  remote helper (`ext::…`), and build the folder name without path separators.
+- **File tree.** Every call takes `projectId` and a path, checked as under "Checking paths".
+  Stop watchers in `projects.onDidClose` (main). Report changes with `send` and `subscribe`,
+  with the `projectId` in the payload. Open files with `openFile`.
+- **Editor.** Keep the signature and behavior of `openFile`; extend `EditorState` freely.
+  Register the close guard in the setup of the editor store. Read and write through
+  `resolvePath`.
+
+## Domain interfaces
+
+One section per domain that others build on.
+
+### Start screen (`start`)
+
+**Recent projects** are the file `recent-projects.json` in the app's data folder: at most 50,
+the latest first, each with `root` and the time it was last opened. The main process reads it
+once at start and is the only writer; it adds every project on `projects.onDidOpen` and calls
+`allow` for what is on the list. The file is replaced as a whole (write, then rename). A missing
+or broken file is an empty list. An entry whose folder is gone, or is reached through a link
+now, stays on the list as `exists: false` until the user removes it.
+
+| `window.endurance.start` | |
+|---|---|
+| `listRecent()` | The list, with a path to show and `exists` |
+| `recentBranches()` | Branch (or short commit id) by root. Separate, so the list does not wait for git |
+| `removeRecent(root)` | Takes an entry off the list |
+| `chooseCloneFolder()` | Native dialog for the folder to clone into; returns it for display |
+| `clone(address, folderName)`, `cancelClone()`, `onCloneProgress` | One clone at a time into a new folder below the chosen one |
+| `createProject()` | Native save dialog, then the folder and `git init` |
+
+An entry that was removed stays allowed until the app quits, because the registry has no way to
+take an allowance back.
+
+`components/start/ProjectChooser.vue` (used in `ProjectTabs.vue`) shows `StartScreen.vue` in a
+modal `<dialog>` over the workbench. `StartScreen` emits `opened` whenever the user has opened
+a project there, also one that was open already.
+
+**Clone and new project** (`main/start/clone.ts`, `new-project.ts`, `checks.ts`). The UI never
+names a place: the user does, in a native dialog. A choice for cloning holds until a clone has
+succeeded (or the app quits), so one choice gives the UI one new folder. The folder name must be
+a single path part and not `.git`. A target must be missing or an empty folder.
+
+- git only gets an absolute folder path, `[user@]host:path`, or a URL with `https`, `http`,
+  `ssh`, `git` or `file`, after `--`. `GIT_ALLOW_PROTOCOL` holds that also for addresses that
+  the user's Git configuration rewrites. Remote helpers (`ext::…`) never run.
+- Nothing can ask: no terminal (own process group), `GIT_TERMINAL_PROMPT=0`, empty
+  `GIT_ASKPASS`, `SSH_ASKPASS_REQUIRE=never`, `GCM_INTERACTIVE=never`. Credential helpers and
+  the SSH agent still work.
+- git clones into `.endurance-clone-<uuid>` next to the target, which is renamed at the end.
+  Renaming only replaces an empty folder, and cleanup only ever removes the clone's own folder.
+  Quitting kills git and removes it (`will-quit`). A crash of the app leaves it behind.
+- Reloading the page does not stop a clone. It goes on and opens the project in the main
+  process; the UI has it after the next `list()`.
+- Limit: the page names the source. While a choice of folder is pending, a misbehaving page
+  could clone any repository the user can reach, a local one included, into it and read the
+  copy.
+
+Runs of git take `getUserEnvironment()` through `gitEnvironment` (`main/start/git.ts`), which
+drops `GIT_DIR` and its relatives. git stays in the user's language, so its messages are not
+always English.
+
+### Files
+
+`window.endurance.files` (`shared/files.ts`): `list`, `release`, `create`, `rename`, `trash` and
+the event `onChanged`. Every path goes through the registry. `shared/files.ts` also has
+`childPath`, `parentPath` and `isAtOrBelowPath` for paths in their tree spelling. Only
+`stores/files.ts` calls the bridge.
+
+- **Listing** is one folder at a time. `.git` and `.DS_Store` are left out. A link is listed with
+  the kind of its target; if that is outside of the project or missing, the kind is
+  `unavailable` and nothing about the target is read.
+- **Watching** is one recursive `fs.watch` per project (on macOS one FSEvents stream), started by
+  the first listing, stopped when the project closes and when the app quits. Expanding and
+  collapsing folders does not touch it. The main process passes on only folders that the tree
+  has listed and not released, under their tree paths (also behind links), debounced (100 ms of
+  quiet, at the latest every 500 ms). Events from `node_modules` and `.git` end in the main
+  process; 50,000 of them cost about 0.1 s of CPU. After 500 or more events in one go, all
+  listed folders are reported once it is quiet, because macOS may have dropped some. During
+  such a storm nothing is reported until it ends.
+- **Writing:** `create` and `rename` never overwrite; a change of case works. Files are renamed
+  by hard link and unlink, which cannot replace anything. For folders and links, the free name
+  is checked right before `rename`. `trash` asks with a native dialog in the main process,
+  so the page cannot delete without the user.
+- The tree opens files with `useEditorStore().openFile`, and renames through
+  `followRename` of the editor, so that open tabs move along. It does not tell the editor about
+  deleted files.
+- **Show the active file** (IDE-63): the target button in `FilesPane.vue` is enabled while the
+  editor has an active file inside the project (not while a comparison is in front). It calls
+  `reveal` of the files store, which expands the folders above the file and leaves all others
+  as they are, then focuses the row and scrolls it into view.
+- **Copy path** (IDE-86): "Pfad kopieren" (relative to the project folder, slashes, no leading
+  `./`) and "Absoluten Pfad kopieren" are in the menu of the tree rows, of the project folder
+  (absolute only) and of the editor tabs (a comparison copies the path of the file it compares);
+  `components/files/path-menu.ts` holds the entries. ⇧⌘C copies the relative path of the focused
+  tree row, else of the file in front (`PathCopy.vue`, which also holds the hidden "Pfad
+  kopiert" message for screen readers); inside `.xterm` (terminals, Claude column) and text
+  fields the key is left alone. `files:copy-path` checks the path through the registry, but
+  copies it as the tree spells it, so a link in the middle is not resolved, and the entry need
+  not exist. The main process writes with `clipboard.writeText`; a hidden test run hands the
+  text to `globalThis.testClipboard` instead (`main/files/system.ts`) and never touches the
+  clipboard of the Mac. A failure shows in the `error` of the tree, like the other operations.
+- **Open in the browser** (IDE-88): "Im Browser öffnen" is in the menu of tree rows that are
+  files ending in `.html` or `.htm` (a folder with such a name, a link out of the project, or
+  another file does not get it) and of the tabs of such files, not of comparisons. The entry is
+  `open-in-browser` in `path-menu.ts`; `files:open-in-browser` runs `openInBrowser`
+  (`main/files/operations.ts`): both the given and the resolved path must end in `.html` or
+  `.htm` (what the system opens for a `file://` address may start a program, so the page does
+  not get to choose), `resolvePath` follows a link and rejects it if it leads out of the
+  project, a missing file or a folder is `missing`, and `shell.openExternal` gets
+  `pathToFileURL` of the resolved path (spaces, umlauts, `#` and `?` are escaped). What opens
+  is the saved file; nothing is saved for it. There is no web server: pages that need ES modules
+  or `fetch` with relative paths run on the dev server of the project. A hidden test run hands
+  the address to `globalThis.testOpenExternal` instead (`main/files/system.ts`). IDE-96: the
+  header of the editor (`EditorPane.vue`) has the same action as an icon button
+  (`BrowserButton.vue`, "Im Browser öffnen") at the right, while a `.html` or `.htm` file is in
+  front (`canOpenInBrowser` in `path-menu.ts`; not for a comparison, which has no file in front).
+  It calls `files.openInBrowser` for the path in front, so checks and messages are the menu's.
+- **Expanding everything** (IDE-87): `expandAll` and `collapseAll` of the files store, behind two
+  buttons (`files/FoldButtons.vue`, also in the head of the list of changes). `expandAll` opens
+  level by level what `isExpandable` (`renderer/src/files/expand-all.ts`) allows: no links; with a
+  repository, nothing git ignores (an ignored folder that was open stays, and is not descended
+  into); without one, no `node_modules` and no hidden folder. It ends at `maxOpenFolders` (500
+  open folders, those from before included) with a notice (`state.notice`) in the files area, and
+  `collapseAll` or a newer run ends it early. `collapseAll` forgets the open state of every
+  folder, also inside closed ones; `current` takes the focus to the topmost folder in sight.
+  The list of changes does the same with the closed keys of `stores/git-change-tree.ts`.
+  - **Load, measured** (built app, hidden window, 600 folders with 10 files each, 500 opened):
+    the watcher itself does not depend on the number of open folders: it is one FSEvents
+    stream, and an edit costs about 3 ms of main process CPU with 0 or with 500 folders open.
+    A storm (3000 writes, so the watcher reports every open folder once) costs the main process
+    about 100 ms more with 500 open folders (500 `list` calls: 65 ms of CPU for the listings).
+    What costs is the page: the tree draws about 2 ms a row (5,600 rows at 500 folders), and one
+    redraw for each answer to a `list` froze it for 14 s while opening and for 21 s after a
+    storm. So `loadAll` (opening, and the reports from the main process) keeps `rows` as they are
+    until all folders have answered, `rows` ignores a result that equals the old rows, and
+    `fetchInto` does not replace a listing by an equal one. Now: opening takes 0.45 s, a storm
+    leaves the page 60 ms at most. The limit of 500 follows from the rows: more folders mean a
+    longer single redraw, not a heavier watcher.
+
+### Editor
+
+Others only need `openFile` (above). The rest matters to whoever touches files, the menu or
+unloading.
+
+**Disk.** The main process reads and writes (`main/editor/disk.ts`). A `version` is a hash of
+the bytes. `write(projectId, path, content, expected)` only replaces the file if it still is the
+`expected` version (`null`: there is none); there is no unconditional write. It writes a
+temporary file `.endurance-save-<random>` beside the target and moves it into place, so a file
+tree or a watcher may see that name for a moment. The new file keeps the permission bits and is
+reached through the same links; extended attributes, ACLs and hard links are not carried over.
+A file without write permission is not replaced. `main/editor/codec.ts` keeps line breaks, byte
+order mark and the end of the file byte for byte; binary files, other encodings and files over
+5 MB are refused.
+
+**Changes from outside.** The editor watches its open files itself, by asking for their state
+every 300 ms (`main/editor/watcher.ts`). Nobody has to tell it about changes. The event only
+says "look again"; the store reads the file and compares versions. Reads and writes of one file
+run one after the other, which is why the editor's own saves never count as outside changes. A
+file without unsaved changes reloads (as a step that undo takes back). Otherwise, and when the
+file was deleted, renamed or became unreadable, the user decides in a notice above the editor,
+and ⌘S does nothing until then. A file that was renamed outside of the app keeps its tab under
+the old path, shown as deleted.
+
+**Renames in the tree.** Whatever renames files for the user goes through
+`useEditorStore().followRename(projectId, from, to, rename)`, which calls `rename` and, if that
+worked, gives the tabs at and below `from` their new paths. The buffer stays the same object, so
+text, cursor, history, scroll position and what waits for a decision stay; the language and the
+name that screen readers hear follow the new name. While it runs, nothing reads or writes the
+files at or below `from` and `to`: a save that is under way ends first, so it cannot create the
+old path again, and what is asked for meanwhile runs afterwards with the new path. A path of a
+buffer can therefore change between two steps: after an `await`, take it from the buffer. It
+refuses (`tab-in-the-way`) if a tab at the new path, whose file is gone, holds unsaved text.
+
+**Unsaved text.** The store owns the CodeMirror state of every open file; a view only shows one.
+A file counts as unsaved while it differs from the disk or something waits for a decision.
+Closing a file tab asks, closing a project tab asks through a close guard (both with the dialog
+`components/editor/UnsavedDialog.vue`, which also calls `connect()`). Closing the window,
+quitting and reloading go through `beforeunload`; Electron then reports `will-prevent-unload`,
+and `main/editor/unload.ts` asks "Abbrechen" or "Verwerfen". Unlike a browser, Electron asks
+also if nobody has interacted with the page yet, which matters for restored tabs
+(`tests/e2e/state.spec.ts`).
+
+**Menu.** `main/editor/menu.ts` is the application menu: ⌘W is "Tab schließen" and sends
+`editor:close-tab`, ⇧⌘W closes the window. "Neu laden" goes through the app (see "Terminal").
+The other menus are Electron's standard ones. Another domain that needs a menu item adds it
+there.
+
+**⌘W belongs to the tabs with the focus.** On `editor:close-tab`, the editor store first sends
+the DOM event `closeTabEvent` (`renderer/src/close-tab.ts`) from the focused element. An area
+with tabs of its own listens on its root element and calls `preventDefault()`; only if nobody
+does, the file tab closes. The terminal pane takes it also while it has no terminal left, and so
+does the Claude column without a session. ⌘S is a key listener in `EditorPane.vue`; for ⌘P
+and ⇧⌘F see "Search".
+
+**Keys on the whole window** must do nothing while a modal dialog lies over the workbench, such
+as the project chooser: check `isModalOpen()` (`renderer/src/modal.ts`). That also goes for
+what the menu sends, like ⌘W.
+
+**Images (IDE-91).** The page loads only `'self'` and `data:` (see "Window security"), so local
+images come through the main process: `editor.readImage(projectId, path)` returns the file as a
+`data:` URL, with its size and a version (`main/editor/image.ts`). The path goes through
+`resolvePath`, the type is taken from the extension (`shared/images.ts`, the only place that
+lists the formats), and nothing over 20 MB is read. It reads nothing but images, so it is no
+second way to read any file. The image view of a picture tab and the images of the Markdown
+preview both use it.
+
+A picture file (`isPicture`: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO) is an ordinary file tab
+(`openPaths`, restored after a restart, same menu and ⌘W), whose buffer has the status `image`
+and `buffer.image` instead of text. The store reads it with `readImage` instead of `read`, and
+a change on disk (the same watcher) loads it again; the same bytes keep the same `image` object,
+so the view keeps its zoom. SVG is text and opens as text.
+
+**Text or rendered view.** `renderedViewOf(path)` (`editor/rendered-view.ts`) says whether the
+text of a file also has a rendered view: the header of the editor (`EditorPane.vue`) then shows
+the switch `ViewSwitch.vue` ("Text" and the name of that view), and `buffer.rendered` holds the
+choice for the tab. The editor view stays where it is below the rendered one (`covered`), so
+cursor, selection and scroll position are as they were. A rendered view reads the text of the
+buffer, also unsaved, and follows `buffer.revision`, which counts every change of the text. An
+SVG's view is `SvgView.vue` (the text as the `src` of an `img`: no script, no network). The
+choice is kept with the open files (`SessionFile.rendered`, only present when true) and so
+comes back after a restart.
+
+**Markdown preview (IDE-89).** For `.md` and `.markdown` the rendered view is
+`MarkdownPreview.vue`, a second view of the same buffer (no tab type of its own): read only,
+⌘S still saves the text. `editor/markdown.ts` turns the text into a `DocumentFragment` with
+markdown-it 15 (GitHub's flavor: tables, strikethrough, task lists, linkified addresses,
+heading ids) and DOMPurify 3, and the preview puts the nodes into the page as they are, never
+serialized again. Raw HTML is sanitized (no scripts, event attributes, iframes, forms, styles;
+ids and names get the prefix `user-content-`). A YAML head becomes a muted block. What a link
+does is decided at render time (`classifyLink`) and stored in `data-link`/`data-target`: http
+and https open in the default browser (`editor.openExternal`, main process, `main/editor/link.ts`,
+http(s) only), a relative path inside the project opens in Endurance, `#anchor` scrolls the
+preview, everything else has no `href`. Every click on a link is stopped, so the window never
+navigates. Images: a relative path inside the project goes through `readImage`; images from
+the network are not loaded, their alt text stands in their place; small `data:` images stay.
+Scroll position survives a render because the preview renders into the same container; it is
+also kept while the user looks at the text. Chromium logs a CSP error to the console for an
+event attribute of raw HTML while DOMPurify parses it; the handler never runs.
+
+### Search
+
+`window.endurance.search` (`shared/search.ts`): `listFiles(projectId)` for quick open,
+`searchContent(projectId, query)` and `cancel(projectId, kind)`. The UI names no path; the
+main process runs the installed `rg` in the project folder, with the user environment, without
+a shell, and with the query behind `--`. Only `stores/search.ts` calls the bridge.
+
+- **What is searched** (`main/search/queries.ts`): hidden files too, but nothing that Git or
+  ripgrep ignore files exclude, no `.git`, no `node_modules`. Links are not followed, so results
+  stay inside the project; a link inside it is not listed either. `--no-config` and a cleared
+  `RIPGREP_CONFIG_PATH` keep the user's ripgrep settings from changing that. Without a Git
+  repository, ripgrep does not read `.gitignore`.
+- The query is literal text; upper case in it makes it case sensitive (`--smart-case`).
+- **Limits** are in `searchLimits`: 100,000 file names, 2,000 matching lines, 100 per file,
+  1 MB for ripgrep's report about one line, 20 s. Files over the editor's 5 MB are not
+  searched, nor are binary files. Each result says what was cut off, and the UI shows it.
+- **One search per project and kind.** A new one kills the one before, which resolves as
+  `cancelled`; so do closing the project and quitting (`will-quit`). In the store, only the
+  answer to the newest request counts, and the state hangs on the project.
+- **Positions** (`main/search/hits.ts`): ripgrep counts bytes and splits lines at `\n` only.
+  Columns are converted to UTF-16 positions; a file with `\r` as its only line break is split
+  there, as the editor does. A hit is a line, with its first match.
+- **Keys:** ⌘P opens quick open (`search/QuickOpen.vue`), ⇧⌘F goes to the project search
+  (`layout/ToolRail.vue`). Matching of file names is `renderer/src/search/fuzzy.ts`.
+- **The result list** is `search/ResultList.vue` (groups by file, arrow keys, `FileHits`). The
+  list of usages (⌥F7, see "Language servers") uses it too.
+
+### Jira (`jira`, IDE-66)
+
+A floating window (`jira/JiraWindow.vue` in a `layout/FloatingWindow.vue`, opened by the Jira
+icon in `layout/ToolRail.vue` under "Probleme") that reads the open tickets of one Jira Cloud
+project. Read only.
+
+- **Main process, `src/main/jira/`.** `client.ts` asks Jira's REST API with Basic auth (email and
+  API token); `fetch` and the host are injected, a redirect is an error so the token never goes
+  to another host. `store.ts` keeps `jira.json` in the data folder: the account with the token
+  encrypted (`TokenCipher`; production uses Electron's `safeStorage`, so the keychain) and the
+  Jira project key per project folder. The renderer never sees the token: `window.endurance.jira`
+  has `status`, `signIn`, `signOut`, `projectKey`, `setProjectKey`, `issues`, `statuses` (every
+  status of the project, for the filter dialog; empty if Jira cannot say), `view`, `setView` and
+  `openIssue` (opens `https://<site>/browse/<KEY>` in the browser, for a well-formed key only).
+- **Input** is checked in `input.ts`: the instance must be a plain `https` host name, the project
+  key letters, digits and `_`.
+- **Descriptions** arrive as Atlassian Document Format and become plain text (`adf.ts`).
+- **Tests.** `tests/unit/jira.test.ts` (client with a mocked `fetch`, store, input, ADF).
+  `tests/e2e/jira.spec.ts` runs against a mock server: only the hidden test run
+  (`isHiddenTestRun`) reads `ENDURANCE_JIRA_BASE_URL` and keeps the token as plain base64
+  instead of asking the keychain.
+- **Opening again** (`stores/jira.ts`, IDE-81): the store notes which project the ready list
+  belongs to (`listProjectId`). `open(projectId)`, which the window calls on mounting and when
+  another project comes to the front, shows that list at once for the same project and fetches
+  it again with `refresh` (folded rows, filter and search stay); for another project, no list or
+  a problem it is `load`.
+- **Not here:** OAuth, changing a ticket's status, creating tickets. The window's size, whether
+  it is pinned and the list of the last visit are kept while the app runs, not across restarts.
+
+### Usage (`usage`)
+
+Memory and CPU of the whole app, at the far right of the status bar (`app/UsageIndicator.vue`,
+for example "412 MB · 3 % CPU"; GB with one decimal from 1024 MB). The tooltip has the split:
+the whole app, the main process, Electron's helpers (windows, GPU, services), and terminals and
+programs (shells, Claude sessions, language servers) with their process counts.
+
+A click on it (or Enter on the focused item) opens `app/UsagePopover.vue`: a modal dialog above
+the status bar, ending where the item ends, like the branch list (`git/BranchPicker.vue`). Esc, a
+click outside and "Schließen" close it, and the focus goes back to the item. It shows the memory
+of the last ten minutes as a stacked chart in the three groups with a legend, the CPU as a line,
+and the eight biggest processes of the tree with name, memory and CPU (the rest as one line),
+and a footnote that says what the memory is. The charts are inline SVG (`app/UsageChart.vue`),
+no chart library; the item is disabled until the first sample.
+
+`window.endurance.usage` (`shared/usage.ts`): `watch(active)` and the event `onChanged`. Only
+`stores/usage.ts` calls the bridge.
+
+- **What is measured** (`main/usage/processes.ts`): the main process and every process that
+  descends from it, taken from one `ps -ww -A -o pid=,ppid=,rss=,pcpu=,command=` (the
+  environment is `getUserEnvironment()` with `LC_ALL=C`). `app.getAppMetrics()` is not used: it
+  lists Electron's own processes only, not terminals, Claude sessions or language servers. The
+  `ps` of the sample itself is left out. A process counts as Electron's helper if its command
+  runs inside a `Contents/Frameworks/` folder and has "Helper" in it; everything else below the
+  main process is a program.
+- **Memory is the physical footprint** (`main/usage/footprint.ts`, `sample.ts`): the sample
+  carries `memoryBasis: 'footprint' | 'rss'`. `/usr/bin/footprint -p <pid> … --noCategories -f
+  bytes` prints `phys_footprint`, the counter behind Activity Monitor's "Speicher" column (it
+  matches `proc_pid_rusage`'s `ri_phys_footprint` to the byte). It is what the app really costs:
+  it counts what macOS has compressed or swapped, and graphics memory (the GPU helper: 230 MB
+  footprint against 84 MB `rss` right after start), and it leaves out the mapped libraries and
+  files that processes share. `rss` errs in both directions (a fresh tree: 426 MB `rss` against 347 MB footprint; a
+  Claude session or WebStorm under memory pressure: `rss` far below the footprint, 2.5 GB
+  against 5.2 GB). `top -l 1 -stats pid,mem` was rejected: 830 ms per call, and its MEM leaves
+  out graphics memory. If `footprint` fails or has no value for the main process, the sample
+  falls back to `rss` for everything (never a mix) and the footnote says that shared memory is
+  counted several times; a process that started after the last reading counts with its `rss`
+  until the next.
+- **Names** (`main/usage/names.ts`): from the command line. The main process is "Hauptprozess";
+  Electron helpers by `--type=` ("Fenster (Renderer)", "Grafik (GPU)", "Netzwerkdienst", "Dienst
+  (…)"); `claude` is "Claude-Sitzung"; shells by their name (`-zsh` is "zsh"); a node program
+  (or Electron's binary without a type: `ELECTRON_RUN_AS_NODE`) as "node (script.js)", with the
+  package folder for scripts that say nothing (`lib/cli.mjs` of `typescript-language-server`);
+  anything else by its program. The sample lists the eight biggest by memory (`processes`) and
+  adds the rest up (`others`).
+- **History** (`renderer/src/usage/history.ts`, `stores/usage.ts`): the store appends one point
+  per sample, stamped with the arrival time, and drops points older than ten minutes before the
+  newest (about 300). A pause of more than 7 s (the window was hidden) is a break in the line.
+  `usage/chart.ts` turns the points into SVG path text (pure; time to the right, zero at the
+  bottom, the axis ends at the largest value of the window).
+- **Limits:** `pcpu` on macOS is a decaying average over about a minute, not the load of the
+  last 2 s, and is percent of one core: 130 % is possible; the CPU chart is smooth for that
+  reason. A child that has left the tree (a daemon, a program started with `nohup … &` whose
+  shell ended) is not counted. The first minutes of a run show a start-up peak (GPU memory,
+  CPU) that stays in the window's maximum.
+- **Cost:** one timer, every 2 s, and only while the page is visible: the store sends
+  `watch(!document.hidden)` on start and on every `visibilitychange`, so a minimized window
+  costs nothing. A sample that is still running is not joined by another, and the timer is
+  `unref`ed. `ps` over the whole table is about 40 ms. `footprint` costs about 15 ms of CPU per
+  process (50 ms for one, 90 ms for a fresh tree of five, 630 ms for 60 processes), so it runs
+  only every 10 s (`createTreeSampler`, `footprintEveryMs`) and the last values stand in between.
+  In a hidden test run the page counts as visible (see "Tests"), so the E2E test sees numbers.
+  Reloading the page leaves the main process watching until the new page says so; it stops at
+  `will-quit`.
+
+### State
+
+What is kept across restarts. The main process holds it (`main/state/session.ts`) and is the
+only one to write `state.json` in the app's data folder:
+
+```json
+{
+  "version": 1,
+  "restoreOnStart": true,
+  "window": { "x": 100, "y": 80, "width": 1280, "height": 800,
+              "maximized": false, "fullScreen": false },
+  "panes": { "left": 250, "right": 380, "bottom": 250 },
+  "activeProject": "/Users/someone/dev/weather",
+  "projects": [
+    {
+      "root": "/Users/someone/dev/weather",
+      "files": [
+        { "path": "src/a.ts", "cursor": { "line": 3, "column": 5 },
+          "scroll": { "line": 1, "offset": 0 } }
+      ],
+      "activeFile": "src/a.ts"
+    }
+  ]
+}
+```
+
+- `projects` and `files` are in tab order. File paths are relative to `root`, with no `.` or
+  `..` part, so they cannot name anything outside. `cursor` counts from 1; `scroll` is the line
+  at the top of the view and the pixels scrolled past it. Either can be `null`.
+- **Extending:** add an optional field, for example to a project, like `claude` (see "Resuming
+  after a restart"). A missing field gets its default and unknown fields are ignored, so the
+  version stays. It only goes up when an old
+  field changes its meaning. An app that does not know a field drops it when it saves.
+- **Reading** never fails the start. A file that cannot be read or parsed, or that has a newer
+  version, is not used; from a partly invalid one, the usable parts are. In all of these cases
+  the file is first copied (or, if it cannot be read, moved) to
+  `state.<unreadable|newer|partly-invalid>-<time>.json`, and the UI says so. If that is not
+  possible, nothing is written in this run.
+- **Writing** is atomic, 500 ms after the last change and at the latest 2 s after the first,
+  and at once when the window closes, when the app quits and when the switch changes. Nothing
+  is written before the last run has been restored.
+- **Access.** Which folders are saved comes from the registry alone. The UI reports tabs and
+  positions by project id; what names no open project, or a path that is not below its root,
+  is dropped. Restoring uses `allow` and `openAllowed`, never `open`, and skips a folder that a
+  link has taken the place of.
+- **Restoring** happens in the first `state.load()` of a run, which the UI calls before
+  `projects.list()`. Missing project folders are skipped (and are not kept for later), as are
+  files that are gone or lead outside. With `restoreOnStart: false` nothing is restored, the
+  window and the pane sizes included; saving goes on.
+- A later `load()`, after a reload of the page, returns what this run has.
+- **Window:** the saved place only counts if enough of the title bar is on one of the current
+  displays; the size is limited to the display. A hidden test run never maximizes or goes full
+  screen, because both would show the window.
+- Not kept: unsaved text, horizontal scroll position, selections, undo history, expanded
+  folders, search.
+
+`window.endurance.state` (`shared/state.ts`): `load`, `report`, `setRestoreOnStart`. Only
+`stores/state.ts` calls it. It reports the whole `Session` at once on every change. For tabs and
+positions it asks the editor store (`restoreTabs`, `sessionOf`). Tabs stay lazy: a restored
+file is only read when it is shown, and keeps its saved position until then. Two instances of
+the app on one data folder overwrite each other's state.
+
+### Terminal
+
+Three layers. Others (IDE-25, IDE-26) reuse all of them.
+
+| Layer | Place | Knows about |
+|---|---|---|
+| PTY service | `main/terminal/pty-service.ts` | Programs in pseudo-terminals, their processes. Nothing of the UI |
+| Terminal host | `main/terminal/host.ts` | The terminals that the UI shows: IPC, flow control, cleanup per project |
+| UI | `stores/terminal.ts`, `renderer/src/terminal/`, `components/terminal/` | xterm.js, tabs |
+
+**What the page can ask for** (`window.endurance.terminal`, `shared/terminal.ts`; only
+`stores/terminal.ts` calls it):
+
+| | |
+|---|---|
+| `openShell(projectId, id, size)` | The user's shell as a login and interactive shell (`-l -i`) in the project's folder. Besides `runScript`, the only program this bridge can start (for claude see "Claude sessions") |
+| `write(id, data)`, `resize(id, size)`, `acknowledge(id, length)` | One-way |
+| `runScript(projectId, id, size, packageJson, script)` | A script of a package.json of the project (IDE-79): `main/terminal/scripts.ts` checks the path with `resolvePath` (it has to be named `package.json`), reads the saved file, requires `script` to be an own entry of its `"scripts"` with a text as command (and no leading `-`), and runs `<manager> run <script>` in the file's folder. The manager is the file's `packageManager` field, else the nearest lockfile up to the project root (pnpm, yarn, bun, npm), else npm. The editor's gutter icons (`editor/package-scripts.ts`) only send the file and the name |
+| `close(id)` | Asks first if a job is in the foreground, or a Claude session runs in it; `false` if the user keeps it |
+| `confirmCloseProject(projectId)` | One question for all jobs and Claude sessions of a project; ends nothing |
+| `onData`, `onExit` | Events with the `id` |
+
+The page names a project, never a command or a folder: the program is chosen and the working
+folder is resolved (`resolvePath`) by the main process. `id` is a UUID that the page makes,
+because output can arrive before the call that started the program has returned.
+
+#### Starting another program (main process)
+
+`registerTerminalIpc` returns the `TerminalHost`. `registerDomains` hands it to whoever needs
+it, so far `registerClaudeIpc(context, terminals)`, which registers its own channels and calls:
+
+```ts
+const session = await terminals.start({ projectId, id, size }, (user) => ({
+  file: '/absolute/path/to/claude', // never from the page
+  args: ['--session-id', sessionId],
+  title: 'Claude',
+  env: { SOME_VARIABLE: 'x' }, // optional, on top
+  cwd: worktree, // optional; default: the checked folder of the project
+  graceMs: 5000, // optional; time between hangup and kill, default 2000
+  claudeSession: () => title, // only for Claude sessions, see "Ending processes"
+}))
+```
+
+- The environment is the user's (`user.env`), plus `TERM=xterm-256color`,
+  `COLORTERM=truecolor`, `TERM_PROGRAM=Endurance`, `TERM_PROGRAM_VERSION`, then `env`.
+- A bare `file` is looked up in the `PATH` of that environment. A program that cannot be found
+  does not make `start` fail: it ends with exit code 1. Resolve the path first.
+- A `cwd` is used as given. It has to come from the main process.
+- `start` rejects if the project is not open, the id is in use, or the terminal, the project or
+  the page was closed while the environment was still read.
+- After that, `write`, `resize`, `acknowledge` and `close` of the terminal bridge work for it,
+  and it ends with its project, with the page and with the app. A second `confirmCloseProject`
+  or close guard of one's own is not needed, neither for foreground jobs nor for Claude
+  sessions. `terminals.close(id)` is the same as the bridge's `close`.
+- **Observing:** `session.onData` gets all output, as it is read, before it is
+  collected and sent to the page; `session.onExit` reports `{ exitCode, signal }`, also if
+  subscribed late. Subscribe right after `await`, without another `await` in between, so that
+  no output is missed. `session.pid` is the program. `session.write` and `session.kill()` work;
+  after `kill()` or an end by itself the page still gets its `exit` event, unless the page
+  closed the terminal. `pause` and `resume` belong to the flow control.
+
+**PTY service** (`createPtyService`): `spawn(spec)` with `owner`, `file`, `args`, `cwd`, the
+whole `env` and `size`; `running(owner?)`, `foregroundJobs(sessions)`, `killOwner(owner)`,
+`killAll()`. The host uses the project id as `owner`.
+
+#### Ending processes
+
+A shell puts every job into a process group of its own, so ending a terminal reads the process
+table (`ps`) and takes what is on its terminal or descends from its program. All those groups
+get `SIGHUP` (and `SIGCONT`). After 2 s (or the program's `graceMs`), what is left of the program's own group and of the
+group in the foreground gets `SIGKILL`. Two things survive on purpose or by nature: a
+**background** job that ignores the hangup (`nohup … &`), and a process that has left the
+terminal and has no parent in it (a daemon). A program that ends by itself is not followed by
+any cleanup of what it left behind.
+
+**A job in the foreground** means: the terminal's foreground process group is not that of the
+started program. It does not see work inside the program itself: a shell loop made of
+built-ins, or a **busy `claude`**, which does not hand the terminal to its subprocesses. So a
+program with `claudeSession` counts as long as it runs, by that name, and never as a job.
+`openWork(projectId?)` returns both kinds, and `closeQuestion` puts them into **one**
+question.
+
+| Moment | What happens |
+|---|---|
+| Closing a terminal or session tab | `close(id)` asks if a job or claude runs, then ends the processes without waiting for them |
+| Closing a project tab | The close guard asks (`confirmCloseProject`); `projects.onDidClose` ends the processes |
+| Closing the window, quitting | The window's `close` asks while jobs or Claude sessions run, before the page's `beforeunload` (unsaved text). `will-quit` is held back until all processes have ended |
+| Menu "Neu laden" | `reloadWindow` asks while jobs or Claude sessions run |
+| The page is loaded anew or its process is gone | All terminals end; a new page cannot take them over |
+
+Terminals are not saved across restarts.
+
+**Tab names** (IDE-90). `TerminalTab` has `title` (what the tab shows), `automatic` (the program's
+title and the number) and `named` (the user chose a name). `rename(projectId, id, title)` in
+`stores/terminal.ts` sets or, for an empty name, clears the chosen name; while `named` is set, a
+title that the program reports later (`onStarted`, also of script tabs) only changes `automatic`.
+The name is cleaned as `cleanTerminalTitle` says (one line, at most `terminalTitleLimit` = 60) and
+lives as long as the tab. It is UI only, with no IPC channel. `TerminalPane.vue` renames by
+double click or F2 on the tab (Enter and losing the focus keep, Escape drops), and has a context
+menu (right click, the menu key, Shift+F10) with "Umbenennen" and "Schließen".
+
+#### Output and flow control
+
+The host collects output for 4 ms or 64 K characters per message (`main/terminal/output.ts`).
+The page acknowledges what xterm.js has taken in (the `write` callback). Above 256 K
+unacknowledged characters the PTY is paused, below 64 K it goes on, so a fast program waits
+instead of filling the memory. `length` counts UTF-16 units on both sides.
+
+#### In the UI
+
+```ts
+const connection = useTerminalStore().connect({
+  start: (id, size) => window.endurance.claude.start(projectId, id, size), // from the claude store
+  extend: ({ terminal, send }) => {
+    terminal.parser.registerOscHandler(7501, (data) => {
+      if (data.startsWith('?')) send('\x1b]7501;?\x1b\\') // from inside the handler
+      return true
+    })
+  },
+  keys: (event) => null, // optional: what a key sends instead, see "Claude sessions"
+  onStarted, onExit, onFailed, // all optional
+})
+```
+
+```vue
+<TerminalView :display="connection.display" :shown="active && isInFront" />
+```
+
+- `extend` runs before any output. `send` goes the same way as the terminal's own answers
+  (such as to a device attributes query), so replies leave in the order of the queries.
+- A `TerminalDisplay` takes output and answers queries **whether or not a view has mounted
+  it**, so a program in a project that has not been in front yet is served too. It has the
+  default size of 80 x 24 until it is first shown.
+- `connect` handles output, acknowledging, input typed before the program runs, and writes the
+  notice about the end or a failed start into the terminal.
+- `connection.close()` is the user's close (main may ask). `connection.dispose()` only drops
+  the terminal in the UI: call it when the project closes (`onScopeDispose` of
+  `createProjectStates`), where the main process ends the program itself.
+- `TerminalView` fills the next positioned ancestor. `shown` means that the user can see it:
+  only then is it fitted and does it use WebGL (with the DOM renderer as the fallback, also
+  after a lost context). A hidden one is `display: none`, which pauses its drawing.
+  `display.focus()` also works before the view has opened the terminal.
+- Keys: ⌥← and ⌥→ send `ESC b` and `ESC f` (`terminal/keys.ts`); `macOptionIsMeta` stays off
+  for German keyboards. xterm.js leaves ⌘ shortcuts alone, so ⌘P, ⇧⌘F and ⌘S work as
+  elsewhere, and ⌘C and ⌘V come through the Edit menu. Ctrl keys go to the program. The
+  terminal is not a stop in the tab order, since Tab cannot leave it; a click or its tab leads
+  there.
+- Fonts: IBM Plex Mono, then "Symbols Nerd Font Mono" for the icons (`terminal/fonts.ts`).
+  They are loaded before a terminal opens.
+
+#### Paths to HTML files (IDE-95)
+
+Claude names the page it has made by its absolute path, often in another repository. In every
+terminal display, so in shell tabs and Claude sessions alike, such a path is a link: underlined
+and with the pointer cursor while the mouse is over it, and a click opens the file in the
+default browser.
+
+- **Finding** (`terminal/html-links.ts`, a link provider that `xterm-display.ts` registers).
+  `findHtmlPaths` matches an absolute path without spaces that ends in `.html` or `.htm`, after
+  the start of the line, a space, a quote, a bracket, `>`, `=`, `,` or `;`: not in a relative path or
+  an address, and not followed by more letters, so `.`, `)`, `,` and quotes after it are not part
+  of it. Umlauts, `#` and `?` stay in the name. Rows that the terminal wrapped
+  (`isWrapped`) are read as one line, with wide characters counted in cells; a line that the
+  program ended itself is not joined. A click with text selected (a drag) or with another
+  button than the main one does nothing. The other program links (OSC 8) stay without effect.
+- **Opening** is the channel `terminal:open-html` (`window.endurance.terminal.openHtml`), run by
+  `openHtmlFile` (`main/terminal/html-link.ts`). Unlike "Open in the browser" (IDE-88) it has no
+  project and no registry: the page may lie anywhere. What keeps it from starting programs (a
+  `file://` address can) is that the path must be absolute, has no NUL, and ends in `.html` or
+  `.htm` **as given and after `realpath`**, so a link named `x.html` that leads to another kind
+  of file is refused (the call rejects); the target has to be a regular file, otherwise the
+  result is `missing`. `shell.openExternal` gets `pathToFileURL` of the resolved path; a hidden
+  test run hands it to `globalThis.testOpenExternal` (`main/files/system.ts`).
+- **Messages.** `stores/terminal.ts` has `linkNotice`, which `terminal/LinkNotice.vue` shows in
+  the status bar (a gone file, no permission, a failure), with a button to close it. The next
+  successful click clears it. It is not written into the terminal: that would break the screen
+  of a Claude session.
+- **Tests.** `tests/unit/terminal-html-links.test.ts` (detection on a fake buffer),
+  `terminal-html-link.test.ts` (main side), `tests/e2e/terminal-html-link.spec.ts` (real shell and
+  fake claude print paths; the click is a real mouse click on the cell). xterm.js puts the class
+  `xterm-cursor-pointer` on `.xterm-screen` (not `.xterm`) while a link is hovered. The fake
+  claude takes a `{ print }` step for output.
+
+### Claude sessions
+
+The unchanged `claude` program, one per session, each in a terminal of the terminal domain.
+`window.endurance.claude` (`shared/claude.ts`); only `stores/claude.ts` calls it.
+
+| | |
+|---|---|
+| `create(projectId)` | Sets up a session in the project folder and returns `{ id, title }`; nothing runs yet. `not-installed` if there is no claude |
+| `createInCopy(projectId, name)`, `copies(projectId)`, `openCopy(sessionId)`, `onCopyNotice` | See "Copies" |
+| `start(sessionId, terminalId, size)` | Runs claude in a terminal with that id, which the UI makes. Once per session |
+| `rename(sessionId, title)` | Returns the name as kept: one line, at most 60 characters; an empty one changes nothing |
+| `close(sessionId)` | `terminals.close`, which asks while claude runs, then drops the record. For a session in a copy, the question about the copy follows before it resolves |
+| `reportProgramStatus(sessionId, data)`, `onStatusChanged` | See "Status" below |
+
+Writing, resizing, output and exit go through the terminal bridge.
+
+**Record** (`main/claude/records.ts`), kept by the main process, in memory:
+
+| Field | |
+|---|---|
+| `id` | UUID made by the main process. The key of the session, and what claude gets as its first `--session-id` |
+| `projectId` | |
+| `title` | "Sitzung 1", with the lowest number free in the project, or what the user chose |
+| `folder` | The folder claude runs in (`cwd`). Set only by the main process: the project's root or a copy |
+| `terminalId` | The terminal it was started in, null before. Stays set after claude has ended: a second start needs `restart`. A failed start resets it |
+| `claudeSessionId`, `resume`, `unused`, `problem` | See "Resuming after a restart" |
+
+A record goes when its tab is closed and when its project closes. Quitting leaves them, and so
+does a page that is loaded anew or whose process is gone (`pageGone`). `close` drops the record
+right after the terminal has agreed, while claude may still be saving.
+
+**Which program** (`main/claude/program.ts`, only the main process decides):
+
+- `findClaude` takes the first executable file `claude` in the **absolute** folders of the
+  user's `PATH`; a relative entry would let a project folder decide what runs. Aliases do not
+  count. If there is none, `create` reads the profile again (`refreshUserEnvironment`) and
+  looks once more, so "Erneut versuchen" also finds an installation that added a `PATH` entry.
+- Arguments: `--session-id <id>` or `--resume <id>`, and `--settings <file>` (the hooks, see
+  "Status"). The environment is the user's, as for every terminal; what a parent Claude session put into the
+  launch environment is gone (see "User environment").
+- `graceMs` is 5 s, so that claude can save and run its `SessionEnd` hooks after `SIGHUP`.
+
+**UI.** `components/claude/ClaudePane.vue` per project, with `SessionTabs.vue` (rename by
+double click or F2). No new session starts by itself; those from before come back. A session
+whose claude has ended keeps its tab, with how it ended. `stores/claude.ts` holds per project
+`ClaudeTabs { tabs, activeId, focusRequests, creating, notInstalled, error }`. ⌘W with the
+focus in the column closes the active session. There is no close guard of its own: the one of
+the terminal store asks about everything in the project at once.
+
+**Keys.** xterm.js sends claude what it expects for Escape, Tab, Shift+Tab and Ctrl keys, and
+`ESC CR` for ⌥Enter. Shift+Enter would be a plain Enter, so these terminals send `ESC CR` for
+it too (`newLineKey`, through `ConnectOptions.keys`). ⌘V pastes text through the Edit menu, as
+bracketed paste. For an image, claude reads the clipboard itself on **Ctrl+V**; ⌘V with only an
+image in the clipboard does nothing.
+
+#### Status
+
+Phases: `starting` (nothing reported yet), `idle` (bereit), `working` (arbeitet), `waiting`
+(wartet auf dich, with the reason `permission`, `question`, `plan` or `auth`), `done`
+(fertig), `error` (Fehler, with Claude's `errorType` if known) and `ended` (beendet).
+
+**Two signals**, merged in the main process (`main/claude/status/`):
+
+| Signal | Way | Gives |
+|---|---|---|
+| OSC 7501, the primary one | claude → terminal → handler in the UI (`claude/program-status.ts`, through `extend`) → `reportProgramStatus` | The phase and the reason of a wait |
+| Hooks | claude → curl → loopback endpoint | claude's session id, start and end, error type, open tool requests |
+| End of the process | `PtySession.onExit` | `ended`, also after SIGKILL, which runs no `SessionEnd` |
+
+- `state.ts` is the pure mapping, ported from a stage-0 probe with its tests. From the
+  first OSC 7501 report on, only reports move the phase. Until then (or with a claude before
+  2.1.295) the hooks do, with the gaps named in the spike: after Esc or "No" the session stays
+  `working` or `waiting` until the next prompt, a granted tool shows `waiting` until it has
+  finished, and the folder-trust dialog is not seen.
+- The handler answers the query `ESC ] 7501 ; ?` **from inside the handler**. Without the
+  answer claude sends no report. The terminal takes output and answers whether or not a view
+  has mounted it, so sessions behind other tabs and projects report too.
+- Both signals take separate ways, so their order at the main process is not fixed.
+- Everything that arrives is untrusted: reports are limited to `programStatusLimit`, hook
+  payloads are copied field by field (`hook-event.ts`), messages and ids are cleaned, and the
+  number of records and open requests has a limit. At worst a status is wrong.
+- Checked in the built app with claude 2.1.333 and haiku (one turn, window hidden): trust
+  dialog, `idle` → `working` → `waiting` → `working` → `done` → `ended`, with reports and hooks
+  both arriving. Not checked live: questions, plan approval, errors, subagents, Esc, "No",
+  `/clear`. A shown window that is minimized or covered was not tried: Chromium may then slow
+  the page's timers, which xterm.js uses to take in output (expected delay about a second).
+
+**Hooks** (`hook-settings.ts`, `hook-service.ts`, `hook-receiver.ts`):
+
+- Each start gets two files in `claude-hooks/<pid>-<random>/` in the data folder (folders
+  0700, files 0600): the settings for `--settings`, which claude **adds** to the user's own, and
+  a config for curl with the URL. No settings file of the user or a project is touched. The
+  files and the endpoint go when the process has ended (not before: `SessionEnd` runs while
+  claude ends, also during quit). `quit` removes the run's folder; a later run removes what a
+  crashed one left.
+- **The token** (32 random bytes, one per session) is only in the curl config. The command
+  lines of claude, of the shell that runs a hook and of curl only name files, so the token is
+  not in the process list. A program that runs as the user can read the file and fake a status
+  of that session; that is accepted.
+- The endpoint listens on 127.0.0.1 only. It takes a `POST` under the session's path, with its
+  own `Host` and no `Origin`, up to 8 MB and within 5 s. It answers 204 before it does anything.
+- The command is `/usr/bin/curl -q … --config '<file>' >/dev/null 2>&1 || true`: it prints
+  nothing (claude reads what some hooks print), always succeeds, ignores the user's `.curlrc`
+  and proxies, and waits at most 1 s. With the app gone it fails at once. In the E2E tests a
+  hook took 12 to 20 ms.
+- If the files or the endpoint cannot be set up, claude starts without `--settings`. If the
+  user's settings disable all hooks, OSC 7501 still works.
+
+**Contract** (`shared/claude-status.ts`, `main/claude/status/store.ts`):
+
+```ts
+interface ClaudeStatus {
+  phase: ClaudePhase
+  waitingReason: ClaudeWaitingReason | null // set exactly while the phase is 'waiting'
+  errorType: string | null // only with 'error'
+}
+interface ClaudeStatusChange {
+  sessionId: string
+  projectId: string
+  previous: ClaudeStatus
+  current: ClaudeStatus
+}
+
+// Main process: the `status` of the ClaudeService that registerClaudeHandlers returns.
+interface ClaudeStatusSource {
+  get(sessionId): { sessionId, projectId, claudeSessionId, status } | undefined
+  list(): ...[]
+  onChange(listener: (change: ClaudeStatusChange) => void): () => void
+}
+```
+
+- A change is only told if `phase`, `waitingReason` or `errorType` differ. **So `previous.phase`
+  can equal `current.phase`**: compare the phases to see that a session entered one. The
+  `errorType` comes from a hook and may follow the phase.
+- A session has a status from `create` (`starting`) until it goes. A session that is removed
+  (tab or project closed, page loaded anew) tells a last change to `ended` unless it had ended,
+  and is not found by `get` any more, also not inside that listener. `ended` is final.
+- A failed start changes nothing (the UI shows `status: 'failed'` of the tab).
+- `claudeSessionId` is the `session_id` of the latest hook (a UUID or null). **Changes of it
+  are not told.**
+- UI: `ClaudeTab.activity` in `stores/claude.ts` mirrors `current` (`ClaudeTab.status` still is
+  the state of the process). `claude/status-text.ts` has the German words. For what is drawn,
+  see "Indicators".
+
+#### Indicators (IDE-27)
+
+The UI alone, from `stores/claude.ts`. What to show is decided in `claude/status-summary.ts`.
+
+**Session tab.** A mark in front of the name; the shapes differ, so no two rely on color. It is
+hidden from screen readers, which get the words from `aria-description`; on hover the `title`
+has them too.
+
+| Phase | Mark |
+|---|---|
+| `starting` | none |
+| `idle` | gray ring |
+| `working` | green dot |
+| `waiting` | amber square |
+| `done` | blue check mark |
+| `error`, also a claude that could not be started | red triangle |
+| `ended`, also as soon as the process has exited | gray flat bar |
+
+**Running** is a session whose process has not exited or failed and whose phase is not `ended`.
+Only these count in the two places below; the tab of any other stays, with its mark.
+
+- **Project tab:** "wartet auf dich" if any running session waits, else "Claude arbeitet" if
+  one works, else nothing. The accessible name of the tab stays the name of the project
+  (`aria-labelledby`); the words are its description. A tab with them is 190 to 300 px wide, so
+  with several the strip scrolls earlier.
+- **Status bar** (`claude/StatusSummary.vue`, `status-start`): "4 Claude-Sitzungen, 2 warten in
+  cash und weather", projects in tab order; nothing without a running session. It is a live
+  region (`role="status"`). The text changes with the number of sessions and of waits, not with
+  other phases.
+
+#### Notifications
+
+A macOS notification says that a session has started to wait where the user does not see it
+(`main/claude/notifications.ts`). Its title is the session's and the project's name, its text
+"Claude wartet auf dich (…)" with the reason; nothing that claude wrote.
+
+- **When:** on the step into `waiting`, if the window is not focused or another project is in
+  front. A new reason is no new wait. The session tab does not matter, and neither does a modal
+  dialog. A wait that began in sight stays without a notification, also if the user then leaves.
+- **Which project is in front** only the UI knows: `stores/claude.ts` sends it with
+  `reportFrontProject`.
+- **Taken back** as soon as the session leaves `waiting`, which includes its end and its removal
+  (tab or project closed, page loaded anew), and all of them on `will-quit`. Looking at the
+  session does not take it back.
+- **Kept in a map** until it is clicked, dismissed, refused or taken back. Electron keeps no
+  reference of its own, and a notification that has been garbage collected hears no click.
+- **Click:** restores, shows and focuses the window, activates the app, then sends
+  `onRevealRequested` if the session still is there. The UI activates project and session and
+  gives the terminal the cursor. A modal dialog is neither answered nor closed (closing the
+  start screen would cancel a clone): the tabs change behind it, and the cursor stays in it.
+- **Tests:** a hidden test run gets no notification of macOS at all, only what the test puts into
+  `globalThis.testNotification` in the main process (creating a real one already asks the user
+  for permission). The spec also replaces what would show or focus the window.
+
+**macOS.** Electron 45 shows notifications through `UNUserNotificationCenter`, and its docs say
+that an app has to be code-signed for them to appear; otherwise it only reports `failed`. The
+packaged app is signed ad hoc. The docs do not say whether that is enough, and **it has not been
+tried**. A refusal is only logged, by the main process, as "macOS did not show a notification:
+…"; a start from Finder shows no such log. From Electron's source, not tried either: it asks for
+permission when the first notification is created and does not wait for the answer; banners also
+appear while the app is in front; `close()` removes what has been delivered, so a wait that ends
+within moments might leave its notification behind. So might a crash. A click on a leftover
+leads to no session.
+
+#### Resuming after a restart
+
+Each project in `state.json` has an optional `claude` field (see "State"), missing without a
+session:
+
+```json
+"claude": {
+  "sessions": [
+    { "id": "<uuid>", "claudeSessionId": "<uuid>", "title": "Sitzung 1",
+      "folder": "/Users/someone/dev/weather", "unused": true }
+  ],
+  "activeSession": "<uuid>"
+}
+```
+
+- **Who writes it.** The claude domain registers itself with `keepClaudeSessions` of the session
+  store (`main/claude/resume.ts`). The store asks it for each open project when it saves, and
+  hands it the sessions of a project right after restoring that one, before anything is written
+  again. So "restore the last projects" covers sessions too: switched off, or with the project
+  folder gone, they are not restored and not kept. Closing a session or project tab forgets;
+  quitting, closing the window, a reload and a claude that ended by itself do not.
+- **Reading** (`main/state/file.ts`): both ids must be UUIDs (claude's becomes an argument),
+  the folder a clean absolute path, the title is cleaned like a typed one. An entry with
+  anything unusable is left out, as everywhere in this file. `unused` is optional and counts
+  only as a plain `true`; without it, as in a file of an earlier version, nothing is known. Any
+  other value that is no `false` is left out alone, and the session stays.
+- **`claudeSessionId`** is what claude knows the conversation by: `id` at first, then whatever
+  the latest hook other than `SessionEnd` reports (`onClaudeSessionId` of
+  `createSessionStatus`). With the user's hooks disabled it never changes, and after `/clear`
+  the conversation from before it would come back.
+- **`resume`** says whether the next start is `--resume` or `--session-id`: true for restored
+  sessions and once claude has been started.
+- **`folder`** is the `cwd`, and need not be inside of the project. Before each start,
+  `isSessionFolder` wants a folder that is its own real path (no link in its place). Otherwise
+  nothing starts, and the problem is `folder-gone`. The only way to another folder is the
+  user's "Im Projektordner neu beginnen". **A new way to set `folder` has to store a
+  `realpath` result.**
+
+**In the UI** the claude store asks `list(projectId)` for every project that is open, also those
+behind, and starts every session it gets, in order, with the usual `start`. No cursor moves.
+The one in front is told with `activate(sessionId)`. For these sessions only, it asks
+`problem(sessionId)` after a failed start or an end, and `components/claude/ResumeNotice.vue`
+shows the answer above the terminal:
+
+| Problem | When | Offered |
+|---|---|---|
+| `not-resumed` | A `--resume` run ended with a code other than 0 and had never come up: no phase but `starting` and `ended`. Also the new conversation that replaced an unused one, if it ends like that | Neu beginnen, Erneut versuchen, Schließen |
+| `folder-gone` | See above | Im Projektordner neu beginnen, Erneut versuchen, Schließen |
+| (UI: `not-started`) | The start failed otherwise, for example without claude | Erneut versuchen, Schließen |
+
+`restart(sessionId, mode)` (`resume`, `fresh`, `fresh-in-project`) makes a session whose claude
+does not run ready for another `start`; the new modes give claude a new id. If the missing
+folder was a copy of the project, the notice says so, and that starting over in the project
+folder works on the files there. Endurance does not make a lost copy again.
+
+**A session that never got a prompt** has nothing to resume. It is resumed first like any other.
+Only if that is refused (the `not-resumed` case above) **and** the session certainly never got a
+prompt, the main process answers `unused` instead. The UI then calls `restart(id, 'fresh')` and
+starts it, without a notice; the cursor follows only if it was in the old terminal. A fresh
+start is no `--resume`, so it cannot be answered with `unused` again, and if it fails too, the
+answer is `not-resumed`.
+
+`record.unused` says that it is certain (`main/claude/unused.ts`). That no prompt was heard of
+proves nothing if none could have been heard of, so **each run of claude has to prove it**, and
+the record only learns of it when claude has ended:
+
+| Run | Proof |
+|---|---|
+| `--session-id` | `SessionStart` (`startup`) and `SessionEnd`, both with this id, and no sign of use |
+| `--resume` | Was unused before, `SessionEnd` arrives, and no sign of use. The id is not compared: nothing says which one a refused claude reports |
+
+- **Sign of use** is any other hook and any OSC 7501 report. Excepted, for `--session-id` only:
+  the `SessionStart` above, `Notification` `idle_prompt`, and the reports `idle`, `blocked` and
+  `clear` (folder-trust dialog, exit). A `SessionEnd` with `clear` or `resume` is a sign, so
+  `/clear` and `/resume` end it. A resume that comes up at all is a sign too.
+- **Lost for good** for that conversation: no later signal brings it back, in whatever order
+  hooks and reports arrive. It counts also after claude has ended, and from a claude whose page
+  is gone (`prepare` hands every hook to the watch). Only a new conversation starts over.
+- **So the notice stays** with hooks disabled (also if switched off while claude runs), a trust
+  dialog that was never accepted, SIGKILL, and a file of an earlier version.
+- **Saving.** While a new conversation runs, the file does not call it unused: after a crash or
+  a forced quit it is unknown. A normal quit gets the proof, because `will-quit` waits for the
+  terminals and saves again. While a resume is under way the word stays in the file; the first
+  sign of use takes it out **at once**, without the usual wait of a save.
+- **What is left:** something sent whose hook and report both get lost between two hooks that do
+  arrive, or that claude tells of in neither way (not checked: `!` commands). Even then
+  `--resume` is tried first, so it takes a second fault, a refusal of a conversation that claude
+  has kept, to drop it.
+
+**Checked with claude 2.1.333** (one run with a throwaway `CLAUDE_CONFIG_DIR`, a fake key and
+the API on a closed port, so without a model):
+
+- A session that never got a prompt **cannot be resumed**: claude writes nothing for it,
+  `--resume` prints "No conversation found with session ID: …", runs only `SessionEnd`, sends
+  no OSC 7501 query and ends with code 1. **Not checked with the real claude:** that this
+  `SessionEnd` reaches the hook with a reason other than `clear` and `resume`, and that a session
+  without a prompt tells nothing that counts as use here (its start, the trust dialog, its end).
+  If either is not so, the notice appears as before.
+- `/clear` runs `SessionEnd` (`clear`, old id), then `SessionStart` (`clear`, **new id**). The
+  new id can be resumed at once, also without a further prompt; so can a session with a prompt.
+
+**A page that is loaded anew** gets its sessions again (`pageGone`). Their status starts over
+(`reset`: a last change to `ended`, then `starting`), and hooks and the exit of the claude from
+before count for nothing. The next start of a session waits until that claude has ended, so two
+never work on one conversation.
+
+#### Copies (IDE-30)
+
+A session works in the project folder ("+", the default) or in a **copy** of its own ("⑂",
+`components/claude/NewSessionChoice.vue`): a Git worktree at `<parent>/<project>-kopien/<name>`
+on the new branch `claude/<name>`, made from the last commit. What is not committed, and what
+Git ignores (`.env`, `node_modules`), is not in it. `main/claude/worktree.ts` has all of Git
+and the file system, `main/claude/copy-removal.ts` decides about asking.
+
+**Names.** The UI sends a project and a name, never a folder, a branch or an argument.
+`copyNameProblem` allows ASCII letters, digits, `-` and `_`, starting with a letter or digit,
+at most 40. The main process builds the rest.
+
+**Creating** needs the top folder of a repository with a commit. A subfolder of a repository is
+refused (a copy is always of the whole repository), and so is a project that is a worktree
+itself, copies included (no copies of copies). Taken names are refused: the branch, compared
+without regard to case and with `claude` or `claude/<name>/…` in the way; anything at the
+folder; a worktree that Git still has there. `-kopien` must be a real folder. Both folders and
+the branch are made one by one, each so that it fails if it exists; a failure takes back only
+what that call has made (the branch only while it is at its first commit). The same happens if
+the project closes or the page goes while Git works.
+
+Git runs with the user environment, `gitEnvironment`, no way to ask, and
+`core.hooksPath=/dev/null` and `core.fsmonitor=false` for every call: **no hook runs**, also not
+`post-checkout`. Filters of the repository's settings (such as Git LFS) do run.
+
+**Which folder is a copy** (`readCopy`, from the file system alone). After `git worktree add`,
+Endurance writes `endurance-copy.json` (folder, repository, name) into the folder in which Git
+keeps that worktree, `<repository>/.git/worktrees/<id>/`. A folder counts only if it is its own
+real path; it and that Git folder point to each other; the Git folder belongs to the named
+repository; the note names this folder; and the folder is
+`<repository>-kopien/<name>`. There is no list of copies in the data folder: the note goes when
+Git forgets the worktree, so a worktree that the user puts in the same place is a stranger. What
+the state file says about a session's folder never counts by itself. Limit: whoever can write
+into the repository can write such a note (the UI can type into a shell, see "Terminal").
+
+**In the window.** `copies(projectId)` says whether the project folder is a copy (`own`) and
+which of its sessions work in a copy elsewhere, each with the branch checked out now.
+
+- The Claude column shows for the session in front that it works in a copy and that editor and
+  terminal stay in the project folder, with "Kopie als Projekt öffnen". `openCopy` only opens
+  a copy that was made from that session's project. The tab is an ordinary project, so it comes
+  back after a restart and is on the list of recent projects.
+- The status bar (`CopyStatus.vue`) says "Editor und Terminal: …": in the tab of a copy its
+  name, source and branch; otherwise, while such a session is in front, "Projektordner" and
+  where the session works. It asks again every 3 s and when the window gets the focus.
+
+**Removing** is offered only when the user closes a session whose folder is a copy that was made
+from its project. Closing a project tab, quitting and reloading never ask and never remove;
+nor does closing a session in the project folder, also in the tab of a copy. The session is
+closed and saved as gone before the question. Nothing is asked, and the column says why the copy
+stays, if:
+
+- an open project is in the copy or below it (so unsaved text and shells there are safe), or
+  another session works there,
+- claude has not ended after 15 s,
+- it is locked, another worktree lies in it, a merge, rebase, cherry-pick, revert or bisect is
+  under way, its folder in `.git` holds submodule repositories (their commits would go), or its
+  commit is on no branch, remote branch or tag,
+- Git cannot say what is in it.
+
+Otherwise, once claude has ended, a native dialog asks, with "Kopie behalten" as the default.
+It names what is in no commit (changed, untracked, ignored, and files marked `assume-unchanged`
+or `skip-worktree`; five names of each and the number), and the second button then is "Mit
+diesen Dateien entfernen". After "remove", everything is checked again; if the answer to any of
+it differs from what the dialog described, the copy stays. Then the folder is **moved to the
+Trash** (never deleted), `git worktree remove <folder>` without `--force` makes Git forget just
+this worktree (never `prune`), and `git branch -d claude/<name>` runs only if all commits of
+that branch are in the branch that the project folder has checked out. Otherwise the branch
+stays. The dialog says which of the two it will be. `-kopien` stays, also when empty.
+
+**Removing a kept copy later (IDE-94).** The window "Zweige und Kopien" (see Git, "Branches and
+copies window") has "Entfernen …" on the row of a copy that Endurance made. It calls
+`claude:remove-copy` (`removeCopy(projectId, name)`), which runs the very same steps as after a
+session: `checkCopy`, `removalQuestion` with "Kopie behalten" as the default, the checks again
+after the answer, `removeCopy` (Trash, `git worktree remove` without `--force`, branch
+`claude/<name>` only if merged). Only what is added: the page names the copy, never a folder.
+The name goes through `copyNameProblem`, the folder is `<repository>-kopien/<name>`, and it counts
+only if `readCopy` says Endurance made it from this project's repository (the project's own
+folder, or the repository that a copy-project belongs to); a session working in it, an open
+project tab (also one below it) and a lock refuse it before anything is asked, with that
+reason. The answer
+is `removed` (with git's own words in `notice` if something stayed), `kept` or `refused`. Strangers
+(Claude Code's own worktrees, a hand-made one) and the main folder never get the button.
+
+**Not covered.** Quitting or a crash while Git makes a copy can leave it half made, with its branch.
+The Trash keeps files, not what only Git kept for the worktree: a staged version that differs
+from the file, and the reflog of the worktree, so commits that were already on no branch (after
+a reset, say) become unreachable. A program outside of Endurance, or a shell of another project,
+that works in the copy is not noticed. Not tried: a real claude in a copy, real submodules,
+Git LFS, the real Trash and the native dialog.
+
+### Git (`git`)
+
+Endurance runs the installed `git` with the user environment, without a shell, and reads its
+machine-readable output. The domain is split by concern, so that the tickets stay out of each
+other's way: `shared/git-<concern>.ts`, `preload/git-<concern>.ts`, `main/git/<concern>.ts` and
+`stores/git-<concern>.ts`, with `markers`, `diff`, `commit`, `sync`, `branches` and `log`.
+`shared/git.ts` and `preload/git.ts` hold the status and put the parts together into
+`window.endurance.git`; `main/git/service.ts` calls each `registerGit<Concern>(git)`. A part
+adds its channels (`git:<concern>-<name>`) and methods to its own files and touches none of
+these.
+
+| `window.endurance.git` | |
+|---|---|
+| `status(projectId)` | `GitStatus`; from then on, the project is watched |
+| `discard(projectId, path)` | "Verwerfen" for one listed change, after a native question |
+| `addToGitignore(projectId, path)` | "Zu .gitignore hinzufügen" for an untracked file or folder (IDE-85), see "Adding to .gitignore" |
+| `onChanged({ projectId, refs })` | The status may be different now; `refs`: a ref (HEAD, branch, tag, remote branch) changed since the last report (IDE-69) |
+
+#### Status
+
+`GitStatus` is `repository` (head, upstream, `changes`, `total`), `no-repository`,
+`git-missing` or `error` with git's message. A `GitChange` has a `path` (absolute, built from
+`Project.root`, as in the file tree), `originalPath` (only for `renamed`), `kind` (`modified`,
+`added`, `deleted`, `renamed`, `conflicted`) and `repository` (`nested`, `submodule` or null).
+`isCheckable` and `isDiscardable` in `shared/git.ts` say what can be done with it.
+
+- `status --porcelain=v2 --branch -z --untracked-files=all --find-renames`, limited to the
+  project's folder by pathspec. A rename that crosses that border shows as new or deleted. git
+  reports paths relative to the top of the working tree; `repositoryPath` and `projectPath`
+  convert.
+- The kind compares with the last commit: a file that is staged as new and deleted again is
+  `deleted`. A file taken out of the index with `git rm --cached` that is still there is one
+  row, `modified`.
+- Linked worktrees and subfolders work. A repository whose `core.worktree` does not hold the
+  project's folder is refused, so that a path means the same file to git and to Endurance.
+- At most `maxListedChanges` (20,000) are listed; `total` counts all. Temporary files of the
+  editor are left out.
+
+**Looking writes nothing and runs nothing of the repository's** (`readGit` in
+`main/git/repository.ts`): `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`,
+`core.fsmonitor=false`, `--ignore-submodules=dirty` (so a submodule's own config is never
+used), and filters that only the repository's config names are switched off. Filters that the
+user's global or system config has too stay, as do the commands of `git lfs install`.
+**Limit:** any other filter that is set up per repository, such as git-crypt, is off while
+looking, so its files can show as modified. This covers `status`. A new command needs its own
+check: diffs need `--no-ext-diff --no-textconv`, logs `--no-show-signature`.
+
+**Refresh.** `main/git/watcher.ts` watches the project's folder and, if it lies elsewhere
+(linked worktree, subfolder), the shared git folder. It passes on files, index, HEAD, refs and
+config, and drops `node_modules`, objects, logs, lock files and other worktrees' folders. One
+report after 250 ms of quiet, every 2 s while events keep coming. Without a repository only a
+`.git` that appears counts. The store reads one status at a time per project, plus one more for
+what came in between; projects behind are only marked and read when they come to the front, and
+the front one also when the window gets the focus. Not noticed until then: a `.gitignore` above
+a subfolder project.
+
+#### Selection
+
+`useGitStore()` (`stores/git.ts`): `stateOf(projectId)` (`status`, `error`), `refresh`,
+`changesOf`, `isChecked`, `setChecked`, `setAllChecked`, **`checkedChanges(projectId)`** (what
+goes into a commit), `discard`. Everything that can be checked is, unless the user unchecked
+it. That choice survives refreshes, tab switches, renames and a change that is gone for a
+moment (stash, rebase). It is dropped when the change is gone and HEAD is a branch at another
+commit than before. It is not kept across restarts.
+
+#### Discard
+
+`main/git/discard.ts`. It only acts on a path that a fresh status lists (the page can name
+nothing else), checks it with `resolveEntry`, asks in the main process (`dialog.ts`,
+"Abbrechen" is the default), then looks again under the lock: if the status or the file has
+changed meanwhile, nothing happens.
+
+| Change | What happens |
+|---|---|
+| Modified, deleted | `restore --source=HEAD --staged --worktree` |
+| New (untracked, staged, `add -N`, copy) | Out of the index; the file goes to the Trash |
+| New in the index, gone from disk | Out of the index only |
+| Renamed | New name out of the index and into the Trash, old name restored |
+| Gone from the index, a file still there | That file goes to the Trash, then restore: git may not know it (ignored), and restoring would overwrite it |
+| Conflict, submodule, nested repository | Not offered |
+
+It refuses (`in-the-way`) whatever could reach anything else: the old name of a rename is taken
+(also by an ignored file), a folder with content is where a file should be, a file or link is
+where a folder on the way should be, another change lies below or on the way to a path that is
+restored, or the file at the path is spelled differently (case). Restoring runs the filters and
+hooks of the repository, as in a terminal.
+
+#### Adding to .gitignore (IDE-85)
+
+`main/git/ignore.ts`, `stores/git-ignore.ts`; the entry is in the context menu of the file tree
+(greyed out unless `canIgnore`) and of the change list (files and folders, only when `canIgnore`).
+
+- **What qualifies** is `GitRepositoryStatus.untracked`: what `ls-files --others
+  --exclude-standard --directory --no-empty-directory` lists, a folder with nothing tracked in it
+  once. `canIgnore` is "the path or a folder above it is listed, and it is not ignored". The main
+  process asks git again for the one path (`findUntracked`) and refuses with `not-untracked` for
+  tracked, ignored and missing paths and for a folder that holds a tracked file.
+- **The line** (`main/git/gitignore.ts`, pure): the path as git spells it, below the top of the
+  repository, with a leading "/" and a trailing "/" for a folder; `\ # ! * ? [` are masked, and
+  so are spaces at the end. A name with a line break is refused (`unusable-name`).
+- **Writing** appends to `<top>/.gitignore`, the file of the repository that holds the path (the
+  one of the project's folder, or above it in a subfolder project). The rest of the file stays
+  byte for byte; a missing last line break is added, in the file's own style. An existing line
+  is not written again (`added: false`), a link or folder named `.gitignore` is not written to.
+  The file is created if it is missing. `status.refresh` follows, because a `.gitignore` above
+  the project's folder is not watched.
+- **Unsaved text** stops it in the UI: if the editor holds unsaved text of
+  `<project>/.gitignore`, the store sets the notice of the changes area (`GitProjectState.error`)
+  and does not call the main process. A repository above the project's folder is out of the
+  editor's reach, so only the project's own `.gitignore` is checked.
+
+#### For the other parts (main process)
+
+A part gets a `GitContext` (`main/git/context.ts`): `ipc`, `send`, `projects`, `window`,
+`status` and `operations`.
+
+```ts
+const reading = await git.status.read(projectId) // { status, repository, entries }
+const entries = findChanges(reading, uiPaths) // null unless every path is a listed change
+await readGit(reading.repository, ['--literal-pathspecs', 'log', '--', path]) // only looks
+const outcome = await git.operations.run(projectId, async ({ repository, signal, git }) => {
+  const result = await git(['commit', '--file=-'], { input: message }) // GitRunResult
+  return result.code === 0 ? null : errorDetail(result)
+}, { background: false, signal: undefined })
+// { status: 'done', value } | 'cancelled' | 'busy' | 'unavailable'
+git.status.refresh(projectId) // run() does this by itself
+```
+
+- **Whatever changes a repository goes through `operations.run`.** One task at a time per
+  repository, also across its worktrees and the projects that share it. A task must not call
+  `run` again, nor wait for the user. `background: true` (a quiet fetch) gets `busy` while
+  anything else runs, and is cancelled when anything else wants to run.
+- **Nothing can ask** (`environment.ts`, `run.ts`): no terminal (own process group), no input
+  unless given, `GIT_TERMINAL_PROMPT=0`, empty `GIT_ASKPASS`, `SSH_ASKPASS_REQUIRE=never`,
+  `GCM_INTERACTIVE=never`, `GIT_EDITOR=true`, `GIT_MERGE_AUTOEDIT=no`, and no remote helpers
+  (`GIT_ALLOW_PROTOCOL`). Credential helpers, the SSH agent and a graphical pinentry still work.
+- git stays in the user's language. Pass `LC_ALL=C` only where a message has to be matched
+  (today inside `findRepository` and for push and pull, see "Push and pull").
+- **Cancel:** closing the project, quitting and the given `signal` end git with `SIGTERM` to
+  its process group (so it removes its lock files), and `SIGKILL` after 3 s. When the app quits,
+  only the `SIGTERM` is sure to be sent. Defaults per call: 10 min, 16 MB of output.
+- **Paths of the UI** go through `findChanges` (or `projects.resolveEntry` plus
+  `repositoryPath`), never into git as they came. Where git takes pathspecs, use
+  `--literal-pathspecs` and `--`.
+- **Committing paths:** `--literal-pathspecs` sets `GIT_LITERAL_PATHSPECS=1` for hooks too,
+  which breaks tools like lint-staged. Use `--pathspec-from-file=- --pathspec-file-nul` with
+  `:(literal)` before each path (checked: hooks then see nothing). Take `path` and
+  `originalPath` of the `ChangeEntry` (a renamed file that was deleted again has one although
+  its kind is `deleted`). `commit -- path` does not take untracked files, and takes the file on
+  disk: for `xy === 'D.'` with a file still there, it would not commit the removal (checked).
+- **Quiet fetch:** the repository's config can make a fetch run programs (`core.sshCommand`,
+  `credential.helper`, `remote.<name>.uploadpack` for a local remote, the
+  `reference-transaction` hook). Nobody asked for a quiet one, so it leaves those out: see
+  "Push and pull" (`quietFetchSetup` in `main/git/sync.ts`).
+- **Files of a commit** (diff, history): check a commit id from the UI (hex digits only)
+  before it goes to git.
+
+#### In the UI
+
+| Component (`components/git/`) | Place | Now |
+|---|---|---|
+| `ChangesPane` with `ChangeList` | Slot `changes` | Header, list (only the rows in sight are drawn), messages |
+| `CommitForm` (`project`) | Below the list, per project (keyed) | Type, ticket, message, "Commit", "Commit und Push", see "Commit" |
+| `BranchName`, `ChangeCount` | `status-start`, before the Claude summary | Branch or short commit id; "N Änderungen" |
+| `SyncControls` with `SyncMessage` | `status-start`, after them; creates `useGitSyncStore()` | "↓ N" (pull) and "↑ N" (push); what the last one did, see "Push and pull" |
+| `DiffView` (`project`, `active`) with `DiffEditors` | In `editor/EditorPane.vue`, per project | The comparison in front, see "Comparison" |
+| `GitMarker` (`projectId`, `path`, `folder`) | In every row of `files/FileTree.vue` | The letter of a changed file, see "Markers" |
+| `GitLogPane` with `LogList`, `LogDetail` | Slot `git-log` | The history, see "History" |
+
+`editor/git-lines.ts` exports `gitLineMarkers`, an extension of every editor state (see
+"Markers").
+
+A click on the name of a changed file, and Enter on its checkbox, call
+`useGitDiffStore().openDiff(request)` (see "Comparison"):
+
+```ts
+type DiffRequest = // shared/git-diff.ts
+  | { kind: 'working-tree'; projectId; path; originalPath: string | null }
+  | { kind: 'commit'; projectId; commit: string; path; originalPath: string | null }
+```
+
+In the list, the checkboxes are the keyboard's stops (one in the tab order): arrows, Home and
+End move, Space checks, Enter shows, Delete or ⌘⌫ discards, Shift+F10 opens the menu. A box
+that cannot be checked is `aria-disabled`, so it keeps the focus.
+
+**The list is a tree of folders** (IDE-74). `git/change-tree.ts` is pure: `buildChangeTree`
+(paths below the project's folder; folders before files, each by name, except that the files of
+the project's own folder stand on top; a chain of folders that each hold only one folder is one
+row; a rename sits under its new path), `visibleRows` (the rows in sight, with level, position
+among siblings and parent, for `role="tree"`, `aria-level`, `aria-expanded`) and
+`folderCheckState` (checked, partly, or disabled; what cannot be checked is left out, as in
+"select all"). A folder is `FolderNode.key`, its path below the project, which is also its
+`data-dir`. `stores/git-change-tree.ts` keeps the closed folders per project (all are open at
+first, nothing is kept across restarts). Virtualization works on the visible rows. The same
+keys as above, plus: → opens a folder or goes to its first row, ← closes it or goes up to the
+folder, Enter on a folder opens or closes it. A folder has a checkbox for everything below it;
+it has no menu and Delete does nothing on it.
+
+**Tests.** `tests/unit/git-fixtures.ts` (`createSandbox`: real repositories without the user's
+config; `createGitApp`: the domain with stand-ins) and `tests/e2e/git-fixtures.ts` (the same
+isolation for the app, `createRepository`, `openFolders`, `stubTrash`, locators). No test may
+use the real Trash.
+
+#### Comparison (IDE-33)
+
+`window.endurance.git.readDiff(request)` reads both sides of one file; `useGitDiffStore().openDiff`
+shows them as a tab in the editor area. Files: `shared/git-diff.ts`, `main/git/diff.ts`,
+`stores/git-diff.ts`, `components/git/DiffView.vue` and `DiffEditors.vue`, and in the UI
+`git/diff-lines.ts`, `diff-text.ts`, `diff-theme.ts`.
+
+**For IDE-37.** The history opens the file of a commit with one call; the commit id is the
+full or abbreviated hex id, and `originalPath` is the old path if the commit renamed the file:
+
+```ts
+useGitDiffStore().openDiff({ kind: 'commit', projectId, commit, path, originalPath })
+```
+
+It compares with the commit's **first parent**: a merge shows what the merge changed against
+the branch it joined into (note `merge`), the first commit has no left side (`first-commit`),
+and a file that the commit left alone says so (`unchanged`). The call does not move the
+focus, and one commit and file have one tab; asking again reads it again. Nothing in the main
+process needs to be touched.
+
+**Reading** (`readDiff`, main). The guard rejects a `commit` that is not 4 to 64 hex digits,
+so nothing but an id reaches git. Then:
+
+- Both paths go through `placeOf`: clean, below the project's folder, and checked with
+  `projects.resolveEntry` (for the first folder or link on the way if the file is not
+  reachable). A path outside the project, or a path that is not clean, gives `refused`
+  `no-access`. The file on disk is read without following a link: a link is compared by where
+  it points, and what lies behind a folder that became a link or a file counts as missing.
+- **Committed content** is `ls-tree -l` plus `cat-file blob`: the bytes as git stores them. No
+  `git diff` runs, so no external diff, text conversion or filter can; `cat-file` and `ls-tree`
+  go through `readGit` (no lock, no lazy fetch, no `fsmonitor`, repository filters off). To get
+  the bytes, `readGit` and `runGitCommand` take `encoding: 'latin1'` (one char per byte).
+- `working-tree` asks `status` for the two paths first and reads only what git lists as
+  changed; otherwise the answer is `unchanged`. So the page cannot read an ignored file or a
+  folder this way. The old content comes from the rename that status reports, else from the
+  file's own name in HEAD, else from `originalPath`; after "renamed and then deleted" (which
+  the list shows as deleted, without an old path) from the full status.
+- `commit` resolves the id with `rev-parse` and takes it only if the result starts with the
+  digits given (a branch named like hex digits is not a commit). Parents come from
+  `cat-file commit`, so a shallow clone reports a missing parent (`failed`), and does not show
+  the file as new.
+- **Refused** (`refused` with a reason, the UI says it in German): binary, not UTF-8 (the
+  rules of `editor/codec.ts`), more than `maxDiffBytes` (2 MB) or `maxDiffLines` (50,000) on
+  either side, a Git LFS pointer, submodule, a folder with another repository. **Notes**
+  (shown above the sides): conflict (left the last commit, right the file with its markers),
+  line endings, byte order mark, file mode, link, merge, first commit. When the text of both
+  sides is the same, the UI says so instead of showing them; the notes say what else differs.
+- `onDisk` says whether there is a file at the path; the button "Datei öffnen" needs it.
+
+**The tab.** The comparisons of a project are tabs after its file tabs in the same tab list
+(`FileTabs.vue`), with the file name and "Vergleich" or the short commit id. While one is in
+front, no file is: `EditorState.activePath` is `null` and the editor store keeps the file of
+before (`coverFiles`, `uncoverFiles`; `sessionOf` still names it as the active file, so a
+restart goes back to it). `openFile` and everything that calls it (tree, quick open, search,
+a click on a tab) therefore puts a file back in front without knowing about comparisons. The
+CodeMirror view of the file is released while it is covered, as for any other buffer; its
+cursor, history and scroll position stay in the store. ⌘S does nothing then, and the status
+bar shows nothing of the covered file. Closing works like a file tab: ×, Delete on the tab,
+⌘W (`onCloseCovering` of the editor store calls the store of the comparisons). The right
+neighbour takes over, then the left one, and after the last the file of before. Without any
+file open, the comparison is shown (the last closed file tab hands over to it). Comparisons
+are not kept across restarts.
+
+**Following changes.** The comparison in front of the project in front is read again on
+`git.onChanged` (files, index, HEAD, refs: the watcher of the status) and when the window gets
+the focus; the others when they come to the front. One read at a time per tab and one more
+for what came in between. An answer that is the same keeps its object, so the view stays; a
+different one builds the view anew (which folds away the unchanged stretches again) and goes
+back to the scroll position and keeps the focus in its side. After a commit or a discard the
+answer is `unchanged`: "Hier gibt es keine Änderung mehr". It needs the status to have been
+read for the project, which the list of changes does as soon as the project is in front.
+
+**Unsaved text is not part of it.** The comparison is of what is saved, because that is what a
+commit takes; with unsaved text in the editor the view says so. The alternative, comparing the editor's text, would mix
+two things (what is committed and what is typed) and would not follow disk changes.
+
+**The view** is `@codemirror/merge`'s `MergeView`, read only (`readOnly`, not editable, but
+reachable by Tab, so the keyboard scrolls), with the languages of `editor/languages.ts` by file
+name (the old name for the left side), `werkbankTheme` and `diff-theme.ts`. Lines wrap, because
+each side has only half of a narrow column. Unchanged stretches of 6 or more lines are folded
+(margin 3 lines, a click opens them); with a side that has no file, nothing is marked inside
+lines. **Do not use `diff` or `Chunk.build` of that package with its defaults for whole
+files:** it compares characters and gives up early, and then 30 changed lines in a file of
+3000 become one block of 2900 lines. `diffByLines` (`git/diff-lines.ts`) compares lines first
+(patience diff, with the package's `diff` inside blocks of changed lines and for lines that all
+repeat) and is passed as `diffConfig.override`. More than 8000 separate blocks become one,
+because the package's cleanup of the changes grows with the square of their number (25,000
+blocks: 4 s); the view says so.
+
+**Tests.** `tests/unit/git-diff.test.ts` runs the real git on temporary repositories, also for
+the line comparison (limits and timings: 50,000 lines in a few hundred ms);
+`git-diff-store.test.ts` is the tabs; `tests/e2e/git-diff.spec.ts` is the window, with a file of
+40,000 lines.
+
+#### History (IDE-37)
+
+`window.endurance.git.readLog(request)` reads a page of the commits of the current branch,
+`readCommit(request)` the message and files of one. Files: `shared/git-log.ts`,
+`main/git/log.ts`, `stores/git-log.ts`, `components/git/GitLogPane.vue`, `LogList.vue`,
+`LogDetail.vue` and `git/log-text.ts` (the German wording).
+
+**Reading** (`readLog`, main). The request is `projectId`, `head` (null for HEAD, else the hex id
+the list started at), `skip` and `count` (1 to `maxLogCount`, 5000). Nothing reads more of the
+history than asked for: `git log --skip --max-count=count+1 <head>` (one more than asked tells
+`hasMore`), in git's default order, never `--topo-order` or `--date-order`, which have to walk
+everything first. A test reads the first page and a page at 90,000 of 100,000 commits.
+
+- Every call resolves HEAD (or `head`) to a full id first and walks from that id, so pages of one
+  list belong together even if HEAD moves between them. A page that is asked for a `head` that
+  git does not know gives `failed`; the change that moved HEAD makes the store read the list
+  afresh anyway.
+- `log` runs with `--no-show-signature`, `--encoding=UTF-8` and `-z`, and an explicit format
+  (`%H %at %P`, `%an`, `%s`, one per line, so no separator can be inside a name or a subject).
+  A subject over 500 characters and a name over 200 are cut off with "…". A commit id from the UI
+  is 4 to 64 hex digits (`isCommitId`), resolved with `rev-parse` and taken only if the result
+  starts with those digits.
+- **Unpushed** is git's own answer: `rev-list <head> ^<upstream commit>`, the same set that
+  `status` counts as ahead. `unpushed` of a commit is whether its id is in that set; `ahead` is
+  its size, so "N voraus" and the status's `upstream.ahead` agree (tested, also after a push and an
+  amend). The upstream is the one that `for-each-ref refs/heads/<branch>` names, which is what
+  `@{upstream}` is. The set costs as much as it is large (not the history), and is cut off at
+  8 MB of ids (about 200,000 commits): then `marked` is false and no commit is marked.
+- **No upstream, a gone upstream, a detached HEAD: nothing is marked** (`marked: false`,
+  `ahead: null`). Marking everything would claim that nothing was ever pushed, marking nothing
+  as pushed would claim the opposite; neither is known (a branch may have been pushed to another
+  remote). The UI draws a short bar instead of a dot, writes "ohne Gegenstück", "origin/main fehlt"
+  or "Kein Zweig" in the header, and says in the note why it cannot tell.
+- A merge has `parents` greater than 1, the first commit 0 (also the cut of a shallow clone). A
+  repository without a commit gives `empty` with the branch.
+- The log is of the whole branch, not limited to the project's folder.
+- **Refs** (IDE-69): the format has `%D` on its own line and `log` runs with `--decorate=full`, so
+  names keep `refs/heads/`, `refs/tags/`, `refs/remotes/` and a branch called "origin/main" is
+  not taken for a remote branch (`main/git/log-refs.ts`, `parseRefs`). `LogCommit.refs` is a list
+  of `{ kind: 'tag' | 'branch' | 'remote' | 'detached', name, head }`: `HEAD -> main` is the
+  branch `main` with `head: true`, a detached HEAD is `detached`, `origin/HEAD` and everything
+  that is no tag, branch or remote branch (the stash) is left out. Order: HEAD and its branch,
+  tags, branches, remote branches, each by name; at most 200 per commit. Only commits of the
+  branch are listed, so a ref that points elsewhere does not show.
+
+**Files of a commit** (`readCommit`). The commit is read as stored (`cat-file commit`: parents,
+author, time, the whole message up to 20,000 characters; no signature is checked), the files
+with `diff-tree -r -z --name-status --find-renames --no-ext-diff --no-textconv` against the
+**first parent**, or `--root` for the first commit: the same side that the comparison (IDE-33)
+takes, so a click on a file shows what the list says. A parent that is missing (shallow clone)
+gives `parentMissing` and no files. Paths are those below the project's folder, built like those
+of the status (`projectPath`); `outside` counts the others, a rename across the border is new on
+one side and deleted on the other. At most `maxCommitFiles` (1000) are listed, `total` counts
+all.
+
+**The store** (`useGitLogStore`): `stateOf(projectId)` (`view`, `commits`, `detail`, `scrollTop`,
+`loadingMore`, `moreError`), `refresh`, `loadMore`, `choose(projectId, commit | null)`,
+`setScroll`. It reads the first page for the project in front, and for a project behind when it
+comes to the front. It reads again when the git store's status says that the branch, HEAD, the
+upstream's name, `ahead` or `behind` changed: those are the commit, push, pull, fetch and
+branch switch, reported by `git.onChanged` and the watcher of the status; a changed file does
+not read the history. A new tag, or a fetch of other branches or tags, moves none of these, so
+the watcher also says `refs: true` (an event under `refs/`, in `packed-refs` or `HEAD`, collected
+over the burst of events); the git store counts those in `refsChanged` and the signature of the
+history includes it. The refresh reads as many commits as are loaded (at most 5000), so that the
+list does not shrink. Reads of one project run one after the other; refreshes that wait share one.
+Commits that are the same keep the same array, so that the list is left alone. The chosen commit
+stays when it is still in the list or may be further down than what was read (more to read), and
+goes when it is gone from a complete list (amend, reset).
+
+**The UI.** `GitLogPane` is one component for the project in front, as `ChangesPane` is, with a
+list of its own per project (`:key`), so each keeps its scroll position (kept in the store). The
+header is "Git-Verlauf" and, on the right, "main · 2 voraus" (also "nichts voraus"); the line
+under the list is the legend "Gefüllte Punkte sind noch nicht gepusht." or the reason there are
+no dots. `LogList` draws only the rows in sight (28 px each) and the one with the focus, reads the
+next 100 when 10 rows are left, and keeps what is in sight when commits arrive on top (it scrolls
+by the number of new rows). Keyboard: one stop in the tab order; arrows, Page Up/Down, Home and
+End move (a move past the last row waits for the next page); Enter or Space shows the commit's
+files, Escape closes them. A row is an `option` whose name says the subject, the short id,
+"Merge-Commit" and "noch nicht gepusht" or "gepusht"; the dot is only decoration (filled: not
+pushed, ring: pushed, short bar: not known). `title` has the whole subject, author, time and id. Each row also shows how long ago the commit
+is (`relativeTimeText` in `git/log-text.ts`: "gerade eben", "vor 5 Minuten", "vor 3 Stunden",
+"gestern", "vor 4 Tagen", from a week on the date); `LogList` moves its clock every 30 s, so the
+words stay true without reading the log again (IDE-54).
+Refs (IDE-69) are labels (`RefLabels.vue`) between the dot and the subject: a tag (tag icon,
+amber, square corners), a branch (fork icon, blue), the branch HEAD is on ("HEAD → main", fork
+icon, filled with the accent), a remote branch (cloud icon, outlined, muted) and a detached HEAD
+("HEAD", ring icon, dashed). So colour is never the only signal. The colours are existing tokens
+(Claude status, Jira), which have a dark value. A row shows three labels and "+N" for the rest,
+a name over 160 px is cut with "…", so a row stays one line; the `title` of the labels lists all
+refs, and the name of the row says each as "Tag v1.0.0", "Branch x", "Aktueller Branch x",
+"Remote-Branch origin/x" or "HEAD ohne Branch". `LogDetail` shows all refs of its commit (taken
+from the list, so a new tag appears while it is open).
+`LogDetail` sits below the list (at most 60 % of the area): short id, author and time, the whole
+message in a scrollable block, notes (first commit, merge, files outside the project, cut off
+list), and the files as buttons (arrows move, Enter or a click calls
+`useGitDiffStore().openDiff({ kind: 'commit', projectId, commit, path, originalPath })`).
+Close with × or Escape.
+
+**Tests.** `tests/unit/git-log.test.ts` runs the real git (marks, ahead against status, paging,
+merges, root, renames, subfolder projects, shallow clone, guards, no program of the
+repository's config runs, 100,000 commits); `git-log-store.test.ts` is the store;
+`git-log-text.test.ts` the wording; `tests/e2e/git-log.spec.ts` the window.
+
+#### Markers (IDE-32)
+
+`window.endurance.git.committedText(projectId, path, originalPath)` gives the text that the
+editor compares a file with, or null. Only `stores/git-markers.ts` and the editor call it.
+
+**File tree.** `GitMarker.vue` draws the letter of `changeLetters` behind the name of a file that
+the status lists, M and N as in the design (also R and K, as in the list of changes), at the
+right edge. The row colors the name like the letter (`--color-git-modified`, `-added`, and
+`--color-error` for deleted and conflicts). The letter is `role="img"` with the text of
+`changeWord` (`geändert`, `neu`, ...), so a row reads "useForecast.ts geändert". Folders get no
+mark, also not for what is below them, and neither do nested repositories and submodules.
+`useGitMarkersStore().changeOf(projectId, path)` is a map lookup (the map is built once per
+status, names compared in composed Unicode form), and the rows do not render again when the
+status changes: only the letter of a row that changed does.
+
+**Editor.** New and changed lines get `--color-git-line` as background, in the text and in the
+line number. The tint is translucent because the selection is drawn beneath the lines; on the
+line of the cursor both tints show. Lines are compared by line (`git/line-diff.ts`: the same
+start and end are skipped, lines that exist on one side only are changed without further
+search, the rest goes through Myers' algorithm with a cap, beyond which all of them count as
+changed). Line breaks do not count, so a file that changed from LF to CRLF shows nothing.
+Deleted lines have nothing to mark. A new file is all new, but not the empty line after its last
+line break.
+
+- `CodeView.vue` hands the view the text to compare with (`showGitBase`), when the buffer is shown
+  and when `baseKeyOf` changes: another HEAD commit, a rename, or git starting to list the file
+  as new. Typing and saving do not change it, the file is read once per key. It is read again
+  after a commit, a branch switch, a reset or a discard, since HEAD moves.
+- Typing moves the changed runs along with the text at once and finds the exact lines again at
+  most every 150 ms (`settleMs`). Only the lines in the viewport get a decoration, so the cost
+  does not grow with the file. 100,000 lines with 2,000 edited ones: the unit tests hold 100
+  keystrokes to 250 ms in the state and finding the lines again to 500 ms.
+
+**Reading from git** (`main/git/markers.ts`, follows "Looking writes nothing and runs nothing of
+the repository's"): `ls-tree -l HEAD` for the entry, then `cat-file blob <id>`, which gives the
+raw object: no `--textconv`, no `--filters`, no external diff. `ls-files --cached --others
+--exclude-standard` tells a new file from an ignored one. Paths of the UI go through
+`resolveEntry` and `repositoryPath`, never into git as they came.
+
+| The file is ... | `committedText` |
+|---|---|
+| In HEAD, a regular file | Its text, with the editor's rules (`decodeText`: line breaks to `\n`, byte order mark off) |
+| In HEAD, but binary, not UTF-8, over 5 MB or an LFS pointer | null |
+| Not in HEAD, tracked or untracked and not ignored (also in a repository without a commit) | `''`: all lines are new |
+| Renamed (the UI names the old path) | The old file |
+| Ignored, a link (also one that replaces a file), in a nested repository or a submodule, outside of the project, no repository | null |
+| Gone from disk, but in HEAD | Its text, so that an open buffer still compares |
+
+The output of git arrives as text, so "not UTF-8" cannot be seen in it. Instead the bytes of the
+text are hashed as a git object and compared with the id from `ls-tree`: equal means that
+nothing was lost (this also catches invalid bytes that decode to a replacement character of the
+same length).
+
+**Limits.** A filter that only the repository's config names (git-crypt, a clean filter that
+changes a file) is not run, so the file shows the lines in which working tree and commit
+differ. At most 20,000 changes are listed (`maxListedChanges`), so beyond that files get no
+letter. The tint is color only, as in the design; the list of changes has the text. A rename
+that is not staged is a deleted file and a new one for git, and so for the tree and the editor.
+
+#### Blame (IDE-84)
+
+A column left of the text of a file tab that says, per line, the day and the author of the commit
+that last changed it; a click selects that commit in the history. Files: `shared/git-blame.ts`,
+`main/git/blame.ts` and `blame-parse.ts`, `preload/git-blame.ts`, `stores/git-blame.ts`,
+`editor/git-blame.ts` (the CodeMirror part), `git/blame-text.ts` (the wording). The window's
+`git` bridge has `readBlame(projectId, path, content)`, `setBlameMenu(state)` and `onToggleBlame`.
+
+- **Reading** (`readBlame`, main): `git blame --porcelain --encoding=UTF-8 --contents - -- <path>`
+  with the editor's text on standard input (re-encoded with the file's line breaks and byte order
+  mark, `encodeText`), so a line that differs from the last commit, saved or not, comes back as
+  "no commit" (the all-zero id). The result is `GitBlame`: `commits` and, per line as git counts
+  them, an index or null. A file with `\r` as its only line break, a link, an ignored or
+  untracked file, a file of a submodule or other repository and a project without repository give
+  null. Paths go through `resolveEntry` and `repositoryPath`.
+- **`blame` has no `--no-textconv`:** if the text differs from the commit, git compares the two
+  with the `diff=<driver>` converter of `.gitattributes`, which the repository's config can name.
+  `textconvOverrides` sets every `diff.<driver>.textconv` to `/bin/cat` for this look (an empty
+  command makes blame fail), through `config` in `ReadOptions`. Filters are switched off by
+  `readGit` as always. A test checks that a spy program is never run.
+- **The column** (`editor/git-blame.ts`) is a gutter after the line numbers (and after the play
+  icons), inside a compartment: `showBlameColumn(view, on)`. The entries are gutter markers at the
+  start of the lines in a state field and move along with typing at once (a new line has none, a
+  line whose first character is replaced loses its entry); `CodeView` reads blame again 400 ms
+  after the last keystroke, when HEAD moves (`baseKeyOf`), after a save and when the choice
+  changes. An answer for text that has changed meanwhile is dropped. Only the first line of a run
+  of one commit has text; every entry has a `title` (short id, author, date and time, first line
+  of the message), an `aria-label` and a click that sends `blameCommitEvent`. The gutter is
+  named "Git Blame"; CodeMirror hides gutters from screen readers, as it does line numbers.
+- **The choice** (`stores/git-blame.ts`) is per tab and in memory: a `WeakSet` of buffers, so it
+  ends with the tab and is not saved. It is available where git has the file: a repository with
+  a commit, not ignored, not new, renamed or in conflict. "Blame anzeigen" / "Blame ausblenden"
+  is in the context menu of a file tab (`tab-menu.ts`, for the tab that was clicked) and in the
+  menu "Darstellung" (id `toggle-blame`, for the file in front). The store tells the main process
+  the state of the latter (`git:blame-menu`); Electron does not pass on a new label of an item
+  that is in the menu, so `main/index.ts` builds the menu again when it changes (`buildMenu`; the
+  appearance choice is kept in `currentAppearance` for that). The click comes back as the event
+  `git:blame-toggle`.
+- **The history** (`useGitLogStore().reveal(projectId, commit)`): shows the area if it is hidden,
+  reads pages until the commit is listed, chooses it and sets `scrollTo` (a new `seq` each time),
+  on which `LogList` scrolls the row to the middle. False for a commit that is not in the
+  history.
+
+**Tests.** `tests/unit/git-blame-parse.test.ts` (porcelain), `git-blame.test.ts` (real git: lines,
+unsaved text, CRLF, subfolder projects, what has no blame, nothing of the repository runs),
+`git-blame-editor.test.ts` (entries move with typing, wording, tab menu), `git-blame-store.test.ts`
+(availability, per tab, menu), `git-log-store.test.ts` (`reveal`); `tests/e2e/git-blame.spec.ts`.
+
+#### Branches (IDE-36)
+
+`main/git/branches.ts`, `shared/git-branches.ts`, `stores/git-branches.ts`,
+`components/git/BranchName.vue` (the button in the status bar, also ⌘⇧B, which respects
+`isModalOpen()`) and `BranchPicker.vue` (a modal dialog above the status bar: filter, list, field
+for a new branch). `renderer/src/git/branch-list.ts` has the filter and the texts of failures.
+
+| `window.endurance.git` | |
+|---|---|
+| `listBranches(projectId)` | Local branches (current one, and `elsewhere`: the folder of another working tree that has it checked out, copies of IDE-30 included) and the branches of remotes that have no local one of the same name |
+| `uncommittedCount(projectId)` | Changed and new files of the **whole** working tree, not only the project's folder |
+| `switchBranch`, `switchToRemote`, `createBranch` | Through `operations.run`. Result: `ok`, or a `reason` |
+
+- **git decides.** Switching is `git switch --no-overwrite-ignore` (without it git replaces an
+  ignored file that the other branch has, and it is gone). Nothing forces, discards or stashes.
+  If git refuses, nothing has changed and `detail` is git's message as it said it (`pre-wrap` in
+  the UI, in the user's language, so tests must not match its words).
+- **Only what the list has.** The task reads the list again under the lock: a local branch that
+  is listed and not `elsewhere`, a remote branch without a local one. A name is passed after
+  `--end-of-options`, and a new name as `--create=<name>`. For a new name,
+  `branchNameProblem` refuses `-` at the start, control characters, `@`, `refs/…` and what
+  `git check-ref-format --branch` refuses or expands (`@{-1}`).
+- **HEAD may move although git fails:** a hook that runs after the switch (`post-checkout`)
+  makes git end with an error. `reason: 'git'` therefore has `switched`, found by comparing HEAD
+  before and after. Hooks run as in a terminal.
+- **The question** is in the dialog, not native, because only the page knows the unsaved text:
+  `useGitBranchesStore().warningFor(projectId)` is `useEditorStore().unsavedFiles(projectId)`
+  plus `uncommittedCount`. It tells the two apart, and "Abbrechen" has the focus (Escape means
+  the same). Creating a branch does not ask: the changes come along unchanged.
+- **Open tabs.** Nothing special is done: the editor watcher sees the files that git changed. A
+  tab without changes shows the new file; unsaved text stays and gets the notice "Welche
+  Fassung soll gelten?" (`tests/e2e/git-branches.spec.ts`).
+- Limits: unsaved text in another open project inside the same working tree is not named; a
+  Claude session that works in the same folder is not told; leaving commits of a detached HEAD
+  behind is only reported by git's own warning, which is not shown after a success.
+
+#### Branches and copies window (IDE-92)
+
+The button at the foot of the tool rail (`components/git/WorktreesButton.vue`, a branch icon with
+the number of worktrees besides the open one) opens `WorktreesWindow.vue`, a `FloatingWindow`
+("Zweige und Kopien", pinnable and resizable; size and pin are kept in `stores/git-worktrees.ts`
+while the app runs). A project without a repository has no button. Status-bar branch name and ⌘⇧B
+are the same as before.
+
+`main/git/worktrees.ts` and `shared/git-worktrees.ts`, bridged as `window.endurance.git`:
+
+| | |
+|---|---|
+| `listWorktrees(projectId)` | `git worktree list --porcelain -z`, read by `readGit`. Main folder first, copies of Endurance by name, strangers by folder. Per entry: folder, a display path (below the project, else with `~`), name, branch (or null), `here` (the folder this project is open in), `locked`, `missing` (git calls it prunable), and `copy` |
+| `worktreeChanges(projectId, folder)` | Changed and new files of one worktree (the counting of `uncommittedCount`, `uncommittedFiles` in `branches.ts`). Only a folder from the project's own list, else null; at most two run at once (`main/git/limit.ts`) |
+
+- **Endurance copy or stranger.** `readCopy` of IDE-30 decides, from the file system, and the copy
+  must belong to this repository. Everything else is "nicht von Endurance angelegt", what Claude
+  Code makes under `.claude/worktrees` included.
+- **Live.** The store reads the list on `git:changed` of the project, on window focus, and every
+  3 s while the window is open (5 s for the number on the button). A list equal to the last one
+  replaces nothing, so rows do not redraw. The changed-file counts load per row in view and again
+  every 10 s while open.
+- **Rows** (`git/worktree-list.ts`): more than two strangers in one folder are one row with
+  "Einzeln zeigen". The state chip comes from the Claude sessions of the project whose copy is
+  that folder (`copies.sessions`): waiting wins over working.
+- **Switching** is the flow of the branch list, shared as `git/use-branch-switch.ts` and
+  `BranchQuestion.vue`, with the same question and messages. A branch that another worktree has
+  checked out names that worktree and cannot be picked. The window stays open after a switch.
+- Limits: the list is not pushed by git; a worktree made by a program outside shows up by the
+  next read, up to 3 s while open and 5 s closed. A bare repository's own entry is left out.
+
+**Disk space (IDE-93)** (`main/git/worktree-sizes.ts`, `shared/git-worktree-sizes.ts`,
+`stores/git-worktree-sizes.ts`, `git/size-text.ts`):
+
+| | |
+|---|---|
+| `readWorktreeSizes(projectId)` | The snapshot kept in memory for the repository (by its common git folder, so projects that share it share the values): `sizes` per folder, `measuring`, `measuredAt`. Starts nothing |
+| `measureWorktreeSizes(projectId)` | Starts a measurement in the background unless one runs; answers at once. Each finished folder sends `git:worktree-sizes-changed` with the snapshot |
+
+- **`du -sk -- <folder>`** with the environment of `getUserEnvironment()` (through the
+  repository's `readEnv`), no shell, `cwd: /`, at most two at a time (`createLimit`), 5 minutes
+  per folder (`timeout`). Unreadable or missing folders are `missing`; `du` that ends with an
+  error for some folder inside still gives its total.
+- **No double counting** (`ownSizes`): the nearest worktrees inside a folder are subtracted from
+  its `du` (a copy of Claude Code lies under `.claude/worktrees` of the project), so the rows add
+  up to the bytes of the disk. A folder's value comes when what lies inside has come. The sum in
+  the head is only shown when every row has a value, and says "(ohne N Kopien)" for missing ones;
+  a group shows the sum of its members.
+- **Ends with the project.** The signal of the repository lookup aborts `du` when the project
+  closes and when the app quits (`status.dispose`); no process is left (`tests/unit/worktree-sizes.test.ts`
+  checks the process id). An aborted measurement does not set `measuredAt`.
+- **When.** Opening the window measures if there are no values or they are older than 10 minutes
+  (`needsMeasuring`); "Neu messen" in the footer measures at once. While it runs the old values
+  stay in view and the footer says so; rows without any value say "wird gemessen …". The window
+  reads the snapshot every 3 s while a measurement runs, since the event only goes to the project
+  that started it.
+**Actions (IDE-94)** on the selected row, also in its context menu (right click, ContextMenu key
+or ⇧F10; `files/ContextMenu.vue`, whose items got an optional `title` for the reason):
+
+| | |
+|---|---|
+| `openWorktree(projectId, folder)` | "Als Projekt öffnen". Not for the worktree the project is open in nor a missing one. `main/git/worktree-actions.ts` takes only folders that its own list has, then `projects.allow(real)` and `openAllowed(real)`, as `openCopy` does |
+| `revealWorktree(projectId, folder)` | "Im Finder zeigen", for every listed folder that exists. The dependency `showInFinder`; a hidden test run hands the path to `globalThis.testShowInFinder` instead (`finderShower` in `files/system.ts`) |
+| `claude.removeCopy(projectId, name)` | "Entfernen …", see "Removing a kept copy later" in the Claude section. `git/worktree-list.ts` (`worktreeActions`) works out the greyed-out reason for the button (locked, open as a project, a session works there) so it says it before it is pressed; the main process decides |
+| "Neue Kopie …" | In the footer: `NewSessionChoice` as the Claude column has it, so name rules, hint and messages are the same (`createCopySession`). The list reads again when the session is made |
+
+- Units are decimal, as the Finder counts (`812 KB`, `12,4 MB`, `8,6 GB`). Not covered: hard
+  links shared between copies are counted in each; the sizes are `du`'s disk blocks, not bytes.
+
+#### Commit (IDE-34)
+
+`CommitForm` (`project`) holds type (`[FEATURE]`, `[TASK]`, `[BUGFIX]`), ticket and message;
+`CommitFeedback` shows why a commit failed (git's and the hook's words in plain text, colors
+removed) or what was made. ⌘↩ in the ticket or the message commits too. The button is
+`disabled` without a message or a checked file, and its `title` says which. The draft lives in
+`useGitCommitStore()` (`stores/git-commit.ts`, one per project via `createProjectStates`): it
+survives tab switches, not restarts, and **a failed commit never touches it**.
+
+- **Message** (`composeCommitMessage` in `shared/git-commit.ts`): `[TYPE] TICKET - Message`,
+  `[TYPE] Message` without a ticket. The main process stores it unchanged (`--cleanup=verbatim`,
+  so `commit.cleanup=strip` cannot eat a line starting with `#`), with one line break at the end
+  and no blank lines in front.
+- **Ticket** (`ticketFromBranch`): the first Jira-like key in the branch name, in capitals
+  (`feature/ide-34-x` is `IDE-34`; `vite-8.4.0` is none). It is filled in when the branch
+  changes to another named branch. What the user types or clears stays while the branch stays;
+  a detached HEAD (also for a moment during a rebase) changes nothing. Limit: a branch like
+  `release-2` gives `RELEASE-2`; the user clears it.
+- **Store** `stateOf`, `canCommit(projectId)`, `commit(projectId): Promise<boolean>`,
+  `dismiss`. `commit` resolves to whether a commit was made and reads the status again before
+  it does. A second call while one runs returns `false`.
+
+**What goes into the commit** (`main/git/commit.ts`, channel `git:commit-create`). git's own
+partial commit (`commit -- paths`) was tried and is wrong in three cases that were checked: it
+puts the content of a file back that `git rm --cached` took out (an ignored `.env` would be
+published), it dies on a change of case (`Foo.txt` to `foo.txt`), and it takes an unchecked new
+file lying at the old name of a rename. So no pathspec is used. The commit is made from a
+**temporary index**: a copy of the real one, reset to HEAD, with exactly the checked changes
+put in by `update-index` (paths on stdin, so nothing is a pattern; no `--replace`, so a file
+that is gone or became a folder is an error). `git commit` runs on it with
+`GIT_INDEX_FILE` (new option `env` of `OperationGitOptions`), so hooks see only what is
+committed, as in git's own partial commit. The real index is **locked** meanwhile
+(`index.lock`, taken before the status is read, released at once on cancel) and replaced in one
+step afterwards; so a commit that fails leaves it as it was, byte for byte, and nothing is
+left in `.git` (checked in `tests/unit/git-commit.test.ts`).
+
+- Each checked `ChangeEntry` becomes a removal (`deleted`, or the index says `D`, also when a
+  file is still lying there) or an addition from the disk. A rename removes `originalPath` too
+  (only for `R`, a copy leaves its source). Removals come first.
+- The request carries what the user saw (`path`, `kind`, `originalPath`, and the head). Each
+  entry is checked against a fresh status under the lock; if one is another kind of change now,
+  or none, the answer is `changed` and nothing happens. A branch that is another one now is
+  `head-moved`. The content of a file is the one on disk at that moment.
+- Refused with a German instruction (`in-progress`, `conflicts`): merge, rebase, cherry-pick,
+  revert, `am` (also a `sequencer` left over), and unmerged files. Also `locked` (an
+  `index.lock` exists), `nothing-to-commit` and `empty-message`/`nothing-checked`.
+- After the commit, the real index gets the state of the new HEAD for the checked paths and for
+  everything the commit changed (`diff-index` against the new commit, `update-index
+  --index-info`), then `--refresh`. A hook that formatted and added a file ends up clean. A hook
+  that added an unchecked file is told in `addedByHooks`. `keptOnDisk` lists files removed from
+  the repository that still lie on disk (`git rm --cached` of a file that is not ignored: the
+  row says "geändert", the commit records the removal).
+- Output: `detail` is stdout and stderr of git, hooks included, without ANSI codes.
+
+**Limits.** Only whole files, as on the disk; what is staged in part of a file is replaced
+(unchecked files keep their staged state). If the app quits or the project closes while a hook
+runs, the lock goes and the commit is not made; if that happens in the few moments between the
+commit and the swap of the index, the index is stale (`indexProblem` if known). A hook that
+runs `git` without `GIT_INDEX_FILE` sees the real, locked index. Unsaved text in the editor is
+not committed and not noticed.
+
+**"Commit und Push"** is done by IDE-35, see "Push and pull". `commit` returns `true` exactly
+when a commit exists, the draft is cleared by then, and a failure is already shown.
+`CommitResult.ok` carries the new `commit` id.
+
+#### Push and pull (IDE-35)
+
+`main/git/sync.ts`, `shared/git-sync.ts`, `stores/git-sync.ts`, `git/sync-text.ts` (the German
+texts), `SyncControls.vue` (the buttons in the status bar) and `SyncMessage.vue` (what the last
+one did). The "Commit und Push" button is in `CommitForm.vue`; the flow is `commitAndPush` in
+`useGitSyncStore()`.
+
+| `window.endurance.git` | |
+|---|---|
+| `push(projectId, branch, createOnServer)`, `pull(projectId, branch)` | `SyncResult`. `branch` is the one the user saw; another one now is `head-moved`. `createOnServer` is for a branch the server does not have yet, see "Push" |
+| `fetch(projectId)` | The quiet fetch: `done`, `failed` or `skipped`. Only the store calls it |
+
+- **Push** is `git push`: no force, no tags. git's configuration decides where it goes
+  (`push.default`, `push.autoSetupRemote`). The hooks of the repository run, as in a terminal.
+- **Push of a branch the server does not have** (IDE-56). The store knows from the status that
+  the branch has no upstream (`createsOnServer`) and passes `createOnServer`; the push is then
+  `git push --set-upstream <remote> <branch>`, and the branch follows its counterpart from then
+  on (↓/↑ like any other). The remote (`pushRemoteOf`) is `branch.<name>.pushRemote`, else
+  `remote.pushDefault`, else the only remote, else `origin`. No remote at all is `no-remote`, with
+  the words to add one in the terminal. A server branch of that name with other commits is
+  `rejected`, and the text says so (Pull is disabled without an upstream, so it cannot send
+  the user there). The status bar button then reads "Auf dem Server anlegen" and "Commit und
+  Push" reads "Commit und anlegen"; the notice is "Der Zweig ist jetzt auf dem Server." The
+  button is offered whenever the branch has no upstream, also in a repository without a remote:
+  the status does not know the remotes, and the answer is the `no-remote` message. A plain
+  `git push` without `createOnServer` still ends as `no-upstream` where git is not set up to
+  make the counterpart by itself.
+- **Pull** is `git pull --autostash`, so it follows `pull.rebase` (many people set it) and parks
+  the changes that are not committed for the time it takes. It is refused during a merge, rebase
+  and the like (`in-progress`, with what to do in the terminal) and on a detached HEAD.
+  `changed` says whether HEAD moved.
+- **Failures** (`SyncProblem`): `rejected` (commits on the server that the branch lacks),
+  `refused` (the server's own rule), `no-upstream`, `no-remote`, `conflict` (with `activity`: `rebase` or
+  `merge`, which tells what the terminal has to end), `stash-conflict`, `authentication`,
+  `network` (also a timeout) and `other`. Nothing is resolved here: a conflict stays as git left
+  it, and `rebase --abort` or `merge --abort` puts everything back, the parked changes too
+  (checked in `tests/unit/git-sync.test.ts`).
+- **`stash-conflict` is an exit code 0.** If the pull itself worked and the parked changes do
+  not fit on top, git says so in words and ends with 0. The pull is done, the files hold
+  conflict markers, and the changes are safe in the stash (`git stash list`). The result is
+  `ok: false` so that this is not told as a success.
+- **git speaks English here** (`LC_ALL=C` on push and pull). The problem is told from git's
+  sentences, and only some of them are the same in every language (`[rejected]`, `CONFLICT (`,
+  `(fetch first)`; not "has no upstream branch"). The cost: `detail`, what git said, is English
+  and so are the messages of a `pre-push` hook. The German sentence above it says what happened;
+  tests may match `detail` here, unlike with branches. Order matters in `classify`: a message
+  about a host that cannot be resolved ends in "check your access rights", and an HTTP error is
+  "unable to access" first.
+- **The UI.** `SyncControls` shows `↓ behind` (pull) and `↑ ahead` (push), only on a branch. Pull
+  is disabled without an upstream. `SyncMessage` is in the top layer (`popover="manual"`; the
+  status bar clips what overflows it) and takes no focus: a failure stays until it is closed, a
+  notice goes after 6 s. While push or pull runs, "Commit" and "Commit und Push" are disabled
+  (the pull may be parking the very changes that would be committed). No cancel button: a run
+  ends with the project, the app, or after 10 min.
+- **"Commit und Push"** commits, and pushes only if a commit exists. A push that fails leaves
+  the commit and the (cleared) draft as they are and writes into `state.failure` of the commit
+  form: "Der Commit abcdef0 ist da, aber der Push hat nicht geklappt." plus the reason and git's
+  words. It is disabled on a detached HEAD, where there is nothing to push. Without a counterpart
+  it is not: the commit is made and the push creates the branch on the server (see above).
+- **Unchecked files after a pull** (`restoreUnchecked`). While the changes are parked, the branch
+  has moved and the list is empty, and a status read right then makes `useGitStore()` drop the
+  choice of every file that was unchecked (it takes them for committed). The window is the
+  rebase's last step up to the stash pop: short, but real. So the store notes what was unchecked
+  before a pull and unchecks it again afterwards, for every file that is still changed. Checked
+  in `tests/unit/git-sync-store.test.ts`, where the file would be checked again without it.
+  Limit: a file that the user checks during the pull is unchecked again.
+
+**The quiet fetch** (`quietFetchSetup`). Every 5 minutes (`fetchIntervalMs`) the store fetches
+the project in front, if its branch has a counterpart on the server, and also when a project
+comes to the front. It runs `background: true`: it does not start while anything runs on the
+repository, and it is cancelled as soon as something else wants to. A failure is not shown,
+not logged and not retried before the next time. What it cannot do is ask, which the operations
+already ensure (`GIT_TERMINAL_PROMPT=0`, empty `GIT_ASKPASS`, no terminal). On top of that it
+does not run what only the repository's own configuration names. This is the decision, with the
+reasons: nobody asked for this fetch, and a folder that was merely opened must not be able to
+start a program every 5 minutes. A fetch that the user asks for is a different thing: push and
+pull run as they would in a terminal.
+
+| What a fetch could run | The quiet fetch |
+|---|---|
+| Hooks (`reference-transaction` on every ref update, `pre-auto-gc`) | `core.hooksPath=/dev/null`: none, also the user's own |
+| Automatic maintenance, which starts `gc` | `gc.auto=0`, `maintenance.auto=false` |
+| `core.sshCommand` of the repository | `GIT_SSH_COMMAND` wins over it: the user's own (environment, else global or system config, else `GIT_SSH`, else `ssh`) plus `-o BatchMode=yes -o ConnectTimeout=20`, so ssh never asks and never waits long |
+| `credential.helper` and `credential.<url>.helper` of the repository | The list is reset, then the helpers of the system and global configuration are put back in order (`gh auth git-credential`, `osxkeychain` keep working) |
+| `remote.<name>.uploadpack`, which a local remote runs | `--upload-pack=git-upload-pack` wins over it |
+| `git://`, where `core.gitProxy` runs a command | `GIT_ALLOW_PROTOCOL` without `git` (`file:http:https:ssh`) |
+| Submodules, with a configuration of their own | `--recurse-submodules=no` wins over `fetch.recurseSubmodules` |
+| `.git/FETCH_HEAD` | `--no-write-fetch-head`: no file for `git pull` to trip over |
+
+It never reads the index or the working tree, so filters, `fsmonitor` and attributes cannot
+run. Hooks, the ssh command, the credential helpers, `uploadpack` and submodules are checked in
+`tests/unit/git-sync.test.ts` against real git: a program of the repository leaves a marker
+file, the quiet fetch does not make it, and a plain `git fetch` in the same setup does. The
+automatic maintenance and the protocol list are only checked as the options that
+`quietFetchSetup` returns. Also checked there: the fetch from a bare remote works, and against a
+closed port and a server that asks for a login it ends quickly and quietly.
+
+**Limits.**
+
+- The quiet fetch ignores a `remote.<name>.uploadpack` that an ssh server needs (a NAS with git
+  in an odd place); it then fails quietly, and "behind" stays as old as the last fetch that
+  worked. Push and pull are not affected.
+- A key of a trusted credential helper that contains `=` (a URL with a query) is left out
+  when the helpers are put back.
+- Not switched off: `remote.<name>.vcs` (runs `git-remote-<name>` if it is in the `PATH`),
+  `http.*` settings, and what the user's own ssh configuration says (`ProxyCommand`). The first
+  two cannot start a program of the repository's choice without help from outside; the third is
+  the user's.
+- Push and pull take the user's `pull.rebase`, and only `--autostash` is added. With neither
+  `pull.rebase` nor `pull.ff` set and diverged branches, git refuses to guess and its words are
+  shown as `other`.
+- `push.default=simple` refuses a branch whose upstream has another name; this is shown as
+  `other` with git's words.
+- No test used the network: servers are a bare repository, a closed port and a local HTTP
+  server on 127.0.0.1 that answers 401. `ssh` failures ("Permission denied (publickey)", an
+  unknown host key) are only checked as text in `classify`.
+
+#### Work in parallel: IDE-32/33/34/36, then IDE-35/37
+
+All seams above are wired: none of these tickets edits `register-domains.ts`, `bridge.ts`,
+`preload/index.ts`, `shared/git.ts`, `preload/git.ts`, `main/git/service.ts` or `App.vue`.
+"Own files" are `shared/git-<c>.ts`, `preload/git-<c>.ts`, `main/git/<c>.ts` and
+`stores/git-<c>.ts`; further files get the same prefix. Paths are below `src/`, in the UI below
+`src/renderer/src/`.
+
+| Ticket | Fill (exists) | Create | Shared files it may touch |
+|---|---|---|---|
+| IDE-32 markers | Own files (`markers`), `components/git/GitMarker.vue`, `editor/git-lines.ts` | `tests/unit/git-markers.test.ts`, `tests/e2e/git-markers.spec.ts` | `components/files/FileTree.vue`, `components/editor/CodeView.vue`, `editor/document.ts`, `editor/theme.ts`, `styles/tokens.css` |
+| IDE-33 comparison | Own files (`diff`), `components/git/DiffView.vue` | `components/git/Diff*.vue`, `tests/unit/git-diff.test.ts`, `tests/e2e/git-diff.spec.ts` | `components/editor/EditorPane.vue`, `components/editor/FileTabs.vue`, `stores/editor.ts`, `styles/tokens.css` |
+| IDE-34 commit | Own files (`commit`), `components/git/CommitForm.vue` | `components/git/Commit*.vue`, `tests/unit/git-commit.test.ts`, `tests/e2e/git-commit.spec.ts` | `components/git/ChangesPane.vue` (only if the form needs more room), `styles/tokens.css` |
+| IDE-36 branches | Own files (`branches`), `components/git/BranchName.vue` | `components/git/Branch*.vue`, `tests/unit/git-branches.test.ts`, `tests/e2e/git-branches.spec.ts` | `stores/editor.ts` (a way to ask for unsaved files; add at the end, IDE-33 changes it too), `styles/tokens.css` |
+| IDE-35 push and pull (after IDE-34) | Own files (`sync`), `components/git/SyncControls.vue` | `components/git/Sync*.vue`, `tests/unit/git-sync.test.ts`, `tests/e2e/git-sync.spec.ts` | `components/git/CommitForm.vue` and the `commit` files ("Commit und Push"), `main/git/run.ts`, `operations.ts`, `environment.ts` (for example progress) |
+| IDE-37 history (after IDE-33) | Own files (`log`), `components/git/GitLogPane.vue` | `components/git/Log*.vue`, `tests/unit/git-log.test.ts`, `tests/e2e/git-log.spec.ts` | The `diff` files (kind `commit`), `tests/e2e/layout.spec.ts` (the text "Noch kein Verlauf") |
+
+**Merging.** New helpers in a `git-fixtures.ts` go at the end; keep both. Each ticket adds its
+own `####` part in this section, before this table.
+
+### Language servers (`language`)
+
+Code understanding (errors, completion, going to definitions, renaming) comes from language
+servers, programs that talk the Language Server Protocol (LSP). The main process owns them; the
+UI only has a client of `@codemirror/lsp-client` that sends and receives their messages through
+the bridge. IDE-38 is the foundation (servers, bridge, one client, diagnostics); the features
+come with IDE-39 (TypeScript), IDE-40 (Vue) and IDE-41 (SCSS).
+
+```
+UI: EditorView + LSPClient   --bridge-->   main: LanguageManager --> ServerConnection --> vtsls --> tsserver
+    (stores/language.ts)    <--bridge--                (one per project and server)
+                                          typescript server = LanguageHub: vtsls + Vue server (IDE-40)
+```
+
+| `window.endurance.language` | |
+|---|---|
+| `start(projectId, server)` | Starts the process of that server for the project, and ends the one that ran before for the same pair. Resolves with the `LanguageServerStatus` when the process is spawned. Rejects for a project that is not open. |
+| `send(projectId, server, message)` | One JSON-RPC message, as a string without the LSP headers. Dropped if no process runs. |
+| `onMessage({ projectId, server, generation, message })` | One JSON-RPC message from the server |
+| `onStatus({ projectId, server, state, generation, reason })` | `restarting` (ended on its own, a new process comes), `running` (the new process, next `generation`), `failed` |
+
+`server` is a `LanguageServerId`: `'typescript'` (vtsls with the Vue plugin of
+`@vue/typescript-plugin` in tsserver, and, for `.vue` files, the Vue language server beside it,
+see "The Vue server beside vtsls"), `'scss'` (some-sass-language-server, see "The SCSS
+server"), `'python'` (pyright, see "The Python server") and `'swift'` (sourcekit-lsp from Xcode, a
+native program, see "Swift packages"). `serverFor(path)` and `languageIdOf(path)` in
+`shared/language.ts` say which server
+takes a file and what its LSP language id is; `languageServerNames` has what the status bar
+calls them.
+
+**Opening a document** (what the later tickets use). The editor store keeps the CodeMirror state
+of every file, a `CodeView` shows one. `CodeView` gives the shown file the extension that
+`useLanguageStore().supportFor(projectId, path, retry)` returns, in the compartment
+`languageSupport` (`editor/language.ts`): that is `client.plugin(uri, languageId)`, which makes
+the client send `didOpen`. It takes the extension away again when the file is not shown any
+more (`didClose`), so a server only knows the file in front. Further extensions (completion,
+hover, keymaps) go into `extensions` of the `LSPClient` in `stores/language.ts`, not into the
+state of the file. `fileUri(path)` makes the URI; it escapes everything but plain characters.
+
+**Sending requests.** Through the client of the project, as the library does it:
+`LSPPlugin.get(view)?.client.request(method, params)`. The client waits 30 s (a cold tsserver
+needs longer than the 3 s of the library) and has to be `sync()`ed before a request, which the
+library's own commands do.
+
+**Where diagnostics arrive.** The server pushes `textDocument/publishDiagnostics`; the
+`serverDiagnostics()` extension of the client turns them into CodeMirror diagnostics of
+`@codemirror/lint` on the shown view. They are underlines with a tooltip. `CodeView` clears
+them when the file is not shown. The same messages also feed the problem list (below), through
+a second extension of the client that does not consume them.
+
+**Lifecycle.** The UI starts a server the first time a file that it takes is shown in a project
+(`.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.vue`): `supportFor` calls
+`start`, once per project and server, then creates the client and connects it (`initialize`).
+`projects.onDidClose` in the main process ends all servers of the project: `shutdown`, `exit`,
+and SIGKILL after 2 s each; the UI drops its state with the project (`createProjectStates`).
+When the app quits, `will-quit` kills the processes at once. After a reload of the page, the
+first file calls `start` again, which ends the old process: a new client must not meet a server
+that was initialized by the one before.
+
+**Crashes.** The manager notices that a process ended (exit or failed spawn) when nobody asked
+it to. It sends `restarting`, waits 500 ms, starts a new process and sends `running` with the
+next `generation`. A process that ended more than 3 times within 60 s is not started again: the
+state is `failed` (status bar: "TypeScript-Server nicht verfügbar", reason in the log). A file
+that the user brings to the front in the UI is a new try (`supportFor(…, retry = true)`). With
+every new `generation`, the UI starts over: it disconnects the old client and connects a new one,
+and every `CodeView` that shows a file of that project binds it again (`epoch` in
+`stores/language.ts`). Messages carry their `generation`; those of an older process are dropped,
+and so is what the UI sends to a client that was replaced.
+
+**What the main process does between the UI and a server** (`main/language/connection.ts`). The
+messages go through as they are, with four exceptions that the stage-0 editor probe found
+necessary:
+
+1. Requests of the server are answered in the main process, not forwarded: `workspace/configuration`
+   gets the settings (`servers.ts`, `vtslsSettings`), everything else (`client/registerCapability`,
+   progress and the like) gets `null`. The client library of the UI would answer "not implemented".
+   The UI announces `workspace.configuration` in its capabilities, for vtsls only asks then.
+2. Every `didChange` is sent with a range (`documents.ts`, `DocumentMirror`). The library sends
+   the whole text for short files, and vtsls exits on a change without a range.
+3. URIs in diagnostics are spelled as the UI spelled the file in `didOpen`. Servers escape `@`,
+   `+` and `[` differently, and the library compares URIs as strings. Whoever forwards another
+   answer with URIs (definitions, renames, references) maps them the same way, with `uiUri`.
+4. `window/logMessage` of the server goes to the log of the main process, not the console of the
+   page.
+
+**Settings that must stay** (`vtslsSettings`): `typescript.tsserver.useSyntaxServer: 'never'`
+(otherwise definitions, completion and renames are silently incomplete while a project loads),
+`vtsls.typescript.globalTsdk` on the TypeScript 6 of the app (vtsls would use its own 5.9), the
+alias preference under `typescript` and under `javascript` (`.vue` documents read the latter),
+automatic type acquisition off. The Vue plugin is in `globalPlugins`; it lets tsserver check
+`.vue` files (script and template). The Vue language server has no settings: it gets `null` for
+everything it asks.
+
+**Processes.** (sourcekit-lsp is the exception, see "Swift packages".) A server is started as `process.execPath <script> --stdio` with
+`ELECTRON_RUN_AS_NODE=1`, the project as the working directory and the environment from
+`getUserEnvironment()` (never `process.env`). vtsls starts tsserver the same way. The scripts
+come from `node_modules` (`dependencies`: `@vtsls/language-server`, `@vue/language-server`,
+`typescript`, `@vue/typescript-plugin`); `resolveServerPaths` looks them up when a server starts,
+so a missing package fails that start, not the app. See "Packaging" for the packaged app.
+
+**The Vue server beside vtsls (IDE-40, `main/language/hub.ts` and `merge.ts`).** The Vue server
+(`@vue/language-server` 3.3.14) takes care of the template and of plain `<style>`; vtsls with the
+Vue plugin takes care of the script and of the types in the template. The UI's client holds one
+plugin per file, so the UI still sees one server, `'typescript'`: its `LaunchSpec` has a
+`companion` (the Vue server), and the manager then runs a `LanguageHub` in place of one
+`ServerConnection`. Both are `Endpoint`s (`fromUi`, `kill`, `shutdown`, `isEnded`), so the manager
+does not know the difference. The hub holds one `ServerConnection` per process, so everything of
+the section above (settings, ranged changes, log) applies to each.
+
+- **`.ts` files only go to vtsls**, and its messages pass as they are. Without a `.vue` file, the
+  Vue server does not run: it starts with the first message about a `.vue` file (the UI's
+  `didOpen`), and ends with the project. A request about a `.vue` file goes to both.
+- **Startup order** (a spike finding; each step is in `tests/unit/language-hub.test.ts`): vtsls
+  has the `didOpen` first; then the hub asks `typescript.tsserverRequest` `status` until tsserver
+  names a version (30 s at most); only then the Vue server starts and is initialized with what
+  the UI sent to vtsls (`workspaceFolders` added), and gets the file. The Vue server asks tsserver
+  for its project right away and keeps even an empty first answer. Messages for it wait behind
+  its start, in order.
+- **tsserver forwarding.** The Vue server has no TypeScript. It sends the notification
+  `tsserver/request` `[[id, command, args]]`; the hub runs `typescript.tsserverRequest` on vtsls
+  and sends `tsserver/response` `[[id, body]]`. It always answers, with `null` on a failure or an
+  empty answer, otherwise the Vue server waits for ever. Component props and the project of a
+  `.vue` file only exist because of this.
+- **Merging** (`merge.ts`, pure functions; the hub asks both and fails the request if one server
+  fails, no half answers): *diagnostics*: the latest list of each server per file, always sent
+  together (vtsls first), without a `version`; a Vue compiler error does not erase a type error.
+  *Completion*: each list's `itemDefaults` (edit range, format, commit characters, data) are
+  written into its items, then concatenated; the Vue server's items get their `data` wrapped
+  (`enduranceServer: 'vue'`), so `completionItem/resolve` goes back to the server that made the
+  item (an untagged item goes to vtsls, also in `.ts` files). *Definition*: one list without
+  doubles; links stay links (`targetSelectionRange` is the name), but become locations of the
+  name if one answer is a location (type definition and implementation are not merged: they go
+  to vtsls alone). *References*: one list
+  without doubles. *Rename*: edits of both, without doubles, always as `changes`; file operations
+  and any file in `node_modules` fail the whole rename (a position right after `{{ ` is also a
+  helper of the Vue compiler in `node_modules`). *Hover*: the texts one below the other, the same
+  text once. Everything else about a `.vue` file goes to vtsls alone. All URIs of merged answers
+  are re-spelled as Node does (`canonicalUri`), or the same place would count twice. A `$/cancelRequest`
+  for a merged request goes to both servers, also to one that is not asked yet.
+- **Capabilities.** The hub answers `initialize` with that of vtsls, plus `resolveProvider` and
+  the trigger character `:` (a prop, `:headline`). The Vue server has twenty more (`=`, `>`,
+  `(`, `-` ...) that would open the list at every key; the words after them open it anyway. As
+  the character is added for `.vue` files only, a completion for `:` in any other file is
+  answered `null` without asking vtsls.
+- **The pair ends and starts together.** If either process ends (crash, kill), the hub shuts
+  down the other and reports one end; the manager then starts both again with the next
+  generation, with the same limit of 3 in 60 s as for a single server. A new process knows
+  nothing, so the UI starts over and the Vue server starts again with the first `.vue` file that
+  the UI opens in the new generation. The Vue server depends on the tsserver of that very vtsls,
+  hence both go.
+- **Styles.** Plain `<style>` (CSS) is the Vue server's. `<style lang="scss">` and `lang="sass"`
+  belong to the SCSS server (IDE-41), which is a server of its own. Putting it into the hub would
+  need: routing a request in a `.vue` file by the cursor position (inside such a block: to the
+  SCSS server with the position and the text of the block, the rest to the pair), merging
+  diagnostics of three lists per file, and dropping what two servers both say about the same
+  block (the Vue server also looks at `<style>` content, and no test has shown that it leaves
+  `lang="scss"` blocks alone). That is not built; until then SCSS inside `.vue` files has no
+  SCSS server.
+- **Measured** on a large Nuxt project (191 `.vue` files, `.nuxt` types present, **no
+  `node_modules`**, so Vue, Nuxt and VueUse types resolve to `any`): initialize 0.1 s; the first
+  `.vue` file shows its diagnostics after 2.7 s (the Vue server starts then), the next ones after
+  0.3 to 0.5 s; definition, hover and completion answer in 20 to 190 ms; memory after three
+  files: vtsls 70 MB, tsserver 640 to 690 MB, Vue server 190 to 225 MB, about 0.95 GB per
+  project. A definition of an auto-imported composable (`useDashboard()`) used to land on its
+  declaration in `.nuxt/types/imports.d.ts`. IDE-52: `definitionTargets` in
+  `renderer/src/editor/lsp/definition.ts` drops project `.d.ts` files when a source is among the
+  answers, and when only such files are, asks `typescript.goToSourceDefinition` (arguments
+  `[uri, position]`) and uses its places that are not `.d.ts`. A `.d.ts` below `node_modules` is
+  never followed. Checked with the real vtsls in `language-vtsls-features.test.ts`; not checked
+  on a Nuxt project with packages installed.
+- **Memory levers (IDE-53), measured** with the process list's numbers (`ps` RSS of the vtsls
+  tree after three `.vue` files, Vue server included): the Nuxt project 757 MB, this repo (packages
+  installed) 663 MB. `typescript.tsserver.maxTsServerMemory` at 1024 or 512 MB changes nothing
+  (the Nuxt project 890 and 877 MB, this repo 655 and 663 MB: the heap is not near the cap), and at
+  256 MB tsserver does not come up at all. So a cap is no lever; stopping the servers of
+  projects in the background and starting them on return is, and it is built:
+  `stores/language.ts` counts `backgroundStopMs` (10 min) from the moment a project is no longer
+  the active tab, and then disconnects its clients, sets their views to `idle` (the epoch moves,
+  so the editors let go) and calls `language:stop`, which is `manager.stopProject` (the project
+  stays open). While a project is suspended, `supportFor` answers null, so a file shown in the
+  background starts nothing; activating the project moves the epoch again and the editor of the
+  shown file starts the server (Vue server included, about 3 s to the first diagnostics). Cost
+  to know: the problem list of a suspended project is empty until its servers are back, and only
+  for the files that are opened again.
+
+**Code features (IDE-39).** What the editor does with a server's answers beyond errors lives in
+`renderer/src/editor/lsp/` (the CodeMirror side) and `stores/code.ts` (what reaches outside the
+view). They are the `extensions` of the `LSPClient` in `stores/language.ts` (`codeFeatures`),
+so a file has them exactly while the server has it. Nothing in the main process changed: it
+forwards these requests as they are. The library's own completion, rename and definition are
+not used, because they are too thin (found in the stage-0 editor probe); hover,
+the plugin and the diagnostics are.
+
+| Key (as in WebStorm) | What |
+|---|---|
+| ⌘B, ⌘-click | Go to the definition; ⌘ held over a name underlines it |
+| ⌥F7 | Find usages, in the sidebar |
+| ⇧F6 | Rename, in an input at the word (Enter applies, Esc leaves) |
+| hover | Info tooltip |
+| typing, ⌃Space | Completion |
+
+- **Completion** (`completion.ts`) is its own source, in the list `completionList` that every
+  state of the editor has (`createEditorState`, and the empty state of `CodeView`), not in what
+  the server adds: CodeMirror's completion keeps timers that run after the view got another
+  state, and they fail on the missing field when the file in front changes, or goes, while
+  someone types (`language-features.spec.ts`, "leaves nothing behind"). A file without a server
+  has nothing to show in it. Each item brings its own replace range
+  (a member item replaces the dot too, `filterText` is `.name`), the list is asked again only
+  when the server says `isIncomplete`, and documentation and `detail` are loaded with
+  `completionItem/resolve` when an item is selected. The auto-import edit of vtsls
+  (`additionalTextEdits`) only comes with that resolve. When an item is taken, the text and the
+  edits that end before the word go in one transaction (one undo step) if the resolve is there
+  already, otherwise the text first and the import when it arrives. Edits are dropped if the text
+  before the word is not what the server saw. The client announces `resolveSupport`,
+  `labelDetailsSupport` (the module of an auto-import is shown as the detail) and no
+  `insertReplaceSupport`.
+- **Server Markdown** goes through `sanitizeServerHtml` (`sanitize.ts`, the `sanitizeHTML` hook
+  of the client). It writes new HTML from an allow list of tags and a plain `class`, instead of
+  cleaning the old: no script, handler, image, frame or form; a link stays as text. Code in
+  ```` ```typescript ```` blocks is highlighted (`highlightLanguage`). Tooltips, the list and its
+  documentation are set in `--font-size-code`, the size of the editor.
+- **Definition** announces `linkSupport` and goes to `targetSelectionRange` (the name, not the
+  whole declaration), the first target in the project. A file that is not open is opened as a tab
+  and the place selected, like a hit of the search (`showFile`); the same file is moved in
+  directly, mapped through what was typed meanwhile. A target outside the project (the
+  TypeScript library) is not opened; a notice says so. No target: "Keine Definition gefunden."
+- **Usages** (`useCodeStore().findUsages`) put a list in the third view of the left column
+  (`LeftView` `'usages'`, `components/code/UsagesPane.vue`, a button in the tool rail). It is
+  built from the same `ResultList.vue` as the project search and has the same shape
+  (`FileHits`); the lines come from open buffers or from the disk. At most 1,000 usages;
+  locations outside the project are left out and counted.
+- **Rename** asks the server at the *second* character of the word (at the first, right after
+  `{{ ` in a Vue template, the position is also a compiler helper in `node_modules`).
+  `planRename` (`rename-plan.ts`) turns the answer (`changes` or `documentChanges`) into files
+  with sorted edits, or refuses it as a whole: file operations, anything in `node_modules` or
+  outside the project, overlapping edits. Then `applyEdits` carries it out all or nothing:
+  1. Everything is read and checked first. An open file takes its edits in the editor (so its
+     history has them and it is unsaved afterwards); it must not hold text the server cannot
+     know, which means it is in front, or clean. Other files are read through the editor domain.
+  2. The files that are not open are written with `editor.write`, which replaces only the
+     version that was read, in order of their paths. If one write fails, those already written
+     are written back (newest first); one that cannot be written back is named.
+  3. Only then, in one step without waiting, the open files change, after a last check that
+     their text is still what was checked. Otherwise the written files are put back.
+  The notice above the editor (`CodeNotice.vue`, `useCodeStore().stateOf(id).notice`) says
+  "„alt“ wurde in N Dateien zu „neu“ umbenannt." and that open files are still unsaved. Positions
+  are the server's, so it must have seen what is in the open files: a project opened through a
+  symbolic link is a limit, the server may spell paths as the real ones and then the files count
+  as outside the project.
+
+**What the later tickets add.**
+
+- IDE-39 (done): completion, hover, definition, usages and rename, see "Code features (IDE-39)" above.
+- IDE-40 (done): the Vue server beside vtsls behind one hub, see "The Vue server beside vtsls".
+- IDE-41 (done): the SCSS server, below.
+- IDE-42 is done, see "Problem list" below.
+
+### The SCSS server (IDE-41)
+
+`some-sass-language-server` 2.3.9 (pinned in `package.json`; `npm view` showed it as the latest on
+2026-12-02) takes `.scss`, `.sass` and `.css` files (`serverFor` gives `'scss'`). It is one pure
+JavaScript bundle without dependencies, run like vtsls (`process.execPath bin/some-sass-language-server
+--stdio`, `ELECTRON_RUN_AS_NODE=1`, the project as working directory, `getUserEnvironment()`).
+`resolveServerPaths` finds it as `node_modules/some-sass-language-server` directly: its
+`exports` leave out `package.json`, so the `require.resolve` of the other packages does not work.
+It starts with the first stylesheet shown in a project, ends with the project, and restarts after
+a crash, all through the same manager as vtsls. Memory: about 75 MB for a project of five files,
+88 MB after it indexed the Nuxt project (587 `.vue` and `.css` files, 120 ms).
+
+**What it needs from the app** (all of it checked against the running server,
+`tests/unit/language-somesass.test.ts`; `main/language/scss.ts`):
+
+- **A `rootUri`**, which the UI's client sends.
+- **Answers to `workspace/configuration`** for `somesass` and `editor` (`somesassSettings`). The
+  main process answers them like it does for vtsls. `somesass` must be an object: with an error
+  or `null` its first scan fails (`Cannot read properties of null (reading 'loadPaths')`), and
+  nothing works: no diagnostics, no definitions, no completion. `editor` may be `null`.
+- **`somesass.workspace.importAliases` for Nuxt.** The keys and values end in a slash:
+  `{ '~/': '/app/', '@/': '/app/' }`, the value relative to the project. A key without the slash
+  does not resolve. Where `~` and `@` point is `aliasTarget`: `/app/` if the project has an `app/`
+  folder (Nuxt 4's `srcDir`), else the project root (Nuxt 3). A project with another `srcDir`
+  needs that function to know it. When a reference does not resolve, the server does not say so:
+  it takes the first file of that name that it indexed (`@use "~/other/vars"` finds
+  `assets/_vars.scss`), and with one alias set it also resolved `@/` without having it. That is
+  why the tests have two files called `vars` and a variable that only one of them has. The root
+  alias `~~/` resolved in a quick run without being configured. `workspace.exclude` adds `.nuxt`
+  and `.output` to `.git` and `node_modules`.
+- **File changes.** The server watches nothing (no registration), and what it indexed stays until
+  told. The file tree's recursive watcher (`files/watcher.ts`) hands every event, before it
+  filters, to `files/path-events.ts`; `scss.ts` listens (`createWatchedFilesForwarder`), keeps
+  stylesheets and `.vue` files outside `node_modules`, `.git`, `.nuxt`, `.output`, waits 150 ms
+  for quiet, asks the file system what happened, and sends one `workspace/didChangeWatchedFiles`
+  through `LanguageManager.notify`. The server's rules, found by running it: "changed" is ignored
+  for a file it has cached and that is not open, so such a file is sent as "deleted" and then
+  "created"; a partial (`_x.scss`) is then read again only when another file asks for it, and a
+  new partial that nothing `@use`s stays unknown. An open file is sent as "changed" and keeps
+  the text of the editor (`ServerConnection.isOpen`). The watcher starts with the first listing
+  of the file tree, so a project whose tree was never shown tells the server nothing.
+- **Diagnostics** come through `serverDiagnostics()` as for TypeScript: syntax errors, unknown
+  properties (warnings) and what a `/// @deprecated` SassDoc marks (with the deprecated tag). An
+  undefined `$variable` is not reported by anything. The server logs to `window/logMessage`, of
+  which the main process only keeps errors.
+
+**What answers (run against the real server, all three syntaxes):** diagnostics; completion of
+CSS properties, of `$variables`, mixins and functions behind a namespace (`v.$`, `@include v.`)
+and across the project without one; definition through `@use ... as v`, `@forward`, `~/` and
+`@/`, also in `.sass`; hover (property from MDN, variable with its SassDoc); references. Go to
+definition on the string of a `@use` answers nothing (the server has document links for that).
+Rename, `prepareRename`, signature help, document and workspace symbols, colours and folding are
+announced by the server and were not driven.
+
+**The UI side** is the set of IDE-39 (completion, hover, ⌘B and ⌘-click, usages, rename), which
+works for the SCSS client as for the TypeScript one. IDE-41 first had a stand-in
+(`editor/lsp-features.ts`); it was removed when the two were merged. A definition answer carries the server's real path: with a project root behind a link, the
+answer names the real folder (seen with a symlinked root), and `showFile` would open a second tab
+for the same file. Nothing maps that yet.
+
+**What IDE-40 has to do for `.vue`.** The server takes `<style lang="scss|sass">` blocks of a
+`.vue` file when the file is opened in it under any language id (it decides by the ending of the
+URI): measured, completion behind `v.$` and definition into other files work in the block, the
+template and the script answer `null` or an empty list, a plain `<style>` or `lang="css"`
+answers nothing, and the diagnostics of a `.vue` file only have deprecations (the upstream lint
+is skipped there; the Vue server's CSS lint covers it, and so a diagnostic of both servers must
+be merged by server, not replaced). So a `.vue` file is open in both servers, requests go by the
+offset of the cursor (inside such a block: the SCSS server, otherwise the Vue server), completion
+and hover are never sent to both (that doubles the answer), and `serverFor` has to say
+`'scss'` for a block, not for the file. The Vue server's own CSS part (volar-service-css) knows
+`scss` and `postcss`, not `sass`, and only the current document (research of 2026-12-02, from
+the source of 3.3.14, not run). The SCSS server indexes `.vue`
+files as well (variables declared in a style block are found), and with `.vue` files in the
+index the aliases and the forwarded changes already cover them.
+
+**Tests.** `tests/unit/language.test.ts` runs a stand-in server as a real process
+(`fake-language-server.mts`); `language-vtsls.test.ts` drives the real vtsls and tsserver;
+`language-somesass.test.ts` the real some-sass-language-server on a Nuxt-like project;
+`language-scss.test.ts` its settings and the forwarder without the server;
+`language-package.test.ts` checks the packaged layout; `language-store.test.ts` the UI side;
+`tests/e2e/language.spec.ts` the whole way in the app, with the processes of the app found
+through `ps`. For IDE-39: `language-vtsls-features.test.ts` asks the real vtsls with a real
+`LSPClient` that has the `codeFeatures` (what the client announces and what the server answers:
+members, auto-import after resolve, definition link, usages, rename without alias),
+`lsp-sanitize.test.ts`, `lsp-rename-plan.test.ts` and `code-store.test.ts` (the all-or-nothing
+rename, with failing writes and typing during it), and `tests/e2e/language-features.spec.ts`
+the features in the app on a small project.
+
+#### Problem list (IDE-42)
+
+The errors and warnings that the servers reported for the project in front: a view of the left
+column (the icon "Probleme" in the tool rail, `problems/ProblemsPane.vue`) and a count in the
+status bar (`problems/ProblemCount.vue`, in `status-end` before the cursor position).
+
+**What "all problems" means.** There is no check of the whole project behind it, and the list
+says so ("Nur Dateien, die geöffnet waren oder der Server kennt …"). A language server only
+diagnoses the documents it has open, and the editor opens the one in front. What the list holds:
+
+- What a server published for a file while that file was open (the file in front).
+- Whatever else a server pushes for files that are not open. vtsls pushes only an empty list
+  for `tsconfig.json` (seen in a probe); a server that pushes more is listed as it says.
+- A file that was in front earlier. When the editor takes a file away (`didClose`), vtsls
+  answers with an empty `publishDiagnostics` for it. That answer is taken for what it is: the
+  store keeps the last report of the file as `live: false` (the heading says "zuletzt"), and
+  shows it only while the file has a tab. A closed tab, a closed project, and any restart of the
+  server end it. It is the last state seen, not a new check: a change on disk while the file
+  is not shown does not update it, and a deleted file stays listed until its tab is closed.
+
+A whole-project check (a `tsc --noEmit` run or opening every file in the server) is not part of
+this; it would be its own ticket. Hints (LSP severity 4, such as "unused variable") are no
+problems and left out; errors, warnings and information are listed, the status bar counts errors
+and warnings.
+
+**Data** (`stores/problems.ts`, pure parts in `problems/problems.ts`). One store, state per
+project (`createProjectStates`, so it goes with the project): the last report of each server for
+each file, under `server\npath`, and the filter of the list (all, only errors). `stores/language.ts`
+adds the extension `collectProblems` to every client: it handles `textDocument/publishDiagnostics`
+for every URI, including files that are not shown, and returns `false`, so `serverDiagnostics()`
+still draws the underline. It tells the store whether the client has the file open
+(`client.workspace.getFile(uri)`), which is how the answer to a close is told from a report.
+The URI is read back to a path (`pathOfUri`; the main process leaves URIs of files it does not
+know as the server spelled them, so any spelling is read); paths outside the project are
+dropped. The store clears a server's reports when its process ends (`restarting`, `failed`) and
+when a new client connects, so a restart never leaves what the old process said. `filesOf`
+merges the reports of all servers per file, ordered by path and place; `countsOf` counts them.
+
+**Interface.** The list is grouped by file (path below the project, count per file); an entry has
+a severity icon whose shape tells the severity (circle with a cross, triangle, circle with an
+"i"; the colour only backs it up), the message, `line:column` and the server's source and code.
+Click or Enter selects the place in the editor like the search does (`editor.showFile`, with the
+range of the diagnostic selected); the file is opened if it has no tab. The arrow keys, Home
+and End move between entries (one tab stop, like the search results), the up arrow at the top and
+Escape go to the filter ("Alle", "Nur Fehler"), the down arrow there goes back. Each entry has an
+accessible name with severity, place and message. The empty list says "Keine Fehler gemeldet".
+Text is `--font-size-ui`, as everywhere in the panes.
+
+The status bar shows "2 Fehler · 5 Warnungen" (red with errors, amber with only warnings),
+"Keine Fehler" while a server runs and nothing was reported, and nothing before any server of the
+project runs: then nothing could have found an error. A click opens the list. The count is of the
+project in front and ignores the filter of the list.
+
+**Tests.** `tests/unit/problems.test.ts` (parsing, merging, counting, wording),
+`tests/unit/problems-store.test.ts` (the store; restart, failure, replaced process and project
+close through the language store), `tests/e2e/problems.spec.ts` with the real vtsls. vtsls reports
+type errors as errors and unused code as hints and offers nothing at warning level, so warnings
+and information are only covered by the unit tests. For IDE-40: `language-merge.test.ts` (the merge functions), `language-hub.test.ts`
+(the hub against stand-ins that are real processes, `fake-pair-server.mts`: order, forwarding,
+merging, cancel, the end of the pair), `language-vue.test.ts` (both real servers on the sample
+project of `tests/vue-project.ts`, asked through `language-client.ts`: diagnostics, completion,
+five definitions, four renames, hover, usages, the process pair); `tests/e2e/language-vue.spec.ts`
+the errors of a `.vue` file and the processes in the app, and `language-vue-features.spec.ts`
+the keys of IDE-39 in a `.vue` file (it waits for IDE-39: it runs when
+`src/renderer/src/editor/lsp/features.ts` exists).
+
+### The Python server (IDE-44)
+
+`pyright` 1.1.414 (pinned in `package.json`; basedpyright was left out: it is larger, starts in the stricter mode "recommended" and shows many more messages in a foreign project)
+takes `.py` and `.pyi` files (`serverFor` gives `'python'`, the LSP language id is `python`,
+the status bar says "Python-Server"). It is one Node bundle with its own typeshed. It runs like
+vtsls: `process.execPath node_modules/pyright/langserver.index.js --stdio` with
+`ELECTRON_RUN_AS_NODE=1`, the project as working directory, `getUserEnvironment()` as environment.
+It starts with the first Python file of a project, ends with the project and restarts after a
+crash, all through the same manager. `resolveServerPaths` has `pyrightBin`. Packaging copies the
+`pyright` package (`languageServerPackages`); its only dependency, `fsevents`, is optional and is
+left out. `verifyPackagedLanguageServers` runs the packaged `index.js --version` (the command
+line tool of the same package; `langserver.index.js` has no `--version`).
+
+**What it needs from the app** (checked against the real server, `tests/unit/language-pyright.test.ts`):
+
+- **The project folder as `workspaceFolders`.** pyright ignores the `rootUri` that the UI's client
+  sends; without a workspace folder it works on `/<default workspace root>`, which does not exist,
+  and no import of a project file resolves (`Import "app.greeter" could not be resolved`). The
+  connection adds `workspaceFolders: [{ uri: rootUri, name }]` to `initialize` for a server whose
+  `LaunchSpec` says `workspaceFolders: true` (`withWorkspaceFolder` in `connection.ts`); one that
+  the UI sent stays as it is.
+- **The interpreter of the project's virtual environment** (`main/language/python.ts`). pyright
+  asks that interpreter for the search paths of the installed packages; without one it asks the
+  `python` on the PATH, which knows none of them. The answer to `workspace/configuration` for
+  `python` is `{ pythonPath, analysis }`: `findInterpreter` looks, in this order, at
+  `python.defaultInterpreterPath` and `python.pythonPath` of `.vscode/settings.json` (comments and
+  trailing commas allowed; `${workspaceFolder}`, `~` and relative paths; a bare `python3` or a
+  file that is not there is skipped), then at `.venv`, `venv`, `env` and `.env` of the project for
+  a `bin/python` (a `.env` file of variables is no folder and skipped), then at Poetry's cache
+  (`~/Library/Caches/pypoetry/virtualenvs` and `~/.cache/pypoetry/virtualenvs`) for
+  `<name>-<hash>-py<x.y>`: the name of `[tool.poetry]` or `[project]` in `pyproject.toml` in lower
+  case, special characters as `_`, 42 characters at most, and the first 8 characters of the
+  URL-safe base64 of the SHA-256 of the real path of the project; the highest version wins. The
+  link `.venv/bin/python` is handed over as it is: Python finds `pyvenv.cfg` beside the link, not
+  beside its target. A `venv` in `pyrightconfig.json` or `pyproject.toml` goes before all of this,
+  pyright reads that itself. The search happens when the process starts (`launchSpec`), so a
+  restart finds an environment that was made since; nothing watches for one. `python.analysis` is
+  `diagnosticMode: 'openFilesOnly'` (like the other servers: what is open is checked).
+  `pyright` is answered with `{}`.
+- **File changes.** pyright watches nothing. The file tree's events for `.py` and `.pyi` files go
+  to it as `workspace/didChangeWatchedFiles` through the forwarder of the SCSS server
+  (`createWatchedFilesForwarder` with `pythonWatchOptions`, see `isPythonPath` for what is left out:
+  hidden folders such as `.venv`, `site-packages`, `__pycache__`, `node_modules`). Measured with
+  1.1.414: "changed" re-reads a file that is known but does not make a new module importable;
+  "created" does both, so every file that is there and not open is sent as created, a file
+  that is gone as deleted (its import is unresolved afterwards), an open file as changed. Packages
+  that `pip` installs are not watched.
+
+**What answers (real server, on a project with a real `.venv` and a package in it):** diagnostics
+(an unresolved import, an undefined name, a type error; an import that the environment has is not
+reported); completion of members and of what an installed package offers; hover with the
+signature; definition in the project and into the package in `.venv`; references across files;
+`prepareRename` and rename across files (the `changes` of the answer are keyed by the server's
+spelling of the folder, so a name with `ë` or a bracket needs the path, not the URI string; the UI
+reads URIs back to paths already). The UI side is the set of IDE-39, as for SCSS.
+
+**Tests.** `tests/unit/language-python.test.ts` (detection against folders with an empty
+`bin/python`, the settings, which changes matter, the forwarder as set up for Python),
+`language-pyright.test.ts` (the real server through `LanguageClient` with `server: 'python'`, on
+`tests/python-project.ts`, a real `python3 -m venv --without-pip` plus a typed package; also the
+changes on disk), a test each in `language.test.ts` (launch spec, `workspaceFolders`, the domain
+forwards changes), `language-store.test.ts` (routing) and `language-package.test.ts` (the package
+copy runs); `tests/e2e/language-python.spec.ts` the whole way in the app, with the process found
+through `ps`: start and end, errors with and without the environment, completion, hover, ⌘B (also
+into `.venv`), usages and rename. The tests need a `python3` on the PATH, and no network.
+
+Not covered: Pipenv, pyenv and conda environments outside of the project (name the interpreter in
+`.vscode/settings.json`), a `.venv` made while the app runs and `pip install` (restart the
+project), changes of `pyrightconfig.json` and `pyproject.toml` (not forwarded), the memory of a
+large project (not measured), and the Poetry cache name against a real Poetry.
+
+### Swift packages (sourcekit-lsp, IDE-45)
+
+`.swift` files go to a fourth server, `'swift'` ("Swift-Server"): sourcekit-lsp of the Xcode that is
+installed (Xcode 27.2 when this was written). It takes projects that have a `Package.swift`;
+Xcode projects (`.xcodeproj`) are taken through a build server, see "Xcode projects (IDE-47)"
+below. Building, running and the simulator stay in Xcode or the terminal. The UI side is the same as for the other servers (one
+`LSPClient` per project, diagnostics, completion, hover, ⌘B, usages, rename; see "Code features").
+
+**Launch.** sourcekit-lsp is a native program, not a script for Node (`main/language/swift.ts`):
+
+- The program is looked up at *every* `start` (`ManagerOptions.locate`, called by the manager
+  before anything is registered; it is `undefined` for the Node servers): `/usr/bin/xcode-select
+  -p`, then `/usr/bin/xcrun --find sourcekit-lsp`, both with `getUserEnvironment()`. A set
+  `DEVELOPER_DIR` skips the first step. `xcode-select -p` goes first because `xcrun` without a
+  developer folder can open a dialog that offers to install the command line tools (known behaviour
+  of `xcrun`, not provoked here). A missing Xcode
+  fails that `start`: it *resolves* with `state: 'failed'` and the reason (not a rejection, which
+  would show up as an error of the page), the manager registers nothing and logs the reason, the UI
+  marks the server `failed` without a client, the status bar says
+  "Swift-Server nicht verfügbar", the reason is in the log, and the next Swift file that is brought
+  to the front tries again. The other servers and the app are not touched.
+- `LaunchSpec.native` says that `script` is the program itself. `spawnServer` (`language/index.ts`)
+  then runs `spawn(program, [], { cwd: <project>, env })` with the user's environment and without
+  `ELECTRON_RUN_AS_NODE`. It speaks LSP on stdio; `ServerConnection`, the restart policy and the
+  shutdown (`shutdown`, `exit`, SIGKILL after 2 s) are the same as for vtsls. It has no arguments
+  and no settings (`workspace/configuration` is answered with `null`).
+
+**Root.** The UI's client sends the project folder as `rootUri`, and the main process does not change
+it. The app only decides *whether* to start (`findSwiftProject`): the project folder has a
+`Package.swift` (or, since IDE-47, an `.xcodeproj`, see below), or the nearest folder below it that has one (level by level, by name within a level,
+three levels deep; hidden folders, `node_modules`, `Pods`, `Carthage` and `DerivedData` are not
+entered). A project with neither fails the start the same way, with "no Package.swift or
+.xcodeproj" as the reason, which shows as the same "nicht verfügbar" (the editor E2E test
+for syntax colours opens a `.swift` file in such a project and must not see an error). There is no ancestor search: a project folder inside a package
+(someone opened `Sources/`) gets no server, because the files of the package would lie outside what
+the IDE opens and renames. sourcekit-lsp finds a package below the root by itself: with `rootUri` on
+the project and the package three levels down (`ios/Packages/Greeter`), hover, definition and the
+index worked, and `.build` appeared in the package. (Measured by switching off an earlier version
+that rewrote `rootUri` to the package folder: it made no difference.) Several packages in one project
+were not tried.
+
+**It indexes by building, and writes `.build`.** The first Swift file starts a background build into
+`<package>/.build/index-build` (`swift-build --build-system native --scratch-path
+.build/index-build --disable-index-store --target <Target>`, plus many `swift-driver` and
+`swift-frontend` processes). It is separate from `.build/debug`, which the user's `swift build`
+uses, so the two do not lock each other; it adds disk and CPU on its own. Measured on this machine:
+
+| Package | initialize | first diagnostics | memory | `.build` |
+|---|---|---|---|---|
+| fixture (3 files) | 0.5 s | 1.6 s after `didOpen` | 32 to 45 MB while it works | not measured |
+| `CommandAndConquer` (385 files, no dependencies) | 0.5 s | 6 s | peak 1.33 GB for the whole process tree (16 processes) for about 12 s, then 78 MB (sourcekit-lsp alone) | 305 MB |
+
+Memory is the sum of `rss` over the tree from `ps` (not `footprint`), so the peak counts shared
+pages several times. The compilers go away when the index is done; sourcekit-lsp stays. A
+package's own `.gitignore` should list `.build` (SwiftPM's template does); the app does not
+write to it.
+
+**File changes** (`createSwiftFilesForwarder`, wired in `service.ts` next to the SCSS one). sourcekit-lsp
+asks the client to watch the project (`client/registerCapability` with `workspace/didChangeWatchedFiles`,
+`**/*`); the main process answers that with `null`, so it hears nothing of what happens on disk, and
+a closed file that changes stays as it was in diagnostics and usages (measured: nothing in 8 s; the
+message brought the new error at once). The file tree's recursive watcher hands its events to the
+forwarder, which keeps `.swift` files and `Package.resolved` outside `.build`, `.git`, `.swiftpm`,
+`node_modules`, `Pods`, `Carthage` and `DerivedData`, waits 150 ms, and sends one
+`workspace/didChangeWatchedFiles` through `LanguageManager.notify`. The type is decided by the file
+system: gone is `deleted`; made less than 2 s ago is `created`; else `changed`. The difference
+matters: a new file sent as `changed` is not part of the package (`Cannot find 'extra' in scope`);
+as `created` it is, and the package is read again. An editor that saves by writing a new file and
+renaming it also looks new, which costs a re-read of the package, not a wrong answer. The index build
+itself reads the files on disk, so a change that is made while the first build still runs shows up
+without any message (the E2E test therefore waits for the index before it changes a file).
+
+**What was driven against the real server** (`tests/unit/language-sourcekit.test.ts`, and
+`tests/e2e/language-swift.spec.ts` in the app): diagnostics (also after a change of the text),
+hover (declaration and doc comment), definition into another file, completion of members, usages
+across files, rename as `changes` in both files, the file changes above. Not driven: semantic tokens,
+inlay hints, code actions, formatting and signature help (announced by the server, not used by the
+UI); `.sourcekit-lsp/config.json`.
+
+**Caveats.**
+
+- Some errors have an *empty range* (`Cannot convert value of type 'Int' to expected argument type
+  'String'`, start = end), which CodeMirror shows as a point marker (`cm-lintPoint`), not an
+  underline. Errors that need only one file (`let n: Int = "x"`) have a range.
+- Right after the first use of Xcode 27.2 from this account, `Internal SourceKit error: … Loading
+  the standard library failed` came back for every request in three runs in a row, then never
+  again (the same package, with and without the user environment). `xcodebuild -checkFirstLaunchStatus`
+  still answers 69 ("first launch tasks missing"). Treated as a one-time state of that machine; not
+  reproduced, not explained.
+- Newer sourcekit-lsp versions ask for *workspace trust* (`--bypass-workspace-trust` skips it). The
+  app answers every request it does not know with `null`; what that does to workspace settings was
+  not tested.
+- The server answers with real paths (`/private/var/...`). A project that is opened through a symbolic
+  link has the same limit as for the other servers ("Rename").
+- The server follows the installed Xcode: another Xcode or a new version changes behaviour, and a
+  server that runs keeps the program it was started with until the project is closed.
+
+**Tests.** `tests/unit/language-swift.test.ts` (package search, lookup of the program with a stand-in
+`xcrun`, launch spec, the manager with a failing lookup or a failing spec, the forwarder);
+`language-sourcekit.test.ts` (the real program; skipped as a whole without Xcode) prints start time and
+memory; `tests/e2e/language-swift.spec.ts` (skipped without Xcode) covers an underline, process start
+and end with the project, a project without a package, ⌘B, a change on disk, and a missing Xcode
+(`DEVELOPER_DIR` on a folder that is not there). The fixture is `tests/fixtures/swift-package`; the
+tests copy it, so no `.build` appears in the repository.
+
+### Xcode projects (IDE-47)
+
+An app that is an `.xcodeproj` and not a package gets the same server (`'swift'`, the same launch
+of sourcekit-lsp), but sourcekit-lsp does not know `.xcodeproj` and alone only says `No such module`
+(probe IDE-46). What it needs is
+[xcode-build-server](https://github.com/SolaWing/xcode-build-server) 1.3.0 (MIT) and one build of the
+scheme. The code is `main/language/xcode.ts` (what is done), `prepare.ts` (the hook and the
+watcher) and `prepareSwift` in `swift.ts`.
+
+**Detection** (`findSwiftProject`). The same walk as for packages (project folder, then level by
+level, three levels, by name; hidden folders, `node_modules`, `Pods`, `Carthage`, `DerivedData` and
+`.xcodeproj` and `.xcworkspace` folders are not entered). In each folder `Package.swift` is looked
+at first, then `*.xcodeproj` (the first by name). The *nearest* hit decides: a folder with both is a
+package; an app whose local packages lie below it (`ios/App.xcodeproj`,
+`ios/Packages/Core/Package.swift`) is the Xcode project in `ios`, not the package; a package at the
+top with an example app below is the package. A `.xcworkspace` is not looked for (CocoaPods
+workspaces are not covered); the project is bound, not the workspace.
+
+**Getting xcode-build-server: found, never installed or bundled.** The user installs it with
+`brew install xcode-build-server`; the app looks for an executable of that name in the `PATH` of
+`getUserEnvironment()` (`findOnPath`). Without it the start of the Swift server fails and the status
+bar says "Swift-Server nicht verfügbar: xcode-build-server fehlt: in einem Terminal "brew install
+xcode-build-server" ausführen, dann das Projekt neu öffnen" (`LanguageSetupError.notice`, shown
+by `EditorStatus.vue`; the next Swift file that is brought to the front tries again). The app never
+runs an install. It is not vendored although the licence (MIT) would allow it: it is not "one
+script" but six Python files and a `config` package (about 1700 lines, `xcode-build-server` imports
+`server`, `xclog_parser`, `compile_database`, ...), it would have to be kept current with Xcode
+(its parser reads Xcode's log format, and Homebrew's formula follows it), and the user may have it
+already. `/usr/bin/python3` (3.9.6) is enough for it (it is started as `#!/usr/bin/env python3` by
+sourcekit-lsp with the user's `PATH`; checked with the system Python). Absolute path of the tool:
+`buildServer.json` records it as it was called, so the app calls it by the path it found.
+
+**buildServer.json.** It is looked for in the folder with the `.xcodeproj` (not in the project
+folder: sourcekit-lsp finds it from there, measured with the project one level below the opened
+folder). If it is there it is used unchanged, and no tool is needed (it may be the user's own, with
+another scheme, from an earlier run, or a different build server; the app does not check what it
+launches). Otherwise, in that folder: `xcodebuild -list -json -project X.xcodeproj` (0.6 s; this
+lists the shared schemes and the ones Xcode makes on its own, which XcodeGen projects have), then
+`xcode-build-server config -project X.xcodeproj -scheme S` (1.5 to 3 s). The scheme (`pickScheme`)
+is the one named like the project, else the first of the list (alphabetical). The build server
+reads the newest build of *that* scheme only: another scheme is chosen by deleting
+`buildServer.json`. Both tools have 60 s and the user's environment. The file holds absolute paths
+of this machine, so it must not be committed. If the project is in a git repository the app adds
+`/<path>/buildServer.json` to `.git/info/exclude` (`excludeFromGit`): that file is local, never
+committed, shared by worktrees, and leaves `.gitignore` alone; the alternative (telling the user to
+edit `.gitignore`) would leave every new machine with an untracked file in the git panel. Nothing
+is added if git ignores the file already or the folder is no repository. The line stays if the
+file is deleted.
+
+**Builds: Endurance does not build.** Without a build the flags are missing: every file with an
+`import` of the project has `No such module`, which hides other errors. The status bar says "Kein
+Build gefunden: einmal in Xcode oder mit xcodebuild bauen" while the server runs and no build of
+that folder exists (`Prepared.notice`). A running sourcekit-lsp does not see a build that was made
+after it started (IDE-46), so the app notices a build and starts the process again (about 1.5 s to
+useful). The trigger is a poll, every 1.5 s, of `<build_root>/Logs/Build/LogStoreManifest.plist`
+(`build_root` is in `buildServer.json`): `xcodebuild` writes that index of build logs, and the log,
+when a build is *done*, not before (a 2 s and a 7 s build changed it once, at the end). The mark is
+mtime and size; a change is reported once it has stayed the same for one look (`watchState`), so a
+build that writes more than once is one restart. A poll was chosen over a file watcher because the
+folder does not exist before the first build, a recursive watcher on DerivedData would also hear
+every other project's builds, and one `stat` per 1.5 s is nothing. The restart is
+`LanguageManager.startAgain`: status `restarting`, the process ends (shutdown, not counted as a
+crash), a new one starts (`running`, generation + 1, the new notice), and the UI connects a client to
+it exactly as after a crash (open files are sent again, problems are cleared and come again).
+The notice goes with the first build; deleting DerivedData brings it back and restarts the server.
+Measured: the notice was gone 2.3 to 3.7 s after `xcodebuild` ended; a new public member in another
+target, shown as an error before the build, was gone 3.4 to 5.3 s after the build. Builds from
+Xcode.app were not tried (they write the same log folder, which `xcode-build-server` relies on).
+
+**Index and workspace trust.** Index data comes from the build (`Index.noindex` in DerivedData),
+so usages and definitions into other targets need the build as well. The probe saw no workspace trust
+prompt for a plain `buildServer.json`, and the E2E test went through without one being answered
+(the app answers requests it does not know with `null`); the app does not pass `--bypass-workspace-trust`. An existing `buildServer.json` of a repository that was cloned is
+launched by sourcekit-lsp like any other build server: open only projects you trust.
+
+**What was driven against the real programs** (`tests/e2e/language-xcode.spec.ts`, on a copy of
+`tests/fixtures/xcode-app`, an XcodeGen project with an app and a framework target, in a folder one
+level below the opened project): `buildServer.json` written beside the `.xcodeproj` and kept out of
+`git status`, the notice without a build, the restart after a `xcodebuild`, two errors in a file
+(one in the file, one a missing member of the other target), ⌘B from the app target into the
+framework target, and a member added to the framework that is an error until the next build
+and then not. Hover and completion work as in packages (probe IDE-46, measured there).
+
+**Caveats.**
+
+- One scheme at a time; a build of another scheme does not update the flags (delete
+  `buildServer.json` to bind another).
+- New files added in Xcode work; a new member in another target is known after a build only.
+- Xcode.app builds, Release builds, test and UI-test targets, `.xcworkspace` projects and several
+  projects in one folder (the first by name is taken) were not tried.
+- A project under a symbolic link in its path (`/var/...`, `/tmp/...`): Xcode writes the paths of the
+  files as `/var/...` while the folder of the project is `/private/var/...`, and the editor then calls
+  a definition "outside of the project" (the same limit as for the other servers). The E2E test
+  therefore puts its projects below the home folder.
+- `xcode-select`, the Xcode that built, and `xcrun sourcekit-lsp` must be the same Xcode.
+- If `argv` in `buildServer.json` points to a tool that has been moved or removed (after a
+  `brew upgrade` that changes the path, say), the file is still used as it is; what sourcekit-lsp
+  does then was not tried. Delete the file to have it written again.
+
+**Tests.** `tests/unit/language-xcode.test.ts` (detection, `PATH` search, scheme choice, build
+state, `.git/info/exclude` against real repositories, the preparation with stand-ins for
+`xcodebuild` and the tool, the watcher with fake timers), `language-swift.test.ts` (the manager with
+`prepare`: failure with a notice, a notice on start, restart on a change, end with the project),
+`language-store.test.ts` (the notice in the UI's state); `tests/e2e/language-xcode.spec.ts` (needs Xcode;
+the real run needs `xcode-build-server` and `xcodegen`, else it is skipped) with `swift-support.ts`
+shared with `language-swift.spec.ts`.
+
+## IPC
+
+Domains never touch `ipcMain`. They get an `IpcRegistrar` (`src/main/ipc/handle.ts`):
+
+```ts
+ipc.handle(channel, [isFirstArgument, isSecondArgument], (first, second) => result)
+```
+
+- **Sender:** only the main frame of the app window, while it shows the app page
+  (`src/main/ipc/sender.ts`).
+- **Arguments:** exactly one type guard per argument; the handler's parameter types follow from
+  the guards. A wrong count or a rejected value never reaches the handler.
+- A blocked call, or an error thrown by the handler, rejects the promise in the UI.
+- The bridge exposes one named function per channel, never `ipcRenderer` itself. Channel names
+  are `<domain>:<action>`.
+
+The registrar covers request and response. For events from the main process to the UI:
+
+- Main: `send(channel, payload)` from the `MainContext` (`src/main/ipc/send.ts`). It reaches the
+  app window only while that shows the app page; otherwise the event is dropped.
+- Bridge: a function like `onChanged: (listener) => subscribe(filesChannels.changed, listener)`
+  (`src/preload/subscribe.ts`). The UI gets the payload only, and a function to unsubscribe.
+  Channel names are `<domain>:<event>`.
+
+For one-way messages from the UI, `ipc.on(channel, guards, listener)` applies the same checks;
+a message that fails them is dropped and logged.
+
+A guard checks the shape of a value, not what it may access. File paths additionally go through
+the project registry, see "Checking paths".
+
+## User environment
+
+An app started from Finder has a minimal `PATH` and no locale. Every `git`, `claude`, `rg`,
+language server and shell that the app starts therefore gets its environment from one place,
+never from `process.env`:
+
+```ts
+import { getUserEnvironment } from '../environment'
+
+const { env, shell, source, failure } = await getUserEnvironment()
+```
+
+- Runs the user's shell once per app run as a login and interactive shell
+  (`-l -i -c '... env -0 ...'`) and reads the result between two random markers, so that output
+  from the profile does not matter. It starts right after the window is created.
+- Removes what describes the launcher: `npm_*`, `ELECTRON_*`, `ENDURANCE_*`, `TERM*`, color
+  switches, Claude Code session variables, the `PATH` entries of a package script, and the
+  `NODE_ENV` that electron-vite sets. If a Claude session is the launcher, also what it sets for
+  its commands under other names (`GIT_EDITOR` and the like). What the profile sets itself
+  comes back.
+- Sets `LANG` from the system locale if there is no locale (`en_US.UTF-8` if macOS does not
+  have that combination).
+- Never rejects. If the shell fails or does not answer within 10 s, `source` is `'fallback'`:
+  the cleaned launch environment plus `~/.local/bin`, Homebrew and `/usr/local/bin` in `PATH`.
+  `failure` says why. The result is kept. Only `refreshUserEnvironment()` runs the shell
+  again (so far when claude is not found); a fallback never replaces what the shell gave.
+- `TERM`, `COLORTERM` and `TERM_PROGRAM` are not set. Whoever starts a terminal adds them.
+
+## Window security
+
+- `contextIsolation`, `sandbox`, no `nodeIntegration`, no `<webview>`
+  (`src/main/window/security.ts`).
+- Applied to every web contents: new windows are denied, navigation and redirects are
+  blocked. The one exception is a reload of the Vite dev server page during `pnpm dev`.
+- The Content Security Policy is in `src/renderer/index.html`. Everything comes from the app
+  itself; only styles may be inline. Images may also be `data:` URLs, which is how local images
+  arrive (see "Images" under "Editor").
+- A packaged app ignores `ELECTRON_RENDERER_URL`.
+
+A sandboxed preload script has to be a single CommonJS file. So `package.json` must not set
+`"type": "module"`, and the preload script has one entry point.
+
+## Packaging
+
+`pnpm build` runs electron-vite (into `out/`) and then `scripts/package-app.mts`, which makes
+`dist/Endurance-darwin-arm64/Endurance.app` with `@electron/packager`: arm64 only, signed ad
+hoc, no notarization, no updates. `pnpm test:e2e` stops after electron-vite and tests the
+unpackaged app. The scripts are TypeScript that Node runs as it is, so they only use syntax that
+can be erased and import each other with the `.mts` extension.
+
+- **Content:** `out/`, `node_modules/node-pty`, the language servers with all they load, and a
+  small `package.json`, in `app.asar`. The UI's packages are bundled by Vite. electron-vite leaves
+  everything in `dependencies` external in main and preload code, and there only node-pty is
+  imported from them. **Any further package that main or preload import has to be added to the
+  package by hand** (`package-app.mts`); nothing in the build notices if it is missing, and the
+  installed app then fails at start. Packages that main only starts as programs (the servers)
+  are not imported; they are in `dependencies` and copied by `scripts/language-servers.mts`.
+  Packages that are bundled into main (`vscode-jsonrpc`) are `devDependencies`.
+- **Language servers** (`scripts/language-servers.mts`) go below `node_modules` with their
+  `dependencies`, laid out as Node looks them up: a package nests below the one that needs it
+  where another version is in the way (`vscode-languageserver-protocol` exists in two). The
+  packages the main process asks for take the top level and serve everyone, so vtsls, which
+  depends on TypeScript 5.9 for the version it falls back to, runs on the TypeScript 6 of the
+  app. Like node-pty, they are unpacked (`app.asar.unpacked`, the whole `node_modules`): Node
+  runs them from files, and the main process looks there (`serverRoot` in
+  `main/language/servers.ts`). A server and tsserver run as Node, which the fuse `RunAsNode` has
+  to allow, see "Fuses".
+- **node-pty** (`scripts/node-pty.mts`) is copied with what runs here: `lib/` and the
+  darwin-arm64 `pty.node` and `spawn-helper`. It is native, so it needs no rebuild (N-API).
+  node-pty 1.1.0 publishes `spawn-helper` without the execute bit: `postinstall` sets it, and
+  so does the copy. pnpm skips `postinstall` when it finds nothing to install; then
+  `pnpm run postinstall` does it. It stays outside of the archive (`app.asar.unpacked`),
+  because a program cannot be started from inside of `app.asar`. Its two binaries are signed
+  one by one before the bundle. The integrity check covers `app.asar`, not these files.
+- **Check:** at the end, `pnpm build` verifies both signatures and the execute bit, and starts a
+  shell through the packaged node-pty (`scripts/packaged-pty.mts`). That check runs with the
+  Electron of the checkout, as plain Node and without a window. Then it runs the packaged
+  executable itself as Node on the packaged `vtsls.js --version`, `vue-language-server.js
+  --version`, the launcher of some-sass-language-server and `pyright/index.js --version`
+  (`verifyPackagedLanguageServers`), which shows that the fuse is on and the files are there.
+  some-sass-language-server and pyright have no (non-optional) dependencies, so each adds one
+  folder to `app.asar.unpacked/node_modules`.
+  What it does not show is a server working in the installed app: only the unpackaged app is
+  tested end to end.
+- **Icon:** `resources/icon.svg`, turned into an `.icns` on every build by `sips` and
+  `iconutil` (`scripts/icon.mts`).
+- **Names:** the bundle, its executable and the menu bar title are "Endurance", the identifier is
+  `local.endurance-ide.app` (`scripts/app-bundle.mts`). `productName` is "Endurance IDE": it is
+  `app.getName()`, so it also shows in the app menu ("Quit Endurance IDE"), and it names
+  Electron's default folders. Electron does not create the data folder on its own before the app
+  code runs (checked with 45.5.0 and a temporary home), but it does as soon as anything asks for
+  `userData` before `useDataFolder` has set it. With this name, even that cannot reach the folder
+  `Endurance/` of the older app.
+- **Fuses:** off are `NODE_OPTIONS` and the `--inspect` arguments; on are `RunAsNode`, the
+  integrity check of `app.asar` and loading the app from it only. `RunAsNode` has to be on since
+  IDE-38: the language servers are scripts that the app binary runs as Node
+  (`ELECTRON_RUN_AS_NODE=1`), and vtsls starts tsserver the same way. With it off, each of them
+  would start the app again. The price: whatever can start the app binary with that variable
+  can run code as the user, which it could do without the app anyway. After flipping them the whole
+  bundle is signed again. Playwright's Electron support needs `--inspect`, so it cannot drive the
+  packaged app. `GrantFileProtocolExtraPrivileges` keeps its default (on), because the page is a
+  `file:` URL; turning it off was not tried. Chromium's own switches, such as
+  `--remote-debugging-port`, still work: fuses do not cover them.
+- **Packaged means careful:** `app.isPackaged` is true, so the app ignores
+  `ELECTRON_RENDERER_URL` and `ENDURANCE_TEST_HIDDEN`. `ENDURANCE_USER_DATA` still works.
+- **Installing:** `pnpm install:app` (`scripts/install.mts`) replaces
+  `/Applications/Endurance.app` only if it is a real folder with our identifier, and not while an
+  app with that identifier runs, wherever it was started from. It copies next to the target
+  first and then swaps by renaming.
+
+- **Release:** `pnpm release` is `pnpm build` and then `scripts/make-installer.mts`, which puts
+  the app in `dist/Endurance-<version>-arm64.dmg` (`hdiutil`, volume "Endurance <version>", the
+  app and a link to `/Applications` to drag it to). The version is the one of `package.json`;
+  the script refuses an app of another version. It then verifies the image, mounts it read-only
+  and checks that the app in it has our identifier, that version and a valid signature. Local
+  only: ad hoc signed, not notarized, no CI. On another Mac, Gatekeeper would refuse it. 1.0.0
+  is the first one (tag `v1.0.0`).
+
+Not checked by any of this: that a shell starts in the app that was installed to
+`/Applications` and opened from Finder.
+
+## TypeScript
+
+| Config | Covers | Types |
+|---|---|---|
+| `tsconfig.node.json` | main, preload, shared, scripts, tool configs | Node, no DOM |
+| `tsconfig.web.json` | UI, shared | DOM, no Node |
+| `tsconfig.test.json` | tests and what they import | both |
+
+ESLint additionally forbids the UI to import `electron`, `node:*`, main or preload code.
+
+## Tests
+
+- `tests/e2e/harness.ts` provides the `endurance` fixture: the built app with a temporary
+  `ENDURANCE_USER_DATA` and an empty `ZDOTDIR`, so the real zsh profile stays out of the tests.
+  `tempDir` is the place for temporary project folders. Every project that comes to the front
+  gets a shell, so a query for `role="tab"` has to name its tab list.
+- Whoever adds a channel or a bridge method of `claude` adds it to "what the page can ask for"
+  in `tests/unit/claude.test.ts` and to the fake bridges in `claude-store.test.ts`,
+  `claude-resume.test.ts` and `claude-notifications.test.ts`. In `claudeChannels`, `ClaudeApi`
+  and `claudeBridge`, new entries go at the end.
+- `tests/unit/claude-worktree.test.ts` and its E2E spec run the real git on temporary
+  repositories, without the user's or the system's configuration. The Trash is a folder of the
+  test.
+- `tests/e2e/terminal.spec.ts` types into real shells. Its `.zshrc` unsets `HISTFILE` and
+  leaves a file for every shell, and nothing is typed before that file is there. It never
+  touches the clipboard. Each test ends with a check that none of the processes it saw is
+  left. `tests/unit/terminal-pty.test.ts` runs real pseudo-terminals with `zsh -f`.
+- The `claude*.spec.ts` files never run the real claude: `fake-claude.ts` is a stand-in. Their
+  fixtures (`claude-fixtures.ts`) set `PATH` as a whole in `.zshrc` and give the app an empty
+  `HOME` (harness options `zshrc`, `ownHome`, `launchVariables`, which apply before the app
+  starts and asks for the environment). Like claude, the stand-in only reports OSC 7501 after
+  an answer to its query and runs the hook commands of its `--settings` file; `fakeDoes` tells
+  it what to report. `tests/unit/claude-hooks.test.ts` runs the hook command with the real
+  shell and curl.
+- `openProjects('a', 'b')` creates folders and opens them through the button, and returns their
+  paths. `createFolder` and `chooseInDialog` are its parts. The native dialog never shows: the
+  harness replaces `dialog.showOpenDialog` in the main process of the app under test and keeps
+  the requests (`dialogRequests`). The app itself has no way for tests to open folders. A test
+  that needs another kind of dialog extends that stub.
+- **A test run shows nothing:** no window, no Dock icon, no focus taken away. The harness sets
+  `ENDURANCE_TEST_HIDDEN=1`; the app then never shows its window and cannot become the active
+  app (`main/window/test-run.ts`). Only an unpackaged app with `ENDURANCE_USER_DATA` listens to
+  it. That alone leaves a Dock icon during the first moment of a launch, before any code of the
+  app runs. So tests start a clone of the installed Electron whose `Info.plist` says
+  `LSUIElement` (`tests/e2e/agent-electron.ts`, below `node_modules/.cache/`). Every launch
+  goes through `launchApp` of the harness. Background throttling is off, so
+  the page counts as visible, keeps its size and renders; Playwright emulates the focus. The
+  real mouse cannot reach the window. Not covered: what only a shown window does, such as the
+  window buttons, dragging by the title bar and the native menu bar.
+- **No native dialog shows:** the harness replaces the dialog functions of the main process,
+  and a spec that expects a question installs its own answer.
+- Playwright pitfalls: `window.open` returns `null` even when a window opens, so wait for the
+  `window` event. After a navigation that the app cancelled, locators hang; use
+  `page.evaluate`.

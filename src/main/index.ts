@@ -1,0 +1,121 @@
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme } from 'electron'
+import { join } from 'node:path'
+import { editorChannels } from '../shared/editor'
+import { gitBlameChannels, isBlameMenuState, type BlameMenuState } from '../shared/git-blame'
+import { applicationMenuTemplate } from './editor/menu'
+import { askBeforeDiscarding } from './editor/unload'
+import { cancelUserEnvironment, getUserEnvironment } from './environment'
+import { createIpcRegistrar } from './ipc/handle'
+import { createEventSender } from './ipc/send'
+import { isTrustedSender } from './ipc/sender'
+import { createProjectRegistry } from './projects/registry'
+import { registerDomains } from './register-domains'
+import { openSavedWindow, openSession } from './state'
+import { reloadWindow } from './terminal'
+import { useDataFolder } from './user-data'
+import { readAppearance, saveAppearance, windowBackground, type Appearance } from './window/appearance'
+import { createMainWindow } from './window/main-window'
+import { isSamePage, pageUrl } from './window/page-url'
+import { hardenWebContents } from './window/security'
+import { isHiddenTestRun } from './window/test-run'
+
+// Has to happen before the app is ready, or Chromium already uses the default folder.
+useDataFolder(app, process.env)
+// Before the app is ready too, or the Dock shows it for a moment. It cannot become the active
+// app this way.
+const hiddenTestRun = isHiddenTestRun(app, process.env)
+if (hiddenTestRun) app.setActivationPolicy('prohibited')
+
+const preload = join(__dirname, '../preload/index.js')
+const devServerUrl = process.env.ELECTRON_RENDERER_URL
+const page = pageUrl(join(__dirname, '../renderer/index.html'), devServerUrl, app.isPackaged)
+const usesDevServer = page === devServerUrl
+
+let mainWindow: BrowserWindow | null = null
+
+// Applies to every page the app ever creates. Only the Vite dev server may reload itself.
+app.on('web-contents-created', (_event, contents) => {
+  hardenWebContents(contents, (url) => usesDevServer && isSamePage(url, page))
+})
+
+// Light or dark: what the menu chose, else the system. A test run is light, so that what the
+// tests measure does not depend on the system the machine is set to.
+const appearanceFile = join(app.getPath('userData'), 'appearance.json')
+const appearance: Appearance = readAppearance(appearanceFile) ?? (hiddenTestRun ? 'light' : 'system')
+nativeTheme.themeSource = appearance
+nativeTheme.on('updated', () => {
+  mainWindow?.setBackgroundColor(windowBackground(nativeTheme.shouldUseDarkColors))
+})
+
+const send = createEventSender(() => mainWindow?.webContents ?? null, page)
+
+const projects = createProjectRegistry()
+const session = openSession(app.getPath('userData'), projects)
+
+const ipc = createIpcRegistrar(ipcMain, (event) =>
+  isTrustedSender(event, mainWindow?.webContents ?? null, page),
+)
+const { terminals } = registerDomains(
+  {
+    ipc,
+    send,
+    projects,
+    window: () => mainWindow,
+  },
+  session,
+)
+
+// The menu is built again when the item for the blame column changes, because Electron does not
+// pass on a new label of an item that is in the menu already.
+let currentAppearance = appearance
+let blameMenu: BlameMenuState = { available: false, shown: false }
+let menuBuilt = false
+
+function buildMenu(): void {
+  menuBuilt = true
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(
+      applicationMenuTemplate(
+        () => send(editorChannels.closeTab, null),
+        (ignoreCache) => {
+          if (mainWindow) reloadWindow(mainWindow, terminals, ignoreCache)
+        },
+        {
+          current: currentAppearance,
+          choose: (choice) => {
+            currentAppearance = choice
+            nativeTheme.themeSource = choice
+            saveAppearance(appearanceFile, choice)
+          },
+        },
+        { state: blameMenu, toggle: () => send(gitBlameChannels.toggle, null) },
+      ),
+    ),
+  )
+}
+
+ipc.handle(
+  gitBlameChannels.menu,
+  [isBlameMenuState],
+  (state) => {
+    if (state.available === blameMenu.available && state.shown === blameMenu.shown) return
+    blameMenu = state
+    if (menuBuilt) buildMenu()
+  },
+)
+
+void app.whenReady().then(() => {
+  buildMenu()
+  mainWindow = openSavedWindow(session, hiddenTestRun, (placement) =>
+    createMainWindow(preload, page, hiddenTestRun, placement),
+  )
+  askBeforeDiscarding(mainWindow)
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+  // Resolved early, so that the first consumer does not have to wait for the shell.
+  void getUserEnvironment()
+})
+
+app.on('window-all-closed', () => app.quit())
+app.on('will-quit', cancelUserEnvironment)

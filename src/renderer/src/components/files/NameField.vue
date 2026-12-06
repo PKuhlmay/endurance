@@ -1,0 +1,108 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from 'vue'
+
+/** The field in the tree for the name of a new or renamed entry. */
+const props = defineProps<{
+  label: string
+  /** What the field starts with. */
+  initial: string
+  /** Preselects the name without its extension. */
+  keepsExtension: boolean
+  error: string | null
+}>()
+const emit = defineEmits<{ submit: [name: string]; cancel: [] }>()
+
+const value = ref(props.initial)
+const input = useTemplateRef<HTMLInputElement>('input')
+const errorId = useId()
+
+onMounted(() => {
+  const field = input.value
+  if (field === null) return
+  field.focus()
+  const dot = props.keepsExtension ? props.initial.lastIndexOf('.') : -1
+  field.setSelectionRange(0, dot > 0 ? dot : props.initial.length)
+})
+
+let leaving: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => clearTimeout(leaving))
+
+/**
+ * Going elsewhere gives up. Decided a moment later: switching to another app leaves the field
+ * focused in the page, and the tree gives the focus back if it only moved the row.
+ */
+function onBlur(): void {
+  leaving = setTimeout(() => {
+    if (document.activeElement !== input.value) emit('cancel')
+  })
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.isComposing) return
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    emit('submit', value.value)
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    emit('cancel')
+  }
+}
+</script>
+
+<template>
+  <span class="name-field" @click.stop @contextmenu.stop>
+    <input
+      ref="input"
+      v-model="value"
+      type="text"
+      spellcheck="false"
+      autocomplete="off"
+      :aria-label="label"
+      :aria-invalid="error !== null"
+      :aria-describedby="error === null ? undefined : errorId"
+      @keydown.stop="onKeydown"
+      @blur="onBlur"
+    />
+    <span v-if="error !== null" :id="errorId" class="error" role="alert">{{ error }}</span>
+  </span>
+</template>
+
+<style scoped>
+.name-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+input {
+  width: 100%;
+  height: 22px;
+  margin: 2px 0;
+  padding: 0 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent);
+  border-radius: 4px;
+  color: var(--color-text);
+  font: inherit;
+}
+
+/* Not the default ring: it has the accent color of the system and hides the red border. */
+input:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 0;
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--color-error);
+  outline-color: var(--color-error);
+}
+
+.error {
+  padding-bottom: 4px;
+  color: var(--color-error);
+  font-size: var(--font-size-small);
+  line-height: 1.35;
+  white-space: normal;
+}
+</style>

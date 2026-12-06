@@ -1,0 +1,47 @@
+/** What the context menu of a tab in the editor area offers. */
+export type CloseAction = 'close' | 'close-others' | 'close-all'
+export type TabMenuAction = CloseAction | 'blame'
+
+export interface TabMenuItem {
+  action: TabMenuAction
+  label: string
+  disabled: boolean
+}
+
+/** The entry of a file tab for its blame column (IDE-84): "Blame anzeigen" or "ausblenden". */
+export interface BlameItem {
+  label: string
+  disabled: boolean
+}
+
+export interface ClosableTab {
+  id: string
+  /** Resolves to whether the tab is gone. */
+  close(): Promise<boolean>
+}
+
+export const tabMenuItems = (tabCount: number, blame: BlameItem | null = null): TabMenuItem[] => [
+  { action: 'close', label: 'Schließen', disabled: false },
+  { action: 'close-others', label: 'Andere schließen', disabled: tabCount < 2 },
+  { action: 'close-all', label: 'Alle schließen', disabled: false },
+  ...(blame ? [{ action: 'blame' as const, ...blame }] : []),
+]
+
+/** The tabs an action closes, in the order of the tab list. */
+export function tabsToClose<T extends { id: string }>(
+  tabs: readonly T[],
+  target: T,
+  action: CloseAction,
+): T[] {
+  if (action === 'close') return [target]
+  if (action === 'close-others') return tabs.filter((tab) => tab.id !== target.id)
+  return [...tabs]
+}
+
+/**
+ * Closes the tabs one after the other, so that there is only one question about unsaved text at
+ * a time. A tab that stays (the user cancelled) does not stop the rest.
+ */
+export async function closeInOrder(tabs: readonly ClosableTab[]): Promise<void> {
+  for (const tab of tabs) await tab.close()
+}

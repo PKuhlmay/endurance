@@ -1,0 +1,57 @@
+<script setup lang="ts">
+/**
+ * The switch in the header of the editor between the text of a file and a rendered view of it
+ * ("Bild" for an SVG, "Vorschau" for Markdown).
+ */
+defineProps<{
+  /** The name of the rendered view. */
+  label: string
+  rendered: boolean
+}>()
+const emit = defineEmits<{ choose: [rendered: boolean] }>()
+</script>
+
+<template>
+  <div class="view-switch" role="group" aria-label="Ansicht" data-testid="view-switch">
+    <button type="button" :aria-pressed="!rendered" @click="emit('choose', false)">Text</button>
+    <button type="button" :aria-pressed="rendered" @click="emit('choose', true)">
+      {{ label }}
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.view-switch {
+  display: flex;
+  flex: none;
+  height: 20px;
+  overflow: hidden;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+}
+
+button {
+  padding: 0 10px;
+  background: var(--color-surface);
+  border: 0;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+button + button {
+  border-left: 1px solid var(--color-line-strong);
+}
+
+button[aria-pressed='true'] {
+  background: var(--color-selected);
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+</style>

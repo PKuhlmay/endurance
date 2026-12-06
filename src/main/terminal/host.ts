@@ -1,0 +1,259 @@
+/** The terminals that the UI shows: IPC, output with flow control, and cleanup per project. */
+import type { MessageBoxOptions } from 'electron'
+import {
+  terminalChannels,
+  terminalSizeLimit,
+  type StartedTerminal,
+  type TerminalData,
+  type TerminalExit,
+  type TerminalSize,
+} from '../../shared/terminal'
+import type { MainContext } from '../domain'
+import type { UserEnvironment } from '../environment'
+import { createOutputPipe, type FlowLimits, type OutputPipe } from './output'
+import { shellProgram, terminalEnvironment, type Program } from './programs'
+import type { PtyService, PtySession } from './pty-service'
+import { closeQuestion, hasOpenWork, type ClaudeAtRisk, type OpenWork } from './questions'
+import { packageScriptProgram } from './scripts'
+
+export interface TerminalRequest {
+  projectId: string
+  /** A UUID that the UI made. */
+  id: string
+  size: TerminalSize
+}
+
+export interface TerminalHost {
+  /**
+   * Starts a program in the folder of a project and connects it to the UI under `id`. Only for
+   * main-process code: the program is decided here. Rejects if the project is not open, the id
+   * is taken, or the terminal was closed before the program had started.
+   */
+  start(
+    request: TerminalRequest,
+    program: (user: UserEnvironment) => Program | Promise<Program>,
+  ): Promise<PtySession>
+  /** What would be lost with the terminals of one project or of all. */
+  openWork(projectId?: string): OpenWork
+  /**
+   * Ends a terminal, after asking the user if something would be lost. False if the user keeps
+   * it. True also for a terminal that is gone already.
+   */
+  close(id: string): Promise<boolean>
+  /** Ends every terminal, for example when the page that showed them is gone. */
+  closeAll(): Promise<void>
+  /** Like `closeAll`, and nothing starts any more. */
+  shutDown(): Promise<void>
+  /** Whether a program still runs or is about to start. */
+  isBusy(): boolean
+}
+
+export interface TerminalHandlerOptions {
+  pty: PtyService
+  environment: () => Promise<UserEnvironment>
+  appVersion: string
+  /** Asks the user. True means: go ahead. */
+  confirm: (question: MessageBoxOptions) => Promise<boolean>
+  flow?: FlowLimits
+}
+
+const isString = (value: unknown): value is string => typeof value === 'string'
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const isTerminalId = (value: unknown): value is string => isString(value) && uuid.test(value)
+
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
+
+const isDimension = (value: unknown): boolean =>
+  isCount(value) && value >= 1 && value <= terminalSizeLimit
+
+export function isTerminalSize(value: unknown): value is TerminalSize {
+  if (typeof value !== 'object' || value === null) return false
+  const { cols, rows } = value as Partial<Record<keyof TerminalSize, unknown>>
+  // Nothing else: what a page adds must not travel on into a spawn.
+  return Object.keys(value).length === 2 && isDimension(cols) && isDimension(rows)
+}
+
+/** A terminal of the UI, from the moment it is asked for. */
+interface Entry {
+  projectId: string
+  /** Null until the program runs. */
+  running: { session: PtySession; output: OutputPipe; claude: Program['claudeSession'] } | null
+}
+
+export function registerTerminalHandlers(
+  { ipc, send, projects }: Pick<MainContext, 'ipc' | 'send' | 'projects'>,
+  { pty, environment, appVersion, confirm, flow }: TerminalHandlerOptions,
+): TerminalHost {
+  const entries = new Map<string, Entry>()
+  let stopped = false
+
+  const projectName = (id: string): string =>
+    projects.list().find((each) => each.id === id)?.name ?? ''
+
+  /**
+   * What would be lost with these terminals. A Claude session counts as long as it runs, as a
+   * whole: it does not hand the terminal to what it starts, so it never looks like a job.
+   */
+  function workOf(open: readonly Entry[]): OpenWork {
+    const plain: PtySession[] = []
+    const claude: ClaudeAtRisk[] = []
+    for (const { projectId, running } of open) {
+      if (!running || running.session.exit) continue
+      if (running.claude) {
+        claude.push({ title: running.claude(), project: projectName(projectId) })
+      } else {
+        plain.push(running.session)
+      }
+    }
+    return { jobs: pty.foregroundJobs(plain), claude }
+  }
+
+  const openWork = (projectId?: string): OpenWork =>
+    workOf(
+      [...entries.values()].filter(
+        (entry) => projectId === undefined || entry.projectId === projectId,
+      ),
+    )
+
+  /** Takes a terminal away from the UI and ends its program. */
+  function end(id: string): Promise<void> {
+    const entry = entries.get(id)
+    if (!entry) return Promise.resolve()
+    entries.delete(id)
+    entry.running?.output.dispose()
+    return entry.running?.session.kill() ?? Promise.resolve()
+  }
+
+  function connect(id: string, session: PtySession): OutputPipe {
+    const output = createOutputPipe(
+      {
+        send: (data) => send(terminalChannels.data, { id, data } satisfies TerminalData),
+        pause: () => session.pause(),
+        resume: () => session.resume(),
+      },
+      flow,
+    )
+    session.onData((data) => output.push(data))
+    session.onExit((exit) => {
+      // Not for a terminal that has been closed meanwhile.
+      if (entries.get(id)?.running?.session !== session) return
+      output.flush()
+      output.dispose()
+      entries.delete(id)
+      send(terminalChannels.exit, { id, ...exit } satisfies TerminalExit)
+    })
+    return output
+  }
+
+  const start: TerminalHost['start'] = async ({ projectId, id, size }, describe) => {
+    if (stopped) throw new Error('The app is quitting')
+    if (entries.has(id)) throw new Error(`Terminal id is already in use: ${id}`)
+    const project = projects.list().find((each) => each.id === projectId)
+    if (!project) throw new Error(`Project is not open: ${projectId}`)
+    // From here on it can be closed, also while the following waits.
+    const entry: Entry = { projectId, running: null }
+    entries.set(id, entry)
+    try {
+      const user = await environment()
+      const program = await describe(user)
+      // Also the check that the folder still is the one that was opened.
+      const root = await projects.resolvePath(projectId, project.root)
+      if (entries.get(id) !== entry) throw new Error('The terminal was closed before it started')
+      const session = pty.spawn({
+        owner: projectId,
+        file: program.file,
+        args: program.args,
+        cwd: program.cwd ?? root,
+        env: terminalEnvironment(user.env, appVersion, program.env),
+        size: { cols: size.cols, rows: size.rows },
+        graceMs: program.graceMs,
+      })
+      entry.running = { session, output: connect(id, session), claude: program.claudeSession }
+      return session
+    } catch (error) {
+      if (entries.get(id) === entry) entries.delete(id)
+      throw error
+    }
+  }
+
+  async function close(id: string): Promise<boolean> {
+    const entry = entries.get(id)
+    if (!entry) return true
+    const work = workOf([entry])
+    const what = entry.running?.claude ? 'session' : 'terminal'
+    if (hasOpenWork(work) && !(await confirm(closeQuestion({ what }, work)))) return false
+    // Not waited for: a program that ignores the hangup takes a while.
+    if (entries.get(id) === entry) void end(id)
+    return true
+  }
+
+  async function confirmCloseProject(projectId: string): Promise<boolean> {
+    const work = openWork(projectId)
+    const project = projects.list().find((each) => each.id === projectId)
+    if (!hasOpenWork(work) || !project) return true
+    return confirm(closeQuestion({ what: 'project', name: project.name }, work))
+  }
+
+  const endAll = (ids: string[]): Promise<unknown> => Promise.all(ids.map(end))
+
+  async function closeAll(): Promise<void> {
+    // `killAll` also waits for the programs of terminals that were closed a moment ago.
+    await Promise.all([endAll([...entries.keys()]), pty.killAll()])
+  }
+
+  projects.onDidClose(({ id: projectId }) => {
+    const ids = [...entries].filter(([, entry]) => entry.projectId === projectId).map(([id]) => id)
+    void Promise.all([endAll(ids), pty.killOwner(projectId)])
+  })
+
+  ipc.handle(
+    terminalChannels.openShell,
+    [isString, isTerminalId, isTerminalSize],
+    async (projectId, id, size): Promise<StartedTerminal> => {
+      let title = ''
+      await start({ projectId, id, size }, (user) => {
+        const shell = shellProgram(user)
+        title = shell.title
+        return shell
+      })
+      return { title }
+    },
+  )
+  ipc.handle(
+    terminalChannels.runScript,
+    [isString, isTerminalId, isTerminalSize, isString, isString],
+    async (projectId, id, size, packageJson, script): Promise<StartedTerminal> => {
+      let title = ''
+      await start({ projectId, id, size }, async () => {
+        const program = await packageScriptProgram(projects, projectId, packageJson, script)
+        title = program.title
+        return program
+      })
+      return { title }
+    },
+  )
+  ipc.on(terminalChannels.write, [isTerminalId, isString], (id, data) =>
+    entries.get(id)?.running?.session.write(data),
+  )
+  ipc.on(terminalChannels.resize, [isTerminalId, isTerminalSize], (id, size) =>
+    entries.get(id)?.running?.session.resize(size),
+  )
+  ipc.on(terminalChannels.acknowledge, [isTerminalId, isCount], (id, length) =>
+    entries.get(id)?.running?.output.acknowledge(length),
+  )
+  ipc.handle(terminalChannels.close, [isTerminalId], close)
+  ipc.handle(terminalChannels.confirmCloseProject, [isString], confirmCloseProject)
+
+  return {
+    start,
+    openWork,
+    close,
+    closeAll,
+    shutDown() {
+      stopped = true
+      return closeAll()
+    },
+    isBusy: () => entries.size > 0 || pty.running().length > 0,
+  }
+}

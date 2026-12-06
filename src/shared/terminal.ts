@@ -1,0 +1,101 @@
+/*
+ * The terminals of the app: programs in pseudo-terminals of the main process, shown by xterm.js
+ * in the UI. The UI names a program kind (here: the user's shell) and a project, never a command
+ * or a folder. Writing, resizing, acknowledging and closing work for a terminal of any kind,
+ * also for those of the Claude sessions (`claude.ts`).
+ */
+
+import type { FileResult } from './files'
+
+export const terminalChannels = {
+  openShell: 'terminal:open-shell',
+  runScript: 'terminal:run-script',
+  write: 'terminal:write',
+  resize: 'terminal:resize',
+  acknowledge: 'terminal:acknowledge',
+  close: 'terminal:close',
+  confirmCloseProject: 'terminal:confirm-close-project',
+  openHtml: 'terminal:open-html',
+  data: 'terminal:data',
+  exit: 'terminal:exit',
+} as const
+
+export interface TerminalSize {
+  cols: number
+  rows: number
+}
+
+/** The largest number of columns or rows the main process takes. */
+export const terminalSizeLimit = 2000
+
+/** The longest name the user can give a terminal tab, in UTF-16 units. */
+export const terminalTitleLimit = 60
+
+/** A name as it is kept: one line, trimmed and not too long. Empty if nothing is left. */
+export function cleanTerminalTitle(title: string): string {
+  return title
+    .replace(/[\p{Cc}\s]+/gu, ' ')
+    .trim()
+    .slice(0, terminalTitleLimit)
+    .trim()
+}
+
+/** What a started terminal runs. */
+export interface StartedTerminal {
+  /** Short name of the program, for the tab. */
+  title: string
+}
+
+export interface TerminalData {
+  id: string
+  data: string
+}
+
+export interface TerminalExit {
+  id: string
+  exitCode: number
+  /** The signal that ended the program, otherwise null. */
+  signal: number | null
+}
+
+export interface TerminalApi {
+  /**
+   * Starts the user's shell in the folder of the project. `id` is a new UUID that the UI makes:
+   * output can arrive before this resolves.
+   */
+  openShell(projectId: string, id: string, size: TerminalSize): Promise<StartedTerminal>
+  /**
+   * Runs a script of a package.json of the project with the project's package manager, in the
+   * folder of that file. The UI only names the file and the script; the main process reads the
+   * file, checks the path, and decides what runs. `id` is a new UUID, as for `openShell`.
+   */
+  runScript(
+    projectId: string,
+    id: string,
+    size: TerminalSize,
+    packageJson: string,
+    script: string,
+  ): Promise<StartedTerminal>
+  write(id: string, data: string): void
+  resize(id: string, size: TerminalSize): void
+  /** Tells that `length` characters of output have been processed. Without it, output stops. */
+  acknowledge(id: string, length: number): void
+  /**
+   * Ends the program and its processes, after asking the user if a foreground job or a Claude
+   * session is running in it. Resolves to false if the user keeps the terminal.
+   */
+  close(id: string): Promise<boolean>
+  /**
+   * Asks the user, in one question, if foreground jobs or Claude sessions are running in the
+   * project. Ends nothing.
+   */
+  confirmCloseProject(projectId: string): Promise<boolean>
+  /**
+   * Opens the HTML file at an absolute path from the output of a terminal in the default browser
+   * (IDE-95). The path may lie outside of every project. The main process opens only a file that
+   * ends in .html or .htm, as given and with links resolved; a file that is gone is "missing".
+   */
+  openHtml(path: string): Promise<FileResult>
+  onData(listener: (event: TerminalData) => void): () => void
+  onExit(listener: (event: TerminalExit) => void): () => void
+}

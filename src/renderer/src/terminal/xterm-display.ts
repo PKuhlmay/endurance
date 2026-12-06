@@ -1,0 +1,155 @@
+import '@xterm/xterm/css/xterm.css'
+import { FitAddon } from '@xterm/addon-fit'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { WebglAddon } from '@xterm/addon-webgl'
+import { Terminal } from '@xterm/xterm'
+import type { TerminalDisplay, TerminalDisplayOptions } from './display'
+import { loadTerminalFonts, terminalFontFamily } from './fonts'
+import { createHtmlLinkProvider } from './html-links'
+import { wordJump } from './keys'
+import { darkSchemeQuery, terminalThemeFor } from './theme'
+
+export function createTerminalDisplay(options: TerminalDisplayOptions): TerminalDisplay {
+  const scheme = window.matchMedia(darkSchemeQuery)
+  const terminal = new Terminal({
+    allowProposedApi: true, // for the Unicode addon
+    fontFamily: terminalFontFamily,
+    fontSize: 13,
+    lineHeight: 1.2,
+    cursorBlink: true,
+    scrollback: 10_000,
+    // Has to stay off: German keyboards need ⌥ for @ [ ] { } | \ ~
+    macOptionIsMeta: false,
+    theme: terminalThemeFor(scheme.matches),
+    // Links that programs mark up (OSC 8) do nothing: the app opens no pages. Only the paths to
+    // HTML files that it finds itself open, through the link provider below.
+    linkHandler: { activate: () => {} },
+  })
+  // xterm.js counts one cell for emoji by default, where shells count two.
+  terminal.loadAddon(new Unicode11Addon())
+  terminal.unicode.activeVersion = '11'
+  const fitter = new FitAddon()
+  terminal.loadAddon(fitter)
+  // Paths to HTML files (a page that Claude has made) open in the browser on a click.
+  terminal.registerLinkProvider(createHtmlLinkProvider(terminal, options.openHtml))
+
+  terminal.attachCustomKeyEventHandler((event) => {
+    // Not while an input method is composing: Enter then confirms what it offers.
+    if (event.isComposing) return true
+    const sequence = options.keys?.(event) ?? wordJump(event)
+    if (sequence === null) return true
+    event.preventDefault()
+    if (event.type === 'keydown') terminal.input(sequence)
+    return false
+  })
+  // Light or dark may change while the terminal is open: with the system, or in the menu.
+  const followScheme = (): void => {
+    terminal.options.theme = terminalThemeFor(scheme.matches)
+    noteTheme()
+  }
+  scheme.addEventListener('change', followScheme)
+  // Includes what the terminal answers by itself, such as to questions about its abilities.
+  terminal.onData(options.send)
+  terminal.onResize(({ cols, rows }) => options.resize({ cols, rows }))
+  options.extend?.({ terminal, send: options.send })
+
+  let webgl: WebglAddon | null = null
+  let shown = false
+  let disposed = false
+  /** Asked for before the terminal was on the page. */
+  let wantsFocus = false
+
+  /** The canvas cannot be read from a test, so the ground of the theme in use is noted. */
+  function noteTheme(): void {
+    if (terminal.element) terminal.element.dataset.ground = terminal.options.theme?.background ?? ''
+  }
+
+  function noteRenderer(): void {
+    if (terminal.element) terminal.element.dataset.renderer = webgl ? 'webgl' : 'dom'
+  }
+
+  /** Only for shown terminals: a page has few WebGL contexts to give. */
+  function startWebgl(): void {
+    if (webgl) return
+    try {
+      const addon = new WebglAddon()
+      // The browser may take a context back at any time. xterm.js then draws with the DOM.
+      addon.onContextLoss(() => {
+        if (webgl !== addon) return
+        stopWebgl()
+      })
+      terminal.loadAddon(addon)
+      webgl = addon
+    } catch (error) {
+      console.warn('No WebGL for this terminal', error)
+    }
+    noteRenderer()
+  }
+
+  function stopWebgl(): void {
+    webgl?.dispose()
+    webgl = null
+    noteRenderer()
+  }
+
+  function fit(): void {
+    const container = terminal.element?.parentElement
+    // A hidden container has no size to measure.
+    if (disposed || !shown || !container || container.clientWidth === 0) return
+    fitter.fit()
+  }
+
+  return {
+    terminal,
+    get size() {
+      return { cols: terminal.cols, rows: terminal.rows }
+    },
+    get focused() {
+      return terminal.textarea === document.activeElement
+    },
+    receive: (data, processed) => terminal.write(data, processed),
+    // Dim, on lines of its own, whatever colors the program left behind.
+    notice: (text) => terminal.write(`\x1b[0m\r\n\x1b[2m[${text}]\x1b[0m\r\n`),
+    async mount(container) {
+      await loadTerminalFonts()
+      if (disposed) return
+      if (!terminal.element) {
+        terminal.open(container)
+        const input = terminal.textarea
+        input?.setAttribute('aria-label', 'Terminal-Eingabe')
+        // Tab belongs to the program. So tabbing through the window must not lead into a
+        // terminal, which it could not leave; a click or its tab leads there.
+        if (input) input.tabIndex = -1
+        noteRenderer()
+        noteTheme()
+      } else if (terminal.element.parentElement !== container) {
+        container.appendChild(terminal.element)
+      }
+      if (wantsFocus) terminal.focus()
+      wantsFocus = false
+    },
+    setShown(next) {
+      if (disposed) return
+      shown = next
+      if (!terminal.element) return
+      if (shown) {
+        startWebgl()
+        fit()
+      } else {
+        stopWebgl()
+      }
+    },
+    fit,
+    focus() {
+      if (terminal.element) terminal.focus()
+      else wantsFocus = true
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      scheme.removeEventListener('change', followScheme)
+      stopWebgl()
+      terminal.dispose()
+    },
+  }
+}

@@ -1,0 +1,326 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { useEditorStore } from '../../src/renderer/src/stores/editor'
+import { useGitDiffStore } from '../../src/renderer/src/stores/git-diff'
+import { useProjectsStore } from '../../src/renderer/src/stores/projects'
+import type { DiffRequest, DiffResult } from '../../src/shared/git-diff'
+import type { Project } from '../../src/shared/projects'
+
+const app: Project = { id: 'id-app', root: '/p/app', name: 'app' }
+const other: Project = { id: 'id-other', root: '/p/other', name: 'other' }
+
+const change = (name: string, project: Project = app): DiffRequest => ({
+  kind: 'working-tree',
+  projectId: project.id,
+  path: `${project.root}/${name}`,
+  originalPath: null,
+})
+
+const result = (after: string): DiffResult => ({
+  kind: 'compared',
+  before: 'before\n',
+  after,
+  notes: [],
+  onDisk: true,
+})
+
+/** What the main process would answer, by path. */
+let answers: Map<string, DiffResult>
+let report: (projectId: string) => void
+let focus: () => void
+let closeTab: () => void
+let readDiff: Mock<(request: DiffRequest) => Promise<DiffResult>>
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  answers = new Map()
+  report = () => {}
+  closeTab = () => {}
+  readDiff = vi.fn(async ({ path }) => answers.get(path) ?? result(path))
+  const events = new EventTarget()
+  focus = () => events.dispatchEvent(new Event('focus'))
+  vi.stubGlobal('window', {
+    endurance: {
+      git: {
+        readDiff,
+        onChanged: (listener: (changed: { projectId: string }) => void) => {
+          report = (projectId) => listener({ projectId })
+          return () => {}
+        },
+      },
+      editor: {
+        watch: async () => {},
+        read: async () => ({ kind: 'missing' }),
+        onChanged: () => () => {},
+        onCloseTab: (listener: () => void) => {
+          closeTab = listener
+          return () => {}
+        },
+      },
+      projects: { close: async () => {} },
+    },
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+  })
+  vi.stubGlobal('document', { querySelector: () => null, activeElement: null })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  useProjectsStore().show([app, other])
+  useProjectsStore().activate(app.id)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const settled = async (): Promise<void> => {
+  await nextTick()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+/** The tabs as their paths below the project, with "*" for the one in front of the files. */
+function tabs(project: Project = app): string[] {
+  const diffs = useGitDiffStore()
+  const front = diffs.frontOf(project.id)
+  return diffs
+    .tabsOf(project.id)
+    .map((tab) => `${tab === front ? '*' : ''}${tab.request.path.slice(project.root.length + 1)}`)
+}
+
+const activeFile = (): string | null | undefined => useEditorStore().stateOf(app.id)?.activePath
+
+describe('the tabs of the comparisons', () => {
+  it('opens a change as a tab in front of the files, and reads it', async () => {
+    const editor = useEditorStore()
+    editor.openFile(app.id, '/p/app/open.ts')
+
+    useGitDiffStore().openDiff(change('a.ts'))
+    await settled()
+
+    expect(tabs()).toEqual(['*a.ts'])
+    expect(activeFile()).toBeNull()
+    expect(editor.stateOf(app.id)?.openPaths).toEqual(['/p/app/open.ts'])
+    expect(useGitDiffStore().frontOf(app.id)?.result).toEqual(result('/p/app/a.ts'))
+    expect(readDiff).toHaveBeenCalledTimes(1)
+  })
+
+  it('has one tab per file and commit, and reads again when it is asked for again', async () => {
+    const diffs = useGitDiffStore()
+    diffs.openDiff(change('a.ts'))
+    diffs.openDiff(change('b.ts'))
+    diffs.openDiff({ ...change('a.ts'), kind: 'commit', commit: 'abc1234' })
+    await settled()
+    readDiff.mockClear()
+
+    diffs.openDiff({ ...change('a.ts'), originalPath: '/p/app/old.ts' })
+    await settled()
+
+    expect(tabs()).toEqual(['*a.ts', 'b.ts', 'a.ts'])
+    expect(readDiff.mock.calls).toEqual([[{ ...change('a.ts'), originalPath: '/p/app/old.ts' }]])
+  })
+
+  it('goes behind when a file is asked for, and comes back when its tab is chosen', async () => {
+    const diffs = useGitDiffStore()
+    const editor = useEditorStore()
+    editor.openFile(app.id, '/p/app/open.ts')
+    diffs.openDiff(change('a.ts'))
+    await settled()
+    const key = diffs.frontOf(app.id)?.key ?? ''
+
+    editor.openFile(app.id, '/p/app/open.ts')
+    await settled()
+    expect(tabs()).toEqual(['a.ts'])
+
+    diffs.show(app.id, key)
+    await settled()
+    expect(tabs()).toEqual(['*a.ts'])
+    expect(activeFile()).toBeNull()
+  })
+
+  it('keeps the file in front for a restart, also when it moves or closes meanwhile', async () => {
+    const editor = useEditorStore()
+    editor.openFile(app.id, '/p/app/one.ts')
+    editor.openFile(app.id, '/p/app/two.ts')
+    editor.openFile(app.id, '/p/app/one.ts')
+
+    useGitDiffStore().openDiff(change('a.ts'))
+    await settled()
+    expect(editor.sessionOf(app.id).activeFile).toBe('/p/app/one.ts')
+    expect(editor.sessionOf(app.id).files.map((file) => file.path)).toHaveLength(2)
+
+    await editor.followRename(app.id, '/p/app/one.ts', '/p/app/new.ts', async () => ({
+      ok: true,
+    }))
+    expect(editor.sessionOf(app.id).activeFile).toBe('/p/app/new.ts')
+    expect(tabs()).toEqual(['*a.ts'])
+
+    await editor.closeFile(app.id, '/p/app/new.ts')
+    expect(editor.sessionOf(app.id).activeFile).toBe('/p/app/two.ts')
+    expect(tabs()).toEqual(['*a.ts'])
+  })
+
+  it('closes the one in front for its neighbour, and the last one for the file before', async () => {
+    const diffs = useGitDiffStore()
+    const editor = useEditorStore()
+    editor.openFile(app.id, '/p/app/one.ts')
+    editor.openFile(app.id, '/p/app/two.ts')
+    editor.openFile(app.id, '/p/app/one.ts')
+    for (const name of ['a.ts', 'b.ts', 'c.ts']) diffs.openDiff(change(name))
+    const keyOf = (name: string): string =>
+      diffs.tabsOf(app.id).find((tab) => tab.request.path.endsWith(name))?.key ?? ''
+
+    diffs.show(app.id, keyOf('b.ts'))
+    diffs.close(app.id, keyOf('b.ts'))
+    expect(tabs()).toEqual(['a.ts', '*c.ts'])
+    diffs.close(app.id, keyOf('c.ts'))
+    expect(tabs()).toEqual(['*a.ts'])
+    diffs.close(app.id, keyOf('a.ts'))
+    expect(tabs()).toEqual([])
+    expect(activeFile()).toBe('/p/app/one.ts')
+  })
+
+  it('leaves what is in front alone when another one closes', async () => {
+    const diffs = useGitDiffStore()
+    useEditorStore().openFile(app.id, '/p/app/one.ts')
+    diffs.openDiff(change('a.ts'))
+    const key = diffs.frontOf(app.id)?.key ?? ''
+    useEditorStore().openFile(app.id, '/p/app/one.ts')
+
+    diffs.close(app.id, key)
+
+    expect(tabs()).toEqual([])
+    expect(activeFile()).toBe('/p/app/one.ts')
+  })
+
+  it('comes to the front when the last file closes', async () => {
+    const diffs = useGitDiffStore()
+    const editor = useEditorStore()
+    diffs.openDiff(change('a.ts'))
+    editor.openFile(app.id, '/p/app/one.ts')
+    await settled()
+    answers.set('/p/app/a.ts', result('newer\n'))
+
+    await editor.closeFile(app.id, '/p/app/one.ts')
+    await settled()
+
+    expect(tabs()).toEqual(['*a.ts'])
+    expect(diffs.frontOf(app.id)?.result).toEqual(result('newer\n'))
+  })
+
+  it('is what ⌘W closes while it is in front, and no file with it', async () => {
+    const editor = useEditorStore()
+    editor.connect()
+    editor.openFile(app.id, '/p/app/one.ts')
+    useGitDiffStore().openDiff(change('a.ts'))
+
+    closeTab()
+    await settled()
+
+    expect(tabs()).toEqual([])
+    expect(editor.stateOf(app.id)).toEqual({
+      openPaths: ['/p/app/one.ts'],
+      activePath: '/p/app/one.ts',
+    })
+
+    closeTab()
+    await settled()
+    expect(editor.stateOf(app.id)?.openPaths).toEqual([])
+  })
+
+  it('ignores a project that is not open, and forgets one that closes', async () => {
+    const diffs = useGitDiffStore()
+    diffs.openDiff({ ...change('a.ts'), projectId: 'unknown' })
+    expect(diffs.tabsOf('unknown')).toEqual([])
+
+    diffs.openDiff(change('a.ts'))
+    expect(tabs()).toEqual(['*a.ts'])
+    await useProjectsStore().close(app.id)
+    useProjectsStore().show([app])
+    expect(tabs()).toEqual([])
+  })
+})
+
+describe('keeping the comparison in front current', () => {
+  const front = (): DiffResult | null | undefined => useGitDiffStore().frontOf(app.id)?.result
+
+  it('reads again when the repository may have changed, and when the window gets the focus', async () => {
+    useGitDiffStore().openDiff(change('a.ts'))
+    await settled()
+
+    answers.set('/p/app/a.ts', result('second\n'))
+    report(app.id)
+    await settled()
+    expect(front()).toEqual(result('second\n'))
+
+    answers.set('/p/app/a.ts', { kind: 'unchanged', onDisk: true })
+    focus()
+    await settled()
+    expect(front()).toEqual({ kind: 'unchanged', onDisk: true })
+    expect(readDiff).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the answer it holds if nothing is different, so that the view stays', async () => {
+    useGitDiffStore().openDiff(change('a.ts'))
+    await settled()
+    const held = front()
+
+    report(app.id)
+    await settled()
+
+    expect(readDiff).toHaveBeenCalledTimes(2)
+    expect(front()).toBe(held)
+  })
+
+  it('leaves what is not seen until it is seen again', async () => {
+    const diffs = useGitDiffStore()
+    diffs.openDiff(change('a.ts'))
+    await settled()
+    diffs.openDiff(change('b.ts'))
+    await settled()
+    useProjectsStore().activate(other.id)
+    await settled()
+    readDiff.mockClear()
+
+    report(app.id)
+    await settled()
+    expect(readDiff).not.toHaveBeenCalled()
+
+    useProjectsStore().activate(app.id)
+    await settled()
+    // Only the one in front of its project.
+    expect(readDiff.mock.calls).toEqual([[change('b.ts')]])
+  })
+
+  it('reads one at a time, and once more for what came in between', async () => {
+    const waiting: ((answer: DiffResult) => void)[] = []
+    readDiff.mockImplementation(() => new Promise((resolve) => waiting.push(resolve)))
+    useGitDiffStore().openDiff(change('a.ts'))
+    await settled()
+
+    report(app.id)
+    report(app.id)
+    report(app.id)
+    await settled()
+    expect(waiting).toHaveLength(1)
+    waiting[0]?.(result('old\n'))
+    await settled()
+    expect(waiting).toHaveLength(2)
+    waiting[1]?.(result('new\n'))
+    await settled()
+
+    expect(waiting).toHaveLength(2)
+    expect(front()).toEqual(result('new\n'))
+  })
+
+  it('says so when the main process cannot be asked', async () => {
+    readDiff.mockRejectedValue(new Error('gone'))
+    useGitDiffStore().openDiff(change('a.ts'))
+    await settled()
+
+    expect(front()).toEqual({
+      kind: 'failed',
+      detail: 'Der Vergleich konnte nicht gelesen werden.',
+      onDisk: false,
+    })
+  })
+})

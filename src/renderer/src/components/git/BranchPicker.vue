@@ -1,0 +1,427 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import type { Project } from '../../../../shared/projects'
+import { entriesOf, filterBranches, type BranchEntry } from '../../git/branch-list'
+import { nameOf } from '../../git/change-text'
+import { useBranchSwitch } from '../../git/use-branch-switch'
+import { isCloseOf } from '../../modal'
+import { useGitBranchesStore } from '../../stores/git-branches'
+import { useProjectsStore } from '../../stores/projects'
+import type { BranchListing } from '../../../../shared/git-branches'
+import BranchQuestion from './BranchQuestion.vue'
+
+/**
+ * The branches of one project, to switch to one or to start a new one. It is a modal dialog
+ * above the status bar. Switching with unsaved text or uncommitted changes asks first, with
+ * "Abbrechen" as the answer that has the focus; then git decides, and what it says is shown.
+ */
+const props = defineProps<{
+  project: Project
+  /** Where the dialog starts, from the left edge of the window. */
+  anchor: number
+}>()
+const emit = defineEmits<{ close: [] }>()
+
+const dialogWidth = 420
+
+const branches = useGitBranchesStore()
+const projects = useProjectsStore()
+
+const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+const filter = useTemplateRef<HTMLInputElement>('filter')
+const created = useTemplateRef<HTMLInputElement>('created')
+const question = useTemplateRef<InstanceType<typeof BranchQuestion>>('question')
+const optionList = useTemplateRef<HTMLElement>('optionList')
+
+const listing = ref<BranchListing | null>(null)
+const query = ref('')
+/** The entry that the arrow keys or the mouse chose; null stands for the first one. */
+const chosenId = ref<string | null>(null)
+const newName = ref('')
+
+const entries = computed(() => (listing.value?.ok ? entriesOf(listing.value) : []))
+const matches = computed(() => filterBranches(entries.value, query.value))
+const current = computed(() =>
+  Math.max(
+    matches.value.shown.findIndex((entry) => entry.id === chosenId.value),
+    0,
+  ),
+)
+const optionId = (entry: BranchEntry): string => `${entry.id}-option`
+const activeId = computed(() => {
+  const entry = matches.value.shown[current.value]
+  return entry ? optionId(entry) : undefined
+})
+const currentBranch = computed(() => (listing.value?.ok ? listing.value.current : null))
+
+const message = computed(() => {
+  if (listing.value === null) return 'Zweige werden gelesen …'
+  if (!listing.value.ok || matches.value.shown.length > 0) return null
+  return query.value.trim() === '' ? 'Keine Zweige.' : 'Kein passender Zweig.'
+})
+const more = computed(() => {
+  const { shown, total } = matches.value
+  return total > shown.length
+    ? `${shown.length} von ${total.toLocaleString('de-DE')} Zweigen. Tippe mehr, um einzugrenzen.`
+    : null
+})
+
+const startText = computed(() =>
+  currentBranch.value === null
+    ? 'Startet beim aktuellen Commit.'
+    : `Startet bei „${currentBranch.value}“, so wie es jetzt ist.`,
+)
+
+function focusFilter(): void {
+  void nextTick(() => filter.value?.focus())
+}
+
+const { failure, busy, pending, pick, confirm, dismissQuestion, create } = useBranchSwitch(
+  () => props.project.id,
+  {
+    done: close,
+    refresh: () => void load(),
+    current: close,
+    backToList: focusFilter,
+    backToNewName: () => void nextTick(() => created.value?.focus()),
+    asking: () => question.value?.focusAbort(),
+  },
+)
+
+async function load(): Promise<void> {
+  listing.value = await branches.list(props.project.id)
+  if (!listing.value.ok) failure.value = listing.value.detail
+}
+
+let closed = false
+function close(): void {
+  if (closed) return
+  closed = true
+  // Gives the focus back to where it was, which removing the dialog would not do.
+  dialog.value?.close()
+  emit('close')
+}
+
+// Chromium reports a closed dialog a moment later.
+function onClose(event: Event): void {
+  if (isCloseOf(event.target, dialog.value)) close()
+}
+
+// Escape answers the question with "Abbrechen", or ends the dialog. Nothing while git works.
+function onCancel(): void {
+  if (busy.value) return
+  if (pending.value) dismissQuestion()
+  else close()
+}
+
+function createBranch(): Promise<void> {
+  const taken = (name: string): boolean =>
+    listing.value?.ok === true && listing.value.local.some((branch) => branch.name === name)
+  return create(newName.value.trim(), taken)
+}
+
+async function move(index: number): Promise<void> {
+  const entry = matches.value.shown[index]
+  if (!entry) return
+  chosenId.value = entry.id
+  await nextTick()
+  optionList.value?.querySelector(`#${optionId(entry)}`)?.scrollIntoView({ block: 'nearest' })
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.isComposing) return
+  const count = matches.value.shown.length
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    if (count === 0) return
+    const step = event.key === 'ArrowDown' ? 1 : -1
+    void move((current.value + step + count) % count)
+  } else if (event.key === 'Enter') {
+    event.preventDefault()
+    const entry = matches.value.shown[current.value]
+    if (entry) void pick(entry)
+  }
+}
+
+watch(query, () => {
+  chosenId.value = null
+  if (optionList.value) optionList.value.scrollTop = 0
+})
+// Something else brought another project to the front: this is not its list.
+watch(() => projects.activeId, (id) => {
+  if (id !== props.project.id) close()
+})
+
+const left = computed(() => Math.max(8, Math.min(props.anchor, window.innerWidth - dialogWidth - 16)))
+
+onMounted(() => {
+  dialog.value?.showModal()
+  void load()
+})
+onBeforeUnmount(() => dialog.value?.close())
+</script>
+
+<template>
+  <dialog
+    ref="dialog"
+    class="branch-picker"
+    data-testid="branch-picker"
+    aria-label="Zweig wechseln oder anlegen"
+    :style="{ left: `${left}px`, width: `${dialogWidth}px` }"
+    @cancel.prevent="onCancel"
+    @close="onClose"
+    @mousedown.self="onCancel"
+  >
+    <BranchQuestion
+      v-if="pending"
+      ref="question"
+      :entry="pending.entry"
+      :warning="pending.warning"
+      :root="project.root"
+      @abort="dismissQuestion"
+      @confirm="confirm"
+    />
+
+    <div v-show="!pending" class="panel">
+      <input
+        ref="filter"
+        v-model="query"
+        type="text"
+        class="field"
+        role="combobox"
+        aria-label="Zweig suchen"
+        aria-autocomplete="list"
+        aria-controls="branch-options"
+        :aria-expanded="matches.shown.length > 0"
+        :aria-activedescendant="activeId"
+        placeholder="Zweig suchen"
+        :disabled="busy"
+        autocomplete="off"
+        spellcheck="false"
+        autofocus
+        @keydown="onKeydown"
+      />
+      <ul id="branch-options" ref="optionList" class="options" role="listbox" aria-label="Zweige">
+        <li
+          v-for="(entry, index) in matches.shown"
+          :id="optionId(entry)"
+          :key="entry.id"
+          class="option"
+          :class="{
+            'option--current': index === current,
+            'option--unavailable': entry.current || entry.elsewhere !== null,
+          }"
+          role="option"
+          :aria-selected="index === current"
+          :aria-disabled="entry.elsewhere !== null ? true : undefined"
+          :aria-current="entry.current ? true : undefined"
+          :title="entry.elsewhere ?? undefined"
+          @mousedown.prevent
+          @mousemove="chosenId = entry.id"
+          @click="pick(entry)"
+        >
+          <span class="name">{{ entry.label }}</span>
+          <span v-if="entry.current" class="hint">ausgecheckt</span>
+          <span v-else-if="entry.elsewhere !== null" class="hint">
+            in „{{ nameOf(entry.elsewhere) }}“ ausgecheckt
+          </span>
+          <span v-else-if="entry.choice.kind === 'remote'" class="hint">legt lokalen Zweig an</span>
+        </li>
+      </ul>
+      <p v-if="message" class="message" role="status">{{ message }}</p>
+      <p v-if="more" class="notice">{{ more }}</p>
+
+      <form class="create" @submit.prevent="createBranch">
+        <label for="branch-new-name">Neuer Zweig</label>
+        <div class="create-row">
+          <input
+            id="branch-new-name"
+            ref="created"
+            v-model="newName"
+            type="text"
+            class="field"
+            placeholder="Name des neuen Zweigs"
+            :disabled="busy"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="submit" :disabled="busy || newName.trim() === ''">Anlegen</button>
+        </div>
+        <p class="start">{{ startText }}</p>
+      </form>
+
+      <p v-if="busy" class="message" role="status">git arbeitet …</p>
+      <p v-if="failure" class="failure" role="alert" data-testid="branch-failure">{{ failure }}</p>
+    </div>
+  </dialog>
+</template>
+
+<style scoped>
+/* Above the status bar, where the branch name is. */
+.branch-picker {
+  position: fixed;
+  top: auto;
+  bottom: calc(var(--statusbar-height) + 6px);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 96px);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  box-shadow: var(--shadow-popup);
+  color: var(--color-text);
+  -webkit-app-region: no-drag;
+}
+
+.branch-picker::backdrop {
+  background: var(--color-scrim-soft);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 98px);
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+}
+
+.panel > .field {
+  flex: none;
+  margin: 8px;
+}
+
+.field:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.options {
+  max-height: 280px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  user-select: none;
+}
+
+.option {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 10px;
+  height: 28px;
+  padding: 0 16px;
+  line-height: 28px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.option--current {
+  background: var(--color-selection);
+}
+
+.option--unavailable {
+  color: var(--color-text-muted);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hint {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.message,
+.notice {
+  flex: none;
+  margin: 0;
+  padding: 6px 16px 8px;
+  color: var(--color-text-muted);
+}
+
+.notice {
+  border-top: 1px solid var(--color-line);
+  font-size: var(--font-size-small);
+}
+
+.create {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 8px 8px;
+  border-top: 1px solid var(--color-line);
+}
+
+.create label {
+  padding: 0 8px;
+  font-weight: 600;
+}
+
+.create-row {
+  display: flex;
+  gap: 8px;
+}
+
+.start {
+  margin: 0;
+  padding: 0 8px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* git's own words: kept as they are, with their line breaks. */
+.failure {
+  flex: 0 1 auto;
+  max-height: 140px;
+  margin: 0;
+  padding: 8px 16px 12px;
+  overflow: auto;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-error);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+button {
+  height: 30px;
+  padding: 0 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+</style>

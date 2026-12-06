@@ -1,0 +1,340 @@
+/** The status of the open projects, and the watching for what may change it. */
+import {
+  gitChannels,
+  maxListedChanges,
+  maxListedIgnored,
+  maxListedUntracked,
+} from '../../shared/git'
+import type { GitChange, GitChangeKind, GitChanged, GitStatus } from '../../shared/git'
+import type { MainContext } from '../domain'
+import type { Env } from '../environment/shell-env'
+import type { TreeWatch, WatchTree } from '../files/watcher'
+import { watchRecursively } from '../files/watcher'
+import {
+  findRepository,
+  projectPath,
+  readGit,
+  type Repository,
+  type RepositoryLookup,
+} from './repository'
+import { errorDetail } from './run'
+import { parseIgnored, parseStatus, type StatusRecord } from './status-parse'
+import { createRepositoryWatcher, type WatchedPlace } from './watcher'
+
+/** One listed change, with what git said about it. */
+export interface ChangeEntry {
+  change: GitChange
+  /** See `StatusRecord.xy`. */
+  xy: string
+  /**
+   * Also listed as untracked, next to "D.": removed from the index, with a file still in its
+   * place.
+   */
+  untracked: boolean
+  /** Relative to the top of the working tree. */
+  path: string
+  /** Of a rename or copy, relative to the top of the working tree. */
+  originalPath: string | null
+}
+
+export interface StatusReading {
+  status: GitStatus
+  /** Null if the status is not that of a repository. */
+  repository: Repository | null
+  /** The listed and the cut off changes, by their UI path. */
+  entries: ReadonlyMap<string, ChangeEntry>
+}
+
+export interface GitStatusService {
+  /** The repository of an open project. Rejects if the project is not open. */
+  lookup(projectId: string): Promise<RepositoryLookup>
+  /** Reads the status afresh, and watches for what may change it. */
+  read(projectId: string): Promise<StatusReading>
+  /**
+   * Tells the UI to read the status again. `refs` is what the watcher says: a ref changed, so the
+   * history has to be read again, too (a tag, a fetch). Whatever git itself does in a repository
+   * reaches the watcher as well, so the other callers leave it out.
+   */
+  refresh(projectId: string, refs?: boolean): void
+  /** Stops all watching and every git that only looks, for good. */
+  dispose(): void
+}
+
+/** Written by the editor next to a file it saves, for a moment. */
+const isTemporary = (path: string): boolean =>
+  path.slice(path.lastIndexOf('/') + 1).startsWith('.endurance-save-')
+
+function kindOf({ type, xy }: StatusRecord): GitChangeKind {
+  if (type === 'unmerged') return 'conflicted'
+  if (type === 'untracked') return 'added'
+  const [index = '.', tree = '.'] = xy
+  // Compared with the last commit: what is gone from disk is deleted, whatever the index says.
+  if (tree === 'D') return 'deleted'
+  if (index === 'R' || tree === 'R') return 'renamed'
+  if (index === 'A' || index === 'C' || tree === 'A' || tree === 'C') return 'added'
+  return index === 'D' ? 'deleted' : 'modified'
+}
+
+function entriesOf(repository: Repository, records: StatusRecord[]): Map<string, ChangeEntry> {
+  const entries = new Map<string, ChangeEntry>()
+  for (const record of records) {
+    // Only another repository is listed as a folder.
+    const isFolder = record.path.endsWith('/')
+    const path = isFolder ? record.path.slice(0, -1) : record.path
+    const uiPath = projectPath(repository, path)
+    if (uiPath === null || (record.type === 'untracked' && isTemporary(path))) continue
+
+    const existing = entries.get(uiPath)
+    if (existing) {
+      // Removed from the index, but still there: one row, which differs from the last commit
+      // at most in its content.
+      existing.untracked = true
+      existing.change.kind = 'modified'
+      continue
+    }
+    const kind = kindOf(record)
+    const originalPath = kind === 'renamed' || kind === 'deleted' ? record.originalPath : null
+    entries.set(uiPath, {
+      change: {
+        path: uiPath,
+        originalPath:
+          kind === 'renamed' && originalPath !== null
+            ? projectPath(repository, originalPath)
+            : null,
+        kind,
+        repository: isFolder ? 'nested' : record.submodule ? 'submodule' : null,
+      },
+      xy: record.xy,
+      untracked: false,
+      path,
+      originalPath: record.originalPath,
+    })
+  }
+  return entries
+}
+
+const byPath = (a: GitChange, b: GitChange): number =>
+  a.path < b.path ? -1 : a.path > b.path ? 1 : 0
+
+const nothing = (status: GitStatus): StatusReading => ({
+  status,
+  repository: null,
+  entries: new Map(),
+})
+
+/**
+ * What git ignores below the project's folder. `--directory` lists a folder that is ignored as
+ * a whole once, without looking into it, so a big `node_modules` costs nothing. If git fails
+ * here, nothing is marked as ignored; the status itself does not depend on it.
+ */
+async function readIgnored(repository: Repository): Promise<string[]> {
+  const result = await readGit(repository, [
+    '--literal-pathspecs',
+    'ls-files',
+    '--others',
+    '--ignored',
+    '--exclude-standard',
+    '--directory',
+    '-z',
+    '--',
+    repository.prefix || '.',
+  ])
+  if (result.code !== 0) return []
+  const ignored: string[] = []
+  for (const path of parseIgnored(result.stdout)) {
+    const uiPath = projectPath(repository, path)
+    if (uiPath !== null) ignored.push(uiPath)
+    if (ignored.length >= maxListedIgnored) break
+  }
+  return ignored
+}
+
+/**
+ * What git neither tracks nor ignores below the project's folder (IDE-85), the same way as
+ * `readIgnored`: a folder with nothing tracked in it is listed once. `--no-empty-directory`
+ * leaves out folders without a file, which git does not see at all.
+ */
+async function readUntracked(repository: Repository): Promise<string[]> {
+  const result = await readGit(repository, [
+    '--literal-pathspecs',
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '--directory',
+    '--no-empty-directory',
+    '-z',
+    '--',
+    repository.prefix || '.',
+  ])
+  if (result.code !== 0) return []
+  const untracked: string[] = []
+  // The output has the shape of the ignored paths: a folder that is listed as a whole.
+  for (const path of parseIgnored(result.stdout)) {
+    const uiPath = projectPath(repository, path)
+    if (uiPath !== null) untracked.push(uiPath)
+    if (untracked.length >= maxListedUntracked) break
+  }
+  return untracked
+}
+
+async function readStatus(repository: Repository): Promise<StatusReading> {
+  const [result, ignored, untracked] = await Promise.all([
+    readGit(repository, [
+      '--literal-pathspecs',
+      'status',
+      '--porcelain=v2',
+      '--branch',
+      '-z',
+      '--untracked-files=all',
+      '--find-renames',
+      // Looking into a submodule would run git with the submodule's own config.
+      '--ignore-submodules=dirty',
+      '--',
+      repository.prefix || '.',
+    ]),
+    readIgnored(repository),
+    readUntracked(repository),
+  ])
+  if (result.code !== 0) {
+    if (result.failure === 'not-found') return nothing({ kind: 'git-missing' })
+    return nothing({ kind: 'error', detail: errorDetail(result) })
+  }
+  const { head, upstream, records } = parseStatus(result.stdout)
+  const entries = entriesOf(repository, records)
+  const changes = [...entries.values()].map((entry) => entry.change).sort(byPath)
+  return {
+    status: {
+      kind: 'repository',
+      head,
+      upstream,
+      changes: changes.slice(0, maxListedChanges),
+      total: changes.length,
+      ignored,
+      untracked,
+    },
+    repository,
+    entries,
+  }
+}
+
+interface Watch {
+  /** What is watched, to notice that a repository came, went or moved. */
+  key: string
+  watch: TreeWatch
+}
+
+export function createStatusService(
+  { projects, send }: Pick<MainContext, 'projects' | 'send'>,
+  environment: () => Promise<Readonly<Env>>,
+  watchTree: WatchTree = watchRecursively,
+): GitStatusService {
+  /** Aborted when the project closes: ends the git that only looks. */
+  const lifetimes = new Map<string, AbortController>()
+  const watches = new Map<string, Watch>()
+  let disposed = false
+
+  function lifetimeOf(projectId: string): AbortSignal {
+    let lifetime = lifetimes.get(projectId)
+    if (!lifetime) {
+      lifetime = new AbortController()
+      if (disposed) lifetime.abort()
+      lifetimes.set(projectId, lifetime)
+    }
+    return lifetime.signal
+  }
+
+  function unwatch(projectId: string): void {
+    watches.get(projectId)?.watch.close()
+    watches.delete(projectId)
+  }
+
+  function end(projectId: string): void {
+    unwatch(projectId)
+    lifetimes.get(projectId)?.abort()
+    lifetimes.delete(projectId)
+  }
+  projects.onDidClose(({ id }) => end(id))
+
+  function refresh(projectId: string, refs = false): void {
+    if (disposed || !projects.list().some(({ id }) => id === projectId)) return
+    const change: GitChanged = { projectId, refs }
+    send(gitChannels.changed, change)
+  }
+
+  function follow(projectId: string, place: WatchedPlace): void {
+    const key = JSON.stringify(place)
+    if (watches.get(projectId)?.key === key) return
+    unwatch(projectId)
+    try {
+      const watch = createRepositoryWatcher(
+        place,
+        ({ refs }) => refresh(projectId, refs),
+        (error) => {
+          console.error(error)
+          // The next read starts a new one.
+          unwatch(projectId)
+        },
+        watchTree,
+      )
+      watches.set(projectId, { key, watch })
+    } catch (error) {
+      // The status can still be read; it just does not update by itself.
+      console.error(error)
+    }
+  }
+
+  async function lookup(projectId: string): Promise<RepositoryLookup> {
+    const project = projects.list().find((each) => each.id === projectId)
+    if (!project) throw new Error(`Project is not open: ${projectId}`)
+    const signal = lifetimeOf(projectId)
+    let projectRoot: string
+    try {
+      projectRoot = await projects.resolvePath(projectId, project.root)
+    } catch (error) {
+      if (signal.aborted) throw error
+      return { kind: 'error', detail: 'Der Projektordner ist nicht erreichbar.' }
+    }
+    const env = await environment()
+    return findRepository({ projectId, uiRoot: project.root, projectRoot, env, signal })
+  }
+
+  async function read(projectId: string): Promise<StatusReading> {
+    const signal = lifetimeOf(projectId)
+    const found = await lookup(projectId)
+    // The project may have been closed, and opened again, while git was answering.
+    if (signal.aborted) throw new Error(`Project is not open: ${projectId}`)
+    // Watching starts before reading, so that no change falls between the two.
+    if (found.kind === 'repository') {
+      const { projectRoot, gitDir, commonDir } = found.repository
+      follow(projectId, { projectRoot, git: { gitDir, commonDir } })
+      return readStatus(found.repository)
+    }
+    const project = projects.list().find((each) => each.id === projectId)
+    if (project) follow(projectId, { projectRoot: project.root, git: null })
+    return nothing(found)
+  }
+
+  return {
+    lookup,
+    read,
+    refresh,
+    dispose() {
+      disposed = true
+      for (const projectId of [...lifetimes.keys(), ...watches.keys()]) end(projectId)
+    },
+  }
+}
+
+/** The entries for paths that the UI names, or null if any of them is not a listed change. */
+export function findChanges(
+  { entries }: StatusReading,
+  uiPaths: readonly string[],
+): ChangeEntry[] | null {
+  const found: ChangeEntry[] = []
+  for (const path of uiPaths) {
+    const entry = entries.get(path)
+    if (!entry) return null
+    found.push(entry)
+  }
+  return found
+}

@@ -1,0 +1,392 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import type { Project } from '../../../../shared/projects'
+import { terminalTitleLimit } from '../../../../shared/terminal'
+import { closeTabEvent } from '../../close-tab'
+import { useLayoutStore } from '../../stores/layout'
+import { useTerminalStore, type TerminalTab } from '../../stores/terminal'
+import ContextMenu from '../files/ContextMenu.vue'
+import TerminalView from './TerminalView.vue'
+
+/** The "terminal" area of one project: terminal tabs and the terminals. */
+const props = defineProps<{
+  project: Project
+  /** Whether this project is in front. */
+  active: boolean
+}>()
+
+const terminals = useTerminalStore()
+const layout = useLayoutStore()
+const root = useTemplateRef<HTMLElement>('root')
+const strip = useTemplateRef<HTMLElement>('strip')
+const add = useTemplateRef<HTMLButtonElement>('add')
+
+const state = computed(() => terminals.stateOf(props.project.id))
+const tabs = computed(() =>
+  (state.value?.tabs ?? []).flatMap((tab) => {
+    const display = terminals.displayOf(tab.id)
+    return display ? [{ tab, display, active: tab.id === state.value?.activeId }] : []
+  }),
+)
+
+/** What a tab says about a program that is not running. */
+const ending = ({ status }: TerminalTab): string | null =>
+  status === 'exited' ? 'beendet' : status === 'failed' ? 'nicht gestartet' : null
+
+// A pane is mounted when its project first comes to the front.
+onMounted(() => terminals.openFirstShell(props.project.id))
+
+watch(
+  () => state.value?.focusRequests,
+  async () => {
+    // Not before the next tick: a view that comes to the front is still hidden before it, also
+    // in a watcher that runs after the update, and a hidden terminal cannot take the focus.
+    await nextTick()
+    tabs.value.find((each) => each.active)?.display.focus()
+  },
+)
+watch(
+  () => state.value?.activeId,
+  () =>
+    strip.value
+      ?.querySelector('.tab--active')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+  { flush: 'post' },
+)
+
+async function close(id: string): Promise<void> {
+  if (!(await terminals.close(props.project.id, id))) return
+  await nextTick()
+  // The next terminal has taken the cursor. Without one, it stays in the pane.
+  if (tabs.value.length === 0) add.value?.focus()
+}
+
+// ⌘W while the cursor is in this pane: for its tab, never for a file.
+function onCloseTab(event: Event): void {
+  event.preventDefault()
+  const id = state.value?.activeId
+  if (id) void close(id)
+}
+onMounted(() => root.value?.addEventListener(closeTabEvent, onCloseTab))
+onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab))
+
+const buttons = (): HTMLElement[] => [
+  ...(strip.value?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
+]
+
+// --- Renaming ------------------------------------------------------------------------------
+
+const renameHint = 'Umbenennen mit Doppelklick oder F2'
+const renaming = ref<string | null>(null)
+const draft = ref('')
+
+async function beginRename({ id, title }: TerminalTab): Promise<void> {
+  renaming.value = id
+  draft.value = title
+  await nextTick()
+  const field = strip.value?.querySelector('input')
+  field?.focus()
+  field?.select()
+}
+
+/** Takes the new name, or drops it. Whatever comes after the first call for a field is ignored. */
+function endRename(id: string, keep: boolean): boolean {
+  // Removing the field takes its focus away, which would arrive here a second time.
+  if (renaming.value !== id) return false
+  renaming.value = null
+  if (keep) terminals.rename(props.project.id, id, draft.value)
+  return true
+}
+
+async function onFieldKeydown(event: KeyboardEvent, id: string, index: number): Promise<void> {
+  if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+  event.preventDefault()
+  if (!endRename(id, event.key === 'Enter')) return
+  await nextTick()
+  buttons()[index]?.focus()
+}
+
+// --- Context menu --------------------------------------------------------------------------
+
+const menuItems = [
+  { action: 'rename', label: 'Umbenennen', key: 'F2' },
+  { action: 'close', label: 'Schließen' },
+] as const
+type MenuAction = (typeof menuItems)[number]['action']
+
+/** The open context menu, for the tab with this id. */
+const menu = ref<{ x: number; y: number; id: string } | null>(null)
+const menuTab = computed(() => tabs.value.find(({ tab }) => tab.id === menu.value?.id)?.tab)
+
+function closeMenu(back: boolean): void {
+  const id = menu.value?.id
+  menu.value = null
+  if (!back) return
+  const index = tabs.value.findIndex(({ tab }) => tab.id === id)
+  void nextTick(() => buttons()[index]?.focus())
+}
+
+function chooseFromMenu(action: MenuAction): void {
+  const target = menuTab.value
+  menu.value = null
+  if (!target) return
+  if (action === 'rename') void beginRename(target)
+  else void close(target.id)
+}
+
+// --- Keys ----------------------------------------------------------------------------------
+
+/** The keys of a tab list: arrows, Home and End choose a tab, Delete closes it, F2 renames. */
+function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void {
+  if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+    event.preventDefault()
+    const box = buttons()[index]?.getBoundingClientRect()
+    menu.value = { x: box?.left ?? 0, y: box?.bottom ?? 0, id: tab.id }
+    return
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  if (event.key === 'F2') {
+    event.preventDefault()
+    void beginRename(tab)
+    return
+  }
+  const { id } = tab
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    event.preventDefault()
+    void close(id)
+    return
+  }
+  const count = tabs.value.length
+  const targets: Partial<Record<string, number>> = {
+    ArrowLeft: (index - 1 + count) % count,
+    ArrowRight: (index + 1) % count,
+    Home: 0,
+    End: count - 1,
+  }
+  const targetIndex = targets[event.key] ?? -1
+  const target = tabs.value[targetIndex]
+  if (!target) return
+  event.preventDefault()
+  // The cursor stays on the tabs, so that the keys go on working.
+  terminals.activate(props.project.id, target.tab.id, { focus: false })
+  buttons()[targetIndex]?.focus()
+}
+</script>
+
+<template>
+  <div ref="root" class="terminal-pane" data-testid="terminal-pane">
+    <div class="panel-header panel-header--bar panel-header--compact header">
+      <span class="title">Terminal</span>
+      <div ref="strip" class="strip" role="tablist" aria-label="Offene Terminals">
+        <div
+          v-for="({ tab, active: chosen }, index) in tabs"
+          :key="tab.id"
+          class="tab"
+          :class="{ 'tab--active': chosen, 'tab--ended': ending(tab) !== null }"
+          role="presentation"
+          @contextmenu.prevent="menu = { x: $event.clientX, y: $event.clientY, id: tab.id }"
+        >
+          <input
+            v-if="renaming === tab.id"
+            v-model="draft"
+            type="text"
+            class="field"
+            aria-label="Name des Terminals"
+            :maxlength="terminalTitleLimit"
+            autocomplete="off"
+            spellcheck="false"
+            @keydown="onFieldKeydown($event, tab.id, index)"
+            @blur="endRename(tab.id, true)"
+          />
+          <template v-else>
+            <button
+              type="button"
+              class="select"
+              role="tab"
+              :aria-selected="chosen"
+              :tabindex="chosen ? 0 : -1"
+              :title="renameHint"
+              aria-keyshortcuts="F2"
+              @click="terminals.activate(project.id, tab.id)"
+              @dblclick="beginRename(tab)"
+              @keydown="onKeydown($event, index, tab)"
+            >
+              <span class="name">{{ tab.title }}</span
+              ><span v-if="ending(tab)" class="ending"> · {{ ending(tab) }}</span>
+            </button>
+            <!-- For the mouse. The keyboard and screen readers close with Delete on the tab,
+                 because a tab list may only contain tabs. -->
+            <button
+              type="button"
+              class="close"
+              tabindex="-1"
+              aria-hidden="true"
+              :title="`${tab.title} schließen`"
+              @mousedown.prevent
+              @click="close(tab.id)"
+            >
+              ×
+            </button>
+          </template>
+        </div>
+      </div>
+      <button
+        ref="add"
+        type="button"
+        class="add"
+        aria-label="Neues Terminal"
+        title="Neues Terminal"
+        @click="terminals.openShell(project.id)"
+      >
+        +
+      </button>
+    </div>
+    <div class="body">
+      <TerminalView
+        v-for="each in tabs"
+        :key="each.tab.id"
+        :display="each.display"
+        :shown="active && layout.bottomShown.terminal && each.active"
+        :data-terminal-id="each.tab.id"
+      />
+      <p v-if="tabs.length === 0" class="hint">Noch kein Terminal.</p>
+    </div>
+    <ContextMenu
+      v-if="menu && menuTab"
+      :label="`Aktionen für ${menuTab.title}`"
+      :x="menu.x"
+      :y="menu.y"
+      :items="menuItems"
+      @choose="chooseFromMenu"
+      @close="closeMenu"
+    />
+  </div>
+</template>
+
+<style scoped>
+.terminal-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.header {
+  gap: 4px;
+  padding: 0 10px;
+}
+
+.title {
+  margin-right: 8px;
+}
+
+.strip {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.tab--active {
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  color: var(--color-text);
+}
+
+button {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.select {
+  align-self: stretch;
+  padding: 0 4px 0 8px;
+  white-space: nowrap;
+}
+
+.name {
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.ending {
+  color: var(--color-text-muted);
+}
+
+.field {
+  width: 140px;
+  height: 20px;
+  margin: 0 2px;
+  padding: 0 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 5px;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.close {
+  width: 16px;
+  height: 16px;
+  margin-right: 3px;
+  border-radius: 4px;
+  color: var(--color-text-muted);
+  line-height: 1;
+}
+
+.close:hover {
+  background: var(--color-rail);
+}
+
+.add {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.add:hover {
+  background: var(--color-rail);
+}
+
+button:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--color-surface);
+}
+
+.hint {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--color-text-muted);
+}
+</style>

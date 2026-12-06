@@ -1,0 +1,686 @@
+// The language servers of the main process, against a stand-in server that is a real child
+// process (`fake-language-server.mts`).
+import { spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MainContext } from '../../src/main/domain'
+import type { IpcRegistrar } from '../../src/main/ipc/handle'
+import {
+  DocumentMirror,
+  canonicalUri,
+  endOf,
+  replaceRange,
+} from '../../src/main/language/documents'
+import {
+  createLanguageManager,
+  type LanguageManager,
+  type RestartPolicy,
+  type ServerLauncher,
+} from '../../src/main/language/manager'
+import {
+  launchSpec,
+  settingFor,
+  type LaunchSpec,
+  type ServerPaths,
+} from '../../src/main/language/servers'
+import { registerLanguageHandlers } from '../../src/main/language/service'
+import { createProjectRegistry } from '../../src/main/projects/registry'
+import {
+  languageChannels,
+  type LanguageMessage,
+  type LanguageServerStatus,
+} from '../../src/shared/language'
+
+const fakeServer = resolve(__dirname, 'fake-language-server.mts')
+const settings = { vtsls: { typescript: { globalTsdk: '/ts/lib' } }, typescript: { tsserver: 'x' } }
+
+let box: string
+beforeEach(() => {
+  box = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-language-')))
+})
+afterEach(() => rmSync(box, { recursive: true, force: true }))
+
+describe('text positions', () => {
+  it('ends of a text are counted with the line breaks of the LSP', () => {
+    expect(endOf('')).toEqual({ line: 0, character: 0 })
+    expect(endOf('ab\ncd')).toEqual({ line: 1, character: 2 })
+    expect(endOf('ab\r\ncd\r')).toEqual({ line: 2, character: 0 })
+  })
+
+  it('replaces a range, and clamps what lies outside of the text', () => {
+    const range = (a: [number, number], b: [number, number]) => ({
+      start: { line: a[0], character: a[1] },
+      end: { line: b[0], character: b[1] },
+    })
+    expect(replaceRange('ab\ncd', range([0, 1], [1, 1]), 'X')).toBe('aXd')
+    expect(replaceRange('ab\r\ncd', range([1, 0], [1, 1]), 'X')).toBe('ab\r\nXd')
+    // A character behind the end of its line means the end of the line, a line behind the end the
+    // end of the text.
+    expect(replaceRange('ab\ncd', range([0, 99], [9, 9]), 'X')).toBe('abX')
+  })
+})
+
+describe('document mirror', () => {
+  const full = (text: string) => [{ text }]
+
+  it('turns a change of the whole text into a replacement of the old text', () => {
+    const mirror = new DocumentMirror()
+    mirror.didOpen('file:///a.ts', 'one\ntwo')
+
+    expect(mirror.didChange('file:///a.ts', full('x'))).toEqual([
+      { range: { start: { line: 0, character: 0 }, end: { line: 1, character: 3 } }, text: 'x' },
+    ])
+  })
+
+  it('keeps up with the changes that have a range', () => {
+    const mirror = new DocumentMirror()
+    mirror.didOpen('file:///a.ts', 'one\ntwo')
+    const range = { start: { line: 1, character: 0 }, end: { line: 1, character: 3 } }
+    expect(mirror.didChange('file:///a.ts', [{ range, text: 'three\nfour' }])).toEqual([
+      { range, text: 'three\nfour' },
+    ])
+
+    // Now "one\nthree\nfour": the last line is "four".
+    expect(mirror.didChange('file:///a.ts', full('y'))[0]?.range?.end).toEqual({
+      line: 2,
+      character: 4,
+    })
+  })
+
+  it('drops the changes of a document that was never opened', () => {
+    const mirror = new DocumentMirror()
+
+    expect(mirror.didChange('file:///a.ts', full('x'))).toEqual([])
+  })
+
+  it('spells a URI as the UI did, whatever the server made of it', () => {
+    const mirror = new DocumentMirror()
+    mirror.didOpen('file:///p/a@b+c.ts', '')
+
+    expect(mirror.uiUri('file:///p/a%40b%2Bc.ts')).toBe('file:///p/a@b+c.ts')
+    expect(mirror.uiUri('file:///elsewhere.ts')).toBe('file:///elsewhere.ts')
+    expect(canonicalUri('file:///p/a%40b.ts')).toBe(canonicalUri('file:///p/a@b.ts'))
+  })
+})
+
+interface Harness {
+  manager: LanguageManager
+  messages: LanguageMessage[]
+  statuses: LanguageServerStatus[]
+  /** Every process that was started, newest last. */
+  pids: number[]
+  /** What the stand-in server got, as it reported. */
+  received(method: string): unknown[]
+  /** Sends a message of the UI to the server of the project. */
+  ui(message: object): void
+  /** The behaviour of the next processes: `crashOnStart` ends them at once. */
+  behaviour: { crashOnStart: boolean }
+}
+
+const quick: RestartPolicy = { maxCrashes: 2, windowMs: 60_000, delayMs: 10 }
+// Shorter than the 5 s of a test, so that a failure says what was expected.
+const wait = { timeout: 3500, interval: 20 }
+
+function makeHarness(policy: RestartPolicy = quick, spec: Partial<LaunchSpec> = {}): Harness {
+  const messages: LanguageMessage[] = []
+  const statuses: LanguageServerStatus[] = []
+  const pids: number[] = []
+  const behaviour = { crashOnStart: false }
+  const launch: ServerLauncher = (spec, env) => {
+    const child = spawn(process.execPath, [spec.script, ...spec.args], {
+      cwd: spec.cwd,
+      env: { ...env, FAKE_CRASH_ON_START: behaviour.crashOnStart ? '1' : '0' },
+      stdio: 'pipe',
+    })
+    if (child.pid !== undefined) pids.push(child.pid)
+    return child
+  }
+  const manager = createLanguageManager({
+    projectRoot: (projectId) => (projectId === 'p1' ? box : undefined),
+    specFor: (): LaunchSpec => ({
+      label: 'fake',
+      script: fakeServer,
+      args: [],
+      cwd: box,
+      settings,
+      ...spec,
+    }),
+    environment: () => Promise.resolve({ PATH: process.env.PATH }),
+    launch,
+    sendMessage: (message) => messages.push(message),
+    sendStatus: (status) => statuses.push(status),
+    policy,
+  })
+  return {
+    manager,
+    messages,
+    statuses,
+    pids,
+    behaviour,
+    received: (method) =>
+      messages
+        .map(({ message }) => JSON.parse(message) as { method?: string; params?: unknown })
+        .filter((rpc) => rpc.method === 'fake/received')
+        .map((rpc) => rpc.params as { method: string; params: unknown })
+        .filter((received) => received.method === method)
+        .map((received) => received.params),
+    ui: (message) => manager.send('p1', 'typescript', JSON.stringify({ jsonrpc: '2.0', ...message })),
+  }
+}
+
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const rpcs = (harness: Harness) =>
+  harness.messages.map(
+    ({ message }) =>
+      JSON.parse(message) as { id?: number | string; method?: string; params?: unknown; result?: unknown },
+  )
+
+let harness: Harness
+afterEach(async () => {
+  await harness?.manager.stopAll()
+  for (const pid of harness?.pids ?? []) if (isAlive(pid)) process.kill(pid, 'SIGKILL')
+})
+
+describe('a server in the main process', () => {
+  it('passes requests of the UI to the server and the answers back', async () => {
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+
+    harness.ui({ id: 7, method: 'fake/echo', params: { a: 1 } })
+
+    await vi.waitFor(() => {
+      expect(rpcs(harness).find((rpc) => rpc.id === 7)).toMatchObject({ result: { a: 1 } })
+    }, wait)
+  })
+
+  it('answers the requests of the server itself: its settings, and nothing else', async () => {
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+    harness.ui({ id: 1, method: 'initialize', params: {} })
+
+    await vi.waitFor(() => {
+      const answers = rpcs(harness).filter((rpc) => rpc.method === 'fake/answer')
+      expect(answers.map((rpc) => rpc.params)).toEqual([
+        {
+          to: 'workspace/configuration',
+          result: [settings.vtsls.typescript, settings.typescript.tsserver, settings],
+        },
+        { to: 'client/registerCapability', result: null },
+      ])
+    }, wait)
+    // What the server asked is none of the UI's business: its client library would refuse it.
+    expect(rpcs(harness).filter((rpc) => rpc.method === 'workspace/configuration')).toEqual([])
+    expect(rpcs(harness).find((rpc) => rpc.id === 1)).toMatchObject({
+      result: { capabilities: { textDocumentSync: 2 } },
+    })
+  })
+
+  it('passes `initialize` as it is, unless the server only knows its folder from workspaceFolders', async () => {
+    const initialize = { rootUri: 'file:///p/demo', capabilities: {} }
+    const initializedWith = (): unknown[] =>
+      rpcs(harness)
+        .filter((rpc) => rpc.method === 'fake/initialize')
+        .map((rpc) => rpc.params)
+
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+    harness.ui({ id: 1, method: 'initialize', params: initialize })
+    await vi.waitFor(() => expect(initializedWith()).toEqual([initialize]), wait)
+    await harness.manager.stopAll()
+
+    harness = makeHarness(quick, { workspaceFolders: true })
+    await harness.manager.start('p1', 'typescript')
+    harness.ui({ id: 1, method: 'initialize', params: initialize })
+    await vi.waitFor(
+      () =>
+        expect(initializedWith()).toEqual([
+          { ...initialize, workspaceFolders: [{ uri: 'file:///p/demo', name: 'demo' }] },
+        ]),
+      wait,
+    )
+  })
+
+  it('leaves the workspaceFolders that the UI sent alone', async () => {
+    const initialize = {
+      rootUri: 'file:///p/demo',
+      workspaceFolders: [{ uri: 'file:///q', name: 'q' }],
+      capabilities: {},
+    }
+    harness = makeHarness(quick, { workspaceFolders: true })
+    await harness.manager.start('p1', 'typescript')
+
+    harness.ui({ id: 1, method: 'initialize', params: initialize })
+
+    await vi.waitFor(() => {
+      expect(rpcs(harness).find((rpc) => rpc.method === 'fake/initialize')?.params).toEqual(initialize)
+    }, wait)
+  })
+
+  it('keeps the log messages of the server out of the page', async () => {
+    const lines: string[] = []
+    harness = makeHarness()
+    const logged = createLanguageManager({
+      projectRoot: () => box,
+      specFor: () => ({ label: 'fake', script: fakeServer, args: [], cwd: box, settings }),
+      environment: () => Promise.resolve({ PATH: process.env.PATH }),
+      launch: (spec, env) => spawn(process.execPath, [spec.script], { env, stdio: 'pipe' }),
+      sendMessage: (message) => harness.messages.push(message),
+      sendStatus: () => undefined,
+      log: (line) => lines.push(line),
+    })
+    await logged.start('p1', 'typescript')
+    logged.send('p1', 'typescript', JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }))
+
+    await vi.waitFor(() => expect(lines).toEqual([expect.stringContaining('something went wrong')]), wait)
+    expect(rpcs(harness).filter((rpc) => rpc.method === 'window/logMessage')).toEqual([])
+    await logged.stopAll()
+  })
+
+  it('says every change with a range, also one that carries the whole text', async () => {
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+    const textDocument = { uri: 'file:///p/a.ts', languageId: 'typescript', version: 0 }
+    harness.ui({ method: 'textDocument/didOpen', params: { textDocument: { ...textDocument, text: 'ab\ncd' } } })
+
+    harness.ui({
+      method: 'textDocument/didChange',
+      params: { textDocument: { uri: textDocument.uri, version: 1 }, contentChanges: [{ text: 'x' }] },
+    })
+
+    await vi.waitFor(() => {
+      expect(harness.received('textDocument/didChange')).toEqual([
+        {
+          textDocument: { uri: textDocument.uri, version: 1 },
+          contentChanges: [
+            { range: { start: { line: 0, character: 0 }, end: { line: 1, character: 2 } }, text: 'x' },
+          ],
+        },
+      ])
+    }, wait)
+  })
+
+  it('names the file in a diagnostic as the page did', async () => {
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+
+    harness.ui({
+      method: 'textDocument/didOpen',
+      params: { textDocument: { uri: 'file:///p/a@b.ts', languageId: 'typescript', version: 0, text: '' } },
+    })
+
+    await vi.waitFor(() => {
+      const published = rpcs(harness).find((rpc) => rpc.method === 'textDocument/publishDiagnostics')
+      expect(published?.params).toEqual({ uri: 'file:///p/a@b.ts', diagnostics: [] })
+    }, wait)
+  })
+
+  it('refuses to start for a project that is not open', async () => {
+    harness = makeHarness()
+
+    await expect(harness.manager.start('gone', 'typescript')).rejects.toThrow('not open')
+    expect(harness.pids).toEqual([])
+  })
+
+  it('drops what the UI sends while there is no process', () => {
+    harness = makeHarness()
+
+    expect(() => harness.ui({ id: 1, method: 'fake/echo' })).not.toThrow()
+    expect(harness.messages).toEqual([])
+  })
+
+  it('ends the old process when the UI starts a server again, and counts on', async () => {
+    harness = makeHarness()
+    const first = await harness.manager.start('p1', 'typescript')
+
+    const second = await harness.manager.start('p1', 'typescript')
+
+    expect([first.generation, second.generation]).toEqual([1, 2])
+    const [oldPid, newPid] = harness.pids
+    expect(oldPid).toBeDefined()
+    expect(isAlive(oldPid ?? 0)).toBe(false)
+    expect(isAlive(newPid ?? 0)).toBe(true)
+    // Nothing of the one that was ended counts as a crash.
+    expect(harness.statuses).toEqual([])
+  })
+
+  it('ends the servers of a project, and does not bring them back', async () => {
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+    const [pid] = harness.pids
+    expect(isAlive(pid ?? 0)).toBe(true)
+
+    await harness.manager.stopProject('p1')
+
+    expect(isAlive(pid ?? 0)).toBe(false)
+    await new Promise((done) => setTimeout(done, 100))
+    expect(harness.pids).toHaveLength(1)
+    expect(harness.statuses).toEqual([])
+  })
+})
+
+describe('a server that ends on its own', () => {
+  it('starts again as the next generation, and tells the UI', async () => {
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+
+    harness.ui({ method: 'fake/crash' })
+
+    await vi.waitFor(() => {
+      expect(harness.statuses.map(({ state, generation }) => [state, generation])).toEqual([
+        ['restarting', 1],
+        ['running', 2],
+      ])
+    }, wait)
+    expect(harness.statuses[0]?.reason).toBe('exited with code 1')
+    // The new process works, and its messages carry its generation.
+    harness.ui({ id: 5, method: 'fake/echo', params: 'again' })
+    await vi.waitFor(() => {
+      const answer = harness.messages.find(({ message }) => message.includes('"id":5'))
+      expect(answer?.generation).toBe(2)
+    }, wait)
+  })
+
+  it('gives up when it keeps ending, and starts again when the UI asks', async () => {
+    harness = makeHarness()
+    harness.behaviour.crashOnStart = true
+    await harness.manager.start('p1', 'typescript')
+
+    await vi.waitFor(() => {
+      expect(harness.statuses.at(-1)?.state).toBe('failed')
+    }, wait)
+    // Three processes: the first, and two restarts (`maxCrashes`).
+    expect(harness.pids).toHaveLength(3)
+    expect(harness.statuses.at(-1)?.reason).toContain('exited with code 3')
+    await new Promise((done) => setTimeout(done, 100))
+    expect(harness.pids).toHaveLength(3)
+
+    harness.behaviour.crashOnStart = false
+    const again = await harness.manager.start('p1', 'typescript')
+
+    expect(again).toMatchObject({ state: 'running', generation: 4 })
+    harness.ui({ id: 9, method: 'fake/echo', params: 1 })
+    await vi.waitFor(() => {
+      expect(harness.messages.some(({ message }) => message.includes('"id":9'))).toBe(true)
+    }, wait)
+  })
+
+  it('does not count crashes that lie further apart than the window', async () => {
+    harness = makeHarness({ maxCrashes: 1, windowMs: 80, delayMs: 10 })
+    await harness.manager.start('p1', 'typescript')
+
+    harness.ui({ method: 'fake/crash' })
+    await vi.waitFor(() => expect(harness.statuses.at(-1)?.state).toBe('running'), wait)
+    await new Promise((done) => setTimeout(done, 150))
+    harness.ui({ method: 'fake/crash' })
+
+    await vi.waitFor(() => {
+      expect(harness.statuses.map(({ state }) => state)).toEqual([
+        'restarting',
+        'running',
+        'restarting',
+        'running',
+      ])
+    }, wait)
+  })
+})
+
+describe('the domain', () => {
+  type Handler = (...args: unknown[]) => unknown
+  /** What the stand-in server reports of a message it got. */
+  interface FakeReceived {
+    method?: string
+    params?: { method: string; params: unknown }
+  }
+
+  function register() {
+    const handlers = new Map<string, Handler>()
+    const sent: { channel: string; payload: unknown }[] = []
+    const ipc: IpcRegistrar = {
+      handle: (channel, _guards, handler) => handlers.set(channel, handler as Handler),
+      on: (channel, _guards, listener) => handlers.set(channel, listener as Handler),
+    }
+    const projects = createProjectRegistry()
+    const context: MainContext = {
+      ipc,
+      send: (channel, payload) => sent.push({ channel, payload }),
+      projects,
+      window: () => null,
+    }
+    const paths: ServerPaths = {
+      vtslsBin: fakeServer,
+      somesassBin: fakeServer,
+      pyrightBin: fakeServer,
+      vueServerBin: '/v.js',
+      pluginLocation: box,
+      tsdk: '/ts/lib',
+    }
+    const pids: number[] = []
+    /** What the file tree's watcher would tell: `pathEvent(projectId, 'src/a.scss')`. */
+    const pathListeners: ((projectId: string, relative: string | null) => void)[] = []
+    const manager = registerLanguageHandlers(context, {
+      paths: () => paths,
+      environment: () => Promise.resolve({ PATH: process.env.PATH }),
+      launch: (spec, env) => {
+        const child = spawn(process.execPath, [spec.script], { cwd: spec.cwd, env, stdio: 'pipe' })
+        if (child.pid !== undefined) pids.push(child.pid)
+        return child
+      },
+      fileEvents: (listener) => {
+        pathListeners.push(listener)
+        return () => undefined
+      },
+    })
+    const pathEvent = (projectId: string, relative: string | null): void =>
+      pathListeners.forEach((listener) => listener(projectId, relative))
+    return { handlers, sent, projects, manager, pids, pathEvent }
+  }
+
+  it('tells the SCSS server of the project what changed on disk, and only what it can use', async () => {
+    const { handlers, sent, projects, manager, pathEvent } = register()
+    const project = await projects.open(box)
+    writeFileSync(join(box, 'a.scss'), '$a: 1;\n')
+    const told = (): unknown[] =>
+      sent
+        .filter(({ channel }) => channel === languageChannels.message)
+        .map(({ payload }) => JSON.parse((payload as LanguageMessage).message) as FakeReceived)
+        .filter((rpc) => rpc.method === 'fake/received')
+        .filter((rpc) => rpc.params?.method === 'workspace/didChangeWatchedFiles')
+        .map((rpc) => rpc.params?.params)
+    const uri = (name: string): string => pathToFileURL(join(box, name)).href
+
+    // No SCSS server runs yet: nothing is read, nothing is sent.
+    pathEvent(project.id, 'a.scss')
+    await handlers.get(languageChannels.start)?.(project.id, 'scss')
+    pathEvent(project.id, 'notes.md')
+    pathEvent(project.id, 'node_modules/p/a.scss')
+    pathEvent(project.id, null)
+    pathEvent(project.id, 'a.scss')
+    pathEvent(project.id, 'gone.css')
+
+    // A file that is there and not open is dropped and read again; one that is gone is dropped.
+    await vi.waitFor(() => {
+      expect(told()).toEqual([
+        {
+          changes: [
+            { uri: uri('a.scss'), type: 3 },
+            { uri: uri('a.scss'), type: 1 },
+            { uri: uri('gone.css'), type: 3 },
+          ],
+        },
+      ])
+    }, wait)
+    await manager.stopAll()
+  })
+
+  it('tells the Python server of the project about Python files that changed on disk, as created', async () => {
+    const { handlers, sent, projects, manager, pathEvent } = register()
+    const project = await projects.open(box)
+    writeFileSync(join(box, 'a.py'), 'x = 1\n')
+    const told = (): unknown[] =>
+      sent
+        .filter(({ channel }) => channel === languageChannels.message)
+        .map(({ payload }) => JSON.parse((payload as LanguageMessage).message) as FakeReceived)
+        .filter((rpc) => rpc.method === 'fake/received')
+        .filter((rpc) => rpc.params?.method === 'workspace/didChangeWatchedFiles')
+        .map((rpc) => rpc.params?.params)
+    const uri = (name: string): string => pathToFileURL(join(box, name)).href
+
+    // No Python server runs yet: nothing is read, nothing is sent.
+    pathEvent(project.id, 'a.py')
+    await handlers.get(languageChannels.start)?.(project.id, 'python')
+    pathEvent(project.id, 'a.scss')
+    pathEvent(project.id, '.venv/lib/site-packages/p.py')
+    pathEvent(project.id, 'a.py')
+    pathEvent(project.id, 'gone.pyi')
+
+    await vi.waitFor(() => {
+      expect(told()).toEqual([
+        {
+          changes: [
+            { uri: uri('a.py'), type: 1 },
+            { uri: uri('gone.pyi'), type: 3 },
+          ],
+        },
+      ])
+    }, wait)
+    await manager.stopAll()
+  })
+
+  it('starts the server of an open project, and ends it when the project closes', async () => {
+    const { handlers, sent, projects, manager, pids } = register()
+    const project = await projects.open(box)
+    const start = handlers.get(languageChannels.start)
+    const send = handlers.get(languageChannels.send)
+
+    const status = (await start?.(project.id, 'typescript')) as LanguageServerStatus
+    send?.(project.id, 'typescript', JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'fake/echo', params: 'hi' }))
+
+    expect(status).toMatchObject({ projectId: project.id, state: 'running', generation: 1 })
+    await vi.waitFor(() => {
+      expect(sent).toContainEqual({
+        channel: languageChannels.message,
+        payload: expect.objectContaining({ projectId: project.id, generation: 1 }) as unknown,
+      })
+    }, wait)
+
+    const [pid = 0] = pids
+    expect(isAlive(pid)).toBe(true)
+
+    projects.close(project.id)
+
+    await vi.waitFor(() => expect(isAlive(pid)).toBe(false), wait)
+    await manager.stopAll()
+  })
+
+  it('ends the servers on request while the project stays open, and starts them fresh after', async () => {
+    const { handlers, projects, manager, pids } = register()
+    const project = await projects.open(box)
+    const start = handlers.get(languageChannels.start)
+
+    await start?.(project.id, 'typescript')
+    const [first = 0] = pids
+    expect(isAlive(first)).toBe(true)
+
+    await handlers.get(languageChannels.stop)?.(project.id)
+
+    expect(isAlive(first)).toBe(false)
+    expect(manager.isRunning(project.id, 'typescript')).toBe(false)
+    expect(projects.list().map(({ id }) => id)).toContain(project.id)
+    await start?.(project.id, 'typescript')
+    expect(manager.isRunning(project.id, 'typescript')).toBe(true)
+    await manager.stopAll()
+  })
+
+  it('refuses a project that is not open', async () => {
+    const { handlers, manager } = register()
+
+    await expect(handlers.get(languageChannels.start)?.('nobody', 'typescript')).rejects.toThrow('not open')
+    await manager.stopAll()
+  })
+
+  it('launches vtsls for the TypeScript server, with the project as its folder', () => {
+    const paths: ServerPaths = {
+      vtslsBin: '/s/vtsls.js',
+      somesassBin: '/s/some-sass',
+      pyrightBin: '/s/pyright-langserver.js',
+      vueServerBin: '/s/vue.js',
+      pluginLocation: '/app',
+      tsdk: '/ts/lib',
+    }
+
+    const spec = launchSpec('typescript', paths, '/p/demo')
+
+    expect(spec).toMatchObject({ script: '/s/vtsls.js', args: ['--stdio'], cwd: '/p/demo' })
+  })
+
+  it('launches some-sass-language-server for the SCSS server, with the project as its folder', () => {
+    const paths: ServerPaths = {
+      vtslsBin: '/s/vtsls.js',
+      somesassBin: '/s/some-sass',
+      pyrightBin: '/s/pyright-langserver.js',
+      vueServerBin: '/s/vue.js',
+      pluginLocation: '/app',
+      tsdk: '/ts/lib',
+    }
+
+    const spec = launchSpec('scss', paths, '/p/demo')
+
+    expect(spec).toMatchObject({ script: '/s/some-sass', args: ['--stdio'], cwd: '/p/demo' })
+  })
+
+  it('launches pyright for the Python server, with the project as its folder and the interpreter in its settings', () => {
+    const paths: ServerPaths = {
+      vtslsBin: '/s/vtsls.js',
+      somesassBin: '/s/some-sass',
+      pyrightBin: '/s/pyright-langserver.js',
+      vueServerBin: '/s/vue.js',
+      pluginLocation: '/app',
+      tsdk: '/ts/lib',
+    }
+    mkdirSync(join(box, '.venv/bin'), { recursive: true })
+    writeFileSync(join(box, '.venv/bin/python'), '')
+
+    const spec = launchSpec('python', paths, box)
+
+    expect(spec).toMatchObject({
+      label: 'python',
+      script: '/s/pyright-langserver.js',
+      args: ['--stdio'],
+      cwd: box,
+    })
+    expect(spec.companion).toBeUndefined()
+    expect(settingFor(spec.settings, 'python.pythonPath')).toBe(join(box, '.venv/bin/python'))
+  })
+
+  it('has the Vue server beside vtsls, on the same TypeScript', () => {
+    const paths: ServerPaths = {
+      vtslsBin: '/s/vtsls.js',
+      somesassBin: '/s/some-sass',
+      pyrightBin: '/s/pyright-langserver.js',
+      vueServerBin: '/s/vue.js',
+      pluginLocation: '/app',
+      tsdk: '/ts/lib',
+    }
+
+    const { companion } = launchSpec('typescript', paths, '/p/demo')
+
+    expect(companion).toMatchObject({
+      label: 'vue',
+      script: '/s/vue.js',
+      args: ['--stdio', '--tsdk=/ts/lib'],
+      cwd: '/p/demo',
+      settings: {},
+    })
+  })
+})

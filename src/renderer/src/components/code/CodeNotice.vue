@@ -1,0 +1,64 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { Project } from '../../../../shared/projects'
+import { useCodeStore } from '../../stores/code'
+
+/** What the last code feature (definition, rename) did or could not do, above the editor. */
+const props = defineProps<{ project: Project }>()
+const code = useCodeStore()
+const notice = computed(() => code.stateOf(props.project.id)?.notice ?? null)
+</script>
+
+<template>
+  <div
+    v-if="notice"
+    class="notice"
+    :class="{ 'notice--error': notice.tone === 'error' }"
+    :role="notice.tone === 'error' ? 'alert' : 'status'"
+    data-testid="code-notice"
+  >
+    <p>{{ notice.text }}</p>
+    <button type="button" aria-label="Hinweis schließen" @click="code.dismissNotice(project.id)">
+      Schließen
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 6px 16px;
+  background: var(--color-selection);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-text);
+}
+
+.notice--error {
+  background: var(--color-waiting-surface);
+  color: var(--color-error);
+}
+
+p {
+  flex: 1;
+  margin: 0;
+}
+
+button {
+  height: 24px;
+  padding: 0 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+</style>

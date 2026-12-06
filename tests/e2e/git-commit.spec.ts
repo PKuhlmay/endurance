@@ -1,0 +1,246 @@
+import type { Page } from '@playwright/test'
+import { chmodSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  changes,
+  checkbox,
+  createRepository,
+  expect,
+  expectChanges,
+  git,
+  openFolders,
+  test,
+  write,
+} from './git-fixtures'
+
+const sample = {
+  'a.txt': 'a\n',
+  'b.txt': 'b\n',
+  'sub/c.txt': 'c\n',
+}
+
+const type = (page: Page) => page.getByRole('combobox', { name: 'Commit-Typ' })
+const ticket = (page: Page) => page.getByRole('textbox', { name: 'Ticket' })
+const message = (page: Page) => page.getByRole('textbox', { name: 'Commit-Nachricht' })
+const commitButton = (page: Page) => changes(page).getByRole('button', { name: 'Commit', exact: true })
+const failure = (page: Page) => changes(page).getByTestId('commit-failure')
+const notice = (page: Page) => changes(page).getByTestId('commit-notice')
+const projectTab = (page: Page, name: string) =>
+  page.getByRole('tablist', { name: 'Offene Projekte' }).getByRole('tab', { name, exact: true })
+
+/** A repository on a branch with a ticket in its name, with three files changed. */
+function editedRepository(endurance: Parameters<typeof createRepository>[0], name = 'weather') {
+  const root = createRepository(endurance, name, sample)
+  git(root, 'switch', '--quiet', '--create', 'feature/ide-34-commit-form')
+  write(root, 'a.txt', 'a edited\n')
+  write(root, 'b.txt', 'b edited\n')
+  write(root, 'new.txt', 'new\n')
+  return root
+}
+
+/** The message as stored, without its last line break. */
+const lastMessage = (root: string): string =>
+  git(root, 'log', '-1', '--format=%B').replace(/\n+$/, '')
+const lastFiles = (root: string): string =>
+  git(root, 'diff-tree', '-r', '--no-commit-id', '--name-only', 'HEAD')
+
+test('commits the checked files with type, ticket from the branch and message', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = editedRepository(endurance)
+  await openFolders(endurance, root)
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
+
+  await expect(ticket(page)).toHaveValue('IDE-34')
+  await expect(type(page)).toHaveValue('FEATURE')
+  await expect(type(page).locator('option')).toHaveText(['[FEATURE]', '[TASK]', '[BUGFIX]'])
+  // Nothing to commit without a message, and the button says why.
+  await expect(commitButton(page)).toBeDisabled()
+  await expect(commitButton(page)).toHaveAttribute('title', 'Schreib eine Nachricht.')
+
+  await checkbox(page, 'b.txt').click()
+  await message(page).fill('Add the commit form')
+  await expect(commitButton(page)).toBeEnabled()
+  await commitButton(page).click()
+
+  await expectChanges(page, ['-M b.txt'])
+  await expect(notice(page)).toContainText('erstellt')
+  await expect(message(page)).toHaveValue('')
+  expect(lastMessage(root)).toBe('[FEATURE] IDE-34 - Add the commit form')
+  expect(lastFiles(root)).toBe('a.txt\nnew.txt')
+  // What was not checked is still a change, and still where it was.
+  expect(git(root, 'status', '--porcelain')).toBe(' M b.txt')
+  // The next commit starts with the same type and ticket.
+  await expect(ticket(page)).toHaveValue('IDE-34')
+  expect(errors).toEqual([])
+})
+
+test('leaves out the ticket and its hyphen, and keeps what was typed or cleared', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = editedRepository(endurance)
+  await openFolders(endurance, root)
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
+
+  await ticket(page).fill('')
+  await type(page).selectOption('TASK')
+  // The status is read again: the cleared ticket is not filled in anew.
+  write(root, 'zebra.txt', 'z\n')
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt', 'N zebra.txt'])
+  await expect(ticket(page)).toHaveValue('')
+
+  await message(page).fill('Update dependencies')
+  await commitButton(page).click()
+  await expect(notice(page)).toContainText('erstellt')
+  expect(lastMessage(root)).toBe('[TASK] Update dependencies')
+
+  // A ticket that was typed stays too.
+  write(root, 'a.txt', 'again\n')
+  await ticket(page).fill('HO-9')
+  write(root, 'b.txt', 'again\n')
+  await expectChanges(page, ['M a.txt', 'M b.txt'])
+  await expect(ticket(page)).toHaveValue('HO-9')
+  await message(page).fill('Second')
+  await message(page).press('Meta+Enter')
+  await expect(notice(page)).toContainText('erstellt')
+  expect(lastMessage(root)).toBe('[TASK] HO-9 - Second')
+  expect(errors).toEqual([])
+})
+
+test('sends a message of several lines and a first line with # unchanged', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = editedRepository(endurance)
+  git(root, 'config', 'commit.cleanup', 'strip')
+  await openFolders(endurance, root)
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
+
+  const text = '#123 fix the form\n\nBody line\n# not a comment\n\n\nAfter two blank lines  \n  indented'
+  await message(page).fill(text)
+  await commitButton(page).click()
+  await expect(notice(page)).toContainText('erstellt')
+  expect(lastMessage(root)).toBe(`[FEATURE] IDE-34 - ${text.trimEnd()}`)
+  expect(errors).toEqual([])
+})
+
+test('keeps the draft per project across tab switches', async ({ endurance }) => {
+  const { page, errors } = endurance
+  const root = editedRepository(endurance)
+  const other = createRepository(endurance, 'cash', { 'x.txt': 'x\n' })
+  write(other, 'x.txt', 'edited\n')
+  await openFolders(endurance, root, other)
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
+
+  await type(page).selectOption('BUGFIX')
+  await ticket(page).fill('FM-3')
+  await message(page).fill('Half written\nsecond line')
+
+  await projectTab(page, 'cash').click()
+  await expectChanges(page, ['M x.txt'])
+  await expect(ticket(page)).toHaveValue('')
+  await expect(message(page)).toHaveValue('')
+  await message(page).fill('Other draft')
+
+  await projectTab(page, 'weather').click()
+  await expect(type(page)).toHaveValue('BUGFIX')
+  await expect(ticket(page)).toHaveValue('FM-3')
+  await expect(message(page)).toHaveValue('Half written\nsecond line')
+  await projectTab(page, 'cash').click()
+  await expect(message(page)).toHaveValue('Other draft')
+  expect(errors).toEqual([])
+})
+
+test('shows what a rejecting hook said, keeps the draft and leaves the index as it was', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = editedRepository(endurance)
+  git(root, 'add', 'b.txt')
+  const hook = join(root, '.git/hooks/pre-commit')
+  write(
+    root,
+    '.git/hooks/pre-commit',
+    '#!/bin/sh\necho "lint: a.txt has 1 problem"\necho "see the log" >&2\nexit 1\n',
+  )
+  chmodSync(hook, 0o755)
+  const stage = git(root, 'ls-files', '--stage')
+  await openFolders(endurance, root)
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
+
+  await type(page).selectOption('TASK')
+  await message(page).fill('Will be rejected')
+  await commitButton(page).click()
+
+  await expect(failure(page)).toContainText('Der Commit ist nicht zustande gekommen')
+  await expect(failure(page).getByTestId('commit-detail')).toHaveText(
+    'lint: a.txt has 1 problem\nsee the log',
+  )
+  await expect(message(page)).toHaveValue('Will be rejected')
+  await expect(type(page)).toHaveValue('TASK')
+  await expect(ticket(page)).toHaveValue('IDE-34')
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
+  expect(git(root, 'ls-files', '--stage')).toBe(stage)
+  expect(git(root, 'status', '--porcelain')).toBe(' M a.txt\nM  b.txt\n?? new.txt')
+
+  // The hook is happy now: the same draft goes through.
+  rmSync(hook)
+  await commitButton(page).click()
+  await expect(notice(page)).toContainText('erstellt')
+  await expect(failure(page)).toHaveCount(0)
+  expect(lastMessage(root)).toBe('[TASK] IDE-34 - Will be rejected')
+  expect(errors).toEqual([])
+})
+
+test('says in German what to do during a merge', async ({ endurance }) => {
+  const { page, errors } = endurance
+  const root = createRepository(endurance, 'weather', sample)
+  git(root, 'switch', '--quiet', '--create', 'side')
+  write(root, 'b.txt', 'b on side\n')
+  git(root, 'commit', '--quiet', '--all', '--message=side')
+  git(root, 'switch', '--quiet', 'main')
+  write(root, 'a.txt', 'a on main\n')
+  git(root, 'commit', '--quiet', '--all', '--message=main')
+  git(root, 'merge', '--quiet', '--no-ff', '--no-commit', 'side')
+  write(root, 'sub/c.txt', 'c edited\n')
+  await openFolders(endurance, root)
+  await expect(checkbox(page, 'c.txt')).toBeChecked()
+
+  await message(page).fill('Not during a merge')
+  await commitButton(page).click()
+
+  await expect(failure(page)).toContainText('Gerade läuft ein Merge')
+  await expect(failure(page)).toContainText('git merge --abort')
+  await expect(message(page)).toHaveValue('Not during a merge')
+  expect(git(root, 'rev-list', '--count', 'HEAD')).toBe('2')
+  expect(git(root, 'status', '--porcelain')).toContain(' M sub/c.txt')
+  expect(errors).toEqual([])
+})
+
+test('asks for a file, and tells about a detached HEAD', async ({ endurance }) => {
+  const { page, errors } = endurance
+  const root = editedRepository(endurance)
+  git(root, 'stash', '--quiet', '--include-untracked')
+  git(root, 'switch', '--quiet', '--detach')
+  git(root, 'stash', 'pop', '--quiet')
+  await openFolders(endurance, root)
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
+  await expect(changes(page)).toContainText('Kein Zweig ausgecheckt')
+
+  await message(page).fill('Detached')
+  await changes(page).getByRole('checkbox', { name: 'Alle Änderungen auswählen' }).click()
+  await expect(commitButton(page)).toBeDisabled()
+  await expect(commitButton(page)).toHaveAttribute('title', 'Wähle mindestens eine Datei aus.')
+  // The keyboard asks anyway, and is told.
+  await message(page).press('Meta+Enter')
+  await expect(failure(page)).toHaveText(/Wähle mindestens eine Datei/)
+
+  await checkbox(page, 'a.txt').click()
+  await commitButton(page).click()
+  await expect(notice(page)).toContainText('erstellt')
+  expect(lastFiles(root)).toBe('a.txt')
+  expect(git(root, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD')
+  expect(errors).toEqual([])
+})

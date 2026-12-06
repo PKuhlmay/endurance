@@ -1,0 +1,216 @@
+/** Push, pull, "Commit und Push" and the quiet fetch (IDE-35). */
+import { defineStore } from 'pinia'
+import { computed, onScopeDispose, reactive, watch } from 'vue'
+import { fetchIntervalMs, type SyncResult } from '../../../shared/git-sync'
+import { failureOf, noticeOf, type SyncAction } from '../git/sync-text'
+import { useGitStore } from './git'
+import { useGitCommitStore, type CommitFailure } from './git-commit'
+import { createProjectStates } from './project-state'
+import { useProjectsStore } from './projects'
+
+export interface GitSyncState {
+  /** What is under way for this project. */
+  running: SyncAction | null
+  /** Whether it is the second half of "Commit und Push". */
+  afterCommit: boolean
+  /** Why the last push or pull did not work, in German. */
+  failure: CommitFailure | null
+  /** After one that worked. */
+  notice: string | null
+}
+
+export const useGitSyncStore = defineStore('git-sync', () => {
+  const git = useGitStore()
+  const commits = useGitCommitStore()
+  const projects = useProjectsStore()
+
+  const states = createProjectStates((): GitSyncState =>
+    reactive({ running: null, afterCommit: false, failure: null, notice: null }),
+  )
+
+  const stateOf = (projectId: string): GitSyncState | undefined => states.of(projectId)
+
+  /** The branch to push or pull, and whether a counterpart on the server is known. */
+  function branchOf(projectId: string): { branch: string; hasUpstream: boolean } | null {
+    const status = git.stateOf(projectId)?.status
+    if (status?.kind !== 'repository' || status.head.branch === null) return null
+    return { branch: status.head.branch, hasUpstream: status.upstream !== null }
+  }
+
+  /** Whether a push or pull can start now: on a branch, and nothing else is under way. */
+  function canSync(projectId: string): boolean {
+    const state = states.of(projectId)
+    return (
+      state !== undefined &&
+      state.running === null &&
+      branchOf(projectId) !== null &&
+      commits.stateOf(projectId)?.committing !== true
+    )
+  }
+
+  /** Whether a push would create the branch on the server: it has no counterpart there yet. */
+  const createsOnServer = (projectId: string): boolean => branchOf(projectId)?.hasUpstream === false
+
+  /** Pull needs a counterpart on the server to take from. */
+  const canPull = (projectId: string): boolean =>
+    canSync(projectId) && branchOf(projectId)?.hasUpstream === true
+
+  /**
+   * Pulling parks the changes that are not committed, and puts them back. A status that is read
+   * in between sees none, and drops the choice of a file that the user had unchecked, for the
+   * branch has moved. So what was unchecked before is unchecked again if the file is still
+   * changed after it.
+   */
+  function restoreUnchecked(projectId: string, before: ReadonlySet<string>): void {
+    const unchecked = git.stateOf(projectId)?.unchecked
+    if (!unchecked) return
+    for (const { path } of git.changesOf(projectId)) {
+      if (before.has(path) && !unchecked.has(path)) git.setChecked(projectId, path, false)
+    }
+  }
+
+  /**
+   * Runs push or pull for the branch in view. Resolves to the result, or to null if it did not
+   * start. With `report` false the result is only returned: "Commit und Push" tells it in the
+   * form of the commit.
+   */
+  async function run(
+    projectId: string,
+    action: SyncAction,
+    report: boolean,
+  ): Promise<SyncResult | null> {
+    const state = states.of(projectId)
+    const target = branchOf(projectId)
+    if (!state || !target || !canSync(projectId)) return null
+    if (action === 'pull' && !target.hasUpstream) return null
+    const unchecked = new Set(git.stateOf(projectId)?.unchecked.keys())
+    // A push of a branch the server does not have creates it there and follows it from then on.
+    const created = action === 'push' && !target.hasUpstream
+    if (report) {
+      state.failure = null
+      state.notice = null
+    }
+    state.running = action
+    let result: SyncResult
+    try {
+      result =
+        action === 'push'
+          ? await window.endurance.git.push(projectId, target.branch, created)
+          : await window.endurance.git.pull(projectId, target.branch)
+    } catch (cause) {
+      console.error(cause)
+      result = { ok: false, reason: 'unavailable' }
+    }
+    // The project may have been closed, or closed and opened again.
+    if (states.of(projectId) !== state) return result
+    state.running = null
+    if (report) {
+      if (result.ok) state.notice = noticeOf(action, result.changed, created)
+      else state.failure = failureOf(action, result, target.branch, created)
+    }
+    await git.refresh(projectId)
+    if (action === 'pull') restoreUnchecked(projectId, unchecked)
+    return result
+  }
+
+  const push = (projectId: string): Promise<SyncResult | null> => run(projectId, 'push', true)
+  const pull = (projectId: string): Promise<SyncResult | null> => run(projectId, 'pull', true)
+
+  /** Whether "Commit und Push" can start: a commit is possible, and the branch can be pushed. */
+  const canCommitAndPush = (projectId: string): boolean =>
+    commits.canCommit(projectId) && canSync(projectId)
+
+  /**
+   * "Commit und Push": the commit first, the push only if a commit was made. A push that fails
+   * leaves the commit as it is and says so in the form of the commit.
+   */
+  async function commitAndPush(projectId: string): Promise<void> {
+    const state = states.of(projectId)
+    const draft = commits.stateOf(projectId)
+    if (!state || !draft || !canCommitAndPush(projectId)) return
+    state.afterCommit = true
+    try {
+      if (!(await commits.commit(projectId))) return
+      // Whether this push is the one that creates the branch: the status is another one after it.
+      const created = branchOf(projectId)?.hasUpstream === false
+      const result = await run(projectId, 'push', false)
+      if (result === null) return
+      if (result.ok) {
+        draft.notice = `${draft.notice ?? 'Commit erstellt.'}\n${noticeOf('push', result.changed, created)}`
+        return
+      }
+      const { text, detail } = failureOf(
+        'push',
+        result,
+        branchOf(projectId)?.branch ?? null,
+        created,
+      )
+      const commit = git.stateOf(projectId)?.status
+      const id = commit?.kind === 'repository' ? (commit.head.commit ?? '').slice(0, 7) : ''
+      draft.failure = {
+        text: `Der Commit${id === '' ? '' : ` ${id}`} ist da, aber der Push hat nicht geklappt. ${text}`,
+        detail,
+      }
+    } finally {
+      state.afterCommit = false
+    }
+  }
+
+  function dismiss(projectId: string): void {
+    const state = states.of(projectId)
+    if (!state) return
+    state.failure = null
+    state.notice = null
+  }
+
+  // --- The quiet fetch ----------------------------------------------------------------------
+
+  const lastFetch = new Map<string, number>()
+
+  /** The project in front, if it is in a repository that has a counterpart on the server. */
+  const fetchable = computed(() => {
+    const id = projects.activeId
+    return id !== null && branchOf(id)?.hasUpstream === true ? id : null
+  })
+
+  /** Asks for a fetch that nobody sees: whatever comes of it, nothing is shown. */
+  async function fetchQuietly(projectId: string): Promise<void> {
+    lastFetch.set(projectId, Date.now())
+    try {
+      await window.endurance.git.fetch(projectId)
+    } catch {
+      // Quiet by design: "N zurück" is then as old as the last fetch that worked.
+    }
+  }
+
+  const isDue = (projectId: string): boolean => {
+    const last = lastFetch.get(projectId)
+    return last === undefined || Date.now() - last >= fetchIntervalMs
+  }
+
+  // Also when a project comes to the front, if its last fetch is some time ago.
+  watch(
+    fetchable,
+    (id) => {
+      if (id !== null && isDue(id)) void fetchQuietly(id)
+    },
+    { immediate: true },
+  )
+  const timer = setInterval(() => {
+    const id = fetchable.value
+    if (id !== null) void fetchQuietly(id)
+  }, fetchIntervalMs)
+  onScopeDispose(() => clearInterval(timer))
+
+  return {
+    stateOf,
+    canSync,
+    canPull,
+    createsOnServer,
+    canCommitAndPush,
+    push,
+    pull,
+    commitAndPush,
+    dismiss,
+  }
+})

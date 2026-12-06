@@ -1,0 +1,9 @@
+// Only tells editors which config a file belongs to. `pnpm typecheck` runs the three directly.
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.web.json" },
+    { "path": "./tsconfig.test.json" }
+  ]
+}

@@ -1,0 +1,990 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { IpcRegistrar } from '../../src/main/ipc/handle'
+import { createProjectRegistry } from '../../src/main/projects/registry'
+import {
+  emptyState,
+  openStateFile,
+  type SavedState,
+  type SavedWindow,
+} from '../../src/main/state/file'
+import { registerStateHandlers } from '../../src/main/state/ipc'
+import {
+  createSessionStore,
+  maxSaveDelayMs,
+  saveDelayMs,
+} from '../../src/main/state/session'
+import {
+  followWindow,
+  restoreWindowMode,
+  windowPlacement,
+  type FollowedWindow,
+} from '../../src/main/state/window'
+import type { Project } from '../../src/shared/projects'
+import { stateChannels, stateLimits, type ProjectSession } from '../../src/shared/state'
+
+let base: string
+
+beforeEach(() => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-state-')))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  rmSync(base, { recursive: true, force: true })
+})
+
+function folder(...parts: string[]): string {
+  const path = join(base, ...parts)
+  mkdirSync(path, { recursive: true })
+  return path
+}
+
+const dataFolder = (): string => join(base, 'data')
+const stateFile = (): string => join(dataFolder(), 'state.json')
+const dataFiles = (): string[] => readdirSync(dataFolder()).sort()
+function written(): unknown {
+  expect(existsSync(stateFile()), 'the state file is there').toBe(true)
+  return JSON.parse(readFileSync(stateFile(), 'utf8'))
+}
+const moment = (): Date => new Date('2026-12-01T10:20:30.400Z')
+
+function put(content: string): void {
+  folder('data')
+  writeFileSync(stateFile(), content)
+}
+
+const full: SavedState = {
+  restoreOnStart: false,
+  window: { x: 40, y: 60, width: 1100, height: 700, maximized: true, fullScreen: false },
+  panes: { left: 300, right: 400, bottom: 200 },
+  bottomShown: { terminal: true, gitLog: false },
+  activeProject: '/p/cash',
+  projects: [
+    { root: '/p/weather', files: [], activeFile: null },
+    {
+      root: '/p/cash',
+      files: [
+        { path: 'src/a.ts', cursor: { line: 3, column: 5 }, scroll: { line: 2, offset: 7.5 } },
+        { path: 'b.ts', cursor: null, scroll: null },
+      ],
+      activeFile: 'b.ts',
+    },
+  ],
+}
+
+describe('state file', () => {
+  it('is empty without a file, which is nothing to report', () => {
+    const file = openStateFile(stateFile())
+
+    expect(file.initial).toEqual(emptyState())
+    expect(file.notice).toBeNull()
+  })
+
+  it('keeps everything across runs, with a schema version', () => {
+    openStateFile(stateFile()).write(full)
+
+    expect(written()).toEqual({ version: 1, ...full })
+    const again = openStateFile(stateFile())
+    expect(again.initial).toEqual(full)
+    expect(again.notice).toBeNull()
+    expect(dataFiles()).toEqual(['state.json'])
+  })
+
+  it('replaces the file as a whole and leaves it alone when nothing changed', () => {
+    const file = openStateFile(stateFile())
+    file.write(full)
+    const first = JSON.stringify(written())
+    // A change made behind its back shows whether it wrote again.
+    writeFileSync(stateFile(), 'untouched')
+
+    file.write(structuredClone(full))
+    expect(readFileSync(stateFile(), 'utf8')).toBe('untouched')
+
+    file.write({ ...full, restoreOnStart: true })
+    expect(JSON.stringify(written())).not.toBe(first)
+    expect(dataFiles()).toEqual(['state.json'])
+  })
+
+  it('tries again after a write that failed', () => {
+    const file = openStateFile(stateFile())
+    mkdirSync(stateFile(), { recursive: true })
+
+    file.write(full)
+    rmSync(stateFile(), { recursive: true })
+    file.write(full)
+
+    expect(written()).toEqual({ version: 1, ...full })
+    expect(dataFiles()).toEqual(['state.json'])
+  })
+
+  it.each([
+    ['is not JSON', '{"version": 1, "projects": ['],
+    ['is empty', ''],
+    ['holds null', 'null'],
+    ['has no version', '{"projects": []}'],
+    ['has a version that is no number', '{"version": "1"}'],
+  ])('starts over when the file %s, and keeps a copy of it', (_case, content) => {
+    put(content)
+
+    const file = openStateFile(stateFile(), moment)
+
+    const copy = 'state.unreadable-2026-12-01T10-20-30-400Z.json'
+    expect(file.initial).toEqual(emptyState())
+    expect(file.notice).toBe(
+      `Der gespeicherte Zustand war nicht lesbar. Eine Kopie liegt unter ${join(dataFolder(), copy)}`,
+    )
+    expect(readFileSync(join(dataFolder(), copy), 'utf8')).toBe(content)
+    file.write(full)
+    expect(written()).toEqual({ version: 1, ...full })
+    expect(readFileSync(join(dataFolder(), copy), 'utf8')).toBe(content)
+  })
+
+  it('does not take over a file of a newer version, and keeps a copy of it', () => {
+    const content = JSON.stringify({ version: 2, projects: [{ root: '/p/weather' }], more: 1 })
+    put(content)
+
+    const file = openStateFile(stateFile(), moment)
+
+    const copy = join(dataFolder(), 'state.newer-2026-12-01T10-20-30-400Z.json')
+    expect(file.initial).toEqual(emptyState())
+    expect(file.notice).toContain('neueren Version')
+    expect(file.notice).toContain(copy)
+    expect(readFileSync(copy, 'utf8')).toBe(content)
+  })
+
+  it('never replaces a copy that is there already', () => {
+    put('first')
+    openStateFile(stateFile(), moment)
+    put('second')
+
+    openStateFile(stateFile(), moment)
+
+    const copies = dataFiles().filter((name) => name !== 'state.json')
+    expect(copies).toHaveLength(2)
+    expect(copies.map((name) => readFileSync(join(dataFolder(), name), 'utf8')).sort()).toEqual([
+      'first',
+      'second',
+    ])
+  })
+
+  it('moves a file aside that it may not even read', () => {
+    put('secret')
+    chmodSync(stateFile(), 0o000)
+
+    const file = openStateFile(stateFile(), moment)
+    file.write(full)
+
+    const copy = join(dataFolder(), 'state.unreadable-2026-12-01T10-20-30-400Z.json')
+    expect(file.notice).toContain(copy)
+    expect(written()).toEqual({ version: 1, ...full })
+    chmodSync(copy, 0o600)
+    expect(readFileSync(copy, 'utf8')).toBe('secret')
+  })
+
+  it('writes nothing in this run if it cannot keep a copy', () => {
+    put('broken')
+    chmodSync(dataFolder(), 0o500)
+    try {
+      const file = openStateFile(stateFile(), moment)
+      chmodSync(dataFolder(), 0o700)
+
+      file.write(full)
+
+      expect(readFileSync(stateFile(), 'utf8')).toBe('broken')
+      expect(file.notice).toContain('wird nichts gespeichert')
+      expect(file.notice).toContain(stateFile())
+    } finally {
+      chmodSync(dataFolder(), 0o700)
+    }
+  })
+
+  it('takes what is usable from a partly invalid file, and keeps a copy of all of it', () => {
+    const good = { path: 'a.ts', cursor: { line: 2, column: 1 }, scroll: null }
+    const content = JSON.stringify({
+      version: 1,
+      restoreOnStart: 'yes',
+      window: { x: 0, y: 0, width: -5, height: 700, maximized: false, fullScreen: false },
+      panes: { left: 300, right: 'wide', bottom: 200 },
+      bottomShown: { terminal: 'yes', gitLog: false },
+      activeProject: 7,
+      projects: [
+        null,
+        { root: 'relative', files: [] },
+        { root: '/p/../etc', files: [] },
+        {
+          root: '/p/weather',
+          files: [
+            good,
+            'text',
+            { path: '/etc/passwd' },
+            { path: '../outside.ts' },
+            { path: 'src/../../outside.ts' },
+            { path: 'src//a.ts' },
+            { path: './a.ts' },
+            { path: '' },
+            { path: 'nul\u0000.ts' },
+            { path: 'a.ts' },
+            { path: 'b.ts', cursor: { line: 0, column: 1 }, scroll: { line: 1, offset: 'x' } },
+          ],
+          activeFile: '../outside.ts',
+        },
+        { root: '/p/weather', files: [] },
+        { root: '/p/cash', files: 'none' },
+      ],
+    })
+    put(content)
+
+    const file = openStateFile(stateFile(), moment)
+
+    expect(file.initial).toEqual({
+      ...emptyState(),
+      projects: [
+        {
+          root: '/p/weather',
+          files: [good, { path: 'b.ts', cursor: null, scroll: null }],
+          activeFile: null,
+        },
+        { root: '/p/cash', files: [], activeFile: null },
+      ],
+    })
+    const copy = join(dataFolder(), 'state.partly-invalid-2026-12-01T10-20-30-400Z.json')
+    expect(file.notice).toContain(copy)
+    expect(readFileSync(copy, 'utf8')).toBe(content)
+  })
+
+  it('reads a file with less or more than it knows without complaint', () => {
+    put(
+      JSON.stringify({
+        version: 1,
+        // A later ticket adds its own data without a new version.
+        projects: [{ root: '/p/weather', files: [{ path: 'a.ts' }], claude: { sessions: [] } }],
+        extra: true,
+      }),
+    )
+
+    const file = openStateFile(stateFile())
+
+    expect(file.initial).toEqual({
+      ...emptyState(),
+      projects: [
+        {
+          root: '/p/weather',
+          files: [{ path: 'a.ts', cursor: null, scroll: null }],
+          activeFile: null,
+        },
+      ],
+    })
+    expect(file.notice).toBeNull()
+    expect(dataFiles()).toEqual(['state.json'])
+  })
+})
+
+// --- The session of a run -----------------------------------------------------------------
+
+/** A project folder with these files, as `Project.root` would name it. */
+function project(name: string, ...files: string[]): string {
+  const root = folder('projects', name)
+  for (const file of files) {
+    mkdirSync(join(root, file, '..'), { recursive: true })
+    writeFileSync(join(root, file), `${file}\n`)
+  }
+  return root
+}
+
+const savedProject = (root: string, ...paths: string[]) => ({
+  root,
+  files: paths.map((path) => ({ path, cursor: { line: 1, column: 1 }, scroll: null })),
+  activeFile: paths[0] ?? null,
+})
+
+/** One run of the app: its registry and its session, on the state file of this test. */
+function run() {
+  const projects = createProjectRegistry()
+  const file = openStateFile(stateFile())
+  const session = createSessionStore(file, projects)
+  return { projects, session }
+}
+
+const saved = (): SavedState => written() as SavedState
+const savedRoots = (): string[] => saved().projects.map((each) => each.root)
+
+function save(state: Partial<SavedState>): void {
+  put(JSON.stringify({ version: 1, ...emptyState(), ...state }))
+}
+
+describe('session: restoring', () => {
+  it('opens the saved projects in their order, with their tabs as absolute paths', async () => {
+    const weather = project('weather', 'a.ts', 'src/b.ts')
+    const cash = project('cash', 'c.ts')
+    const photos = project('photos')
+    save({
+      panes: { left: 300, right: 400, bottom: 200 },
+      activeProject: cash,
+      projects: [
+        {
+          root: weather,
+          files: [
+            { path: 'src/b.ts', cursor: { line: 4, column: 2 }, scroll: { line: 3, offset: 5 } },
+            { path: 'a.ts', cursor: null, scroll: null },
+          ],
+          activeFile: 'a.ts',
+        },
+        savedProject(cash, 'c.ts'),
+        savedProject(photos),
+      ],
+    })
+    const { projects, session } = run()
+    expect(projects.list(), 'nothing is open before the UI asks').toEqual([])
+
+    const loaded = await session.load()
+
+    expect(projects.list().map((each) => each.root)).toEqual([weather, cash, photos])
+    const [first, second, third] = projects.list().map((each) => each.id)
+    expect(loaded).toEqual({
+      restoreOnStart: true,
+      activeProjectId: second,
+      panes: { left: 300, right: 400, bottom: 200 },
+      notices: [],
+      projects: [
+        {
+          projectId: first,
+          files: [
+            {
+              path: join(weather, 'src/b.ts'),
+              cursor: { line: 4, column: 2 },
+              scroll: { line: 3, offset: 5 },
+            },
+            { path: join(weather, 'a.ts'), cursor: null, scroll: null },
+          ],
+          activeFile: join(weather, 'a.ts'),
+        },
+        {
+          projectId: second,
+          files: [{ path: join(cash, 'c.ts'), cursor: { line: 1, column: 1 }, scroll: null }],
+          activeFile: join(cash, 'c.ts'),
+        },
+        { projectId: third, files: [], activeFile: null },
+      ],
+    })
+  })
+
+  it('restores only once, also when the UI asks again or twice at a time', async () => {
+    const weather = project('weather')
+    save({ projects: [savedProject(weather)] })
+    const { projects, session } = run()
+
+    await Promise.all([session.load(), session.load()])
+    const [open] = projects.list()
+    projects.close(open?.id ?? '')
+
+    expect((await session.load()).projects).toEqual([])
+    expect(projects.list()).toEqual([])
+  })
+
+  it('skips projects that are gone, says so, and takes the one next to the active one', async () => {
+    const weather = project('weather')
+    const photos = project('photos')
+    const gone = join(base, 'projects', 'gone')
+    const nowAFile = join(base, 'projects', 'file')
+    writeFileSync(nowAFile, '')
+    save({
+      activeProject: gone,
+      projects: [savedProject(weather), savedProject(gone), savedProject(nowAFile), savedProject(photos)],
+    })
+    const { projects, session } = run()
+
+    const loaded = await session.load()
+
+    expect(projects.list().map((each) => each.root)).toEqual([weather, photos])
+    expect(loaded.activeProjectId).toBe(projects.list()[1]?.id)
+    expect(loaded.notices).toEqual([`Nicht wiederhergestellt: ${gone}, ${nowAFile}`])
+  })
+
+  it('does not follow a link that has taken the place of a saved project', async () => {
+    const weather = project('weather')
+    const elsewhere = project('elsewhere')
+    save({ projects: [savedProject(weather)] })
+    rmSync(weather, { recursive: true })
+    symlinkSync(elsewhere, weather)
+    const { projects, session } = run()
+
+    await session.load()
+
+    expect(projects.list()).toEqual([])
+    await expect(projects.openAllowed(elsewhere)).rejects.toThrow('not allowed')
+  })
+
+  it('skips files that are gone, are folders now or lead outside of the project', async () => {
+    const weather = project('weather', 'a.ts', 'd.ts', 'folder/x')
+    writeFileSync(join(base, 'secret'), 'secret')
+    symlinkSync(join(base, 'secret'), join(weather, 'link.ts'))
+    symlinkSync(base, join(weather, 'up'))
+    save({
+      projects: [
+        {
+          ...savedProject(weather, 'a.ts', 'gone.ts', 'folder', 'link.ts', 'up/secret', 'd.ts'),
+          activeFile: 'link.ts',
+        },
+      ],
+    })
+    const { session } = run()
+
+    const [restored] = (await session.load()).projects
+
+    expect(restored?.files.map((file) => file.path)).toEqual([
+      join(weather, 'a.ts'),
+      join(weather, 'd.ts'),
+    ])
+    // The next one to the right of what is gone moves into its place.
+    expect(restored?.activeFile).toBe(join(weather, 'd.ts'))
+  })
+
+  it('restores nothing when the user does not want it, and goes on saving', async () => {
+    const weather = project('weather', 'a.ts')
+    save({
+      restoreOnStart: false,
+      window: { x: 1, y: 2, width: 1000, height: 700, maximized: false, fullScreen: false },
+      panes: { left: 300, right: 400, bottom: 200 },
+      activeProject: weather,
+      projects: [savedProject(weather, 'a.ts')],
+    })
+    const { projects, session } = run()
+
+    expect(session.restoredWindow).toBeNull()
+    const loaded = await session.load()
+
+    expect(loaded).toEqual({
+      restoreOnStart: false,
+      activeProjectId: null,
+      projects: [],
+      panes: null,
+      notices: [],
+    })
+    expect(projects.list()).toEqual([])
+    const cash = await projects.open(project('cash'))
+    session.flush()
+    expect(savedRoots()).toEqual([cash.root])
+    expect(saved().restoreOnStart).toBe(false)
+  })
+
+  it('hands the window of the last run over', () => {
+    const window = { x: 1, y: 2, width: 1000, height: 700, maximized: false, fullScreen: true }
+    save({ window })
+
+    expect(run().session.restoredWindow).toEqual(window)
+  })
+
+  it('passes on what was wrong with the file', async () => {
+    put('{')
+
+    const loaded = await run().session.load()
+
+    expect(loaded.notices).toHaveLength(1)
+    expect(loaded.notices[0]).toContain('nicht lesbar')
+  })
+})
+
+describe('session: saving', () => {
+  const none = { activeProjectId: null, projects: [], panes: null }
+
+  /** A run that has restored (nothing), with these projects open. */
+  async function running(...names: string[]) {
+    const started = run()
+    await started.session.load()
+    const opened = []
+    for (const name of names) opened.push(await started.projects.open(project(name, 'a.ts')))
+    return { ...started, opened }
+  }
+
+  const tabs = (open: Project, ...names: string[]) => ({
+    projectId: open.id,
+    files: names.map((name) => ({ path: join(open.root, name), cursor: null, scroll: null })),
+    activeFile: names[0] === undefined ? null : join(open.root, names[0]),
+  })
+
+  it('saves what the UI reports, with files relative to their project', async () => {
+    const { session, opened } = await running('weather', 'cash')
+    const [weather, cash] = opened as [Project, Project]
+
+    session.report({
+      activeProjectId: cash.id,
+      panes: { left: 200, right: 300, bottom: 150 },
+      projects: [
+        {
+          projectId: cash.id,
+          files: [
+            {
+              path: join(cash.root, 'src/b.ts'),
+              cursor: { line: 9, column: 3 },
+              scroll: { line: 5, offset: 2 },
+            },
+            { path: join(cash.root, 'a.ts'), cursor: null, scroll: null },
+          ],
+          activeFile: join(cash.root, 'a.ts'),
+        },
+        tabs(weather, 'a.ts'),
+      ],
+    })
+    session.flush()
+
+    expect(saved()).toEqual({
+      version: 1,
+      restoreOnStart: true,
+      window: null,
+      panes: { left: 200, right: 300, bottom: 150 },
+      activeProject: cash.root,
+      // The tab order is the one of the UI.
+      projects: [
+        {
+          root: cash.root,
+          files: [
+            { path: 'src/b.ts', cursor: { line: 9, column: 3 }, scroll: { line: 5, offset: 2 } },
+            { path: 'a.ts', cursor: null, scroll: null },
+          ],
+          activeFile: 'a.ts',
+        },
+        {
+          root: weather.root,
+          files: [{ path: 'a.ts', cursor: null, scroll: null }],
+          activeFile: 'a.ts',
+        },
+      ],
+    })
+  })
+
+  it('keeps which tabs show the rendered view, and nothing else about it', async () => {
+    const { session, opened } = await running('weather')
+    const [weather] = opened as [Project]
+    const reported = (rendered: unknown) => ({
+      projectId: weather.id,
+      files: [
+        { path: join(weather.root, 'a.ts'), cursor: null, scroll: null },
+        { path: join(weather.root, 'notes.md'), cursor: null, scroll: null, rendered },
+      ],
+      activeFile: join(weather.root, 'notes.md'),
+    })
+
+    session.report({
+      activeProjectId: weather.id,
+      panes: null,
+      projects: [reported(true) as ProjectSession],
+    })
+    session.flush()
+
+    expect(saved().projects[0]?.files).toEqual([
+      { path: 'a.ts', cursor: null, scroll: null },
+      { path: 'notes.md', cursor: null, scroll: null, rendered: true },
+    ])
+    // Another run restores it.
+    writeFileSync(join(weather.root, 'notes.md'), '# Notes\n')
+    const next = run()
+    const loaded = await next.session.load()
+    expect(loaded.projects[0]?.files.map((file) => file.rendered)).toEqual([undefined, true])
+
+    // Anything but `true` is no choice for the rendered view.
+    session.report({
+      activeProjectId: weather.id,
+      panes: null,
+      projects: [reported('yes') as ProjectSession],
+    })
+    session.flush()
+    expect(saved().projects[0]?.files[1]).toEqual({ path: 'notes.md', cursor: null, scroll: null })
+  })
+
+  it('never takes a folder or a path outside of a project from the UI', async () => {
+    const { projects, session, opened } = await running('weather')
+    const [weather] = opened as [Project]
+    const secret = project('secret', 'key')
+    const outside = [
+      join(secret, 'key'),
+      `${weather.root}/../secret/key`,
+      `${weather.root}-more/a.ts`,
+      weather.root,
+      `${weather.root}/`,
+      'a.ts',
+      '/',
+    ]
+
+    session.report({
+      activeProjectId: 'made-up',
+      panes: null,
+      projects: [
+        {
+          projectId: weather.id,
+          files: outside.map((path) => ({ path, cursor: null, scroll: null })),
+          activeFile: join(secret, 'key'),
+        },
+        // A project that is not open, however it is named.
+        { projectId: 'made-up', files: [], activeFile: null },
+        { projectId: secret, files: [], activeFile: null },
+      ],
+    })
+    session.flush()
+
+    expect(saved().projects).toEqual([{ root: weather.root, files: [], activeFile: null }])
+    expect(saved().activeProject).toBeNull()
+    expect(readFileSync(stateFile(), 'utf8')).not.toContain('secret')
+    expect(projects.list().map((each) => each.root)).toEqual([weather.root])
+  })
+
+  it('leaves out unusable positions and what is beyond the limits', async () => {
+    const { session, opened } = await running('weather')
+    const [weather] = opened as [Project]
+    const many = Array.from({ length: stateLimits.files + 5 }, (_, index) => ({
+      path: join(weather.root, `${index}.ts`),
+      cursor: { line: 0, column: 1.5 },
+      scroll: { line: -1, offset: Number.NaN },
+    }))
+
+    session.report({ ...none, projects: [{ projectId: weather.id, files: many, activeFile: null }] })
+    session.flush()
+
+    const files = saved().projects[0]?.files ?? []
+    expect(files).toHaveLength(stateLimits.files)
+    expect(files[0]).toEqual({ path: '0.ts', cursor: null, scroll: null })
+    // What was written can be read back without complaint.
+    expect(openStateFile(stateFile()).notice).toBeNull()
+  })
+
+  it('saves by itself after a moment, and keeps projects that the UI has not named yet', async () => {
+    const { session, opened } = await running('weather')
+    vi.useFakeTimers()
+    const [weather] = opened as [Project]
+
+    session.report({ ...none, activeProjectId: weather.id, projects: [tabs(weather, 'a.ts')] })
+    expect(existsSync(stateFile()), 'not at once').toBe(false)
+    vi.advanceTimersByTime(saveDelayMs)
+
+    expect(saved().projects[0]?.files).toHaveLength(1)
+    session.report({ ...none, projects: [] })
+    vi.advanceTimersByTime(saveDelayMs)
+    expect(saved().projects[0]?.files).toHaveLength(1)
+  })
+
+  it('does not put saving off for ever while changes keep coming', async () => {
+    const { session } = await running('weather')
+    vi.useFakeTimers()
+
+    let waited = 0
+    while (!existsSync(stateFile()) && waited < 2 * maxSaveDelayMs) {
+      session.report({ ...none, panes: { left: waited, right: 300, bottom: 200 } })
+      vi.advanceTimersByTime(saveDelayMs / 2)
+      waited += saveDelayMs / 2
+    }
+
+    expect(waited).toBeLessThanOrEqual(maxSaveDelayMs)
+    expect(existsSync(stateFile())).toBe(true)
+  })
+
+  it('saves opening, closing and the window without a report', async () => {
+    const { projects, session, opened } = await running('weather', 'cash')
+    vi.useFakeTimers()
+    const [weather, cash] = opened as [Project, Project]
+    session.report({ ...none, projects: [tabs(weather, 'a.ts'), tabs(cash, 'a.ts')] })
+    session.flush()
+
+    projects.close(weather.id)
+    vi.advanceTimersByTime(saveDelayMs)
+    expect(savedRoots()).toEqual([cash.root])
+
+    // Opened again, it starts without the tabs from before.
+    await projects.open(weather.root)
+    vi.advanceTimersByTime(saveDelayMs)
+    expect(saved().projects).toEqual([
+      expect.objectContaining({ root: cash.root }),
+      { root: weather.root, files: [], activeFile: null },
+    ])
+
+    const window = { x: 5, y: 6, width: 999, height: 700, maximized: true, fullScreen: false }
+    session.setWindow(window)
+    vi.advanceTimersByTime(saveDelayMs)
+    expect(saved().window).toEqual(window)
+  })
+
+  it('keeps the file as it is until the projects are restored', async () => {
+    const weather = project('weather', 'a.ts')
+    save({ projects: [savedProject(weather, 'a.ts')] })
+    const before = readFileSync(stateFile(), 'utf8')
+    const { session } = run()
+    vi.useFakeTimers()
+
+    // The window can move, close and the app quit before the UI is there.
+    session.setWindow({ x: 5, y: 6, width: 999, height: 700, maximized: false, fullScreen: false })
+    session.flush()
+    vi.advanceTimersByTime(maxSaveDelayMs)
+    expect(readFileSync(stateFile(), 'utf8')).toBe(before)
+
+    vi.useRealTimers()
+    await session.load()
+    session.flush()
+    expect(saved().projects).toEqual([savedProject(weather, 'a.ts')])
+    expect(saved().window?.width).toBe(999)
+  })
+
+  it('writes the switch for restoring at once', async () => {
+    const { session } = await running()
+
+    session.setRestoreOnStart(false)
+
+    expect(saved().restoreOnStart).toBe(false)
+    expect((await session.load()).restoreOnStart).toBe(false)
+  })
+
+  it('shows the UI what it had again, as after a reload of the page', async () => {
+    const { session, opened } = await running('weather', 'cash')
+    const [weather, cash] = opened as [Project, Project]
+    const panes = { left: 200, right: 300, bottom: 150 }
+    const reported = {
+      activeProjectId: cash.id,
+      panes,
+      bottomShown: { terminal: false, gitLog: true },
+      projects: [tabs(weather, 'a.ts'), tabs(cash)],
+    }
+
+    session.report(reported)
+
+    expect(await session.load()).toEqual({ ...reported, restoreOnStart: true, notices: [] })
+  })
+})
+
+describe('the IPC of the state', () => {
+  function register() {
+    const channels = new Map<
+      string,
+      { guards: ((value: unknown) => boolean)[]; handler: (...args: unknown[]) => unknown }
+    >()
+    const session = {
+      keepClaudeSessions: vi.fn(),
+      restoredWindow: null,
+      setWindow: vi.fn(),
+      load: vi.fn(),
+      report: vi.fn(),
+      setRestoreOnStart: vi.fn(),
+      flush: vi.fn(),
+    }
+    registerStateHandlers(
+      {
+        handle: (channel: string, guards: unknown, handler: unknown) => {
+          channels.set(channel, { guards, handler } as never)
+        },
+      } as unknown as IpcRegistrar,
+      session,
+    )
+    return { channels, session }
+  }
+
+  const accepts = (channel: string, value: unknown): boolean | undefined =>
+    register().channels.get(channel)?.guards[0]?.(value)
+
+  const good = {
+    activeProjectId: null,
+    panes: { left: 1, right: 2, bottom: 3 },
+    projects: [
+      {
+        projectId: 'a',
+        files: [{ path: '/p/a', cursor: { line: 1, column: 1 }, scroll: null }],
+        activeFile: '/p/a',
+      },
+    ],
+  }
+
+  it('offers nothing that names a folder to restore', () => {
+    expect([...register().channels.keys()].sort()).toEqual(Object.values(stateChannels).sort())
+  })
+
+  it('takes a session of the right shape only', () => {
+    expect(accepts(stateChannels.report, good)).toBe(true)
+    expect(accepts(stateChannels.report, { ...good, panes: null })).toBe(true)
+    const [one] = good.projects
+    for (const bad of [
+      null,
+      'text',
+      [],
+      {},
+      { ...good, activeProjectId: 1 },
+      { ...good, panes: { left: 1, right: 2 } },
+      { ...good, projects: {} },
+      { ...good, projects: [null] },
+      { ...good, projects: [{ ...one, projectId: 1 }] },
+      { ...good, projects: [{ ...one, files: 'a' }] },
+      { ...good, projects: [{ ...one, files: [{ path: 1, cursor: null, scroll: null }] }] },
+      { ...good, projects: [{ ...one, files: [{ path: '/p/a', cursor: 1, scroll: null }] }] },
+      { ...good, projects: [{ ...one, files: [{ path: '/p/a', cursor: null, scroll: {} }] }] },
+      { ...good, projects: [{ ...one, activeFile: 3 }] },
+    ]) {
+      expect(accepts(stateChannels.report, bad), JSON.stringify(bad)).toBe(false)
+    }
+  })
+
+  it('takes only a boolean for the switch', () => {
+    expect(accepts(stateChannels.setRestoreOnStart, false)).toBe(true)
+    expect(accepts(stateChannels.setRestoreOnStart, 'false')).toBe(false)
+  })
+})
+
+describe('the window of the last run', () => {
+  /** A laptop display with its menu bar, and a larger one to the left of it. */
+  const laptop = { x: 0, y: 25, width: 1512, height: 920 }
+  const left = { x: -2560, y: 0, width: 2560, height: 1415 }
+  const displays = [laptop, left]
+  const normal = { maximized: false, fullScreen: false }
+  const at = (x: number, y: number, width = 1100, height = 700): SavedWindow => ({
+    x,
+    y,
+    width,
+    height,
+    ...normal,
+  })
+
+  it('is the default one without a saved window', () => {
+    expect(windowPlacement(null, displays)).toEqual({ width: 1280, height: 800 })
+  })
+
+  it.each([
+    ['on the main display', at(100, 80)],
+    ['on a second display', at(-2000, 200, 1800, 1200)],
+    ['partly off the screen, its title bar still within reach', at(1300, 80)],
+  ])('comes back where it was %s', (_case, window) => {
+    const { x, y, width, height } = window
+    expect(windowPlacement(window, displays)).toEqual({ x, y, width, height })
+  })
+
+  it.each([
+    ['on a display that is gone', at(3000, 100)],
+    ['below every display', at(100, 2000)],
+    ['above every display', at(100, -900)],
+    ['with only a sliver in sight', at(1500, 80)],
+  ])('keeps its size but not its place if it was %s', (_case, window) => {
+    expect(windowPlacement(window, displays)).toEqual({ width: 1100, height: 700 })
+  })
+
+  it('shrinks to the display it is on, but not below the smallest window', () => {
+    expect(windowPlacement(at(10, 30, 4000, 3000), displays)).toEqual({
+      x: 10,
+      y: 30,
+      width: 1512,
+      height: 920,
+    })
+    expect(windowPlacement(at(5000, 30, 4000, 3000), displays)).toEqual({
+      width: 1512,
+      height: 920,
+    })
+    expect(windowPlacement(at(10, 30, 100, 50), displays)).toEqual({
+      x: 10,
+      y: 30,
+      width: 960,
+      height: 600,
+    })
+    expect(windowPlacement(at(0, 0), [{ x: 0, y: 0, width: 800, height: 500 }])).toEqual({
+      x: 0,
+      y: 0,
+      width: 960,
+      height: 600,
+    })
+  })
+
+  const modes = () => ({ maximize: vi.fn(), setFullScreen: vi.fn() })
+
+  it.each([
+    ['a normal window', normal, 0, 0],
+    ['a maximized one', { maximized: true, fullScreen: false }, 1, 0],
+    ['one in full screen', { maximized: false, fullScreen: true }, 0, 1],
+    // macOS counts a window that fills the screen as maximized too.
+    ['one in full screen that counts as maximized', { maximized: true, fullScreen: true }, 0, 1],
+  ])('is %s again', (_case, mode, maximized, fullScreen) => {
+    const window = modes()
+
+    restoreWindowMode(window, { ...at(0, 30), ...mode }, false)
+
+    expect(window.maximize).toHaveBeenCalledTimes(maximized)
+    expect(window.setFullScreen).toHaveBeenCalledTimes(fullScreen)
+  })
+
+  it('never changes the mode of a window that must not be seen: that would show it', () => {
+    const window = modes()
+
+    restoreWindowMode(window, { ...at(0, 30), maximized: true, fullScreen: false }, true)
+    restoreWindowMode(window, { ...at(0, 30), maximized: false, fullScreen: true }, true)
+
+    expect(window.maximize).not.toHaveBeenCalled()
+    expect(window.setFullScreen).not.toHaveBeenCalled()
+  })
+
+  function followed() {
+    const listeners = new Map<string, () => void>()
+    const now = { bounds: { x: 1, y: 30, width: 1000, height: 700 }, ...normal, destroyed: false }
+    const window = {
+      on: (name: string, listener: () => void) => {
+        listeners.set(name, listener)
+      },
+      getNormalBounds: () => now.bounds,
+      isMaximized: () => now.maximized,
+      isFullScreen: () => now.fullScreen,
+      isDestroyed: () => now.destroyed,
+    }
+    const steps: unknown[] = []
+    const session = {
+      setWindow: (saved: SavedWindow) => void steps.push(saved),
+      flush: () => void steps.push('flush'),
+    }
+    followWindow(window as unknown as FollowedWindow, session)
+    return { now, steps, emit: (name: string) => listeners.get(name)?.() }
+  }
+
+  it('is taken over from the start and after every change', () => {
+    const { now, steps, emit } = followed()
+    expect(steps).toEqual([{ ...now.bounds, ...normal }])
+
+    for (const name of [
+      'resize',
+      'move',
+      'maximize',
+      'unmaximize',
+      'enter-full-screen',
+      'leave-full-screen',
+    ]) {
+      steps.length = 0
+      now.bounds = { ...now.bounds, x: now.bounds.x + 1 }
+      now.maximized = !now.maximized
+      emit(name)
+      expect(steps, name).toEqual([
+        { ...now.bounds, maximized: now.maximized, fullScreen: false },
+      ])
+    }
+  })
+
+  it('is written at once when the window closes', () => {
+    const { now, steps, emit } = followed()
+    steps.length = 0
+    now.fullScreen = true
+
+    emit('close')
+
+    expect(steps).toEqual([{ ...now.bounds, maximized: false, fullScreen: true }, 'flush'])
+  })
+
+  it('is left alone once the window is gone', () => {
+    const { now, steps, emit } = followed()
+    steps.length = 0
+    now.destroyed = true
+
+    emit('resize')
+
+    expect(steps).toEqual([])
+  })
+})

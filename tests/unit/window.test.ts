@@ -1,0 +1,110 @@
+import type { WebContents } from 'electron'
+import { describe, expect, it, vi } from 'vitest'
+import { isSamePage, pageUrl } from '../../src/main/window/page-url'
+import { hardenWebContents, secureWebPreferences } from '../../src/main/window/security'
+import { isHiddenTestRun, unseenWindow } from '../../src/main/window/test-run'
+
+const file = '/Users/someone/My Apps/Prüf [1]/index.html'
+const fileUrl = 'file:///Users/someone/My%20Apps/Pr%C3%BCf%20%5B1%5D/index.html'
+const devUrl = 'http://localhost:5173'
+
+describe('page URL', () => {
+  it('is the built file without a dev server', () => {
+    expect(pageUrl(file, undefined, false)).toBe(fileUrl)
+  })
+
+  it('is the dev server only while the app is not packaged', () => {
+    expect(pageUrl(file, devUrl, false)).toBe(devUrl)
+    expect(pageUrl(file, devUrl, true), 'a packaged app ignores the variable').toBe(fileUrl)
+  })
+
+  it('matches the same file however it is percent-encoded', () => {
+    expect(isSamePage(fileUrl.replace('%5B1%5D', '[1]'), fileUrl)).toBe(true)
+    expect(isSamePage(`${fileUrl}#section`, fileUrl)).toBe(true)
+    expect(isSamePage(fileUrl.replace('index.html', 'other.html'), fileUrl)).toBe(false)
+  })
+
+  it('matches the dev server page but no other origin or path', () => {
+    expect(isSamePage('http://localhost:5173/', devUrl)).toBe(true)
+    expect(isSamePage('http://localhost:5174/', devUrl)).toBe(false)
+    expect(isSamePage('http://localhost:5173/other', devUrl)).toBe(false)
+    expect(isSamePage('https://example.com/', devUrl)).toBe(false)
+    expect(isSamePage('not a url', devUrl)).toBe(false)
+  })
+})
+
+describe('window security', () => {
+  it('isolates and sandboxes the page', () => {
+    expect(secureWebPreferences('/preload.js')).toEqual({
+      preload: '/preload.js',
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webviewTag: false,
+    })
+  })
+
+  function harden(mayNavigate: (url: string) => boolean) {
+    const listeners = new Map<string, (event: { url: string; preventDefault(): void }) => void>()
+    let openHandler: (() => { action: string }) | undefined
+    hardenWebContents(
+      {
+        on: (name: string, listener: (event: { url: string; preventDefault(): void }) => void) => {
+          listeners.set(name, listener)
+        },
+        setWindowOpenHandler: (handler: () => { action: string }) => {
+          openHandler = handler
+        },
+      } as unknown as WebContents,
+      mayNavigate,
+    )
+    const prevented = (name: string, url = 'https://example.com/'): boolean => {
+      const preventDefault = vi.fn()
+      listeners.get(name)?.({ url, preventDefault })
+      return preventDefault.mock.calls.length > 0
+    }
+    return { prevented, open: () => openHandler?.() }
+  }
+
+  it('denies new windows and embedded web views', () => {
+    const { prevented, open } = harden(() => false)
+
+    expect(open()).toEqual({ action: 'deny' })
+    expect(prevented('will-attach-webview')).toBe(true)
+  })
+
+  it('blocks navigation and redirects unless explicitly allowed', () => {
+    const { prevented } = harden((url) => url === devUrl)
+
+    expect(prevented('will-navigate')).toBe(true)
+    expect(prevented('will-redirect')).toBe(true)
+    expect(prevented('will-navigate', devUrl), 'a dev server reload').toBe(false)
+  })
+})
+
+describe('hidden test runs', () => {
+  const asked = { ENDURANCE_TEST_HIDDEN: '1', ENDURANCE_USER_DATA: '/tmp/data' }
+  const unpackaged = { isPackaged: false }
+
+  it('happen only when a test asks for it, with a data folder of its own', () => {
+    expect(isHiddenTestRun(unpackaged, asked)).toBe(true)
+    expect(isHiddenTestRun(unpackaged, {}), 'a normal launch').toBe(false)
+    expect(
+      isHiddenTestRun(unpackaged, { ENDURANCE_TEST_HIDDEN: '1' }),
+      'a stray variable must not hide the app with the real data',
+    ).toBe(false)
+    expect(isHiddenTestRun(unpackaged, { ENDURANCE_USER_DATA: '/tmp/data' })).toBe(false)
+    expect(isHiddenTestRun(unpackaged, { ...asked, ENDURANCE_TEST_HIDDEN: '0' })).toBe(false)
+    expect(isHiddenTestRun({ isPackaged: true }, asked), 'never in a packaged app').toBe(false)
+  })
+
+  it('never show the window, which keeps rendering and its secure settings', () => {
+    const options = { width: 1280, webPreferences: secureWebPreferences('/preload.js') }
+
+    expect(unseenWindow(options)).toEqual({
+      width: 1280,
+      show: false,
+      webPreferences: { ...secureWebPreferences('/preload.js'), backgroundThrottling: false },
+    })
+  })
+})

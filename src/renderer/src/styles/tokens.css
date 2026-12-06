@@ -1,0 +1,197 @@
+/*
+ * The design values of the "Werkbank" layout (docs/design/). Light, and below it the
+ * dark palette (neutral gray), which applies while `prefers-color-scheme` says dark: that follows
+ * the system, or what the user chose in the menu (`main/window/appearance.ts`). A color that is
+ * repeated for xterm.js is in `terminal/theme.ts`.
+ */
+:root {
+  /* Surfaces */
+  --color-ground: #f4f5f8; /* base, header strips of panels */
+  --color-surface: #ffffff;
+  --color-sidebar: #fafbfc;
+  --color-chrome: #e6e8ee; /* title bar, status bar */
+  --color-rail: #eceef3; /* tool rail */
+  --color-line: #d3d7e0;
+  --color-selection: #dce4fb; /* chosen row of a list or tree, active tool, selected text */
+
+  /* Text and accent */
+  --color-text: #1b2130;
+  --color-text-secondary: #3a4254;
+  --color-text-muted: #586174;
+  --color-accent: #2b55e0;
+  --color-on-accent: #ffffff; /* text on a filled accent button */
+  --color-error: #b42318;
+
+  /* Start screen: lists, form fields and the letters in front of the projects */
+  --color-line-strong: #c5cad6; /* borders of buttons and form fields */
+  --color-hover: #eef2fe;
+  --color-selected: #dce4fb;
+  --color-avatar-1: #2b55e0;
+  --color-avatar-2: #0f766e;
+  --color-avatar-3: #9a3412;
+  --color-avatar-4: #6d28d9;
+  --color-avatar-5: #3a4254;
+
+  /* The lines of the Git history: one colour per open lane, counted up and repeated */
+  --color-graph-0: #d97706;
+  --color-graph-1: #2b55e0;
+  --color-graph-2: #0f766e;
+  --color-graph-3: #9333ea;
+  --color-graph-4: #be123c;
+  --color-graph-5: #4d7c0f;
+
+  /* Git: the status letters of changed files */
+  --color-git-modified: #1d4ed8; /* also renamed */
+  --color-git-added: #166534; /* deleted and conflicts use --color-error */
+  --color-git-ignored: #7a8296; /* names of ignored files and folders; 3.7:1 on the sidebar */
+  /* #e9f8ee on white, translucent: the selection is drawn beneath the lines. */
+  --color-git-line: rgb(35 185 85 / 10%); /* new and changed lines of the editor */
+
+  /* The comparison view: whole lines, the parts that differ, and the strip beside them */
+  --color-diff-removed-surface: #fde8e6;
+  --color-diff-removed-mark: #f8c4be;
+  --color-diff-removed-gutter: #b42318;
+  --color-diff-added-surface: #e2f6e7;
+  --color-diff-added-mark: #b3e6bf;
+  --color-diff-added-gutter: #15803d;
+
+  /* Editor */
+  --color-syntax-keyword: #7c3aed;
+  --color-syntax-string: #15803d;
+  --color-syntax-comment: #5f6b7a;
+  --color-syntax-function: #1d4ed8;
+  --color-syntax-type: #b45309;
+  --color-line-number: #6b7385;
+  --color-run: #15803d; /* play icon of a package.json script in the editor gutter */
+  /* #f4f5f8 on white, translucent: the selection is drawn beneath the line of the cursor. */
+  --color-active-line: rgb(35 55 115 / 5%);
+  --color-selection-match: #eef2fe;
+  --code-line-height: 21px;
+  --breadcrumb-height: 28px;
+
+  /* Claude session status */
+  --color-working: #166534;
+  --color-working-surface: #dcfce7;
+  --color-waiting: #92400e;
+  --color-waiting-surface: #fef3c7;
+  --color-working-mark: #15803d; /* the marks on session tabs */
+  --color-waiting-mark: #b45309;
+  --font-size-status: 11px; /* the status on a project tab */
+  /* Disk space bar of a worktree that Endurance did not make: another hue and lightness than the
+     accent that the others use. */
+  --color-size-foreign: #b45309;
+
+  /* Jira window: the badge of each ticket type (they differ in lightness as well as in hue), and
+     the status labels; the review label uses the waiting colors above. */
+  --color-jira-epic: #4c1d95;
+  --color-jira-bug: #b42318;
+  --color-jira-task: #2b55e0;
+  --color-jira-story: #15803d;
+  --color-jira-subtask: #6b7385;
+  --color-jira-badge-text: #ffffff;
+  --color-jira-progress: #1d4ed8;
+  --color-jira-progress-surface: #dce4fb;
+
+  /* Layers above the page: the shade of a dialog's backdrop and the shadow of a popup */
+  --color-scrim: rgb(27 33 48 / 33%);
+  --color-scrim-soft: rgb(27 33 48 / 10%);
+  --shadow-popup: 0 12px 32px rgb(27 33 48 / 20%);
+  --shadow-menu: 0 8px 24px rgb(27 33 48 / 16%);
+  --shadow-tooltip: 0 4px 14px rgb(27 33 48 / 14%);
+
+  /* Type */
+  --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-code: 'IBM Plex Mono', ui-monospace, monospace;
+  --font-size-ui: 13px;
+  --font-size-code: 13px;
+  --font-size-small: 12px;
+
+  /* Fixed sizes of the window frame. The resizable ones are in stores/layout.ts. */
+  --titlebar-height: 46px;
+  --traffic-lights-space: 84px; /* the macOS window buttons, see main/window/main-window.ts */
+  --rail-width: 44px;
+  --panel-header-height: 36px;
+  --panel-header-height-compact: 32px; /* terminal and git log */
+  --statusbar-height: 26px;
+}
+
+/* Dark: the same names, neutral gray. The accent and the signal colors are lighter, to be read on it. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ground: #262626;
+    --color-surface: #1e1e1e;
+    --color-sidebar: #212121;
+    --color-chrome: #2d2d2d;
+    --color-rail: #292929;
+    --color-line: #3c3c3c;
+    --color-selection: #2d3b5c;
+
+    --color-text: #e8e8e8;
+    --color-text-secondary: #cbcbcb;
+    --color-text-muted: #a3a3a3;
+    --color-accent: #7b97f2;
+    --color-on-accent: #101626;
+    --color-error: #f28b82;
+
+    --color-line-strong: #4d4d4d;
+    --color-hover: #2c2c2c;
+    --color-selected: #2d3b5c;
+    --color-avatar-1: #7b97f2;
+    --color-avatar-2: #3fbfae;
+    --color-avatar-3: #e59a6e;
+    --color-avatar-4: #b49af5;
+    --color-avatar-5: #a3a3a3;
+
+    --color-graph-0: #f0a43a;
+    --color-graph-1: #7b97f2;
+    --color-graph-2: #3fbfae;
+    --color-graph-3: #b49af5;
+    --color-graph-4: #f07a92;
+    --color-graph-5: #9acd5a;
+
+    --color-git-modified: #7ba4f7;
+    --color-git-added: #6fcf8e;
+    --color-git-ignored: #7f7f7f;
+    --color-git-line: rgb(80 200 120 / 14%);
+
+    --color-diff-removed-surface: #3b2224;
+    --color-diff-removed-mark: #5e2f32;
+    --color-diff-removed-gutter: #f28b82;
+    --color-diff-added-surface: #1f3526;
+    --color-diff-added-mark: #2f5a3d;
+    --color-diff-added-gutter: #56c27a;
+
+    --color-syntax-keyword: #bb9af7;
+    --color-syntax-string: #86d19a;
+    --color-syntax-comment: #8f949c;
+    --color-syntax-function: #7ba4f7;
+    --color-syntax-type: #e6b366;
+    --color-line-number: #868c95;
+    --color-run: #56c27a;
+    --color-active-line: rgb(255 255 255 / 5%);
+    --color-selection-match: #2a3550;
+
+    --color-working: #7fd69a;
+    --color-working-surface: #1d3a2a;
+    --color-waiting: #ebbd72;
+    --color-waiting-surface: #3d3219;
+    --color-working-mark: #56c27a;
+    --color-waiting-mark: #e6b366;
+    --color-size-foreign: #e6b366;
+
+    --color-jira-epic: #b49af5;
+    --color-jira-bug: #f28b82;
+    --color-jira-task: #7b97f2;
+    --color-jira-story: #6fcf8e;
+    --color-jira-subtask: #a3a3a3;
+    --color-jira-badge-text: #1e1e1e;
+    --color-jira-progress: #9db3f7;
+    --color-jira-progress-surface: #2d3b5c;
+
+    --color-scrim: rgb(0 0 0 / 50%);
+    --color-scrim-soft: rgb(0 0 0 / 30%);
+    --shadow-popup: 0 12px 32px rgb(0 0 0 / 55%);
+    --shadow-menu: 0 8px 24px rgb(0 0 0 / 50%);
+    --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 50%);
+  }
+}

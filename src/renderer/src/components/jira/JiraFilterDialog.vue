@@ -1,0 +1,273 @@
+<script setup lang="ts">
+import { onMounted, ref, useTemplateRef } from 'vue'
+import { jiraKinds, type JiraFilter, type JiraKind } from '../../../../shared/jira'
+
+/**
+ * A small dialog to make a filter, change its criteria, or only rename it. A criterion left
+ * empty means "all".
+ */
+const props = defineProps<{
+  /** `rename` asks for the name only. */
+  mode: 'create' | 'edit' | 'rename'
+  /** The filter to change; without one, a new filter starts empty. */
+  filter: JiraFilter | null
+  /** The statuses and epics of the Jira project, as far as they are loaded. */
+  statuses: string[]
+  epics: { key: string; summary: string }[]
+}>()
+const emit = defineEmits<{ save: [filter: JiraFilter]; cancel: [] }>()
+
+const kindNames: Record<JiraKind, string> = {
+  epic: 'Epic',
+  story: 'Story',
+  task: 'Task',
+  bug: 'Bug',
+  subtask: 'Unteraufgabe',
+}
+
+const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+const name = ref(props.filter?.name ?? '')
+const kinds = ref<JiraKind[]>([...(props.filter?.kinds ?? [])])
+const excludeKinds = ref(props.filter?.excludeKinds ?? false)
+const statuses = ref<string[]>([...(props.filter?.statuses ?? [])])
+const excludeStatuses = ref(props.filter?.excludeStatuses ?? false)
+const epics = ref<string[]>([...(props.filter?.epics ?? [])])
+const withoutEpic = ref(props.filter?.withoutEpic ?? false)
+const excludeEpics = ref(props.filter?.excludeEpics ?? false)
+const problem = ref<string | null>(null)
+
+onMounted(() => dialog.value?.showModal())
+
+function save(): void {
+  const trimmed = name.value.trim()
+  if (trimmed === '') {
+    problem.value = 'Bitte einen Namen eintragen.'
+    return
+  }
+  emit('save', {
+    id: props.filter?.id ?? crypto.randomUUID(),
+    name: trimmed,
+    kinds: jiraKinds.filter((kind) => kinds.value.includes(kind)),
+    excludeKinds: excludeKinds.value,
+    statuses: statuses.value,
+    excludeStatuses: excludeStatuses.value,
+    epics: epics.value,
+    withoutEpic: withoutEpic.value,
+    excludeEpics: excludeEpics.value,
+  })
+}
+
+const title = { create: 'Filter anlegen', edit: 'Filter bearbeiten', rename: 'Filter umbenennen' }
+</script>
+
+<template>
+  <dialog
+    ref="dialog"
+    class="filter-dialog"
+    data-testid="jira-filter-dialog"
+    aria-labelledby="jira-filter-title"
+    @cancel.prevent="emit('cancel')"
+    @mousedown.self="emit('cancel')"
+  >
+    <form @submit.prevent="save">
+      <h3 id="jira-filter-title">{{ title[mode] }}</h3>
+      <label class="field">
+        Name
+        <input v-model="name" type="text" autocomplete="off" autofocus />
+      </label>
+
+      <template v-if="mode !== 'rename'">
+        <fieldset data-testid="jira-filter-kinds">
+          <legend>Typen <span class="hint">(keine Auswahl = alle)</span></legend>
+          <div class="mode" role="radiogroup" aria-label="Typen: Auswahl einschließen oder ausschließen">
+            <label class="check">
+              <input v-model="excludeKinds" type="radio" name="mode-kinds" :value="false" />
+              ist eins von
+            </label>
+            <label class="check">
+              <input v-model="excludeKinds" type="radio" name="mode-kinds" :value="true" />
+              ist keins von
+            </label>
+          </div>
+          <label v-for="kind in jiraKinds" :key="kind" class="check">
+            <input v-model="kinds" type="checkbox" :value="kind" />
+            {{ kindNames[kind] }}
+          </label>
+        </fieldset>
+
+        <fieldset data-testid="jira-filter-statuses">
+          <legend>Status <span class="hint">(keine Auswahl = alle)</span></legend>
+          <div class="mode" role="radiogroup" aria-label="Status: Auswahl einschließen oder ausschließen">
+            <label class="check">
+              <input v-model="excludeStatuses" type="radio" name="mode-statuses" :value="false" />
+              ist eins von
+            </label>
+            <label class="check">
+              <input v-model="excludeStatuses" type="radio" name="mode-statuses" :value="true" />
+              ist keins von
+            </label>
+          </div>
+          <label v-for="status in props.statuses" :key="status" class="check">
+            <input v-model="statuses" type="checkbox" :value="status" />
+            {{ status }}
+          </label>
+        </fieldset>
+
+        <fieldset data-testid="jira-filter-epics">
+          <legend>Epic <span class="hint">(keine Auswahl = alle)</span></legend>
+          <div class="mode" role="radiogroup" aria-label="Epic: Auswahl einschließen oder ausschließen">
+            <label class="check">
+              <input v-model="excludeEpics" type="radio" name="mode-epics" :value="false" />
+              ist eins von
+            </label>
+            <label class="check">
+              <input v-model="excludeEpics" type="radio" name="mode-epics" :value="true" />
+              ist keins von
+            </label>
+          </div>
+          <label class="check">
+            <input v-model="withoutEpic" type="checkbox" />
+            Ohne Epic
+          </label>
+          <label v-for="epic in props.epics" :key="epic.key" class="check">
+            <input v-model="epics" type="checkbox" :value="epic.key" />
+            {{ epic.key }} {{ epic.summary }}
+          </label>
+        </fieldset>
+      </template>
+
+      <p v-if="problem" role="alert" class="problem">{{ problem }}</p>
+      <div class="actions">
+        <button type="button" @click="emit('cancel')">Abbrechen</button>
+        <button type="submit" class="primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+</template>
+
+<style scoped>
+.filter-dialog {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  box-shadow: var(--shadow-popup);
+  color: var(--color-text);
+  font-size: var(--font-size-ui);
+  white-space: normal;
+}
+
+.filter-dialog:not([open]) {
+  display: none;
+}
+
+.filter-dialog::backdrop {
+  background: var(--color-scrim-soft);
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+h3 {
+  margin: 0;
+  font-size: var(--font-size-ui);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-small);
+  color: var(--color-text-secondary);
+}
+
+input[type='text'] {
+  height: 28px;
+  padding: 0 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  color: var(--color-text);
+  font: inherit;
+}
+
+input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 140px;
+  margin: 0;
+  padding: 6px 10px 8px;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+}
+
+legend {
+  padding: 0 4px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
+.hint {
+  color: var(--color-text-muted);
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.mode {
+  display: flex;
+  gap: 16px;
+  padding-bottom: 4px;
+  color: var(--color-text-secondary);
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-error);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+button {
+  height: 26px;
+  padding: 0 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent, #fff);
+}
+</style>

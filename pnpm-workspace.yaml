@@ -1,0 +1,9 @@
+# The app lives at the repo root. Local scratch probes in spikes/ are their own workspace roots
+# with their own lockfiles and must stay out of this one.
+packages:
+  - '.'
+
+# node-pty ships N-API prebuilds for macOS, so its build script is not needed. pnpm fails the
+# install until every dependency with a build script is decided here.
+allowBuilds:
+  node-pty: false

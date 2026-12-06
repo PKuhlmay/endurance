@@ -1,0 +1,19 @@
+/*
+ * IBM Plex and the Nerd Fonts symbols, bundled with the app. Nothing is loaded from the network.
+ * IBM Plex: SIL Open Font License 1.1. Symbols Nerd Font Mono (Nerd Fonts 3.5.1, unchanged from
+ * the release NerdFontsSymbolsOnly.zip): MIT, and each icon set under its own license, listed in
+ * the release's README. All license texts ship from public/licenses/.
+ */
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/400-italic.css'; /* comments in the editor */
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/700.css'; /* bold in the terminal */
+
+/* The icons of shell prompts; only the terminal asks for it. */
+@font-face {
+  font-family: 'Symbols Nerd Font Mono';
+  src: url('../assets/fonts/SymbolsNerdFontMono-Regular.ttf') format('truetype');
+}

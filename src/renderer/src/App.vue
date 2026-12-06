@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import { onMounted } from 'vue'
+import AppInfo from './components/app/AppInfo.vue'
+import UsageIndicator from './components/app/UsageIndicator.vue'
+import ClaudePane from './components/claude/ClaudePane.vue'
+import CopyStatus from './components/claude/CopyStatus.vue'
+import StatusSummary from './components/claude/StatusSummary.vue'
+import EditorPane from './components/editor/EditorPane.vue'
+import EditorStatus from './components/editor/EditorStatus.vue'
+import UnsavedDialog from './components/editor/UnsavedDialog.vue'
+import PathCopy from './components/files/PathCopy.vue'
+import BranchName from './components/git/BranchName.vue'
+import ChangeCount from './components/git/ChangeCount.vue'
+import ChangesPane from './components/git/ChangesPane.vue'
+import GitLogPane from './components/git/GitLogPane.vue'
+import SyncControls from './components/git/SyncControls.vue'
+import LeftColumn from './components/layout/LeftColumn.vue'
+import ToolRail from './components/layout/ToolRail.vue'
+import WorkbenchLayout from './components/layout/WorkbenchLayout.vue'
+import ProblemCount from './components/problems/ProblemCount.vue'
+import ProjectError from './components/projects/ProjectError.vue'
+import ProjectTabs from './components/projects/ProjectTabs.vue'
+import ProjectViews from './components/projects/ProjectViews.vue'
+import QuickOpen from './components/search/QuickOpen.vue'
+import StartScreen from './components/start/StartScreen.vue'
+import StateNotice from './components/state/StateNotice.vue'
+import LinkNotice from './components/terminal/LinkNotice.vue'
+import TerminalPane from './components/terminal/TerminalPane.vue'
+import { useProjectsStore } from './stores/projects'
+import { useStateStore } from './stores/state'
+
+const projects = useProjectsStore()
+// Opens the projects, those of the last run among them.
+const state = useStateStore()
+onMounted(() => state.start())
+</script>
+
+<template>
+  <!-- Nothing until the open projects are known, so the start screen does not flash up. -->
+  <template v-if="state.ready">
+    <StartScreen v-if="projects.projects.length === 0" />
+    <WorkbenchLayout v-else>
+      <template #project-tabs><ProjectTabs /></template>
+      <template #title-search><QuickOpen /></template>
+      <template #tool-rail><ToolRail /></template>
+      <template #files>
+        <ProjectViews v-slot="{ project, active }">
+          <LeftColumn :project="project" :active="active" />
+        </ProjectViews>
+      </template>
+      <template #changes><ChangesPane /></template>
+      <template #editor>
+        <ProjectViews v-slot="{ project, active }">
+          <EditorPane :project="project" :active="active" />
+        </ProjectViews>
+      </template>
+      <template #terminal>
+        <ProjectViews v-slot="{ project, active }">
+          <TerminalPane :project="project" :active="active" />
+        </ProjectViews>
+      </template>
+      <template #git-log><GitLogPane /></template>
+      <template #claude>
+        <ProjectViews v-slot="{ project, active }">
+          <ClaudePane :project="project" :active="active" />
+        </ProjectViews>
+      </template>
+      <template #status-start>
+        <CopyStatus /><ProjectError /><StateNotice /><LinkNotice /><BranchName /><ChangeCount /><SyncControls />
+        <StatusSummary />
+      </template>
+      <template #status-end>
+        <ProblemCount /><EditorStatus /><AppInfo /><UsageIndicator />
+      </template>
+    </WorkbenchLayout>
+  </template>
+  <UnsavedDialog />
+  <PathCopy />
+</template>

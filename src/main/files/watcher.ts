@@ -1,0 +1,190 @@
+import { watch } from 'node:fs'
+import { basename } from 'node:path'
+import { isAtOrBelowPath, parentPath } from '../../shared/files'
+
+export interface TreeWatch {
+  close(): void
+}
+
+/**
+ * Watches everything below `root`. `onEvent` gets the path relative to the root, or the name of
+ * the root folder when the folder itself is renamed or deleted.
+ */
+export type WatchTree = (
+  root: string,
+  onEvent: (filename: string | null) => void,
+  onError: (error: Error) => void,
+) => TreeWatch
+
+/**
+ * On macOS a recursive `fs.watch` is one FSEvents stream for the whole tree. It is set up once
+ * per project, no matter which folders are expanded, and follows paths, so folders can be
+ * deleted, moved and recreated under it. The price is that events from node_modules and .git
+ * arrive too; they cost about 2 µs each here, as long as nothing is done with them.
+ */
+export const watchRecursively: WatchTree = (root, onEvent, onError) => {
+  const watcher = watch(root, { recursive: true }, (_event, filename) => onEvent(filename))
+  watcher.on('error', onError)
+  return watcher
+}
+
+/** A report goes out after this long without a further event ... */
+const quietMs = 100
+/** ... and, while events keep coming, at least this often. */
+const maxWaitMs = 500
+/**
+ * With this many events in one go, macOS may have dropped some without saying which. Once it is
+ * quiet again, every shown folder is reported.
+ */
+const stormEvents = 500
+
+export interface ProjectWatcher {
+  /**
+   * From now on, reports changes to a folder that the tree shows. `folder` is its path in the
+   * tree, `location` where it really is (they differ behind a link).
+   */
+  add(folder: string, location: string): void
+  /** Ends the reports for a folder of the tree and everything below it. */
+  release(folder: string): void
+  close(): void
+}
+
+/** Which tree folders to report, by the real path that an event can name. */
+type Index = Map<string, Set<string>>
+
+function addTo(index: Index, key: string, folder: string): void {
+  const folders = index.get(key)
+  if (folders) folders.add(folder)
+  else index.set(key, new Set([folder]))
+}
+
+/** The same name can come in composed and decomposed form. */
+const keyOf = (path: string): string => path.normalize('NFC')
+
+/**
+ * One watch for a project, turned into reports about the folders that the tree shows. Whatever
+ * happens elsewhere ends here: two lookups per event and nothing else.
+ */
+export function createProjectWatcher(
+  root: string,
+  onChange: (folders: string[]) => void,
+  onError: (error: Error) => void,
+  watchTree: WatchTree = watchRecursively,
+  /** Gets every event as it comes, for what is not about the tree (see `path-events.ts`). */
+  onPath?: (relative: string | null) => void,
+): ProjectWatcher {
+  const rootKey = keyOf(root)
+  const rootName = keyOf(basename(root))
+  /** Tree folder to the real location it shows. */
+  const shown = new Map<string, string>()
+  /** Real folder to the tree folders that show it. */
+  let showing: Index = new Map()
+  /**
+   * Real folder, and every folder above it up to the root, to the tree folders at or below it.
+   * Renaming or deleting a folder only names that folder, not what is in it.
+   */
+  let affectedBy: Index = new Map()
+  let stale = false
+
+  function rebuild(): void {
+    showing = new Map()
+    affectedBy = new Map()
+    for (const [folder, location] of shown) {
+      addTo(showing, location, folder)
+      for (
+        let path = location;
+        path !== rootKey && isAtOrBelowPath(path, rootKey);
+        path = parentPath(path)
+      ) {
+        addTo(affectedBy, path, folder)
+      }
+    }
+    stale = false
+  }
+
+  const changed = new Set<string>()
+  let events = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let reportedAt = 0
+  let lastEventAt = 0
+
+  function report(): void {
+    if (changed.size === 0) return
+    const folders = [...changed]
+    changed.clear()
+    onChange(folders)
+  }
+
+  function onTimer(): void {
+    const now = Date.now()
+    if (now - lastEventAt < quietMs) {
+      // Still busy. During a storm everything is reported at the end anyway.
+      if (now - reportedAt >= maxWaitMs && events < stormEvents) {
+        report()
+        reportedAt = now
+      }
+      timer = setTimeout(onTimer, quietMs)
+      return
+    }
+    if (events >= stormEvents) markAll()
+    timer = undefined
+    events = 0
+    report()
+  }
+
+  const mark = (folders: Set<string> | undefined): void => {
+    for (const folder of folders ?? []) changed.add(folder)
+  }
+  const markAll = (): void => {
+    for (const folder of shown.keys()) changed.add(folder)
+  }
+
+  function onEvent(filename: string | null): void {
+    onPath?.(filename)
+    if (stale) rebuild()
+    const name = filename === null ? null : keyOf(filename)
+    // The root's own name stands for the root itself. It can also be an entry of that name in
+    // the root, so listing everything again covers both.
+    if (name === null || name === rootName) {
+      markAll()
+    } else {
+      const path = `${rootKey}/${name}`
+      mark(showing.get(parentPath(path)))
+      mark(affectedBy.get(path))
+    }
+    events++
+    lastEventAt = Date.now()
+    // One timer for a whole burst, instead of a new one for each of many thousand events.
+    if (timer === undefined) {
+      reportedAt = lastEventAt
+      timer = setTimeout(onTimer, quietMs)
+    }
+  }
+
+  const tree = watchTree(root, onEvent, onError)
+  let closed = false
+
+  return {
+    add(folder, location) {
+      if (shown.get(folder) === keyOf(location)) return
+      shown.set(folder, keyOf(location))
+      stale = true
+    },
+    release(folder) {
+      for (const each of shown.keys()) {
+        if (!isAtOrBelowPath(each, folder)) continue
+        shown.delete(each)
+        changed.delete(each)
+        stale = true
+      }
+    },
+    close() {
+      if (closed) return
+      closed = true
+      clearTimeout(timer)
+      shown.clear()
+      changed.clear()
+      tree.close()
+    },
+  }
+}

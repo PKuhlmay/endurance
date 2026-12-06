@@ -1,0 +1,146 @@
+<script setup lang="ts" generic="Action extends string">
+import { onBeforeUnmount, onMounted, reactive, useTemplateRef } from 'vue'
+
+/** A menu at a point of the window, operated with the mouse or the keyboard. */
+const props = defineProps<{
+  label: string
+  x: number
+  y: number
+  /** A disabled item is greyed out, and the keys skip it. */
+  items: readonly {
+    action: Action
+    label: string
+    key?: string
+    disabled?: boolean
+    /** Shown on hover; for a disabled item the reason. */
+    title?: string
+  }[]
+}>()
+const emit = defineEmits<{
+  choose: [action: Action]
+  /** `back`: the focus should return to where it was. */
+  close: [back: boolean]
+}>()
+
+const menu = useTemplateRef<HTMLElement>('menu')
+const place = reactive({ left: props.x, top: props.y })
+const buttons = (): HTMLElement[] => [
+  ...(menu.value?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []),
+]
+
+const onOutside = (event: Event): void => {
+  if (!(event.target instanceof Node) || !menu.value?.contains(event.target)) emit('close', false)
+}
+const onLost = (): void => emit('close', false)
+
+onMounted(() => {
+  const box = menu.value?.getBoundingClientRect()
+  if (box) {
+    place.left = Math.max(0, Math.min(props.x, window.innerWidth - box.width - 4))
+    place.top = Math.max(0, Math.min(props.y, window.innerHeight - box.height - 4))
+  }
+  buttons()[0]?.focus()
+  window.addEventListener('pointerdown', onOutside, true)
+  window.addEventListener('wheel', onOutside, true)
+  window.addEventListener('blur', onLost)
+  window.addEventListener('resize', onLost)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', onOutside, true)
+  window.removeEventListener('wheel', onOutside, true)
+  window.removeEventListener('blur', onLost)
+  window.removeEventListener('resize', onLost)
+})
+
+function onKeydown(event: KeyboardEvent): void {
+  const all = buttons()
+  const index = all.findIndex((button) => button === document.activeElement)
+  const targets: Partial<Record<string, number>> = {
+    ArrowDown: (index + 1) % all.length,
+    ArrowUp: (index - 1 + all.length) % all.length,
+    Home: 0,
+    End: all.length - 1,
+  }
+  const target = targets[event.key]
+  if (target !== undefined) {
+    event.preventDefault()
+    all[target]?.focus()
+  } else if (event.key === 'Escape' || event.key === 'Tab') {
+    event.preventDefault()
+    emit('close', true)
+  }
+}
+</script>
+
+<template>
+  <div
+    ref="menu"
+    class="menu"
+    role="menu"
+    :aria-label="label"
+    :style="{ left: `${place.left}px`, top: `${place.top}px` }"
+    @keydown.stop="onKeydown"
+    @contextmenu.prevent.stop
+  >
+    <button
+      v-for="item in items"
+      :key="item.action"
+      type="button"
+      role="menuitem"
+      tabindex="-1"
+      :disabled="item.disabled"
+      :title="item.title"
+      @click="emit('choose', item.action)"
+    >
+      <span>{{ item.label }}</span>
+      <span v-if="item.key" class="key" aria-hidden="true">{{ item.key }}</span>
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.menu {
+  position: fixed;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-menu);
+  line-height: 1.4;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+button {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 5px 10px;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button:hover:enabled,
+button:focus {
+  background: var(--color-selection);
+  outline: none;
+}
+
+button:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.key {
+  color: var(--color-text-muted);
+}
+</style>

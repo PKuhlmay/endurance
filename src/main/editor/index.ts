@@ -1,0 +1,54 @@
+import { editorChannels, type FileText, type WatchedFile } from '../../shared/editor'
+import type { RegisterDomain } from '../domain'
+import { readProjectFile, writeProjectFile } from './disk'
+import { readProjectImage } from './image'
+import { openWebAddress } from './link'
+import { createFileWatcher } from './watcher'
+
+const watchIntervalMs = 300
+
+const isString = (value: unknown): value is string => typeof value === 'string'
+const isVersion = (value: unknown): value is string | null => value === null || isString(value)
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+const isFileText = (value: unknown): value is FileText =>
+  isObject(value) &&
+  isString(value.text) &&
+  typeof value.bom === 'boolean' &&
+  ['lf', 'crlf', 'cr', 'mixed'].includes(value.eol as string)
+
+const isWatchedFiles = (value: unknown): value is WatchedFile[] =>
+  Array.isArray(value) &&
+  value.every((file) => isObject(file) && isString(file.projectId) && isString(file.path))
+
+/** Reading, writing and watching the files of the editor. */
+export const registerEditorIpc: RegisterDomain = ({ ipc, projects, send }) => {
+  const watcher = createFileWatcher(
+    projects,
+    (file) => send(editorChannels.changed, file),
+    watchIntervalMs,
+  )
+  projects.onDidClose(({ id }) => watcher.forget(id))
+
+  ipc.handle(editorChannels.read, [isString, isString], (projectId, path) =>
+    readProjectFile(projects, projectId, path),
+  )
+  ipc.handle(
+    editorChannels.write,
+    [isString, isString, isFileText, isVersion],
+    async (projectId, path, content, expected) => {
+      const result = await writeProjectFile(projects, projectId, path, content, expected)
+      // The editor knows the file as it is now, the watcher may not. If it changed back
+      // before the watcher looked, the watcher would see nothing new and say nothing.
+      watcher.recheck({ projectId, path })
+      return result
+    },
+  )
+  ipc.handle(editorChannels.readImage, [isString, isString], (projectId, path) =>
+    readProjectImage(projects, projectId, path),
+  )
+  ipc.handle(editorChannels.openExternal, [isString], (url) => openWebAddress(url))
+  ipc.handle(editorChannels.watch, [isWatchedFiles], (files) => watcher.watch(files))
+}

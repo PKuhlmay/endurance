@@ -1,0 +1,289 @@
+import { realpath, stat } from 'node:fs/promises'
+import { childPath } from '../../shared/files'
+import type { Project } from '../../shared/projects'
+import {
+  stateLimits,
+  type LoadedSession,
+  type ProjectSession,
+  type Session,
+  type SessionFile,
+} from '../../shared/state'
+import type { ProjectRegistry } from '../projects/registry'
+import {
+  isRelativePath,
+  parseBottomShown,
+  parseCursor,
+  parsePanes,
+  parseScroll,
+  type SavedClaude,
+  type SavedFile,
+  type SavedProject,
+  type SavedState,
+  type SavedWindow,
+  type StateFile,
+} from './file'
+
+/** A save waits for this much quiet. */
+export const saveDelayMs = 500
+/** And happens at the latest this long after the first change, however busy it stays. */
+export const maxSaveDelayMs = 2000
+
+/** The owner of the Claude sessions, which are kept with their projects. */
+export interface ClaudeSessionSource {
+  /** What is to be saved with an open project; undefined without a session. */
+  savedOf(projectId: string): SavedClaude | undefined
+  /** A project of the last run is open again: these were its sessions. */
+  restore(projectId: string, saved: SavedClaude): void
+}
+
+export interface SessionStore {
+  /**
+   * Takes the Claude sessions along from now on. To call before anything is restored. Returns
+   * how to tell that they have changed; `atOnce` has that written without the usual wait.
+   */
+  keepClaudeSessions(source: ClaudeSessionSource): (atOnce?: boolean) => void
+  /** The window of the last run, if it is to be restored. */
+  readonly restoredWindow: SavedWindow | null
+  setWindow(window: SavedWindow): void
+  load(): Promise<LoadedSession>
+  report(session: Session): void
+  setRestoreOnStart(restore: boolean): void
+  /** Writes now what is waiting. For closing the window and quitting. */
+  flush(): void
+}
+
+/** What a project keeps of its editor. */
+type Tabs = Pick<SavedProject, 'files' | 'activeFile'>
+
+const noTabs = (): Tabs => ({ files: [], activeFile: null })
+
+/**
+ * The item at `index` if `isKept` says so, else the next one to the right that is, else the
+ * closest one to the left. That is also where a closed tab hands over to.
+ */
+function nearest<T>(items: readonly T[], index: number, isKept: (item: T) => boolean): T | null {
+  if (index < 0) return null
+  return items.slice(index).find(isKept) ?? items.slice(0, index).findLast(isKept) ?? null
+}
+
+/** The path below the root, or null for anything else. A comparison of spellings only. */
+function relativeTo(root: string, path: string): string | null {
+  const prefix = childPath(root, '')
+  const rest = path.startsWith(prefix) ? path.slice(prefix.length) : null
+  return isRelativePath(rest) ? rest : null
+}
+
+/** What of the reported tabs belongs to the project, as it is saved. */
+function tabsFrom(project: Project, reported: ProjectSession): Tabs {
+  const files = new Map<string, SavedFile>()
+  for (const file of reported.files) {
+    const path = relativeTo(project.root, file.path)
+    if (path === null || files.has(path) || files.size >= stateLimits.files) continue
+    files.set(path, {
+      path,
+      cursor: parseCursor(file.cursor),
+      scroll: parseScroll(file.scroll),
+      ...(file.rendered === true ? { rendered: true as const } : {}),
+    })
+  }
+  const active =
+    reported.activeFile === null ? null : relativeTo(project.root, reported.activeFile)
+  return {
+    files: [...files.values()],
+    activeFile: active !== null && files.has(active) ? active : null,
+  }
+}
+
+/**
+ * What of the state of this run the UI and the file get. The main process holds it, and is
+ * the only one to write the file. Which folders are in it comes from the registry alone: the
+ * UI adds tabs and positions to open projects, but can never name a folder.
+ */
+export function createSessionStore(file: StateFile, projects: ProjectRegistry): SessionStore {
+  const saved = file.initial
+  let restoreOnStart = saved.restoreOnStart
+  const restoredWindow = restoreOnStart ? saved.window : null
+  let window = restoredWindow
+  let panes = restoreOnStart ? saved.panes : null
+  let bottomShown = restoreOnStart ? saved.bottomShown : undefined
+  let activeId: string | null = null
+  /** By project id. */
+  const tabs = new Map<string, Tabs>()
+  /** The tab order of the UI, by project id. */
+  let order: readonly string[] = []
+  let claudeSessions: ClaudeSessionSource | undefined
+
+  /** The open projects, in tab order; ones that the UI has not named yet come last. */
+  function openProjects(): Project[] {
+    const rank = (project: Project): number => {
+      const index = order.indexOf(project.id)
+      return index < 0 ? order.length : index
+    }
+    return projects.list().sort((a, b) => rank(a) - rank(b))
+  }
+
+  // --- Saving ---------------------------------------------------------------------------
+
+  /** Nothing is written before the last run is restored, or its projects would be lost. */
+  let ready = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let deadline: number | undefined
+
+  function snapshot(): SavedState {
+    const open = openProjects()
+    return {
+      restoreOnStart,
+      window,
+      panes,
+      ...(bottomShown ? { bottomShown } : {}),
+      activeProject: open.find((each) => each.id === activeId)?.root ?? null,
+      projects: open.map(({ id, root }) => {
+        const claude = claudeSessions?.savedOf(id)
+        return { root, ...(tabs.get(id) ?? noTabs()), ...(claude ? { claude } : {}) }
+      }),
+    }
+  }
+
+  function flush(): void {
+    clearTimeout(timer)
+    deadline = undefined
+    if (ready) file.write(snapshot())
+  }
+
+  function scheduleSave(): void {
+    if (!ready) return
+    const now = Date.now()
+    deadline ??= now + maxSaveDelayMs
+    clearTimeout(timer)
+    timer = setTimeout(flush, Math.max(0, Math.min(saveDelayMs, deadline - now)))
+  }
+
+  projects.onDidOpen(scheduleSave)
+  projects.onDidClose(({ id }) => {
+    tabs.delete(id)
+    // Opened again, it is a new tab at the end.
+    order = order.filter((each) => each !== id)
+    scheduleSave()
+  })
+
+  // --- Restoring ------------------------------------------------------------------------
+
+  /**
+   * Opens a folder of the last run. Not with `projects.open`, which would follow a link that
+   * has taken the folder's place and grant access to wherever that leads.
+   */
+  async function reopen(root: string): Promise<Project | null> {
+    try {
+      if ((await realpath(root)) !== root) return null
+      projects.allow(root)
+      return await projects.openAllowed(root)
+    } catch (error) {
+      console.error(error)
+      return null
+    }
+  }
+
+  /** Resolves to the folders that could not be opened. */
+  async function restoreProjects(): Promise<string[]> {
+    if (!restoreOnStart) return []
+    const reopened = new Map<string, Project>()
+    // One after the other: the order of opening is the order of the tabs.
+    for (const each of saved.projects) {
+      const project = await reopen(each.root)
+      if (!project) continue
+      reopened.set(each.root, project)
+      tabs.set(project.id, { files: each.files, activeFile: each.activeFile })
+      // Before anything is saved again, or the sessions would be lost.
+      if (each.claude) claudeSessions?.restore(project.id, each.claude)
+    }
+    order = [...reopened.values()].map((project) => project.id)
+    const wasActive = saved.projects.findIndex((each) => each.root === saved.activeProject)
+    const active = nearest(saved.projects, wasActive, (each) => reopened.has(each.root))
+    activeId = active ? (reopened.get(active.root)?.id ?? null) : null
+    return saved.projects.map((each) => each.root).filter((root) => !reopened.has(root))
+  }
+
+  let restoring: Promise<string[]> | undefined
+  function restore(): Promise<string[]> {
+    // Only after it has worked: otherwise what was saved stays as it is.
+    restoring ??= restoreProjects().then((skipped) => {
+      ready = true
+      scheduleSave()
+      return skipped
+    })
+    return restoring
+  }
+
+  /** Whether the tab can be shown again: a file that is still there, inside the project. */
+  async function isThere(projectId: string, path: string): Promise<boolean> {
+    try {
+      return (await stat(await projects.resolvePath(projectId, path))).isFile()
+    } catch {
+      return false
+    }
+  }
+
+  async function sessionOf({ id, root }: Project): Promise<ProjectSession> {
+    const { files, activeFile } = tabs.get(id) ?? noTabs()
+    const found = await Promise.all(files.map((each) => isThere(id, childPath(root, each.path))))
+    const there = new Set(files.filter((_, index) => found[index]))
+    const wasActive = files.findIndex((each) => each.path === activeFile)
+    const active = nearest(files, wasActive, (each) => there.has(each))
+    const absolute = (each: SavedFile): SessionFile => ({ ...each, path: childPath(root, each.path) })
+    return {
+      projectId: id,
+      files: [...there].map(absolute),
+      activeFile: active ? childPath(root, active.path) : null,
+    }
+  }
+
+  return {
+    restoredWindow,
+    flush,
+
+    keepClaudeSessions(source) {
+      claudeSessions = source
+      return (atOnce) => (atOnce ? flush() : scheduleSave())
+    },
+
+    setWindow(next) {
+      window = next
+      scheduleSave()
+    },
+
+    async load() {
+      const skipped = await restore()
+      const open = openProjects()
+      const notices = [
+        file.notice,
+        skipped.length > 0 ? `Nicht wiederhergestellt: ${skipped.join(', ')}` : null,
+      ]
+      return {
+        restoreOnStart,
+        activeProjectId: open.some((each) => each.id === activeId) ? activeId : null,
+        projects: await Promise.all(open.map(sessionOf)),
+        panes,
+        ...(bottomShown ? { bottomShown } : {}),
+        notices: notices.filter((notice) => notice !== null),
+      }
+    },
+
+    report(session) {
+      const open = new Map(projects.list().map((project) => [project.id, project]))
+      for (const reported of session.projects) {
+        const project = open.get(reported.projectId)
+        if (project) tabs.set(project.id, tabsFrom(project, reported))
+      }
+      order = session.projects.map((each) => each.projectId).filter((id) => open.has(id))
+      activeId = session.activeProjectId
+      panes = parsePanes(session.panes) ?? panes
+      bottomShown = parseBottomShown(session.bottomShown) ?? bottomShown
+      scheduleSave()
+    },
+
+    setRestoreOnStart(next) {
+      restoreOnStart = next
+      flush()
+    },
+  }
+}

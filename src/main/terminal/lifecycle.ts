@@ -1,0 +1,55 @@
+/** What happens to the terminals, Claude sessions among them, when window or app go away. */
+import type { App, BrowserWindow, MessageBoxOptions } from 'electron'
+import type { TerminalHost } from './host'
+import { closeQuestion, hasOpenWork } from './questions'
+
+/** Asks the user without giving control back. True means: go ahead. */
+export type ConfirmNow = (question: MessageBoxOptions) => boolean
+
+/** Whether the page may be reloaded, which ends all terminals. */
+export function mayReload(
+  host: Pick<TerminalHost, 'openWork'>,
+  confirm: ConfirmNow,
+): boolean {
+  const work = host.openWork()
+  return !hasOpenWork(work) || confirm(closeQuestion({ what: 'reload' }, work))
+}
+
+/**
+ * Closing the window quits the app and ends the terminals, so it asks first while jobs or
+ * Claude sessions run.
+ * A page that has been loaded anew cannot reach the terminals of the old one: they end.
+ */
+export function guardWindow(
+  window: Pick<BrowserWindow, 'on' | 'webContents'>,
+  host: Pick<TerminalHost, 'openWork' | 'closeAll'>,
+  confirm: ConfirmNow,
+): void {
+  // Before the page is asked whether it may go. Nothing ends here, so it can still say no.
+  window.on('close', (event) => {
+    const work = host.openWork()
+    if (hasOpenWork(work) && !confirm(closeQuestion({ what: 'quit' }, work))) event.preventDefault()
+  })
+  const pageGone = (): void => void host.closeAll()
+  window.webContents.on('did-navigate', pageGone)
+  window.webContents.on('render-process-gone', pageGone)
+}
+
+/** Holds the app back until the processes of all terminals have ended. */
+export function endTerminalsBeforeQuit(
+  app: Pick<App, 'on' | 'quit'>,
+  host: Pick<TerminalHost, 'isBusy' | 'shutDown'>,
+): void {
+  let finished = false
+  app.on('will-quit', (event) => {
+    if (finished || !host.isBusy()) return
+    event.preventDefault()
+    void host
+      .shutDown()
+      .catch((error: unknown) => console.error(error))
+      .finally(() => {
+        finished = true
+        app.quit()
+      })
+  })
+}

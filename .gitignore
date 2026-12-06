@@ -1,0 +1,19 @@
+node_modules/
+dist/
+out/
+test-results/
+playwright-report/
+.idea/
+.DS_Store
+# SwiftPM build output, also of the Swift test fixture
+.build/
+# Rendered reading copies of the docs, generated locally
+docs/*.html
+# Temporary working copies of Claude subagents
+.claude/worktrees/
+
+# Personal files that stay in the working folder only
+.claude/
+docs/intern/
+CLAUDE.local.md
+spikes/

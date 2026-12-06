@@ -1,0 +1,220 @@
+import DOMPurify, { type Config } from 'dompurify'
+import MarkdownIt, { type StateCore } from 'markdown-it'
+import { isAtOrBelowPath } from '../../../shared/files'
+import { imageTypeOf } from '../../../shared/images'
+
+/**
+ * Markdown to a document fragment for the preview (IDE-89): GitHub's flavor as far as the
+ * preview shows it, with everything that is not text taken out. The result is made of DOM nodes
+ * and put into the page as they are, never serialized and parsed again.
+ */
+
+/** Where a file is, and where its project is: links and images are relative to the file. */
+export interface MarkdownContext {
+  projectRoot: string
+  /** Absolute path of the Markdown file. */
+  filePath: string
+}
+
+/** What a click on a link does in the preview. */
+export type LinkTarget =
+  | { kind: 'external'; url: string }
+  /** Scrolls to the element whose id was given (before the prefix that sanitizing adds). */
+  | { kind: 'anchor'; id: string }
+  | { kind: 'file'; path: string }
+  | { kind: 'none' }
+
+const hasScheme = /^[a-z][a-z0-9+.-]*:/i
+
+/** Resolves `.` and `..`; null if the path leaves the project or is not usable. */
+function resolveInProject(reference: string, { projectRoot, filePath }: MarkdownContext): string | null {
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(reference)
+  } catch {
+    return null
+  }
+  if (decoded === '' || decoded.includes('\0')) return null
+  const folder = filePath.slice(0, filePath.lastIndexOf('/'))
+  const base = decoded.startsWith('/') ? projectRoot : folder
+  const parts = base.split('/')
+  for (const part of decoded.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') {
+      if (parts.length <= 1) return null
+      parts.pop()
+    } else parts.push(part)
+  }
+  const path = parts.join('/')
+  return isAtOrBelowPath(path, projectRoot) && path !== projectRoot ? path : null
+}
+
+export function classifyLink(href: string, context: MarkdownContext): LinkTarget {
+  const target = href.trim()
+  if (target === '') return { kind: 'none' }
+  if (target.startsWith('#')) {
+    try {
+      return target.length > 1 ? { kind: 'anchor', id: decodeURIComponent(target.slice(1)) } : { kind: 'none' }
+    } catch {
+      return { kind: 'none' }
+    }
+  }
+  if (target.startsWith('//') || hasScheme.test(target)) {
+    try {
+      const url = new URL(target.startsWith('//') ? `https:${target}` : target)
+      return url.protocol === 'http:' || url.protocol === 'https:'
+        ? { kind: 'external', url: url.href }
+        : { kind: 'none' }
+    } catch {
+      return { kind: 'none' }
+    }
+  }
+  const path = resolveInProject(target.replace(/[?#].*$/s, ''), context)
+  return path === null ? { kind: 'none' } : { kind: 'file', path }
+}
+
+/** The data URLs of images that are shown as they are; they load nothing. */
+const inlineImage = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon);base64,[a-z0-9+/=]*$/i
+
+/**
+ * What an image of the Markdown is: a file of the project, which the main process reads, a
+ * data URL, or nothing the preview shows (anything from the network).
+ */
+export type ImageSource =
+  | { kind: 'file'; path: string }
+  | { kind: 'inline'; url: string }
+  | { kind: 'none' }
+
+export function classifyImage(src: string, context: MarkdownContext): ImageSource {
+  const target = src.trim()
+  if (inlineImage.test(target)) return { kind: 'inline', url: target }
+  if (target === '' || target.startsWith('//') || hasScheme.test(target)) return { kind: 'none' }
+  const path = resolveInProject(target.replace(/[?#].*$/s, ''), context)
+  return path !== null && imageTypeOf(path) !== null ? { kind: 'file', path } : { kind: 'none' }
+}
+
+// --- Markdown ---------------------------------------------------------------------------
+
+/** The slug GitHub gives a heading: lower case, letters and digits, spaces become hyphens. */
+export const slugOf = (text: string): string =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '')
+    .replace(/\s/g, '-')
+
+/** Gives every heading an id, like GitHub does; the same text a second time gets "-1". */
+function headingIds(state: StateCore): void {
+  const used = new Map<string, number>()
+  state.tokens.forEach((token, index) => {
+    if (token.type !== 'heading_open') return
+    const inline = state.tokens[index + 1]
+    const slug = slugOf(inline?.children?.map((child) => child.content).join('') ?? '')
+    if (slug === '') return
+    const count = used.get(slug) ?? 0
+    used.set(slug, count + 1)
+    token.attrSet('id', count === 0 ? slug : `${slug}-${count}`)
+  })
+}
+
+const taskMarker = /^\[([ xX])\][ \t]+/
+
+/** "- [ ] item" and "- [x] item" become a list item with a checkbox. */
+function taskLists(state: StateCore): void {
+  const { tokens } = state
+  for (let index = 2; index < tokens.length; index++) {
+    const inline = tokens[index]
+    const first = inline?.children?.[0]
+    if (!inline || inline.type !== 'inline' || first?.type !== 'text') continue
+    if (tokens[index - 1]?.type !== 'paragraph_open' || tokens[index - 2]?.type !== 'list_item_open') {
+      continue
+    }
+    const marker = taskMarker.exec(first.content)
+    if (!marker) continue
+    first.content = first.content.slice(marker[0].length)
+    const box = new state.Token('html_inline', '', 0)
+    box.content = `<input type="checkbox" disabled${marker[1] === ' ' ? '' : ' checked'}> `
+    inline.children?.unshift(box)
+    tokens[index - 2]?.attrJoin('class', 'task-list-item')
+  }
+}
+
+const columnAlignment = /text-align:\s*(left|right|center)/
+
+/** Table alignment arrives as an inline style, which is not let through; it becomes data-align. */
+function tableAlignment(state: StateCore): void {
+  for (const token of state.tokens) {
+    if (token.type !== 'th_open' && token.type !== 'td_open') continue
+    const align = columnAlignment.exec(String(token.attrGet('style') ?? ''))?.[1]
+    token.attrs = (token.attrs ?? []).filter(([name]) => name !== 'style')
+    if (align) token.attrSet('data-align', align)
+  }
+}
+
+const markdown = new MarkdownIt({ html: true, linkify: true, typographer: false })
+markdown.core.ruler.push('heading_ids', headingIds)
+markdown.core.ruler.push('task_lists', taskLists)
+markdown.core.ruler.push('table_alignment', tableAlignment)
+
+/** The YAML head at the very start of a file, which GitHub shows as a table and we as a block. */
+const frontMatter = /^---[ \t]*\n([\s\S]*?\n)?---[ \t]*(?:\n|$)/
+
+// --- Sanitizing -------------------------------------------------------------------------
+
+const purifier: Config & { RETURN_DOM_FRAGMENT: true } = {
+  RETURN_DOM_FRAGMENT: true,
+  // The ids and names a document brings get a prefix, so that none of them can be taken for
+  // something of the page (`user-content-`, as on GitHub).
+  SANITIZE_NAMED_PROPS: true,
+  FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea', 'source', 'link', 'meta'],
+  FORBID_ATTR: ['style', 'srcset', 'target', 'formaction'],
+}
+
+/** How the page names the id that a link to "#id" means. */
+export const anchorPrefix = 'user-content-'
+
+/** Marks what the preview has to act on, and takes out what it must not show. */
+function finish(fragment: DocumentFragment, context: MarkdownContext): void {
+  for (const input of fragment.querySelectorAll('input')) {
+    if (input.type === 'checkbox') input.disabled = true
+    else input.remove()
+  }
+  for (const link of fragment.querySelectorAll('a')) {
+    const target = classifyLink(link.getAttribute('href') ?? '', context)
+    if (target.kind === 'none') link.removeAttribute('href')
+    link.dataset.link = target.kind
+    if (target.kind === 'external') link.dataset.target = target.url
+    if (target.kind === 'file') link.dataset.target = target.path
+    if (target.kind === 'anchor') link.dataset.target = target.id
+  }
+  for (const image of fragment.querySelectorAll('img')) {
+    const source = classifyImage(image.getAttribute('src') ?? '', context)
+    if (source.kind === 'inline') continue
+    image.removeAttribute('src')
+    if (source.kind === 'file') {
+      image.dataset.localSrc = source.path
+      continue
+    }
+    // The network is not loaded. What stands there instead is the text of the image.
+    const alt = image.getAttribute('alt') ?? ''
+    const text = image.ownerDocument.createElement('span')
+    text.className = 'image-alt'
+    text.textContent = alt
+    image.replaceWith(text)
+  }
+}
+
+export function renderMarkdown(source: string, context: MarkdownContext): DocumentFragment {
+  const head = frontMatter.exec(source)
+  const html = markdown.render(head ? source.slice(head[0].length) : source)
+  // Null if DOMPurify cannot work here (no window): nothing is shown rather than unclean HTML.
+  const fragment = DOMPurify.sanitize(html, purifier) ?? document.createDocumentFragment()
+  if (head) {
+    const block = fragment.ownerDocument.createElement('pre')
+    block.className = 'front-matter'
+    block.textContent = (head[1] ?? '').trimEnd()
+    fragment.prepend(block)
+  }
+  finish(fragment, context)
+  return fragment
+}

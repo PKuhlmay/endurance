@@ -1,0 +1,18 @@
+import { version } from '../../package.json'
+import { expect, test } from './harness'
+
+test('shows the app info that the main process sends over the bridge', async ({ endurance }) => {
+  const { app, page, errors } = endurance
+  await endurance.openProjects('demo')
+
+  await expect(page.getByTestId('app-info')).toHaveText(`Endurance IDE · Version ${version}`)
+  await expect(page).toHaveTitle('Endurance')
+  expect(app.windows()).toHaveLength(1)
+  expect(errors).toEqual([])
+})
+
+test('keeps its data in the folder from ENDURANCE_USER_DATA', async ({ endurance }) => {
+  const { app, userData } = endurance
+
+  expect(await app.evaluate(({ app }) => app.getPath('userData'))).toBe(userData)
+})

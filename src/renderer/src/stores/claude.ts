@@ -1,0 +1,431 @@
+import { defineStore } from 'pinia'
+import { onScopeDispose, reactive, watch } from 'vue'
+import type {
+  ClaudeSessionInfo,
+  CreatedClaudeSession,
+  ProjectCopies,
+  RestartMode,
+  ResumeProblem,
+} from '../../../shared/claude'
+import { initialClaudeStatus, type ClaudeStatus } from '../../../shared/claude-status'
+import { programStatusReporting } from '../claude/program-status'
+import type { TerminalDisplay } from '../terminal/display'
+import { newLineKey } from '../terminal/keys'
+import { createProjectStates } from './project-state'
+import { useProjectsStore } from './projects'
+import { useTerminalStore, type TerminalConnection } from './terminal'
+
+export type ClaudeSessionStatus = 'starting' | 'running' | 'exited' | 'failed'
+
+/** Why a session from before does not run. */
+export type SessionProblem =
+  // `unused` is never shown: such a session starts anew by itself.
+  | Exclude<ResumeProblem, { kind: 'unused' }>
+  /** claude could not be started at all. */
+  | { kind: 'not-started' }
+
+export interface ClaudeTab {
+  /** The id of the session in the main process. */
+  readonly id: string
+  /** The id of the terminal it runs in; another one after each restart. */
+  terminalId: string
+  title: string
+  /** How far the program has come: started, ended, or not started. */
+  status: ClaudeSessionStatus
+  /** What claude is doing, as the main process detects it. */
+  activity: ClaudeStatus
+  /** With the status `exited`. */
+  exitCode: number | null
+  /** With the status `exited`: the signal that ended claude, otherwise null. */
+  signal: number | null
+  /** Whether the session is from the last run, or from the page before this one. */
+  readonly fromBefore: boolean
+  /** Why a session from before could not be continued; null while there is no such reason. */
+  problem: SessionProblem | null
+}
+
+export interface ClaudeTabs {
+  tabs: ClaudeTab[]
+  activeId: string | null
+  /** Counts up whenever the cursor should go into the active session. */
+  focusRequests: number
+  /** A new session is being set up. */
+  creating: boolean
+  /** The last attempt found no claude. */
+  notInstalled: boolean
+  /** The last failure, in German. */
+  error: string | null
+  /** Which copies the project and its sessions are in, as last heard. */
+  copies: ProjectCopies
+  /** What the user has to know about the copy of a closed session, in German. */
+  copyNotice: string | null
+}
+
+export const useClaudeStore = defineStore('claude', () => {
+  // Also what asks before a project with running sessions closes: one question with its jobs.
+  const terminals = useTerminalStore()
+  const projects = useProjectsStore()
+  const bridge = window.endurance.claude
+
+  /** The terminals of the sessions, by session id. */
+  const connections = new Map<string, TerminalConnection>()
+  const closing = new Map<string, Promise<boolean>>()
+
+  function drop(id: string): void {
+    connections.get(id)?.dispose()
+    connections.delete(id)
+  }
+
+  const states = createProjectStates(() => {
+    const view = reactive<ClaudeTabs>({
+      tabs: [],
+      activeId: null,
+      focusRequests: 0,
+      creating: false,
+      notInstalled: false,
+      error: null,
+      copies: { own: null, sessions: {} },
+      copyNotice: null,
+    })
+    // The main process keeps it for the next start.
+    watch(
+      () => view.activeId,
+      (id) => {
+        if (id !== null) bridge.activate(id)
+      },
+    )
+    onScopeDispose(() => {
+      // The main process ends the programs when the project closes there.
+      for (const { id } of view.tabs) drop(id)
+    })
+    // `copyRequests` counts them, so that only the latest answer is taken.
+    return { view, restored: false, copyRequests: 0 }
+  })
+
+  const stateOf = (projectId: string): ClaudeTabs | undefined => states.of(projectId)?.view
+
+  const tabOf = (projectId: string, id: string): ClaudeTab | undefined =>
+    stateOf(projectId)?.tabs.find((tab) => tab.id === id)
+
+  // Here and not in a view: the view of a project that has not been in front is not mounted.
+  bridge.onStatusChanged(({ sessionId, projectId, current }) => {
+    const tab = tabOf(projectId, sessionId)
+    if (tab) tab.activity = current
+  })
+
+  /** Asks why a session from before did not go on, so that the user gets to see it. */
+  async function explain(tab: ClaudeTab, otherwise: SessionProblem | null): Promise<void> {
+    if (!tab.fromBefore) return
+    const { terminalId } = tab
+    const problem = await bridge.problem(tab.id).catch((cause: unknown) => {
+      console.error(cause)
+      return null
+    })
+    // Not if it has been started again meanwhile.
+    if (tab.terminalId !== terminalId) return
+    if (problem?.kind === 'unused') await replaceUnused(tab)
+    else tab.problem = problem ?? otherwise
+  }
+
+  /** Runs claude for the session of the tab, in a new terminal. */
+  function run(tab: ClaudeTab): void {
+    const connection = terminals.connect({
+      start: (terminalId, size) => bridge.start(tab.id, terminalId, size),
+      extend: programStatusReporting((data) => bridge.reportProgramStatus(tab.id, data)),
+      keys: newLineKey,
+      onStarted() {
+        if (tab.status === 'starting') tab.status = 'running'
+      },
+      onExit({ exitCode, signal }) {
+        tab.status = 'exited'
+        tab.exitCode = exitCode
+        tab.signal = signal
+        void explain(tab, null)
+      },
+      onFailed() {
+        tab.status = 'failed'
+        void explain(tab, { kind: 'not-started' })
+      },
+    })
+    tab.terminalId = connection.id
+    connections.set(tab.id, connection)
+  }
+
+  /** Gives a session its tab, at the end, and its terminal, and starts claude there. */
+  function add(view: ClaudeTabs, { id, title }: ClaudeSessionInfo, fromBefore: boolean): void {
+    // Reactive before the connection exists, whose callbacks change it.
+    const tab = reactive<ClaudeTab>({
+      id,
+      terminalId: '',
+      title,
+      status: 'starting',
+      activity: { ...initialClaudeStatus },
+      exitCode: null,
+      signal: null,
+      fromBefore,
+      problem: null,
+    })
+    run(tab)
+    view.tabs.push(tab)
+  }
+
+  /** Asks where the project and its sessions work. Branches can change at any time. */
+  async function refreshCopies(projectId: string): Promise<void> {
+    const state = states.of(projectId)
+    if (!state) return
+    const request = ++state.copyRequests
+    try {
+      const copies = await bridge.copies(projectId)
+      if (states.of(projectId) === state && state.copyRequests === request) {
+        state.view.copies = copies
+      }
+    } catch (cause) {
+      // Not for a project that has closed meanwhile.
+      if (states.of(projectId) === state) console.error(cause)
+    }
+  }
+
+  /** Shows what the main process still has of a project's sessions, and continues it. */
+  async function restore(projectId: string): Promise<void> {
+    const state = states.of(projectId)
+    if (!state || state.restored) return
+    state.restored = true
+    // Also without sessions: the project folder itself can be a copy.
+    void refreshCopies(projectId)
+    const { view } = state
+    try {
+      const { sessions, activeId } = await bridge.list(projectId)
+      // The project may have closed meanwhile.
+      if (states.of(projectId) !== state) return
+      for (const session of sessions) {
+        if (!tabOf(projectId, session.id)) add(view, session, true)
+      }
+      // Without the cursor: the user has not asked for anything.
+      view.activeId ??= activeId
+      if (sessions.length > 0) await refreshCopies(projectId)
+    } catch (cause) {
+      console.error(cause)
+      view.error = 'Die Claude-Sitzungen vom letzten Mal konnten nicht geladen werden.'
+    }
+  }
+
+  // For the notifications: the main process has to know which project the user sees.
+  watch(() => projects.activeId, (id) => bridge.reportFrontProject(id), { immediate: true })
+  watch(
+    () => projects.activeId,
+    (id) => {
+      if (id !== null) void refreshCopies(id)
+    },
+  )
+
+  // About a session that is gone, so it is shown in the column of its project.
+  bridge.onCopyNotice(({ projectId, message }) => {
+    const view = stateOf(projectId)
+    if (view) view.copyNotice = message
+  })
+
+  // The user has clicked a notification. A modal dialog over the workbench stays, with what it
+  // asks or holds; the session is in front behind it.
+  bridge.onRevealRequested(({ projectId, sessionId }) => {
+    // The tab or the project may have been closed meanwhile.
+    if (!tabOf(projectId, sessionId)) return
+    projects.activate(projectId)
+    activate(projectId, sessionId)
+  })
+
+  /** A session that the user has just asked for comes to the front, with the cursor. */
+  function show(view: ClaudeTabs, projectId: string, result: CreatedClaudeSession): void {
+    view.notInstalled = result.status === 'not-installed'
+    if (result.status !== 'created') return
+    add(view, result.session, false)
+    view.activeId = result.session.id
+    view.focusRequests++
+    void refreshCopies(projectId)
+  }
+
+  const notCreated = 'Die Claude-Sitzung konnte nicht angelegt werden.'
+
+  /** A new session of the project. Only ever on the user's request. */
+  async function createSession(projectId: string): Promise<void> {
+    const state = states.of(projectId)
+    if (!state || state.view.creating) return
+    const { view } = state
+    view.creating = true
+    view.error = null
+    try {
+      const result = await bridge.create(projectId)
+      // The project may have closed meanwhile.
+      if (states.of(projectId) !== state) return
+      show(view, projectId, result)
+    } catch (cause) {
+      console.error(cause)
+      view.error = notCreated
+    } finally {
+      view.creating = false
+    }
+  }
+
+  /**
+   * A new session in a copy of its own, called `name`. Resolves to why there is none, in
+   * German, or to null.
+   */
+  async function createCopySession(projectId: string, name: string): Promise<string | null> {
+    const state = states.of(projectId)
+    if (!state) return null
+    const { view } = state
+    if (view.creating) return 'Es wird gerade schon eine Sitzung angelegt.'
+    view.creating = true
+    view.error = null
+    try {
+      const result = await bridge.createInCopy(projectId, name)
+      if (states.of(projectId) !== state) return null
+      if (result.status === 'failed') return result.message
+      show(view, projectId, result)
+      return null
+    } catch (cause) {
+      console.error(cause)
+      return notCreated
+    } finally {
+      view.creating = false
+    }
+  }
+
+  /** Opens the copy that a session works in as a project tab of its own. */
+  async function openCopy(projectId: string, id: string): Promise<void> {
+    const view = stateOf(projectId)
+    if (!view) return
+    view.error = null
+    try {
+      const result = await bridge.openCopy(id)
+      if (result.status === 'opened') projects.show([result.project])
+      else view.error = result.message
+    } catch (cause) {
+      console.error(cause)
+      view.error = 'Die Kopie konnte nicht als Projekt geöffnet werden.'
+    }
+  }
+
+  function activate(projectId: string, id: string, { focus } = { focus: true }): void {
+    const view = stateOf(projectId)
+    if (!view || !tabOf(projectId, id)) return
+    view.activeId = id
+    if (focus) view.focusRequests++
+  }
+
+  async function rename(projectId: string, id: string, title: string): Promise<void> {
+    try {
+      const kept = await bridge.rename(id, title)
+      const tab = tabOf(projectId, id)
+      if (tab) tab.title = kept
+    } catch (cause) {
+      console.error(cause)
+    }
+  }
+
+  async function closeNow(projectId: string, id: string): Promise<boolean> {
+    // The main process asks if claude still runs.
+    if (!(await bridge.close(id))) return false
+    drop(id)
+    const view = stateOf(projectId)
+    const index = view?.tabs.findIndex((tab) => tab.id === id) ?? -1
+    if (!view || index < 0) return true
+    view.tabs.splice(index, 1)
+    if (view.activeId === id) {
+      // The right neighbour moves into its place; after the last tab it is the left one.
+      view.activeId = (view.tabs[index] ?? view.tabs[index - 1])?.id ?? null
+      view.focusRequests++
+    }
+    return true
+  }
+
+  /** Closes a session. Resolves to false if the user keeps it. */
+  function close(projectId: string, id: string): Promise<boolean> {
+    let pending = closing.get(id)
+    if (!pending) {
+      pending = closeNow(projectId, id).finally(() => closing.delete(id))
+      closing.set(id, pending)
+    }
+    return pending
+  }
+
+  /** Starts a session again that could not be continued, in the way the user chose. */
+  async function restart(projectId: string, id: string, mode: RestartMode): Promise<void> {
+    const view = stateOf(projectId)
+    const tab = tabOf(projectId, id)
+    const problem = tab?.problem
+    if (!view || !tab || !problem) return
+    // At once, so that asking again finds nothing to do.
+    tab.problem = null
+    view.error = null
+    if (!(await startAgain(projectId, tab, mode, problem))) return
+    if (view.activeId === id) view.focusRequests++
+  }
+
+  /** Begins anew, without a word, where claude has refused a conversation with nothing in it. */
+  async function replaceUnused(tab: ClaudeTab): Promise<void> {
+    const project = projects.projects.find(({ id }) => tabOf(id, tab.id) === tab)
+    const view = project && stateOf(project.id)
+    // The tab may have been closed meanwhile.
+    if (!view) return
+    // Nobody has asked for anything: the cursor only follows if it was in the old terminal.
+    const hadCursor = connections.get(tab.id)?.display.focused
+    if (!(await startAgain(project.id, tab, 'fresh', { kind: 'not-resumed' }))) return
+    if (hadCursor && view.activeId === tab.id) view.focusRequests++
+  }
+
+  /**
+   * Starts the session of a tab again, in a new terminal. False if that does not happen; the
+   * tab then shows `otherwise`, unless it is gone.
+   */
+  async function startAgain(
+    projectId: string,
+    tab: ClaudeTab,
+    mode: RestartMode,
+    otherwise: SessionProblem,
+  ): Promise<boolean> {
+    try {
+      await bridge.restart(tab.id, mode)
+    } catch (cause) {
+      console.error(cause)
+      tab.problem = otherwise
+      const view = stateOf(projectId)
+      if (view) view.error = 'Die Claude-Sitzung konnte nicht neu gestartet werden.'
+      return false
+    }
+    // It may have been closed meanwhile.
+    if (tabOf(projectId, tab.id) !== tab) return false
+    drop(tab.id)
+    Object.assign(tab, {
+      status: 'starting',
+      activity: { ...initialClaudeStatus },
+      exitCode: null,
+      signal: null,
+    } satisfies Partial<ClaudeTab>)
+    run(tab)
+    // `fresh-in-project` takes the session out of its copy.
+    void refreshCopies(projectId)
+    return true
+  }
+
+  // Here and not in a view: also the sessions of projects that have not been in front go on.
+  watch(
+    () => projects.projects,
+    (open) => {
+      for (const { id } of open) void restore(id)
+    },
+    { immediate: true },
+  )
+
+  return {
+    stateOf,
+    displayOf: (id: string): TerminalDisplay | undefined => connections.get(id)?.display,
+    createSession,
+    createCopySession,
+    openCopy,
+    refreshCopies,
+    activate,
+    rename,
+    close,
+    restart,
+  }
+})

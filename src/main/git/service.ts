@@ -1,0 +1,77 @@
+import { gitChannels } from '../../shared/git'
+import type { MainContext } from '../domain'
+import type { Env } from '../environment/shell-env'
+import type { WatchTree } from '../files/watcher'
+import { watchRecursively } from '../files/watcher'
+import { registerGitBlame } from './blame'
+import { registerGitBranches } from './branches'
+import { registerGitCommit } from './commit'
+import type { GitContext } from './context'
+import { registerGitDiff } from './diff'
+import { createDiscard, type DiscardActions } from './discard'
+import { registerGitIgnore } from './ignore'
+import { registerGitLog } from './log'
+import { registerGitMarkers } from './markers'
+import { createGitOperations } from './operations'
+import { createStatusService } from './status'
+import { registerGitSync } from './sync'
+import { registerGitWorktreeActions } from './worktree-actions'
+import { registerGitWorktreeSizes } from './worktree-sizes'
+import { registerGitWorktrees } from './worktrees'
+
+export interface GitDependencies extends DiscardActions {
+  /** The user's environment, which is where git is looked for. */
+  environment: () => Promise<Readonly<Env>>
+  /** Shows a worktree's folder in the Finder. */
+  showInFinder: (path: string) => void
+  watchTree?: WatchTree
+}
+
+const isString = (value: unknown): value is string => typeof value === 'string'
+
+/**
+ * Registers the channels of all parts of the git domain. Returns what they share, and the way
+ * to stop everything for good, for quitting.
+ */
+export function registerGitHandlers(
+  context: Pick<MainContext, 'ipc' | 'send' | 'projects' | 'window'>,
+  { environment, confirm, trashItem, showInFinder, watchTree = watchRecursively }: GitDependencies,
+): { git: GitContext; dispose: () => void } {
+  const { ipc, send, projects, window } = context
+  const status = createStatusService(context, environment, watchTree)
+  const operations = createGitOperations({
+    lookup: status.lookup,
+    environment,
+    refresh: status.refresh,
+  })
+  projects.onDidClose(({ id }) => operations.cancel(id))
+  const git: GitContext = { ipc, send, projects, window, status, operations }
+
+  ipc.handle(
+    gitChannels.status,
+    [isString],
+    async (projectId) => (await status.read(projectId)).status,
+  )
+  const discard = createDiscard(git, { confirm, trashItem })
+  ipc.handle(gitChannels.discard, [isString, isString], discard)
+
+  registerGitMarkers(git)
+  registerGitDiff(git)
+  registerGitCommit(git)
+  registerGitIgnore(git)
+  registerGitSync(git)
+  registerGitBranches(git)
+  registerGitLog(git)
+  registerGitBlame(git)
+  registerGitWorktrees(git)
+  registerGitWorktreeSizes(git)
+  registerGitWorktreeActions(git, { showInFinder })
+
+  return {
+    git,
+    dispose: () => {
+      operations.dispose()
+      status.dispose()
+    },
+  }
+}

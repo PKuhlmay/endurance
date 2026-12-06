@@ -1,0 +1,295 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { useProjectsStore } from '../../stores/projects'
+import { useStartStore } from '../../stores/start'
+import { useStateStore } from '../../stores/state'
+import StateNotice from '../state/StateNotice.vue'
+import CloneDialog from './CloneDialog.vue'
+import FailureMessage from './FailureMessage.vue'
+import MissingProjects from './MissingProjects.vue'
+import RecentList from './RecentList.vue'
+import { matchesSearch } from './recent-list'
+import './controls.css'
+
+/**
+ * The project selection: shown while no project is open, and on request over the workbench
+ * (`closable`).
+ */
+defineProps<{ closable?: boolean }>()
+const emit = defineEmits<{
+  /** The user opened a project; it may have been open already. */
+  opened: []
+  /** Back to the projects, without opening one. */
+  close: []
+}>()
+
+const projects = useProjectsStore()
+const start = useStartStore()
+const state = useStateStore()
+
+const isCloneDialogShown = ref(false)
+const search = ref('')
+const searchField = useTemplateRef<HTMLInputElement>('searchField')
+const recentList = useTemplateRef<InstanceType<typeof RecentList>>('recentList')
+const selected = shallowRef<ReadonlySet<string>>(new Set())
+
+const available = computed(() => start.recent.filter((project) => project.exists))
+const matches = computed(() =>
+  start.recent.filter((project) => matchesSearch(project, search.value)),
+)
+const shown = computed(() => matches.value.filter((project) => project.exists))
+const missing = computed(() => matches.value.filter((project) => !project.exists))
+/** In the order of the list. Includes entries that the search hides at the moment. */
+const selection = computed(() =>
+  available.value.map((project) => project.root).filter((root) => selected.value.has(root)),
+)
+const selectionText = computed(() => {
+  const count = selection.value.length
+  if (count === 0) return 'Kein Projekt ausgewählt'
+  return count === 1 ? '1 Projekt ausgewählt' : `${count} Projekte ausgewählt`
+})
+
+onMounted(() => {
+  searchField.value?.focus()
+  void start.load()
+})
+
+/** Opens the given projects; without any, the selection. */
+async function open(roots: string[] = []): Promise<void> {
+  const wanted = roots.length > 0 ? roots : selection.value
+  if (wanted.length === 0) return
+  const failed = await projects.openPaths(wanted)
+  // A folder may have vanished since the list was read.
+  if (failed.length > 0) await start.load()
+  if (failed.length < wanted.length) emit('opened')
+}
+
+/** Return in the search field: the selection, or without one the first match. */
+function openFromSearch(): void {
+  const first = shown.value[0]
+  if (selection.value.length > 0) void open()
+  else if (first) void open([first.root])
+}
+
+async function openFromDialog(): Promise<void> {
+  if (await projects.openFromDialog()) emit('opened')
+}
+
+async function createProject(): Promise<void> {
+  if (await start.createProject()) emit('opened')
+}
+</script>
+
+<template>
+  <div class="start" data-testid="start-screen">
+    <header class="start-title">Projekte</header>
+    <div class="start-body">
+      <div class="actions">
+        <h1>Projekt öffnen</h1>
+        <button type="button" class="start-button start-button--primary" @click="openFromDialog">
+          Ordner öffnen …
+        </button>
+        <button type="button" class="start-button" @click="isCloneDialogShown = true">
+          Aus Git klonen …
+        </button>
+        <button type="button" class="start-button" @click="createProject">
+          Neues Projekt anlegen …
+        </button>
+        <div class="actions-space" />
+        <button v-if="closable" type="button" class="start-button" @click="emit('close')">
+          Zurück zu den Projekten
+        </button>
+        <label class="restore">
+          <input
+            type="checkbox"
+            :checked="state.restoreOnStart"
+            @change="state.setRestoreOnStart(($event.target as HTMLInputElement).checked)"
+          />
+          <span>Beim Start die Projekte vom letzten Mal wieder öffnen</span>
+        </label>
+      </div>
+      <main class="recent">
+        <input
+          ref="searchField"
+          v-model="search"
+          type="search"
+          class="start-field"
+          aria-label="Projekte durchsuchen"
+          placeholder="Projekte durchsuchen"
+          autocomplete="off"
+          spellcheck="false"
+          autofocus
+          @keydown.enter.prevent="openFromSearch"
+          @keydown.down.prevent="recentList?.focusFirst()"
+        />
+        <p v-if="projects.error" class="error" role="alert">{{ projects.error }}</p>
+        <StateNotice class="state-notice" />
+        <p v-if="start.error" class="error" role="alert">{{ start.error }}</p>
+        <FailureMessage
+          v-if="start.createError"
+          class="create-failure"
+          :failure="start.createError"
+        />
+        <div class="caption">
+          <span>Zuletzt geöffnet</span>
+          <span>Mehrere auswählen: ⌘-Klick – jedes Projekt wird ein Tab</span>
+        </div>
+        <div class="entries">
+          <RecentList
+            v-show="shown.length > 0"
+            ref="recentList"
+            v-model:selected="selected"
+            :projects="shown"
+            :branches="start.branches"
+            :now="start.loadedAt"
+            @open="open"
+          />
+          <template v-if="start.loaded">
+            <p v-if="start.recent.length === 0" class="empty">
+              Noch keine zuletzt geöffneten Projekte.
+            </p>
+            <p v-else-if="matches.length === 0" class="empty">Keine Treffer.</p>
+          </template>
+          <MissingProjects :projects="missing" @remove="start.remove" />
+        </div>
+        <footer v-if="available.length > 0">
+          <span aria-live="polite">{{ selectionText }}</span>
+          <button
+            type="button"
+            class="start-button start-button--primary"
+            :disabled="selection.length === 0"
+            @click="open()"
+          >
+            Als Tabs öffnen
+          </button>
+        </footer>
+      </main>
+    </div>
+    <CloneDialog
+      v-if="isCloneDialogShown"
+      @cloned="emit('opened')"
+      @close="isCloneDialogShown = false"
+    />
+  </div>
+</template>
+
+<style scoped>
+.start {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--color-surface);
+  font-size: 14px;
+}
+
+/* The title bar of this screen: it moves the window and holds the macOS window buttons. */
+.start-title {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: var(--titlebar-height);
+  padding: 0 var(--traffic-lights-space);
+  background: var(--color-chrome);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+.start-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 250px;
+  padding: 24px 16px;
+  overflow-y: auto;
+  background: var(--color-ground);
+  border-right: 1px solid var(--color-line);
+}
+
+h1 {
+  margin: 0 0 12px 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.actions-space {
+  flex: 1;
+}
+
+.restore {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-ui);
+}
+
+.restore input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--color-accent);
+}
+
+.recent {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px 24px 0;
+}
+
+.error {
+  margin: 12px 4px 0;
+  overflow-wrap: anywhere;
+  color: var(--color-error);
+}
+
+.create-failure,
+.state-notice {
+  margin: 12px 4px 0;
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 20px 4px 8px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-ui);
+}
+
+.entries {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.empty {
+  margin: 8px 4px;
+  color: var(--color-text-muted);
+}
+
+footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 4px;
+  border-top: 1px solid var(--color-chrome);
+  color: var(--color-text-secondary);
+}
+</style>

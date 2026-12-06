@@ -1,0 +1,245 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest'
+import {
+  classifyImage,
+  classifyLink,
+  renderMarkdown,
+  slugOf,
+  type MarkdownContext,
+} from '../../src/renderer/src/editor/markdown'
+
+const context: MarkdownContext = {
+  projectRoot: '/work/demo',
+  filePath: '/work/demo/docs/guide/intro.md',
+}
+
+/** The rendered fragment as HTML, for looking at it. */
+function html(source: string, where: MarkdownContext = context): string {
+  const box = document.createElement('div')
+  box.append(renderMarkdown(source, where))
+  return box.innerHTML
+}
+
+function render(source: string): HTMLElement {
+  const box = document.createElement('div')
+  box.append(renderMarkdown(source, context))
+  return box
+}
+
+describe('what the preview shows', () => {
+  it('shows headings, paragraphs, emphasis, quotes and rules', () => {
+    const box = render('# Title\n\nSome *text* with **weight** and ~~strike~~.\n\n> quoted\n\n---\n\n###### small')
+
+    expect(box.querySelector('h1')?.textContent).toBe('Title')
+    expect(box.querySelector('p em')?.textContent).toBe('text')
+    expect(box.querySelector('p strong')?.textContent).toBe('weight')
+    expect(box.querySelector('p s')?.textContent).toBe('strike')
+    expect(box.querySelector('blockquote')?.textContent?.trim()).toBe('quoted')
+    expect(box.querySelector('hr')).not.toBeNull()
+    expect(box.querySelector('h6')?.textContent).toBe('small')
+  })
+
+  it('shows lists, nested lists and task lists with checkboxes that cannot be changed', () => {
+    const box = render('- one\n  - nested\n- two\n\n1. first\n2. second\n\n- [ ] open\n- [x] done\n- [X] also done\n')
+
+    expect(box.querySelectorAll('ul > li').length).toBeGreaterThanOrEqual(5)
+    expect(box.querySelector('ul ul li')?.textContent).toBe('nested')
+    expect(box.querySelectorAll('ol > li')).toHaveLength(2)
+    const boxes = [...box.querySelectorAll<HTMLInputElement>('li.task-list-item > input[type="checkbox"]')]
+    expect(boxes.map((each) => each.checked)).toEqual([false, true, true])
+    expect(boxes.every((each) => each.disabled)).toBe(true)
+    expect(box.querySelector('li.task-list-item')?.textContent?.trim()).toBe('open')
+    expect(html('- [ ]no space\n'), 'a marker needs a space after it').not.toContain('<input')
+  })
+
+  it('shows tables with their alignment', () => {
+    const box = render('| a | b |\n|:--|--:|\n| 1 | 2 |\n')
+
+    expect([...box.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual(['a', 'b'])
+    expect([...box.querySelectorAll('td')].map((cell) => cell.textContent)).toEqual(['1', '2'])
+    expect([...box.querySelectorAll('th')].map((cell) => cell.dataset.align)).toEqual(['left', 'right'])
+    expect(html('| a |\n|---|\n| 1 |\n')).not.toContain('data-align')
+  })
+
+  it('shows code blocks with their language, and inline code', () => {
+    const box = render('Use `pnpm test` here.\n\n```ts\nconst a = 1 < 2\n```\n')
+
+    expect(box.querySelector('p code')?.textContent).toBe('pnpm test')
+    expect(box.querySelector('pre code.language-ts')?.textContent).toBe('const a = 1 < 2\n')
+  })
+
+  it('links bare addresses, like GitHub', () => {
+    expect(render('see https://example.com/x for more').querySelector('a')?.textContent).toBe(
+      'https://example.com/x',
+    )
+  })
+
+  it('shows a YAML head as a block of its own, and not as text', () => {
+    const box = render('---\ntitle: Plan\ntags: [a, b]\n---\n\n# Heading\n')
+
+    expect(box.querySelector('pre.front-matter')?.textContent).toBe('title: Plan\ntags: [a, b]')
+    expect(box.querySelector('h1')?.textContent).toBe('Heading')
+    expect(box.querySelector('hr'), 'no rule from the dashes').toBeNull()
+    expect(render('Text\n\n---\n\nmore\n').querySelector('pre.front-matter'), 'only at the start').toBeNull()
+  })
+
+  it('gives headings ids like GitHub does, behind a prefix that the page cannot clash with', () => {
+    const box = render('# Hello, World!\n\n## Hello, World!\n\n## Zwei Wörter\n')
+
+    expect([...box.querySelectorAll('h1, h2')].map((heading) => heading.id)).toEqual([
+      'user-content-hello-world',
+      'user-content-hello-world-1',
+      'user-content-zwei-wörter',
+    ])
+    expect(slugOf('  A_b - C?  ')).toBe('a_b---c')
+  })
+})
+
+describe('what the preview does not show', () => {
+  it('removes scripts, event attributes, iframes and the like', () => {
+    const text = html(
+      [
+        '<script>window.hacked = 1</script>',
+        '<img src="x.png" onerror="window.hacked = 1" alt="a">',
+        '<p onclick="window.hacked = 1" style="position: fixed">click</p>',
+        '<iframe src="https://example.com"></iframe>',
+        '<object data="x"></object><embed src="x">',
+        '<style>body { display: none }</style>',
+        '<form action="https://example.com"><button>go</button></form>',
+        '<a href="javascript:window.hacked=1">js</a>',
+        '<svg onload="window.hacked = 1"><script>window.hacked = 1</script></svg>',
+        '<picture><source srcset="https://example.com/a.png"><img src="b.png" alt="b"></picture>',
+      ].join('\n\n'),
+    )
+
+    expect(text).not.toMatch(/<script|onerror|onclick|onload|<iframe|<object|<embed|<style|<form|<button|javascript:|srcset|<source|style=/i)
+    expect(text).toContain('click')
+    expect(text).toContain('js')
+  })
+
+  it('has no inputs but disabled checkboxes', () => {
+    const box = render('<input type="text" value="x"><input type="checkbox">\n')
+
+    const inputs = [...box.querySelectorAll('input')]
+    expect(inputs.map((input) => input.type)).toEqual(['checkbox'])
+    expect(inputs[0]?.disabled).toBe(true)
+  })
+
+  it('prefixes the ids and names of raw HTML, so that none can be taken for the page', () => {
+    const box = render('<div id="app">x</div><a name="top">t</a>\n')
+
+    expect(box.querySelector('div')?.id).toBe('user-content-app')
+    expect(box.querySelector('a')?.getAttribute('name')).toBe('user-content-top')
+  })
+})
+
+describe('links', () => {
+  const go = (href: string) => classifyLink(href, context)
+
+  it('opens http and https in the browser, and nothing else with a scheme', () => {
+    expect(go('https://example.com/a?b=1#c')).toEqual({ kind: 'external', url: 'https://example.com/a?b=1#c' })
+    expect(go('http://example.com')).toEqual({ kind: 'external', url: 'http://example.com/' })
+    expect(go('//example.com/x')).toEqual({ kind: 'external', url: 'https://example.com/x' })
+    for (const href of ['javascript:alert(1)', 'mailto:a@b.de', 'file:///etc/passwd', 'data:text/html,x', 'ftp://x']) {
+      expect(go(href), href).toEqual({ kind: 'none' })
+    }
+  })
+
+  it('jumps to an anchor in the preview', () => {
+    expect(go('#install')).toEqual({ kind: 'anchor', id: 'install' })
+    expect(go('#zwei-w%C3%B6rter')).toEqual({ kind: 'anchor', id: 'zwei-wörter' })
+    expect(go('#')).toEqual({ kind: 'none' })
+  })
+
+  it('resolves a relative link against the file, inside the project', () => {
+    expect(go('other.md')).toEqual({ kind: 'file', path: '/work/demo/docs/guide/other.md' })
+    expect(go('./other.md#part')).toEqual({ kind: 'file', path: '/work/demo/docs/guide/other.md' })
+    expect(go('../plan.md?x=1')).toEqual({ kind: 'file', path: '/work/demo/docs/plan.md' })
+    expect(go('../../src/a%20b.ts')).toEqual({ kind: 'file', path: '/work/demo/src/a b.ts' })
+    expect(go('/README.md'), 'from the root of the project').toEqual({
+      kind: 'file',
+      path: '/work/demo/README.md',
+    })
+  })
+
+  it('does not follow what leaves the project', () => {
+    expect(go('../../../outside.md')).toEqual({ kind: 'none' })
+    expect(go('../../../../../etc/passwd')).toEqual({ kind: 'none' })
+    expect(go('/../outside')).toEqual({ kind: 'none' })
+    expect(go('../..')).toEqual({ kind: 'none' })
+    expect(go('%zz')).toEqual({ kind: 'none' })
+    expect(go('')).toEqual({ kind: 'none' })
+  })
+
+  it('marks every link of the preview with what a click does', () => {
+    const box = render('[web](https://example.com) [file](../plan.md) [here](#top) [mail](mailto:a@b.de) [bad](javascript:x)')
+
+    const links = [...box.querySelectorAll('a')].map((link) => [link.dataset.link, link.dataset.target])
+    expect(links).toEqual([
+      ['external', 'https://example.com/'],
+      ['file', '/work/demo/docs/plan.md'],
+      ['anchor', 'top'],
+      ['none', undefined],
+    ])
+    expect([...box.querySelectorAll('a')].map((link) => link.hasAttribute('href'))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ])
+    expect(box.textContent, 'a javascript: link is no link at all').toContain('[bad](javascript:x)')
+  })
+})
+
+describe('images', () => {
+  const picture = (src: string) => classifyImage(src, context)
+
+  it('reads a relative path inside the project through the main process', () => {
+    expect(picture('shot.png')).toEqual({ kind: 'file', path: '/work/demo/docs/guide/shot.png' })
+    expect(picture('../img/a%20b.JPG')).toEqual({ kind: 'file', path: '/work/demo/docs/img/a b.JPG' })
+    expect(picture('/art/logo.svg')).toEqual({ kind: 'file', path: '/work/demo/art/logo.svg' })
+  })
+
+  it('does not load anything from the network, or from outside, or what is no image', () => {
+    for (const src of [
+      'https://example.com/a.png',
+      'http://example.com/a.png',
+      '//example.com/a.png',
+      'file:///etc/passwd',
+      '../../../../outside.png',
+      'notes.txt',
+      '',
+      'data:text/html;base64,AAAA',
+    ]) {
+      expect(picture(src), src).toEqual({ kind: 'none' })
+    }
+  })
+
+  it('keeps small inline images', () => {
+    const url = 'data:image/png;base64,iVBORw0KGgo='
+    expect(picture(url)).toEqual({ kind: 'inline', url })
+    expect(render(`![dot](${url})`).querySelector('img')?.getAttribute('src')).toBe(url)
+  })
+
+  it('shows the alt text in place of an image from the network', () => {
+    const box = render('![A chart of the year](https://example.com/chart.png)')
+
+    expect(box.querySelector('img')).toBeNull()
+    expect(box.querySelector('span.image-alt')?.textContent).toBe('A chart of the year')
+  })
+
+  it('leaves a local image without a source until the preview has loaded it', () => {
+    const image = render('![shot](shot.png)').querySelector('img')
+
+    expect(image?.hasAttribute('src')).toBe(false)
+    expect(image?.dataset.localSrc).toBe('/work/demo/docs/guide/shot.png')
+    expect(image?.alt).toBe('shot')
+  })
+
+  it('treats an image written as raw HTML the same way', () => {
+    const box = render('<img src="https://example.com/a.png" alt="remote"> <img src="local.png" alt="local">')
+
+    expect(box.querySelector('span.image-alt')?.textContent).toBe('remote')
+    expect(box.querySelector('img')?.dataset.localSrc).toBe('/work/demo/docs/guide/local.png')
+  })
+})

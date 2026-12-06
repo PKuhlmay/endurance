@@ -1,0 +1,154 @@
+/** The worktrees of the project's repository (IDE-92): the only caller of the bridge for them. */
+import { defineStore } from 'pinia'
+import { reactive, ref } from 'vue'
+import type { Worktree, WorktreeListing } from '../../../shared/git-worktrees'
+import { useClaudeStore } from './claude'
+import { createProjectStates } from './project-state'
+import { useProjectsStore } from './projects'
+
+/** Two reads of the list that are closer together than this are one. */
+const minGapMs = 1000
+
+interface WorktreeState {
+  /** Null until the first answer. */
+  listing: WorktreeListing | null
+  /** The changed files per worktree folder; null where git could not say. */
+  changes: Record<string, number | null>
+  /** Counts the reads, so that only the latest answer is taken. */
+  requests: number
+  readAt: number
+  /** The folders whose changes are being counted. */
+  counting: Set<string>
+}
+
+export const useGitWorktreesStore = defineStore('git-worktrees', () => {
+  const states = createProjectStates(() =>
+    reactive<WorktreeState>({
+      listing: null,
+      changes: {},
+      requests: 0,
+      readAt: 0,
+      counting: new Set(),
+    }),
+  )
+
+  /** What the window was resized to; kept while the app runs. */
+  const windowSize = ref({ width: 640, height: 560 })
+  /** Whether the window is pinned: open beside the work, not modal. Kept while the app runs. */
+  const windowPinned = ref(false)
+
+  const stateOf = (projectId: string): WorktreeState | undefined => states.of(projectId)
+
+  const worktreesOf = (projectId: string): Worktree[] | null => {
+    const listing = states.of(projectId)?.listing
+    return listing?.kind === 'worktrees' ? listing.worktrees : null
+  }
+
+  /** Reads the list again. `force` also reads when it was read a moment ago. */
+  async function refresh(projectId: string, force = false): Promise<void> {
+    const state = states.of(projectId)
+    if (!state) return
+    const now = Date.now()
+    if (!force && now - state.readAt < minGapMs) return
+    state.readAt = now
+    const request = ++state.requests
+    let listing: WorktreeListing
+    try {
+      listing = await window.endurance.git.listWorktrees(projectId)
+    } catch (cause) {
+      // Not for a project that has closed meanwhile.
+      if (states.of(projectId) === state) console.error(cause)
+      return
+    }
+    if (states.of(projectId) !== state || state.requests !== request) return
+    // The same list again changes nothing, and must not make the window redraw.
+    if (JSON.stringify(state.listing) !== JSON.stringify(listing)) state.listing = listing
+  }
+
+  /** Counts the changed files of these worktrees, a few at a time on the main process' side. */
+  async function loadChanges(projectId: string, folders: readonly string[]): Promise<void> {
+    const state = states.of(projectId)
+    if (!state) return
+    await Promise.all(
+      folders
+        .filter((folder) => !state.counting.has(folder))
+        .map(async (folder) => {
+          state.counting.add(folder)
+          try {
+            const count = await window.endurance.git.worktreeChanges(projectId, folder)
+            if (states.of(projectId) === state) state.changes[folder] = count
+          } catch (cause) {
+            if (states.of(projectId) === state) {
+              console.error(cause)
+              state.changes[folder] = null
+            }
+          } finally {
+            state.counting.delete(folder)
+          }
+        }),
+    )
+  }
+
+  const projects = useProjectsStore()
+  const claude = useClaudeStore()
+
+  /** "Als Projekt öffnen": the worktree becomes a tab. Resolves to why not, in German, or null. */
+  async function openAsProject(projectId: string, folder: string): Promise<string | null> {
+    try {
+      const result = await window.endurance.git.openWorktree(projectId, folder)
+      if (result.status === 'failed') return result.message
+      projects.show([result.project])
+      return null
+    } catch (cause) {
+      console.error(cause)
+      return 'Die Kopie konnte nicht als Projekt geöffnet werden.'
+    }
+  }
+
+  /** "Im Finder zeigen". Resolves to why not, or null. */
+  async function reveal(projectId: string, folder: string): Promise<string | null> {
+    try {
+      const result = await window.endurance.git.revealWorktree(projectId, folder)
+      return result.status === 'failed' ? result.message : null
+    } catch (cause) {
+      console.error(cause)
+      return 'Der Ordner konnte nicht im Finder gezeigt werden.'
+    }
+  }
+
+  /**
+   * "Entfernen …": the main process asks the question and does the rest. Afterwards the list
+   * is read again, whatever the answer was. Resolves to what the user has to be told, or null.
+   */
+  async function removeCopy(projectId: string, name: string): Promise<string | null> {
+    let message: string | null
+    try {
+      const result = await window.endurance.claude.removeCopy(projectId, name)
+      message =
+        result.status === 'refused' ? result.message : result.status === 'removed' ? result.notice : null
+    } catch (cause) {
+      console.error(cause)
+      message = 'Die Kopie konnte nicht entfernt werden.'
+    }
+    await refresh(projectId, true)
+    void claude.refreshCopies(projectId)
+    return message
+  }
+
+  // The status of the project's own repository changes with every commit and branch switch.
+  window.endurance.git.onChanged(({ projectId }) => {
+    if (states.of(projectId)?.listing) void refresh(projectId)
+  })
+
+  return {
+    stateOf,
+    worktreesOf,
+    refresh,
+    loadChanges,
+    openAsProject,
+    reveal,
+    removeCopy,
+    windowSize,
+    windowPinned,
+  }
+})

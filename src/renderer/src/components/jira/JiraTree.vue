@@ -1,0 +1,385 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import type { JiraIssue, JiraKind } from '../../../../shared/jira'
+import type { JiraRow } from '../../../../shared/jira-tree'
+
+/**
+ * The tickets as a tree: epic, then story, task or bug, then subtask. Arrow keys walk it, right
+ * and left unfold and fold, Enter shows the description of the ticket in focus.
+ */
+const props = defineProps<{ rows: JiraRow[] }>()
+const emit = defineEmits<{ fold: [id: string]; open: [key: string] }>()
+
+const tree = useTemplateRef<HTMLElement>('tree')
+/** The row that takes the Tab key: the last one focused, or the first. */
+const current = ref<string | null>(null)
+/** Tickets whose description is open; not kept. */
+const described = ref(new Set<string>())
+
+const tabbable = computed(() =>
+  props.rows.some(({ id }) => id === current.value) ? current.value : (props.rows[0]?.id ?? null),
+)
+
+const letters: Record<JiraKind, string> = { epic: 'E', story: 'S', task: 'T', bug: 'B', subtask: 'U' }
+const kindNames: Record<JiraKind, string> = {
+  epic: 'Epic',
+  story: 'Story',
+  task: 'Task',
+  bug: 'Bug',
+  subtask: 'Unteraufgabe',
+}
+
+/** Review and test get their own color; the rest follows Jira's category. */
+function statusClass(issue: JiraIssue): string {
+  if (/review|test/i.test(issue.status)) return 'review'
+  return issue.statusCategory === 'new' ? 'open' : 'progress'
+}
+
+const percent = (progress: { done: number; total: number }): number =>
+  progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100)
+
+function toggleDescription(key: string): void {
+  const next = new Set(described.value)
+  if (!next.delete(key)) next.add(key)
+  described.value = next
+}
+
+/** A group row, or an epic: what a click does with it. */
+function activate(row: JiraRow): void {
+  current.value = row.id
+  if (row.node === null || row.node.plain) emit('fold', row.id)
+  else toggleDescription(row.id)
+}
+
+function focusRow(id: string | undefined): void {
+  if (id === undefined) return
+  current.value = id
+  void nextTick(() =>
+    tree.value?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)?.focus(),
+  )
+}
+
+function onKeydown(event: KeyboardEvent, index: number): void {
+  // Keys of the buttons inside a row stay with them.
+  if (event.target !== event.currentTarget) return
+  const row = props.rows[index]
+  if (!row) return
+  const move = (to: number): void => {
+    event.preventDefault()
+    focusRow(props.rows[Math.max(0, Math.min(props.rows.length - 1, to))]?.id)
+  }
+  if (event.key === 'ArrowDown') move(index + 1)
+  else if (event.key === 'ArrowUp') move(index - 1)
+  else if (event.key === 'Home') move(0)
+  else if (event.key === 'End') move(props.rows.length - 1)
+  else if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    if (row.expandable && !row.expanded) emit('fold', row.id)
+    else if (row.expanded) move(index + 1)
+  } else if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    if (row.expanded) emit('fold', row.id)
+    else {
+      // To the row it hangs from: the nearest one above that is one level up.
+      const parent = props.rows.findLastIndex((each, at) => at < index && each.level < row.level)
+      if (parent >= 0) move(parent)
+    }
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    activate(row)
+  }
+}
+</script>
+
+<template>
+  <ul ref="tree" role="tree" aria-label="Tickets" class="tree">
+    <li
+      v-for="(row, index) in rows"
+      :key="row.id"
+      role="treeitem"
+      class="item"
+      data-testid="jira-row"
+      :data-row-id="row.id"
+      :aria-level="row.level"
+      :aria-expanded="row.expandable ? row.expanded : undefined"
+      :tabindex="row.id === tabbable ? 0 : -1"
+      @keydown="onKeydown($event, index)"
+      @focus.self="current = row.id"
+    >
+      <div
+        class="row"
+        :class="{
+          group: row.node === null || row.node.plain,
+          epic: row.node?.issue.kind === 'epic' && !row.node.plain,
+          nested: row.level > 1,
+        }"
+        :style="{ marginLeft: `${(row.level - 1) * 16}px` }"
+        @click="activate(row)"
+      >
+        <button
+          v-if="row.expandable"
+          type="button"
+          class="arrow"
+          tabindex="-1"
+          :class="{ open: row.expanded }"
+          :aria-label="row.expanded ? 'Zuklappen' : 'Aufklappen'"
+          @click.stop="emit('fold', row.id)"
+        />
+        <!-- The triangle is drawn in CSS, so that it is no text of the row. -->
+        <span v-else class="spacer" />
+
+        <template v-if="row.node === null">
+          <span class="title">Ohne Epic</span>
+        </template>
+        <template v-else-if="row.node.plain">
+          <span class="title">{{ row.node.issue.summary }}</span>
+        </template>
+        <template v-else>
+          <span
+            class="badge"
+            :class="`kind-${row.node.issue.kind}`"
+            :title="kindNames[row.node.issue.kind]"
+            ><span class="visually-hidden">{{ kindNames[row.node.issue.kind] }}: </span
+            ><span aria-hidden="true">{{ letters[row.node.issue.kind] }}</span></span
+          >
+          <span class="key">{{ row.node.issue.key }}</span>
+          <span class="title">{{ row.node.issue.summary }}</span>
+          <template v-if="row.node.progress">
+            <span
+              class="bar"
+              role="img"
+              :aria-label="`${row.node.progress.done} von ${row.node.progress.total} erledigt`"
+              ><span :style="{ width: `${percent(row.node.progress)}%` }"
+            /></span>
+            <span class="count" aria-hidden="true"
+              >{{ row.node.progress.done }}/{{ row.node.progress.total }}</span
+            >
+          </template>
+          <span class="status" :class="statusClass(row.node.issue)">{{ row.node.issue.status }}</span>
+        </template>
+      </div>
+
+      <div
+        v-if="row.node && !row.node.plain && described.has(row.id)"
+        class="detail"
+        :style="{ marginLeft: `${(row.level - 1) * 16 + 28}px` }"
+      >
+        <p class="description">{{ row.node.issue.description || 'Keine Beschreibung.' }}</p>
+        <button type="button" @click="emit('open', row.node.issue.key)">Im Browser öffnen</button>
+      </div>
+    </li>
+  </ul>
+</template>
+
+<style scoped>
+.tree,
+.item {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 8px 2px 4px;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--color-hover);
+}
+
+/* The line that shows what hangs below what. */
+.row.nested {
+  border-left: 1px solid var(--color-line);
+}
+
+.row.epic {
+  margin-top: 6px;
+  background: var(--color-ground);
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.row.group {
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+
+.arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+.arrow::before {
+  content: '▸';
+}
+
+.arrow.open::before {
+  content: '▾';
+}
+
+.arrow:hover {
+  background: var(--color-selection);
+}
+
+.spacer {
+  flex: none;
+  width: 18px;
+}
+
+.badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: var(--color-jira-badge-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.kind-epic {
+  background: var(--color-jira-epic);
+}
+
+.kind-story {
+  background: var(--color-jira-story);
+}
+
+.kind-task {
+  background: var(--color-jira-task);
+}
+
+.kind-bug {
+  background: var(--color-jira-bug);
+}
+
+.kind-subtask {
+  background: var(--color-jira-subtask);
+}
+
+.key {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar {
+  flex: none;
+  width: 56px;
+  height: 6px;
+  overflow: hidden;
+  background: var(--color-line);
+  border-radius: 3px;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--color-jira-story);
+}
+
+.count {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+}
+
+.status.open {
+  background: var(--color-line);
+  color: var(--color-text-secondary);
+}
+
+.status.progress {
+  background: var(--color-jira-progress-surface);
+  color: var(--color-jira-progress);
+}
+
+.status.review {
+  background: var(--color-waiting-surface);
+  color: var(--color-waiting);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 2px 8px 10px;
+}
+
+.description {
+  margin: 0;
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.detail button {
+  height: 26px;
+  padding: 0 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+.detail button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+</style>

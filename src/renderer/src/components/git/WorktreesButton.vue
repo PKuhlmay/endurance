@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
+import { otherWorktrees } from '../../../../shared/git-worktrees'
+import { useGitWorktreesStore } from '../../stores/git-worktrees'
+import { useProjectsStore } from '../../stores/projects'
+import WorktreesWindow from './WorktreesWindow.vue'
+
+/**
+ * The button at the foot of the tool rail that opens the window "Zweige und Kopien". The number
+ * on it is how many worktrees there are besides the one the project is open in. A project
+ * without a Git repository has no button.
+ */
+const projects = useProjectsStore()
+const worktrees = useGitWorktreesStore()
+
+/** How often the list is read again while the window is closed: a worktree can come at any time. */
+const refreshMs = 5000
+
+const open = ref(false)
+/** Beside the rail, above the status bar; set when the window opens. */
+const anchor = ref<CSSProperties>({})
+
+const titlebarGap = 54
+const statusbarGap = 34
+
+function toggle(): void {
+  if (!open.value) {
+    anchor.value = {
+      left: 'calc(var(--rail-width) + 8px)',
+      top: `${Math.max(titlebarGap, window.innerHeight - statusbarGap - worktrees.windowSize.height)}px`,
+    }
+  }
+  open.value = !open.value
+}
+
+const list = computed(() =>
+  projects.activeId ? worktrees.worktreesOf(projects.activeId) : null,
+)
+const others = computed(() => (list.value ? otherWorktrees(list.value) : 0))
+
+function refresh(): void {
+  if (projects.activeId) void worktrees.refresh(projects.activeId)
+}
+
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  timer = setInterval(refresh, refreshMs)
+  window.addEventListener('focus', refresh)
+})
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  window.removeEventListener('focus', refresh)
+})
+watch(() => projects.activeId, refresh, { immediate: true })
+</script>
+
+<template>
+  <button
+    v-if="list"
+    type="button"
+    aria-label="Zweige und Kopien"
+    title="Zweige und Kopien"
+    data-testid="toggle-worktrees"
+    aria-haspopup="dialog"
+    :aria-pressed="open"
+    :aria-description="others > 0 ? `${others} weitere Kopien` : undefined"
+    @click="toggle"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 3v12" />
+      <circle cx="18" cy="6" r="3" />
+      <circle cx="6" cy="18" r="3" />
+      <path d="M18 9a9 9 0 0 1-9 9" />
+    </svg>
+    <span v-if="others > 0" class="count" data-testid="worktree-count" aria-hidden="true">
+      {{ others }}
+    </span>
+  </button>
+  <WorktreesWindow v-if="open && list" :anchor="anchor" @close="open = false" />
+</template>
+
+<style scoped>
+button {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--color-chrome);
+}
+
+button[aria-pressed='true'] {
+  background: var(--color-selection);
+  color: var(--color-accent);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  background: var(--color-waiting-mark);
+  border: 1px solid var(--color-rail);
+  border-radius: 8px;
+  color: var(--color-on-accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+</style>

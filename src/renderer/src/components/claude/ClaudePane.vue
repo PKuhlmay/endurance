@@ -1,0 +1,310 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { copiesFolderOf } from '../../../../shared/claude'
+import { isAtOrBelowPath } from '../../../../shared/files'
+import type { Project } from '../../../../shared/projects'
+import { closeTabEvent } from '../../close-tab'
+import { useClaudeStore } from '../../stores/claude'
+import TerminalView from '../terminal/TerminalView.vue'
+import NewSessionChoice from './NewSessionChoice.vue'
+import ResumeNotice from './ResumeNotice.vue'
+import SessionTabs from './SessionTabs.vue'
+
+/** The "claude" area of one project: session tabs and, per session, its terminal. */
+const props = defineProps<{
+  project: Project
+  /** Whether this project is in front. */
+  active: boolean
+}>()
+
+const claude = useClaudeStore()
+const root = useTemplateRef<HTMLElement>('root')
+const add = useTemplateRef<HTMLButtonElement>('add')
+
+const state = computed(() => claude.stateOf(props.project.id))
+const sessions = computed(() =>
+  (state.value?.tabs ?? []).flatMap(({ id, terminalId }) => {
+    const display = claude.displayOf(id)
+    return display ? [{ id, terminalId, display, active: id === state.value?.activeId }] : []
+  }),
+)
+
+/** The session in front, if it is one that could not be continued. */
+const stuck = computed(() => {
+  const tab = state.value?.tabs.find((each) => each.id === state.value?.activeId)
+  return tab?.problem ? { id: tab.id, title: tab.title, problem: tab.problem } : null
+})
+
+/** The session in front, if it works in a copy elsewhere. */
+const inCopy = computed(() => {
+  const id = state.value?.activeId
+  const copy = id ? state.value?.copies.sessions[id] : undefined
+  return id && copy ? { id, ...copy } : null
+})
+
+/** Whether the session that cannot go on had a copy of this project. */
+const lostCopy = computed(
+  () =>
+    stuck.value?.problem.kind === 'folder-gone' &&
+    isAtOrBelowPath(stuck.value.problem.folder, copiesFolderOf(props.project.root)),
+)
+
+const create = (): Promise<void> => claude.createSession(props.project.id)
+
+// --- A session in a copy of its own ---------------------------------------------------------
+
+const choosing = ref(false)
+const choice = useTemplateRef<InstanceType<typeof NewSessionChoice>>('choice')
+/** The button that opened the form, to give it the cursor back. */
+let chosenFrom: HTMLElement | null = null
+
+function chooseCopy(event: MouseEvent): void {
+  chosenFrom = event.currentTarget as HTMLElement
+  choosing.value = true
+}
+
+async function cancelCopy(): Promise<void> {
+  choosing.value = false
+  await nextTick()
+  if (chosenFrom?.isConnected) chosenFrom.focus()
+}
+
+watch(
+  () => state.value?.focusRequests,
+  async () => {
+    // Not before the next tick: a view that comes to the front is still hidden before it, also
+    // in a watcher that runs after the update, and a hidden terminal cannot take the focus.
+    await nextTick()
+    sessions.value.find((each) => each.active)?.display.focus()
+  },
+)
+
+async function close(id: string): Promise<void> {
+  if (!(await claude.close(props.project.id, id))) return
+  await nextTick()
+  // The next session has taken the cursor. Without one, it stays in the column.
+  if (sessions.value.length === 0) add.value?.focus()
+}
+
+// ⌘W while the cursor is in this column: for its session, never for a file.
+function onCloseTab(event: Event): void {
+  event.preventDefault()
+  // The form lies over the sessions, so it is what closes.
+  if (choosing.value && choice.value) {
+    choice.value.cancel()
+    return
+  }
+  const id = state.value?.activeId
+  if (id) void close(id)
+}
+onMounted(() => root.value?.addEventListener(closeTabEvent, onCloseTab))
+onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab))
+</script>
+
+<template>
+  <div ref="root" class="claude-pane" data-testid="claude-pane">
+    <div class="panel-header panel-header--bar header">
+      <span class="title">Claude</span>
+      <SessionTabs :project-id="project.id" @close="close" />
+      <!-- Never disabled: a disabled button loses the cursor, and ⌘W would then close a file. -->
+      <button
+        ref="add"
+        type="button"
+        class="add"
+        aria-label="Neue Claude-Sitzung"
+        title="Neue Claude-Sitzung im Projektordner"
+        @click="create"
+      >
+        +
+      </button>
+      <button
+        type="button"
+        class="add"
+        aria-label="Neue Sitzung in eigener Kopie"
+        title="Neue Claude-Sitzung in eigener Kopie, auf eigenem Zweig"
+        @click="chooseCopy"
+      >
+        ⑂
+      </button>
+    </div>
+
+    <NewSessionChoice
+      v-if="choosing"
+      ref="choice"
+      :project="project"
+      @created="choosing = false"
+      @cancel="cancelCopy"
+    />
+
+    <div v-if="state?.notInstalled" class="notice" role="alert">
+      <p>
+        Claude Code ist nicht installiert: Im Suchpfad deiner Shell gibt es kein Programm
+        „claude“.
+      </p>
+      <button type="button" class="action" @click="create">Erneut versuchen</button>
+    </div>
+    <p v-else-if="state?.error" class="notice notice--error" role="alert">{{ state.error }}</p>
+    <div v-if="state?.copyNotice" class="notice notice--copy" role="status" data-testid="copy-notice">
+      <p>{{ state.copyNotice }}</p>
+      <button type="button" class="action" @click="state.copyNotice = null">Verstanden</button>
+    </div>
+    <div v-if="inCopy" class="notice" :title="inCopy.folder" data-testid="session-copy">
+      <p class="copy-name">
+        Eigene Kopie „{{ inCopy.name }}“ ·
+        {{ inCopy.branch === null ? 'auf keinem Zweig' : `Zweig ${inCopy.branch}` }}
+      </p>
+      <p class="copy-hint">Editor und Terminal bleiben im Projektordner.</p>
+      <button type="button" class="action" @click="claude.openCopy(project.id, inCopy.id)">
+        Kopie als Projekt öffnen
+      </button>
+    </div>
+    <ResumeNotice
+      v-if="stuck"
+      :title="stuck.title"
+      :problem="stuck.problem"
+      :lost-copy="lostCopy"
+      @restart="claude.restart(project.id, stuck.id, $event)"
+      @close="close(stuck.id)"
+    />
+
+    <div class="body">
+      <TerminalView
+        v-for="each in sessions"
+        :key="each.terminalId"
+        :display="each.display"
+        :shown="active && each.active"
+        :data-terminal-id="each.terminalId"
+      />
+      <div v-if="sessions.length === 0 && !state?.notInstalled" class="empty">
+        <p>Noch keine Claude-Sitzung.</p>
+        <div class="empty-actions">
+          <button type="button" class="action" @click="create">Sitzung starten</button>
+          <button type="button" class="action" @click="chooseCopy">In eigener Kopie …</button>
+        </div>
+      </div>
+      <p v-if="state?.creating" class="creating" role="status">Sitzung wird angelegt …</p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.claude-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.header {
+  align-items: stretch;
+  padding: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+}
+
+button {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.add {
+  flex: none;
+  width: 34px;
+  padding: 0;
+  color: var(--color-text-secondary);
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.add:hover {
+  background: var(--color-rail);
+}
+
+.action {
+  height: 28px;
+  padding: 0 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.action:hover {
+  background: var(--color-hover);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.notice {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.notice p {
+  margin: 0 0 8px;
+}
+
+.notice--error {
+  color: var(--color-error);
+  white-space: pre-line;
+}
+
+.notice--copy p {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.copy-name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.copy-hint {
+  color: var(--color-text-muted);
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.empty {
+  padding: 8px 14px;
+}
+
+.empty p {
+  margin: 0 0 8px;
+  color: var(--color-text-muted);
+}
+
+.creating {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  margin: 0;
+  padding: 6px 14px;
+  color: var(--color-text-muted);
+}
+</style>

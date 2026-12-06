@@ -1,0 +1,108 @@
+// The second half of `pnpm build`: turns out/ into dist/…/Endurance.app, for this Mac only. No
+// developer signature, no notarization, no updates.
+import { flipFuses, FuseV1Options, FuseVersion } from '@electron/fuses'
+import { packager } from '@electron/packager'
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { builtApp, bundleId, bundleName, outputFolder } from './app-bundle.mts'
+import { createIcns } from './icon.mts'
+import {
+  copyLanguageServers,
+  languageServerPackages,
+  verifyPackagedLanguageServers,
+} from './language-servers.mts'
+import { copyNodePty } from './node-pty.mts'
+import { signNodePty, verifyPackagedPty } from './packaged-pty.mts'
+
+interface Manifest {
+  name: string
+  productName: string
+  version: string
+  main: string
+  dependencies: Record<string, string>
+  devDependencies: { electron: string }
+}
+
+const root = resolve(import.meta.dirname, '..')
+const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Manifest
+const workFolder = join(outputFolder, 'work')
+rmSync(workFolder, { recursive: true, force: true })
+
+// All that goes into the app: the built files, what Electron reads from package.json, node-pty
+// and the language servers. Vite has bundled every other npm package the code uses. node-pty is
+// native code and stays a package, and the servers are programs that load their own packages:
+// a new one that main or preload import has to be added here as well.
+const appFolder = join(workFolder, 'app')
+mkdirSync(appFolder, { recursive: true })
+cpSync(join(root, 'out'), join(appFolder, 'out'), { recursive: true })
+const { name, productName, version, main } = manifest
+const nodePty = realpathSync(join(root, 'node_modules', 'node-pty'))
+copyNodePty(nodePty, join(appFolder, 'node_modules', 'node-pty'))
+copyLanguageServers(root, join(appFolder, 'node_modules'))
+const dependencies = Object.fromEntries(
+  ['node-pty', ...languageServerPackages].map((each) => [each, manifest.dependencies[each] ?? '']),
+)
+writeFileSync(
+  join(appFolder, 'package.json'),
+  // `productName` names the data folder, not the bundle (see src/main/user-data.ts).
+  JSON.stringify({ name, productName, version, main, dependencies }, null, 2),
+)
+
+const icon = join(workFolder, `${bundleName}.icns`)
+createIcns(join(root, 'resources', 'icon.svg'), icon, workFolder)
+
+// Packager warns that there is no ".icon" next to it: the newer Icon Composer format, not used.
+await packager({
+  dir: appFolder,
+  out: outputFolder,
+  name: bundleName,
+  appBundleId: bundleId,
+  appVersion: version,
+  appCategoryType: 'public.app-category.developer-tools',
+  electronVersion: manifest.devDependencies.electron,
+  platform: 'darwin',
+  arch: 'arm64',
+  icon,
+  // A program cannot be started from inside of the archive: node-pty starts its helper, and
+  // Node runs the language servers from files. Everything in node_modules is one of them.
+  asar: { unpack: '**/node_modules/**' },
+  prune: false,
+  overwrite: true,
+})
+
+// The licenses that go with a copy of the app: ours, and the ones of Electron and Chromium, which
+// the packager leaves next to the bundle instead of in it. The texts of the npm packages are in
+// the renderer's `licenses/THIRD-PARTY-NOTICES.txt` (`pnpm notices`).
+const licenseFolder = join(builtApp, 'Contents', 'Resources', 'licenses')
+mkdirSync(licenseFolder, { recursive: true })
+const packagerOutput = join(outputFolder, `${bundleName}-darwin-arm64`)
+cpSync(join(root, 'LICENSE'), join(licenseFolder, 'Endurance-LICENSE.txt'))
+cpSync(join(packagerOutput, 'LICENSE'), join(licenseFolder, 'Electron-LICENSE.txt'))
+cpSync(join(packagerOutput, 'LICENSES.chromium.html'), join(licenseFolder, 'Chromium-LICENSES.html'))
+
+// Switches off what only tools need, so that the installed app cannot be made to run other code
+// through its environment, its arguments or changed files. The one exception is running as Node:
+// the language servers are scripts that the app binary runs that way, and so is the tsserver
+// that vtsls starts. Without it, each of them would open another window of the app.
+await flipFuses(builtApp, {
+  version: FuseVersion.V1,
+  [FuseV1Options.RunAsNode]: true,
+  [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+  [FuseV1Options.EnableNodeCliInspectArguments]: false,
+  [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+  [FuseV1Options.OnlyLoadAppFromAsar]: true,
+})
+
+// Ad-hoc, and after everything that changes the bundle: Apple Silicon starts nothing whose
+// signature does not fit. node-pty's binaries come first: the bundle's signature seals them.
+signNodePty(builtApp)
+execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', builtApp], {
+  stdio: 'inherit',
+})
+execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', builtApp], { stdio: 'inherit' })
+verifyPackagedPty(builtApp)
+verifyPackagedLanguageServers(builtApp, join(builtApp, 'Contents/MacOS', bundleName))
+
+rmSync(workFolder, { recursive: true })
+console.log(`\nFertig: ${builtApp}`)

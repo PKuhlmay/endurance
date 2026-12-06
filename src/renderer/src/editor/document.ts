@@ -1,0 +1,123 @@
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  isolateHistory,
+} from '@codemirror/commands'
+import { bracketMatching, indentOnInput, indentUnit } from '@codemirror/language'
+import { diff } from '@codemirror/merge'
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
+import { Compartment, EditorState, Text, type TransactionSpec } from '@codemirror/state'
+import {
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+  rectangularSelection,
+} from '@codemirror/view'
+import type { FileText, LineEnding } from '../../../shared/editor'
+import { germanPhrases } from './german'
+import { gitBlame } from './git-blame'
+import { gitLineMarkers } from './git-lines'
+import { languageSupport } from './language'
+import { detectIndent, languageOf } from './languages'
+import { completionList } from './lsp/completion'
+import { packageScripts } from './package-scripts'
+import { werkbankTheme } from './theme'
+
+/** The CodeMirror state of one file. */
+
+/**
+ * Normally every kind of line break separates lines, also in pasted text. A file that mixes
+ * them is only split at "\n", so that each "\r" stays where it is.
+ */
+const separator = new Compartment()
+const separatorFor = (eol: LineEnding) =>
+  eol === 'mixed' ? EditorState.lineSeparator.of('\n') : []
+
+/** What depends on the name of the file, which a rename changes. */
+const byName = new Compartment()
+const namedBy = (path: string) => [
+  languageOf(path).extension(),
+  path.slice(path.lastIndexOf('/') + 1) === 'package.json' ? packageScripts : [],
+  EditorView.contentAttributes.of({
+    'aria-label': path.slice(path.lastIndexOf('/') + 1),
+    spellcheck: 'false',
+  }),
+]
+
+/** For a file that has a new path. Text, cursor and history stay, so does the indentation. */
+export const renameDocument = (path: string): TransactionSpec => ({
+  effects: byName.reconfigure(namedBy(path)),
+})
+
+/** The text of a file as CodeMirror holds it. */
+export const documentOf = ({ text }: FileText): Text => Text.of(text.split('\n'))
+
+export function createEditorState(path: string, file: FileText): EditorState {
+  const language = languageOf(path)
+  return EditorState.create({
+    doc: documentOf(file),
+    extensions: [
+      separator.of(separatorFor(file.eol)),
+      lineNumbers(),
+      highlightActiveLineGutter(),
+      highlightSpecialChars(),
+      history(),
+      drawSelection(),
+      dropCursor(),
+      EditorState.allowMultipleSelections.of(true),
+      indentOnInput(),
+      bracketMatching(),
+      closeBrackets(),
+      rectangularSelection(),
+      crosshairCursor(),
+      highlightActiveLine(),
+      highlightSelectionMatches(),
+      search({ top: true }),
+      EditorState.phrases.of(germanPhrases),
+      indentUnit.of(detectIndent(file.text, language.indent)),
+      EditorState.tabSize.of(4),
+      keymap.of([
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        ...searchKeymap,
+        ...historyKeymap,
+        indentWithTab,
+      ]),
+      byName.of(namedBy(path)),
+      languageSupport.of([]),
+      completionList,
+      gitLineMarkers,
+      gitBlame,
+      werkbankTheme,
+    ],
+  })
+}
+
+/**
+ * Turns the document into what the file holds now. Only what differs is replaced, so the cursor
+ * and the places in the history keep their spots where possible. It is one step of its own in
+ * the history: undo brings the text from before back.
+ */
+export function replaceDocument(state: EditorState, file: FileText): TransactionSpec {
+  const before = state.doc.toString()
+  const changes = diff(before, file.text, { scanLimit: 1000, timeout: 200 }).map((change) => ({
+    from: change.fromA,
+    to: change.toA,
+    // As lines, so that no line separator gets a say in how the text is split.
+    insert: Text.of(file.text.slice(change.fromB, change.toB).split('\n')),
+  }))
+  return {
+    changes,
+    effects: separator.reconfigure(separatorFor(file.eol)),
+    annotations: isolateHistory.of('full'),
+  }
+}

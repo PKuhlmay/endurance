@@ -1,0 +1,226 @@
+/**
+ * What the Python server (pyright) needs from the app: the interpreter of the project's virtual
+ * environment, handed over as settings. pyright asks that interpreter where the installed
+ * packages are; without one it asks the `python` on the PATH, which knows none of them.
+ */
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { isAbsolute, join, resolve } from 'node:path'
+import { fileChangeType, type ForwarderOptions } from './scss'
+
+type Json = Record<string, unknown>
+
+export type InterpreterSource = 'settings' | 'venv' | 'poetry'
+
+export interface PythonInterpreter {
+  /** The executable. For a virtual environment this is the one inside of it, not its target. */
+  path: string
+  source: InterpreterSource
+}
+
+export interface DetectionOptions {
+  /** The user's home folder. */
+  home?: string
+  /** The folders in which Poetry keeps the environments that it makes outside of the project. */
+  poetryCaches?: readonly string[]
+}
+
+/** Folders of a project that can be a virtual environment, in the order they are tried. */
+export const environmentFolders: readonly string[] = ['.venv', 'venv', 'env', '.env']
+
+/** The settings of the Python extension of VS Code, newest name first. */
+const interpreterSettings: readonly string[] = ['python.defaultInterpreterPath', 'python.pythonPath']
+
+const isFile = (path: string): boolean => {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The text of a JSON file with comments and trailing commas, as `settings.json` usually is, as
+ * plain JSON. It only has to be right for such a file: a `//` inside of a string stays.
+ */
+function stripJsonComments(text: string): string {
+  let result = ''
+  for (let index = 0; index < text.length; index++) {
+    const char = text.charAt(index)
+    const next = text.charAt(index + 1)
+    if (char === '"') {
+      let end = index + 1
+      while (end < text.length && text.charAt(end) !== '"') end += text.charAt(end) === '\\' ? 2 : 1
+      result += text.slice(index, end + 1)
+      index = end
+    } else if (char === '/' && next === '/') {
+      while (index < text.length && text.charAt(index) !== '\n') index++
+      result += '\n'
+    } else if (char === '/' && next === '*') {
+      const end = text.indexOf('*/', index + 2)
+      index = end < 0 ? text.length : end + 1
+    } else {
+      result += char
+    }
+  }
+  return result.replace(/,(\s*[}\]])/g, '$1')
+}
+
+/** The interpreter named in `.vscode/settings.json`, if it names a file that is there. */
+function fromEditorSettings(projectRoot: string, home: string): string | null {
+  let settings: unknown
+  try {
+    settings = JSON.parse(
+      stripJsonComments(readFileSync(join(projectRoot, '.vscode', 'settings.json'), 'utf8')),
+    )
+  } catch {
+    return null
+  }
+  if (typeof settings !== 'object' || settings === null) return null
+  for (const key of interpreterSettings) {
+    const value = (settings as Json)[key]
+    // A bare program name ("python3") is what pyright takes without being told anyway.
+    if (typeof value !== 'string' || !/[\\/]/.test(value) && !value.startsWith('~')) continue
+    const expanded = value
+      .replaceAll('${workspaceFolder}', projectRoot)
+      .replace(/^~(?=\/|$)/, home)
+    const path = isAbsolute(expanded) ? expanded : resolve(projectRoot, expanded)
+    if (isFile(path)) return path
+  }
+  return null
+}
+
+/** The interpreter of the first folder of the project that is a virtual environment. */
+function fromEnvironmentFolder(projectRoot: string): string | null {
+  for (const folder of environmentFolders) {
+    for (const name of ['python', 'python3']) {
+      const path = join(projectRoot, folder, 'bin', name)
+      if (existsSync(path)) return path
+    }
+  }
+  return null
+}
+
+/** The `name` of a section of a TOML file, which is all that is needed of it here. */
+function tomlName(text: string, section: string): string | null {
+  const start = text.search(new RegExp(`^\\[${section.replace('.', '\\.')}\\]\\s*$`, 'm'))
+  if (start < 0) return null
+  const rest = text.slice(start).split('\n').slice(1)
+  for (const line of rest) {
+    if (line.trimStart().startsWith('[')) return null
+    const match = /^\s*name\s*=\s*["']([^"']+)["']/.exec(line)
+    if (match) return match[1] ?? null
+  }
+  return null
+}
+
+/**
+ * Poetry keeps the environment of a project outside of it, as `<name>-<hash>-py<version>`: the
+ * name in lower case with a few characters replaced (at most 42), the first 8 characters of the
+ * URL-safe base64 of the SHA-256 of the real path of the project. A project with several Python
+ * versions has several; the highest wins.
+ */
+function fromPoetry(projectRoot: string, caches: readonly string[]): string | null {
+  let manifest: string
+  let real: string
+  try {
+    manifest = readFileSync(join(projectRoot, 'pyproject.toml'), 'utf8')
+    real = realpathSync(projectRoot)
+  } catch {
+    return null
+  }
+  const name = tomlName(manifest, 'tool.poetry') ?? tomlName(manifest, 'project')
+  if (name === null) return null
+  const sanitized = name.toLowerCase().replace(/[ $`!*@"\\\r\n\t]/g, '_').slice(0, 42)
+  const hash = createHash('sha256').update(real).digest('base64url').slice(0, 8)
+  const prefix = `${sanitized}-${hash}-py`
+  for (const cache of caches) {
+    let entries: string[]
+    try {
+      entries = readdirSync(cache)
+    } catch {
+      continue
+    }
+    const versions = entries
+      .filter((entry) => entry.startsWith(prefix))
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+    for (const entry of versions) {
+      const path = join(cache, entry, 'bin', 'python')
+      if (existsSync(path)) return path
+    }
+  }
+  return null
+}
+
+/**
+ * The interpreter that the project means, from what it says itself: the editor settings of the
+ * project first, then an environment folder in it (what `python -m venv`, `virtualenv` and uv
+ * make, and Poetry with `virtualenvs.in-project`), then Poetry's own cache. A `venv` in
+ * `pyrightconfig.json` or `pyproject.toml` is pyright's to read; it goes before what is found here.
+ */
+export function findInterpreter(
+  projectRoot: string,
+  options: DetectionOptions = {},
+): PythonInterpreter | null {
+  const home = options.home ?? homedir()
+  const caches = options.poetryCaches ?? [
+    join(home, 'Library', 'Caches', 'pypoetry', 'virtualenvs'),
+    join(home, '.cache', 'pypoetry', 'virtualenvs'),
+  ]
+  const settings = fromEditorSettings(projectRoot, home)
+  if (settings !== null) return { path: settings, source: 'settings' }
+  const venv = fromEnvironmentFolder(projectRoot)
+  if (venv !== null) return { path: venv, source: 'venv' }
+  const poetry = fromPoetry(projectRoot, caches)
+  if (poetry !== null) return { path: poetry, source: 'poetry' }
+  return null
+}
+
+/**
+ * Whether a change to this path (relative to the project) can matter to pyright: a Python file
+ * or stub that is not in an environment, a cache or a hidden folder (`.venv`, `.git`, `.tox`),
+ * which pyright leaves out of the project as well. Packages that get installed are not watched.
+ */
+export function isPythonPath(relative: string): boolean {
+  if (!/\.pyi?$/i.test(relative)) return false
+  return !relative
+    .split('/')
+    .slice(0, -1)
+    .some((part) => part.startsWith('.') || ignoredFolders.has(part))
+}
+
+const ignoredFolders: ReadonlySet<string> = new Set(['node_modules', '__pycache__', 'site-packages'])
+
+/**
+ * pyright watches no files (the UI's client does not offer to), so what the file tree's watcher
+ * sees is sent to it (`createWatchedFilesForwarder`). Found with 1.1.414 and a real project
+ * (`tests/unit/language-pyright.test.ts`): "changed" does not make it find a new module, while
+ * "created" makes it read a file again, whether the file is new or not. A file that the editor
+ * has open stays as the editor has it.
+ */
+export const pythonWatchOptions: Pick<ForwarderOptions, 'matches' | 'closedFileChanges'> = {
+  matches: isPythonPath,
+  closedFileChanges: (uri) => [{ uri, type: fileChangeType.created }],
+}
+
+/**
+ * What pyright asks for with `workspace/configuration`: `python` (which interpreter) and
+ * `python.analysis`, and `pyright`, which it wants as an object too. Without `pythonPath` it
+ * asks the `python` on the PATH.
+ */
+export function pyrightSettings(projectRoot: string, options: DetectionOptions = {}): Json {
+  const interpreter = findInterpreter(projectRoot, options)
+  return {
+    python: {
+      ...(interpreter ? { pythonPath: interpreter.path } : {}),
+      analysis: {
+        // Like the other servers: what is open is checked, not every file of the project.
+        diagnosticMode: 'openFilesOnly',
+        autoSearchPaths: true,
+        useLibraryCodeForTypes: true,
+      },
+    },
+    pyright: {},
+  }
+}

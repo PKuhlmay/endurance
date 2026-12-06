@@ -1,0 +1,96 @@
+/**
+ * IDE-85: "Zu .gitignore hinzufügen" for the file tree and the list of changes. Which paths
+ * qualify comes from the status; the main process checks it again before it writes.
+ */
+import { defineStore } from 'pinia'
+import { computed, toRaw, type ComputedRef } from 'vue'
+import { childPath } from '../../../shared/files'
+import type { GitIgnoreResult } from '../../../shared/git-ignore'
+import { nameOf } from '../git/change-text'
+import { isIgnoredPath } from '../git/ignored'
+import { useEditorStore } from './editor'
+import { useGitStore } from './git'
+import { useGitMarkersStore } from './git-markers'
+import { createProjectStates } from './project-state'
+import { useProjectsStore } from './projects'
+
+type Refused = Extract<GitIgnoreResult, { ok: false }>
+
+/** Git writes composed names; the file tree has what is on disk. */
+const keyOf = (path: string): string => path.normalize('NFC')
+
+function refusal(result: Refused, name: string): string {
+  switch (result.reason) {
+    case 'not-untracked':
+      return `„${name}“ lässt sich nicht eintragen: Git verfolgt es oder ignoriert es schon.`
+    case 'unusable-name':
+      return `„${name}“ enthält einen Zeilenumbruch und lässt sich nicht in die .gitignore eintragen.`
+    case 'failed': {
+      const detail = result.detail ? `\n${result.detail}` : ''
+      return `Die .gitignore konnte nicht geändert werden.${detail}`
+    }
+  }
+}
+
+export const useGitIgnoreStore = defineStore('git-ignore', () => {
+  const git = useGitStore()
+  const markers = useGitMarkersStore()
+  const editor = useEditorStore()
+  const projects = useProjectsStore()
+
+  /** What git neither tracks nor ignores in a project, built once per status. */
+  const untrackedStates = createProjectStates(
+    (project): ComputedRef<ReadonlySet<string>> =>
+      computed(() => {
+        const status = git.stateOf(project.id)?.status
+        return status?.kind === 'repository'
+          ? new Set(toRaw(status).untracked.map(keyOf))
+          : new Set<string>()
+      }),
+  )
+
+  /**
+   * Whether the file or folder can go into `.gitignore`: git does not track it (a folder: nothing
+   * in it) and does not ignore it yet.
+   */
+  function canIgnore(projectId: string, path: string): boolean {
+    const untracked = untrackedStates.of(projectId)?.value
+    if (untracked === undefined || !isIgnoredPath(untracked, keyOf(path))) return false
+    return !markers.isIgnored(projectId, path)
+  }
+
+  /**
+   * Appends the path to the `.gitignore` of its repository. A buffer of that file with unsaved
+   * text stops it: the text is not on disk, so the line would not be where the user looks.
+   * Says why in the notice of the changes area if it does not happen. Resolves to whether the
+   * file was written.
+   */
+  async function add(projectId: string, path: string): Promise<boolean> {
+    const state = git.stateOf(projectId)
+    const project = projects.find(projectId)
+    if (!state || !project) return false
+    state.error = null
+    const name = nameOf(path)
+
+    // The one in the project's folder: a repository above it is out of the editor's reach.
+    if ((await editor.unsavedFiles(projectId)).includes(childPath(project.root, '.gitignore'))) {
+      state.error = `In der .gitignore stehen ungespeicherte Änderungen. „${name}“ wurde nicht eingetragen. Speichere die Datei zuerst.`
+      return false
+    }
+
+    let result: GitIgnoreResult
+    try {
+      result = await window.endurance.git.addToGitignore(projectId, path)
+    } catch (cause) {
+      console.error(cause)
+      result = { ok: false, reason: 'failed', detail: null }
+    }
+    if (git.stateOf(projectId) !== state) return false
+    if (!result.ok) state.error = refusal(result, name)
+    else if (!result.added) state.error = `„${name}“ steht schon in der .gitignore.`
+    await git.refresh(projectId)
+    return result.ok && result.added
+  }
+
+  return { canIgnore, add }
+})
