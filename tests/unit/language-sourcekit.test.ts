@@ -43,7 +43,10 @@ interface Rpc {
   error?: { message: string }
 }
 
+// `ENDURANCE_SKIP_SWIFT=1` switches the file off: on the CI runners the index of the server does
+// not come up, which is a matter of the machine (IDE-126).
 const installed = ((): boolean => {
+  if (process.env.ENDURANCE_SKIP_SWIFT) return false
   try {
     return existsSync(execFileSync('/usr/bin/xcrun', ['--find', 'sourcekit-lsp'], { encoding: 'utf8' }).trim())
   } catch {

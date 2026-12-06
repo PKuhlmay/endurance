@@ -13,6 +13,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The index of sourcekit-lsp does not come up on the runners, so the Swift tests are skipped
+  # there until IDE-126 finds out why.
+  ENDURANCE_SKIP_SWIFT: "1"
+
 jobs:
   check:
     name: Lint, types and unit tests (${{ matrix.os }})

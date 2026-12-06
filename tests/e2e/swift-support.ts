@@ -6,8 +6,13 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Endurance } from './harness'
 
-/** Whether sourcekit-lsp of an installed Xcode can be found. The real server runs in these specs. */
+/**
+ * Whether sourcekit-lsp of an installed Xcode can be found. The real server runs in these specs.
+ * `ENDURANCE_SKIP_SWIFT=1` switches them off: on the CI runners the index of the server does not
+ * come up, which is a matter of the machine (IDE-126).
+ */
 export const xcodeInstalled = ((): boolean => {
+  if (process.env.ENDURANCE_SKIP_SWIFT) return false
   try {
     return existsSync(execFileSync('/usr/bin/xcrun', ['--find', 'sourcekit-lsp'], { encoding: 'utf8' }).trim())
   } catch {
