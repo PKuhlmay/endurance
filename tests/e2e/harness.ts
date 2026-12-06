@@ -120,7 +120,7 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
   launchVariables: [{}, { option: true }],
   ownHome: [false, { option: true }],
 
-  endurance: async ({ zshrc, launchVariables, ownHome }, use) => {
+  endurance: async ({ zshrc, launchVariables, ownHome }, use, testInfo) => {
     const tempDir = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-e2e-')))
     const userData = join(tempDir, 'user-data')
     // The app asks a login shell for the environment. An empty ZDOTDIR keeps the real user
@@ -139,6 +139,10 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
       })
       app = launched.app
       const { page } = launched
+      // In CI a failed test is run once more, and that run is traced (the report keeps the trace).
+      if (testInfo.retry > 0) {
+        await app.context().tracing.start({ screenshots: true, snapshots: true })
+      }
       const errors: string[] = []
       page.on('pageerror', (error) => errors.push(error.message))
       page.on('console', (message) => {
@@ -180,6 +184,13 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
         openProjects,
       })
     } finally {
+      if (app && testInfo.retry > 0) {
+        const failed = testInfo.status !== testInfo.expectedStatus
+        await app
+          .context()
+          .tracing.stop(failed ? { path: testInfo.outputPath('trace.zip') } : undefined)
+          .catch(() => undefined)
+      }
       await app?.close()
       rmSync(tempDir, { recursive: true, force: true })
     }
