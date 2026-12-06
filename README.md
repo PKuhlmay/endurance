@@ -1,5 +1,7 @@
 # Endurance
 
+[![CI](https://github.com/PKuhlmay/endurance/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PKuhlmay/endurance/actions/workflows/ci.yml)
+
 A lean IDE built on Electron: several projects as tabs in one window, a code editor that
 understands the code, Claude Code with several sessions per project, a terminal and everyday git.
 
