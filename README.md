@@ -28,7 +28,14 @@ understands the code, Claude Code with several sessions per project, a terminal 
 Today only on **macOS with Apple Silicon**. Linux and Windows are planned. The interface is in
 German; an English one is planned as well.
 
-## Build and install
+## Install
+
+Download `Endurance-<version>-arm64.dmg` from the [Releases](https://github.com/PKuhlmay/endurance/releases)
+page, open it and drag Endurance onto the Applications folder. The app is signed with a Developer
+ID and notarized by Apple, so it opens without a warning. The `SHA256SUMS.txt` next to it lets you
+check the download. How a release is made: [docs/release.md](docs/release.md).
+
+## Build it yourself
 
 You need Node 24 or newer, pnpm 12, git, [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`
 in the `PATH`) and, for the Claude sessions, [Claude Code](https://claude.com/claude-code).
