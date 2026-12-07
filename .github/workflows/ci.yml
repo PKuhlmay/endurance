@@ -33,8 +33,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One entry now; the Linux and Windows stages add a line each.
-        os: [macos-15]
+        # The Windows stage adds one more.
+        os: [macos-15, ubuntu-24.04]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The version of pnpm comes from "packageManager" in package.json.
@@ -45,8 +45,15 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       # Quick open and the project search run the installed ripgrep.
-      - run: brew install ripgrep
-      # Also downloads the Electron binary and prepares node-pty (postinstall).
+      - name: Install ripgrep (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        run: brew install ripgrep
+      # The terminal tests start zsh, which Ubuntu does not bring along.
+      - name: Install ripgrep and zsh (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        run: sudo apt-get update && sudo apt-get install -y ripgrep zsh
+      # Also downloads the Electron binary and prepares node-pty (postinstall); on Linux it
+      # compiles node-pty, with the compiler the runner has.
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
