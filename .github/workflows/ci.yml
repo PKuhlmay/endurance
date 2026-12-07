@@ -81,6 +81,10 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: brew install ripgrep
+      # The app starts the login shell of the user, and the tests are written for zsh, the shell
+      # of every Mac user; the runner's account has bash.
+      - name: Make zsh the login shell of the runner
+        run: sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
       - run: pnpm install --frozen-lockfile
       # Builds into out/ and runs Playwright against it. A test that fails is run once more, with
       # a trace; one that only passes the second time shows as flaky in the report.
