@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { builtApp, bundleId, bundleName, outputFolder, readBundleId } from './app-bundle.mts'
 import { appleSettings } from './apple-settings.mts'
 import { notarize, signImage } from './apple-signing.mts'
+import { releaseAssetName } from './release-assets.mts'
 
 const root = resolve(import.meta.dirname, '..')
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
@@ -16,7 +17,10 @@ const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 }
 
 const volumeName = `${bundleName} ${version}`
-const image = join(outputFolder, `${bundleName}-${version}-arm64.dmg`)
+const image = join(
+  outputFolder,
+  releaseAssetName({ version, platform: 'darwin', arch: 'arm64', extension: 'dmg' }),
+)
 
 /** The version in the Info.plist of the app that was built: it has to be the one of the name. */
 function builtVersion(app: string): string {

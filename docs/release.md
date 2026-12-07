@@ -2,16 +2,22 @@
 
 Pushing a tag `v<version>` runs `.github/workflows/release.yml`: it builds the app on a macOS
 runner, signs it with a Developer ID certificate, notarizes the app and the disk image, and leaves
-`Endurance-<version>-arm64.dmg` and `SHA256SUMS.txt` in a **draft** release. Nothing is published
+`Endurance_<version>_macOS-arm64.dmg` and `SHA256SUMS.txt` in a **draft** release, with the text of
+the version from `CHANGELOG.md` as the release notes. Nothing is published
 until someone looks at the draft and presses "Publish release". The checks of the code itself are
 the job of `ci.yml`.
 
 ## Making a release
 
-1. Set `version` in `package.json` and merge it into `main` once CI is green.
+1. Set `version` in `package.json` and add a section `## <version> - <date>` to `CHANGELOG.md`,
+   with `### English` and `### Deutsch` underneath. Merge it into `main` once CI is green.
 2. Tag that commit and push the tag: `git tag v1.5.0 && git push origin v1.5.0`.
-3. The workflow stops at once if the tag and `package.json` disagree or a secret is missing.
-4. Open the draft under Releases, check the files, edit the notes and publish.
+3. The workflow stops at once if the tag and `package.json` disagree, the changelog has no section
+   for the version, or a secret is missing.
+4. Open the draft under Releases, check the files and the text, and publish.
+
+The files are named `Endurance_<version>_<system>-<arch>[-<kind>].<extension>`, with the system
+spelled `macOS`, `Linux` or `Windows` (`scripts/release-assets.mts`).
 
 A tag with a hyphen in the version (`v1.5.0-rc.1`) makes a prerelease.
 

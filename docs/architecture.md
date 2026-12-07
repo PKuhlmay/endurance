@@ -3042,7 +3042,8 @@ can be erased and import each other with the `.mts` extension.
   first and then swaps by renaming.
 
 - **Release:** `pnpm release` is `pnpm build` and then `scripts/make-installer.mts`, which puts
-  the app in `dist/Endurance-<version>-arm64.dmg` (`hdiutil`, volume "Endurance <version>", the
+  the app in `dist/Endurance_<version>_macOS-arm64.dmg` (name from `scripts/release-assets.mts`, the same scheme
+  for every system: `Endurance_<version>_<macOS|Linux|Windows>-<arch>[-<kind>].<ext>`; `hdiutil`, volume "Endurance <version>", the
   app and a link to `/Applications` to drag it to). The version is the one of `package.json`;
   the script refuses an app of another version. It then verifies the image, mounts it read-only
   and checks that the app in it has our identifier, that version and a valid signature. Local

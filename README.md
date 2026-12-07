@@ -30,7 +30,7 @@ German; an English one is planned as well.
 
 ## Install
 
-Download `Endurance-<version>-arm64.dmg` from the [Releases](https://github.com/PKuhlmay/endurance/releases)
+Download `Endurance_<version>_macOS-arm64.dmg` from the [Releases](https://github.com/PKuhlmay/endurance/releases)
 page, open it and drag Endurance onto the Applications folder. The app is signed with a Developer
 ID and notarized by Apple, so it opens without a warning. The `SHA256SUMS.txt` next to it lets you
 check the download. How a release is made: [docs/release.md](docs/release.md).
@@ -44,7 +44,7 @@ in the `PATH`) and, for the Claude sessions, [Claude Code](https://claude.com/cl
 pnpm install       # also downloads the Electron binary
 pnpm build         # builds dist/Endurance-darwin-arm64/Endurance.app
 pnpm install:app   # copies it to /Applications/Endurance.app
-pnpm release       # pnpm build, then the installer dist/Endurance-<version>-arm64.dmg
+pnpm release       # pnpm build, then the installer dist/Endurance_<version>_macOS-arm64.dmg
 ```
 
 There is no auto-update. To update, get the new source, quit Endurance (⌘Q) and run the same
