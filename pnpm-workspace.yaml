@@ -9,3 +9,5 @@ packages:
 # the install until every dependency with a build script is decided here.
 allowBuilds:
   node-pty: true
+  # Pulled in by electron-builder for Squirrel.Windows installers, which we do not build.
+  electron-winstaller: false

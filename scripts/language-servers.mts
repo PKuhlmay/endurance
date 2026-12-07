@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { resourcesOf } from './app-bundle.mts'
 
 /** What the main process names. Their own dependencies come along (`installPlan`). */
 export const languageServerPackages = [
@@ -108,7 +109,7 @@ export function copyLanguageServers(root: string, nodeModules: string): Placemen
 
 /** Where the packaged app has its servers: outside of the archive, which Node cannot read. */
 export const unpackedModules = (bundle: string): string =>
-  join(bundle, 'Contents/Resources/app.asar.unpacked/node_modules')
+  join(resourcesOf(bundle), 'app.asar.unpacked/node_modules')
 
 /**
  * Throws unless the packaged app can start vtsls, the Vue server, some-sass-language-server and pyright:

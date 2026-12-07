@@ -18,8 +18,11 @@ if (!found.startsWith(join(resources, 'app.asar'))) {
 }
 
 const { spawn } = fromMain('node-pty') as typeof NodePty
-// zsh without any startup file.
-const shell = spawn('/bin/zsh', ['-f', '-c', 'test -t 1 && echo "on-a-terminal-$((6*7))"'], {
+// zsh without any startup file on a Mac; elsewhere the plain shell, which every system has.
+const command = 'test -t 1 && echo "on-a-terminal-$((6*7))"'
+const [program, args] =
+  process.platform === 'darwin' ? ['/bin/zsh', ['-f', '-c', command]] : ['/bin/sh', ['-c', command]]
+const shell = spawn(program as string, args as string[], {
   name: 'xterm-256color',
   cwd: '/',
   env: { PATH: '/usr/bin:/bin' },

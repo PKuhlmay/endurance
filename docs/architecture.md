@@ -3112,6 +3112,24 @@ can be erased and import each other with the `.mts` extension.
 Not checked by any of this: that a shell starts in the app that was installed to
 `/Applications` and opened from Finder.
 
+### Linux (IDE-115)
+
+The same two commands on Linux make `dist/Endurance-linux-<arch>/` and from it
+`dist/Endurance_<version>_Linux-<arch>.AppImage`. Nothing is built across: each system builds for
+itself (`buildPlatform` and `buildArch` in `scripts/app-bundle.mts`).
+
+- **Packaging** is the same script. It differs in the icon (a PNG, rendered by `@resvg/resvg-js`),
+  has nothing to sign, and the packaged shell check uses `/bin/sh`.
+- **node-pty** has no Linux prebuild, so its install script compiles it (`allowBuilds` in
+  `pnpm-workspace.yaml`): a Linux build machine needs a C++ compiler and Python.
+- **AppImage:** `scripts/make-appimage.mts` gives the finished folder to electron-builder
+  (`prepackaged`), which only packs it. `pnpm release` picks the script by system
+  (`scripts/release.mts`). `pnpm install:app` is for a Mac only and says so.
+- Checked in a Debian container (arm64) with a virtual screen: the AppImage starts and keeps
+  running (`--appimage-extract-and-run`, there is no FUSE in a container). Not checked: a real
+  desktop, FUSE mounting, and the Chromium sandbox on Ubuntu 24.04, where AppArmor restricts
+  unprivileged user namespaces.
+
 ## TypeScript
 
 | Config | Covers | Types |

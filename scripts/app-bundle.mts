@@ -13,7 +13,23 @@ export const earlierBundleIds = ['local.endurance-ide.app']
 
 /** Where `pnpm build` leaves the app. */
 export const outputFolder = resolve(import.meta.dirname, '../dist')
-export const builtApp = join(outputFolder, `${bundleName}-darwin-arm64`, `${bundleName}.app`)
+
+/** The system and architecture the app is built on, and for: nothing is built across. */
+export const buildPlatform = process.platform
+export const buildArch = process.arch
+
+/** What @electron/packager makes: a folder with the app, `Endurance.app` inside of it on a Mac. */
+export const packagerFolder = join(outputFolder, `${bundleName}-${buildPlatform}-${buildArch}`)
+export const builtApp =
+  buildPlatform === 'darwin' ? join(packagerFolder, `${bundleName}.app`) : packagerFolder
+
+/** The folder with `app.asar`, the unpacked modules and the licenses. */
+export const resourcesOf = (app: string): string =>
+  buildPlatform === 'darwin' ? join(app, 'Contents', 'Resources') : join(app, 'resources')
+
+/** The binary that starts the app, also the one that runs the language servers as Node. */
+export const executableOf = (app: string): string =>
+  buildPlatform === 'darwin' ? join(app, 'Contents', 'MacOS', bundleName) : join(app, bundleName)
 
 /** The identifier in the Info.plist of a bundle, or null if there is none to read. */
 export function readBundleId(bundle: string): string | null {

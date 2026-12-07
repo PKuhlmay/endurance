@@ -1,6 +1,8 @@
-// Renders an SVG into an .icns file with the tools that come with macOS.
+// Renders the SVG of the icon: into an .icns file with the tools that come with macOS, and into a
+// PNG with resvg, which every other system uses.
+import { Resvg } from '@resvg/resvg-js'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** The sizes iconutil expects, in points; each also in double resolution. */
@@ -24,4 +26,10 @@ export function createIcns(svg: string, icns: string, workFolder: string): void 
   }
   execFileSync('/usr/bin/iconutil', ['-c', 'icns', iconset, '-o', icns])
   rmSync(iconset, { recursive: true })
+}
+
+/** The icon as a square PNG, `pixels` wide. Linux wants one of at least 512. */
+export function createPng(svg: string, png: string, pixels: number): void {
+  const image = new Resvg(readFileSync(svg), { fitTo: { mode: 'width', value: pixels } })
+  writeFileSync(png, image.render().asPng())
 }

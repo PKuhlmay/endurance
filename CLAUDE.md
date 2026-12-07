@@ -29,7 +29,7 @@ pnpm only. `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` must b
 | `pnpm dev` | App with hot reload |
 | `pnpm dev:own` | Like `pnpm dev`, with its own data folder `~/.endurance-dev`: use it while the installed Endurance runs, which has the real one |
 | `pnpm build` | Build into `out/` (no packaged `.app` yet) |
-| `pnpm release` | `pnpm build`, then the installer `dist/Endurance_<version>_macOS-arm64.dmg` (local, not notarized) |
+| `pnpm release` | `pnpm build`, then the installer `dist/Endurance_<version>_macOS-arm64.dmg` (local, not notarized); on Linux an AppImage |
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | `tsc` and `vue-tsc`, including `.vue` files |
 | `pnpm test` | Vitest, `tests/unit/` |

@@ -47,6 +47,10 @@ pnpm install:app   # copies it to /Applications/Endurance.app
 pnpm release       # pnpm build, then the installer dist/Endurance_<version>_macOS-arm64.dmg
 ```
 
+On Linux (experimental) `pnpm release` makes `dist/Endurance_<version>_Linux-<arch>.AppImage`
+instead. `pnpm install` compiles node-pty there, which needs a C++ compiler and Python; the app
+expects zsh or bash as the login shell. There is no `pnpm install:app` on Linux.
+
 There is no auto-update. To update, get the new source, quit Endurance (⌘Q) and run the same
 commands again. Projects, tabs and settings are kept.
 
