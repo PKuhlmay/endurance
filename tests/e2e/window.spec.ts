@@ -39,8 +39,10 @@ test('a test run shows nothing, and the page still behaves like one on screen', 
   expect(main).toMatchObject({ visible: false, focused: false })
   // Soft, so that both are reported: how macOS lists the app now, and, because it reads this
   // before the first line of the app runs, that there is no Dock icon while it starts either.
-  expect.soft(['BackgroundOnly', 'not listed']).toContain(macAppType(main.pid))
-  expect.soft(bundleInfo(main.executable).LSUIElement).toBe(true)
+  if (process.platform === 'darwin') {
+    expect.soft(['BackgroundOnly', 'not listed']).toContain(macAppType(main.pid))
+    expect.soft(bundleInfo(main.executable).LSUIElement).toBe(true)
+  }
 
   // What layout, focus and keyboard tests rely on.
   expect(
@@ -121,6 +123,10 @@ test('the page cannot give itself access to a folder', async ({ endurance }) => 
 })
 
 test('the page runs in a sandboxed process', async ({ endurance }) => {
+  test.skip(
+    process.platform === 'linux',
+    'Electron reports no sandbox state on Linux, and Playwright starts it with --no-sandbox there',
+  )
   const { app, page } = endurance
   await expect(page.getByTestId('start-screen')).toBeVisible()
 

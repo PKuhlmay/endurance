@@ -58,6 +58,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # The AppImage of the release is built once per push, so that it does not first fail on a tag.
+      - name: Build the AppImage (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        run: pnpm release
 
   secrets:
     name: Secret scan (gitleaks)

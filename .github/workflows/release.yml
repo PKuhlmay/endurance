@@ -1,7 +1,7 @@
 name: Release
 
-# A tag v<version> builds, signs and notarizes the app, and leaves the disk image and its SHA-256
-# checksum in a draft release. Publishing the draft is done by hand. Setup and steps: docs/release.md.
+# A tag v<version> builds the disk image for macOS (signed and notarized) and the AppImage for
+# Linux, and leaves both and their SHA-256 checksums in a draft release. Publishing the draft is done by hand. Setup and steps: docs/release.md.
 on:
   push:
     tags: ['v*']
@@ -68,17 +68,18 @@ jobs:
             exit 1
           fi
 
-  # The only job that sees the signing secrets. It cannot write releases.
+  # The macOS leg is the only one that sees the signing secrets. No leg can write releases.
   build:
-    name: Build, sign and notarize (${{ matrix.os }})
+    name: Build the installer (${{ matrix.os }})
     needs: check
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # The Linux and Windows stages add a line each and upload their files the same way.
-        os: [macos-15]
+        # The older Ubuntu on purpose: the AppImage then also runs on systems with an older glibc.
+        # The Windows stage adds a line and uploads its files the same way.
+        os: [macos-15, ubuntu-22.04]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -90,6 +91,7 @@ jobs:
 
       # The certificate lives in a keychain of its own that is deleted at the end of the job.
       - name: Import the signing certificate
+        if: ${{ runner.os == 'macOS' }}
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -109,6 +111,7 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
 
       - name: Write the App Store Connect API key
+        if: ${{ runner.os == 'macOS' }}
         env:
           APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
         run: |
@@ -118,20 +121,27 @@ jobs:
       # pnpm build signs and notarizes the app, then the installer is made from it, signed and
       # notarized as well.
       - name: Build the disk image
+        if: ${{ runner.os == 'macOS' }}
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: pnpm release
 
+      - name: Build the AppImage
+        if: ${{ runner.os == 'Linux' }}
+        run: pnpm release
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-${{ matrix.os }}
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*.AppImage
           if-no-files-found: error
 
       - name: Remove the keychain and the key
-        if: ${{ always() }}
+        if: ${{ always() && runner.os == 'macOS' }}
         run: |
           security delete-keychain "$SIGNING_KEYCHAIN" || true
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"

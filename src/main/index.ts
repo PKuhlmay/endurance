@@ -25,7 +25,8 @@ useDataFolder(app, process.env)
 // Before the app is ready too, or the Dock shows it for a moment. It cannot become the active
 // app this way.
 const hiddenTestRun = isHiddenTestRun(app, process.env)
-if (hiddenTestRun) app.setActivationPolicy('prohibited')
+// Only a Mac has the activation policy; elsewhere the unseen window is all there is to it.
+if (hiddenTestRun && currentPlatform() === 'darwin') app.setActivationPolicy('prohibited')
 
 const preload = join(__dirname, '../preload/index.js')
 const devServerUrl = process.env.ELECTRON_RENDERER_URL

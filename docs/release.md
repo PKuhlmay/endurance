@@ -1,8 +1,10 @@
 # Releasing
 
-Pushing a tag `v<version>` runs `.github/workflows/release.yml`: it builds the app on a macOS
-runner, signs it with a Developer ID certificate, notarizes the app and the disk image, and leaves
-`Endurance_<version>_macOS-arm64.dmg` and `SHA256SUMS.txt` in a **draft** release, with the text of
+Pushing a tag `v<version>` runs `.github/workflows/release.yml`: on a macOS runner it builds the
+app, signs it with a Developer ID certificate and notarizes the app and the disk image; on an
+Ubuntu runner it builds the AppImage, which is not signed. It leaves
+`Endurance_<version>_macOS-arm64.dmg`, `Endurance_<version>_Linux-x64.AppImage` and
+`SHA256SUMS.txt` in a **draft** release, with the text of
 the version from `CHANGELOG.md` as the release notes. Nothing is published
 until someone looks at the draft and presses "Publish release". The checks of the code itself are
 the job of `ci.yml`.
