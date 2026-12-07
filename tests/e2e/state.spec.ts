@@ -104,11 +104,19 @@ const paneSizes = (page: Page): Promise<(string | null)[]> =>
 const windowBounds = (app: ElectronApplication): Promise<Electron.Rectangle | undefined> =>
   app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getBounds())
 
-/** Moves and resizes the window, which stays hidden. */
+/**
+ * Moves and resizes the window, which stays hidden. It has to fit the screen: the app puts a
+ * window that sticks out back onto it, and a runner's screen is smaller than a Mac's.
+ */
 const placeWindow = (app: ElectronApplication): Promise<Electron.Rectangle> =>
   app.evaluate(({ BrowserWindow, screen }) => {
-    const { x, y } = screen.getPrimaryDisplay().workArea
-    const bounds = { x: x + 40, y: y + 30, width: 1120, height: 660 }
+    const { x, y, width, height } = screen.getPrimaryDisplay().workArea
+    const bounds = {
+      x: x + 40,
+      y: y + 30,
+      width: Math.min(1120, width - 80),
+      height: Math.min(660, height - 60),
+    }
     BrowserWindow.getAllWindows()[0]?.setBounds(bounds)
     return bounds
   })
