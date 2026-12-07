@@ -18,6 +18,7 @@ import type { DiscardQuestion } from '../../src/main/git/discard'
 import { gitChannels } from '../../src/shared/git'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
+import { onMac } from './mac-only'
 
 vi.mock('electron', () => ({ dialog: {} }))
 
@@ -272,7 +273,7 @@ describe('discarding a changed file', () => {
     },
   )
 
-  it('does not take a file that only differs in upper and lower case for its own', async () => {
+  it.skipIf(!onMac)('does not take a file that only differs in upper and lower case for its own (macOS file system)', async () => {
     sandbox.git(root, 'rm', '--quiet', '--cached', 'a.txt')
     renameSync(at('a.txt'), at('A.TXT'))
     const before = snapshot()

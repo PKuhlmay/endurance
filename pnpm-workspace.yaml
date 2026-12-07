@@ -3,7 +3,9 @@
 packages:
   - '.'
 
-# node-pty ships N-API prebuilds for macOS, so its build script is not needed. pnpm fails the
-# install until every dependency with a build script is decided here.
+# node-pty ships N-API prebuilds for macOS and Windows and none for Linux. Its install script
+# (`node scripts/prebuild.js || node-gyp rebuild`) uses the prebuild where there is one, and builds
+# the module where there is not: a Linux machine needs a compiler and Python for that. pnpm fails
+# the install until every dependency with a build script is decided here.
 allowBuilds:
-  node-pty: false
+  node-pty: true

@@ -15,6 +15,7 @@ import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
 import { registerProjectsIpc, type ChooseFolders } from '../../src/main/projects'
 import { createProjectRegistry, type ProjectRegistry } from '../../src/main/projects/registry'
 import { projectChannels } from '../../src/shared/projects'
+import { onMac } from './mac-only'
 
 let base: string
 
@@ -65,7 +66,7 @@ describe('project registry', () => {
     expect(registry.list().map((project) => project.name)).toEqual(['c', 'a', 'b'])
   })
 
-  it('opens the same folder only once, however it is reached', async () => {
+  it.skipIf(!onMac)('opens the same folder only once, however it is reached (macOS paths)', async () => {
     const root = folder('weather')
     symlinkSync(root, join(base, 'alias'))
     const first = await registry.open(root)

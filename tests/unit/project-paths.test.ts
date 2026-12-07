@@ -17,6 +17,7 @@ import {
   resolveInside,
   type FileIdentity,
 } from '../../src/main/projects/paths'
+import { onMac } from './mac-only'
 
 // Spelled out as escapes: an editor must not silently turn one form into the other.
 const umlautComposed = 'Prüfung'
@@ -138,7 +139,7 @@ describe('resolveInside: what is allowed', () => {
     )
   })
 
-  it('the other Unicode normalization form of the same name', async () => {
+  it.skipIf(!onMac)('the other Unicode normalization form of the same name (macOS file system)', async () => {
     expect(umlautDecomposed).not.toBe(umlautComposed)
 
     await expect(resolveInside(identity, within(umlautDecomposed, 'Notiz.md'))).resolves.toBe(

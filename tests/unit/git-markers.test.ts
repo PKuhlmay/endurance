@@ -13,6 +13,7 @@ import {
 } from '../../src/renderer/src/editor/git-lines'
 import { changedLines } from '../../src/renderer/src/git/line-diff'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
+import { onMac } from './mac-only'
 
 describe('committed text (main process, real git)', () => {
   let sandbox: Sandbox
@@ -149,7 +150,7 @@ describe('committed text (main process, real git)', () => {
     expect(await ask(project, 'new.txt')).toBe('')
   })
 
-  it('works for a project in a subfolder and for names that differ in Unicode form', async () => {
+  it.skipIf(!onMac)('works for a project in a subfolder and for names that differ in Unicode form (macOS file system)', async () => {
     const root = sandbox.repository('p', { 'sub/a.txt': 'a\n', 'sub/Übersicht.md': 'u\n' })
     const project = await app.open(join(root, 'sub'))
     const decomposed = 'Übersicht.md'

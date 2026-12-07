@@ -15,9 +15,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { bundleId, readBundleId } from '../../scripts/app-bundle.mts'
 import { installApp, type InstallOptions } from '../../scripts/install.mts'
+import { onMac } from './mac-only'
 
 // Real bundles (as far as the installer looks) in a temporary folder, never in /Applications.
-describe('installing the app', () => {
+describe.skipIf(!onMac)('installing the app (macOS only)', () => {
   let temp: string
   let applications: string
   let source: string
