@@ -1,5 +1,5 @@
 import type { AppUsage, UsagePart, UsageProcess } from '../../shared/usage'
-import { processName } from './names'
+import { isElectronHelper, processName } from './names'
 
 export interface ProcessRow {
   pid: number
@@ -33,11 +33,6 @@ export function parseProcessTable(output: string): ProcessRow[] {
     })
   }
   return rows
-}
-
-/** Electron's helpers live inside the app bundle's Frameworks folder and are named "… Helper …". */
-function isElectronHelper(command: string): boolean {
-  return command.includes('/Contents/Frameworks/') && command.includes('Helper')
 }
 
 const empty = (): UsagePart => ({ processes: 0, memoryBytes: 0, cpuPercent: 0 })

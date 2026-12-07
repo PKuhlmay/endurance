@@ -25,3 +25,12 @@ export function parseFootprint(output: string, pids: ReadonlySet<number>): Map<n
   }
   return result
 }
+
+/**
+ * What Linux has in place of `footprint`: the proportional set size in /proc/<pid>/smaps_rollup,
+ * the process's own memory plus its share of what it shares. In bytes, or null if there is none.
+ */
+export function parseSmapsRollup(text: string): number | null {
+  const match = /^Pss:\s+(\d+) kB$/m.exec(text)
+  return match === null ? null : Number(match[1]) * 1024
+}

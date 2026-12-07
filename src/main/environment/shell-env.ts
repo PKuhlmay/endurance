@@ -1,3 +1,5 @@
+import { installFolders, type Platform } from '../platform'
+
 /** Pure parts of the user environment: no processes, no file system. */
 
 export type Env = Record<string, string>
@@ -102,13 +104,7 @@ export function parseEnvDump(output: string, marker: string): Env | null {
 }
 
 /** Used when the login shell fails: the usual install folders, so git, claude and rg are found. */
-export function fallbackEnv(env: Env, homeDir: string): Env {
-  const installFolders = [
-    `${homeDir}/.local/bin`,
-    '/opt/homebrew/bin',
-    '/opt/homebrew/sbin',
-    '/usr/local/bin',
-  ]
-  const path = [...installFolders, ...(env.PATH || systemPath).split(':')]
+export function fallbackEnv(env: Env, homeDir: string, platform: Platform): Env {
+  const path = [...installFolders(platform, homeDir), ...(env.PATH || systemPath).split(':')]
   return { ...env, PATH: [...new Set(path)].join(':') }
 }

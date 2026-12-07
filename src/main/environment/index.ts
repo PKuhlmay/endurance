@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
+import { defaultShell } from '../platform'
 import { cacheEnvironment, resolveUserEnvironment, type UserEnvironment } from './resolve'
 
 export type { UserEnvironment } from './resolve'
@@ -11,11 +12,12 @@ async function resolveOnce(): Promise<UserEnvironment> {
   // The system locale is only available once the app is ready.
   await app.whenReady()
   const result = await resolveUserEnvironment({
-    shell: userInfo().shell || process.env.SHELL || '/bin/zsh',
+    shell: userInfo().shell || process.env.SHELL || defaultShell(process.platform),
     baseEnv: process.env,
     systemLocale: app.getSystemLocale(),
     localeExists: (locale) => existsSync(`/usr/share/locale/${locale}`),
     homeDir: homedir(),
+    platform: process.platform,
     timeoutMs: 10_000,
     signal: abort.signal,
   })

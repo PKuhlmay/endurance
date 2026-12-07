@@ -32,7 +32,7 @@ export function textconvOverrides(output: string): [string, string][] {
   return output
     .split('\0')
     .filter((key) => /^diff\..+\.textconv$/i.test(key))
-    .map((key): [string, string] => [key, '/bin/cat'])
+    .map((key): [string, string] => [key, 'cat'])
 }
 
 export async function readBlame(

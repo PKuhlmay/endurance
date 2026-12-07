@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 import type { AppUsage } from '../../shared/usage'
-import { footprintArguments, parseFootprint } from './footprint'
+import { readFile } from 'node:fs/promises'
+import type { Platform } from '../platform'
+import { footprintArguments, parseFootprint, parseSmapsRollup } from './footprint'
 import {
   parseProcessTable,
   processTableArguments,
@@ -90,16 +92,36 @@ function run(
   })
 }
 
-/** The real sources: `ps` for the table, and macOS's `footprint` for what Activity Monitor shows. */
-export function systemSources(env: NodeJS.ProcessEnv): UsageSources {
+/** The Linux counterpart of `footprint`, one file per process; a process that has ended is left out. */
+async function readLinuxFootprints(pids: readonly number[]): Promise<Map<number, number> | null> {
+  const read = new Map<number, number>()
+  await Promise.all(
+    pids.map(async (pid) => {
+      try {
+        const bytes = parseSmapsRollup(await readFile(`/proc/${pid}/smaps_rollup`, 'utf8'))
+        if (bytes !== null) read.set(pid, bytes)
+      } catch {
+        // Ended since the table was read, or not ours to read.
+      }
+    }),
+  )
+  return read.size > 0 ? read : null
+}
+
+/**
+ * The real sources: `ps` for the table, and for the memory macOS's `footprint`, which is what
+ * Activity Monitor shows, or /proc on Linux. Both programs come from the PATH.
+ */
+export function systemSources(env: NodeJS.ProcessEnv, platform: Platform): UsageSources {
   return {
     async readTable() {
-      const result = await run('/bin/ps', processTableArguments, env, 5000)
+      const result = await run('ps', processTableArguments, env, 5000)
       if (result === null) return null
       return { rows: parseProcessTable(result.stdout), readerPid: result.pid }
     },
     async readFootprints(pids) {
-      const result = await run('/usr/bin/footprint', footprintArguments(pids), env, 10_000)
+      if (platform !== 'darwin') return readLinuxFootprints(pids)
+      const result = await run('footprint', footprintArguments(pids), env, 10_000)
       if (result === null) return null
       const read = parseFootprint(result.stdout, new Set(pids))
       return read.size > 0 ? read : null

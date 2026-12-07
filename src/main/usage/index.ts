@@ -12,7 +12,7 @@ export const registerUsageIpc: RegisterDomain = ({ ipc, send }) => {
   let sampler: ReturnType<typeof createTreeSampler> | null = null
   const service = createUsageService({
     sample: async () => {
-      sampler ??= createTreeSampler(systemSources((await getUserEnvironment()).env), {
+      sampler ??= createTreeSampler(systemSources((await getUserEnvironment()).env, process.platform), {
         rootPid: process.pid,
         footprintEveryMs: 10_000,
       })

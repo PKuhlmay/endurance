@@ -1,5 +1,7 @@
-/** Electron's helpers run from the Frameworks folder of the app bundle and have "Helper" in the name. */
+/** On a Mac, Electron's helpers run from the Frameworks folder of the app bundle and have "Helper" in the name. */
 const helperPattern = /\/Contents\/Frameworks\/.*Helper/
+/** Elsewhere they are the app's own binary, started with the type of the Chromium process. */
+const chromiumTypePattern = /(?:^|\s)--type=(?:zygote|renderer|gpu-process|utility|broker|ppapi)(?:\s|$)/
 const typePattern = /(?:^|\s)--type=(\S+)/
 const subTypePattern = /(?:^|\s)--utility-sub-type=(\S+)/
 const appBinary = '/Contents/MacOS/'
@@ -59,9 +61,14 @@ function scriptLabel(script: string): string {
  * What a process is, in the user's words, from its command line: Electron's helpers by their
  * type, Claude sessions, shells, node programs by their script, anything else by its program.
  */
+/** Whether this command line is one of Electron's own helper processes. */
+export function isElectronHelper(command: string): boolean {
+  return helperPattern.test(command) || chromiumTypePattern.test(command)
+}
+
 export function processName(command: string, isMain: boolean): string {
   if (isMain) return 'Hauptprozess'
-  const helper = helperPattern.test(command)
+  const helper = isElectronHelper(command)
   const type = helper ? typePattern.exec(command)?.[1] : undefined
   if (type !== undefined) return helperName(type, command)
 

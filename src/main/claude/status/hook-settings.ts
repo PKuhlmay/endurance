@@ -56,7 +56,7 @@ const shellWord = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
 export function buildHookCommand(curlConfigFile: string): string {
   return [
     // -q has to come first: without it curl reads the user's .curlrc.
-    '/usr/bin/curl -q --silent --output /dev/null',
+    'curl -q --silent --output /dev/null',
     "--noproxy '*'",
     `--connect-timeout ${curlSeconds} --max-time ${curlSeconds}`,
     // The empty "Expect" keeps curl from waiting before it sends a large payload.

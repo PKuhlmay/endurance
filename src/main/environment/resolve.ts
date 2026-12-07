@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import type { Platform } from '../platform'
 import { cleanLaunchEnv, fallbackEnv, parseEnvDump, withLocale, type Env } from './shell-env'
 
 export interface UserEnvironment {
@@ -18,6 +19,7 @@ export interface ResolveOptions {
   systemLocale: string
   localeExists: (locale: string) => boolean
   homeDir: string
+  platform: Platform
   timeoutMs: number
   signal?: AbortSignal
 }
@@ -135,7 +137,7 @@ export async function resolveUserEnvironment(options: ResolveOptions): Promise<U
     return { env, shell, source: 'login-shell', failure: null }
   } catch (error) {
     return {
-      env: fallbackEnv(launchEnv, homeDir),
+      env: fallbackEnv(launchEnv, homeDir, options.platform),
       shell,
       source: 'fallback',
       failure: error instanceof Error ? error.message : String(error),

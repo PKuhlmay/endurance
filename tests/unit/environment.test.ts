@@ -136,7 +136,7 @@ describe('reading the environment dump', () => {
 
 describe('fallback environment', () => {
   it('adds the usual install folders in front of PATH, without duplicates', () => {
-    const env = fallbackEnv({ PATH: '/usr/local/bin:/usr/bin', HOME: '/h' }, '/h')
+    const env = fallbackEnv({ PATH: '/usr/local/bin:/usr/bin', HOME: '/h' }, '/h', 'darwin')
 
     expect(env).toEqual({
       PATH: '/h/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin',
@@ -145,7 +145,7 @@ describe('fallback environment', () => {
   })
 
   it('works without any PATH', () => {
-    expect(fallbackEnv({}, '/h').PATH).toBe(
+    expect(fallbackEnv({}, '/h', 'darwin').PATH).toBe(
       '/h/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
     )
   })
@@ -210,6 +210,7 @@ describe('resolving through a login shell', { timeout: 20_000 }, () => {
     systemLocale: 'de-DE',
     localeExists: germanOnly,
     homeDir: home,
+    platform: 'darwin',
     timeoutMs: 8000,
     ...overrides,
   })

@@ -2958,6 +2958,29 @@ const { env, shell, source, failure } = await getUserEnvironment()
   again (so far when claude is not found); a fallback never replaces what the shell gave.
 - `TERM`, `COLORTERM` and `TERM_PROGRAM` are not set. Whoever starts a terminal adds them.
 
+## Platform
+
+`src/main/platform/` is the one place that knows how the systems differ (IDE-112). Nothing else in
+the main process asks `process.platform`; it gets the platform as a parameter, so that a unit test
+(`tests/unit/platform.test.ts`) checks the Linux way on a Mac. Today it answers:
+
+- **Login shell fallback:** `defaultShell`, `/bin/zsh` on a Mac and `/bin/bash` elsewhere.
+- **Install folders** for a failed login shell: the Homebrew folders only on a Mac.
+- **Programs come from the PATH** of `getUserEnvironment()`, not from a fixed place: `ps`, `curl`
+  (the hook command) and `cat` (the blame look). They are at `/usr/bin` or `/bin` on a Mac, which
+  is not where every system has them.
+- **Memory:** a Mac reads `footprint`, which is what Activity Monitor shows. Elsewhere the number
+  is the proportional set size from `/proc/<pid>/smaps_rollup` (`parseSmapsRollup`); a process
+  that has no such file counts with its resident size, as before.
+- **Electron's helpers** are told by the Chromium type (`--type=renderer`, `gpu-process`, …) as well
+  as by the Frameworks folder of a Mac bundle. A Linux `ps` prints the rows that
+  `parseProcessTable` reads, checked against a real procps output.
+
+Open for Linux, to check on a Linux machine: the recursive `fs.watch` of the file tree is one watch
+per folder there, so a project with a large `node_modules` can reach the system limit of inotify
+watches (`fs.inotify.max_user_watches`); `locale` names for the language setting of the shell are
+looked up in `/usr/share/locale`, which a Mac and Linux fill differently.
+
 ## Window security
 
 - `contextIsolation`, `sandbox`, no `nodeIntegration`, no `<webview>`
