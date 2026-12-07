@@ -114,7 +114,8 @@ const placeWindow = (app: ElectronApplication): Promise<Electron.Rectangle> =>
     const bounds = {
       x: x + 40,
       y: y + 30,
-      width: Math.min(1120, width - 80),
+      // Not below the smallest width of the window (main/window/size.ts).
+      width: Math.min(1120, Math.max(960, width - 80)),
       height: Math.min(660, height - 60),
     }
     BrowserWindow.getAllWindows()[0]?.setBounds(bounds)

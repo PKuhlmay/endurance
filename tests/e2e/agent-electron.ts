@@ -15,6 +15,8 @@ export function agentElectron(): string {
   // Outside of Electron, the package exports the path of its executable.
   const load = createRequire(__filename)
   const executable = load('electron') as unknown as string
+  // Only a Mac has a Dock to stay out of; elsewhere the installed Electron is started as it is.
+  if (process.platform !== 'darwin') return executable
   const { version } = load('electron/package.json') as { version: string }
   const marker = `Electron.app${sep}`
   const bundle = executable.slice(0, executable.indexOf(marker) + marker.length - 1)
