@@ -85,6 +85,10 @@ jobs:
       # of every Mac user; the runner's account has bash.
       - name: Make zsh the login shell of the runner
         run: sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
+      # A login shell does not see the PATH of the workflow steps, so it would not find pnpm or
+      # node as a shell on a developer's Mac does; the package-scripts specs run `pnpm` in one.
+      - name: Let a login shell find the tools of the job
+        run: echo "export PATH=\"$PATH\"" >> "$HOME/.zprofile"
       - run: pnpm install --frozen-lockfile
       # Builds into out/ and runs Playwright against it. A test that fails is run once more, with
       # a trace; one that only passes the second time shows as flaky in the report.
