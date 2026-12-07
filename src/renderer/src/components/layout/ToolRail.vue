@@ -6,6 +6,7 @@ import JiraWindow from '../jira/JiraWindow.vue'
 import { useLayoutStore } from '../../stores/layout'
 import { useProjectsStore } from '../../stores/projects'
 import { useSearchStore } from '../../stores/search'
+import { mainKey, mainKeyName, otherKey, shortcutLabel } from '../../platform'
 
 /** Chooses what the left column shows, for the project in front. ⇧⌘F goes to the search. */
 const projects = useProjectsStore()
@@ -34,7 +35,7 @@ function showProblems(): void {
 }
 
 function onShortcut(event: KeyboardEvent): void {
-  if (!event.metaKey || !event.shiftKey || event.ctrlKey || event.altKey) return
+  if (!mainKey(event) || !event.shiftKey || otherKey(event) || event.altKey) return
   if (event.key.toLowerCase() !== 'f' || isModalOpen()) return
   event.preventDefault()
   showSearch()
@@ -58,8 +59,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   <button
     type="button"
     aria-label="Suche im Projekt"
-    title="Suche im Projekt (⇧⌘F)"
-    aria-keyshortcuts="Shift+Meta+F"
+    :title="`Suche im Projekt (${shortcutLabel('⇧⌘F')})`"
+    :aria-keyshortcuts="`Shift+${mainKeyName()}+F`"
     :aria-pressed="view === 'search'"
     @click="showSearch"
   >

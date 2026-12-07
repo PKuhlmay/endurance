@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useEditorStore, type FileBuffer } from '../../stores/editor'
 import { refusalMessages, saveFailureMessages } from './messages'
+import { shortcutLabel } from '../../platform'
 
 /** What the user has to know or decide about the file of a buffer. */
 const props = defineProps<{ buffer: FileBuffer }>()
@@ -49,7 +50,7 @@ const takeDisk = (): void => void editor.takeDisk(props.buffer.projectId, props.
       <button
         v-if="issue?.kind === 'changed'"
         type="button"
-        title="Ersetzt den Text im Editor durch die Datei. ⌘Z holt deinen Text zurück."
+        :title="shortcutLabel('Ersetzt den Text im Editor durch die Datei. ⌘Z holt deinen Text zurück.')"
         @click="takeDisk"
       >
         Fassung der Datei laden

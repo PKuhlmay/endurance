@@ -196,7 +196,7 @@ test('does not write while the .gitignore has unsaved changes in the editor', as
 
   // Saved, it goes through, and the editor shows the new line.
   await editor.click()
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => gitignore(root)).toBe('node_modules/\ntyped, not saved\n')
   await treeRow(page, 'secret.env').click({ button: 'right' })
   await ignoreItem(page).click()

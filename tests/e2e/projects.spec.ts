@@ -211,7 +211,7 @@ test('works the tabs with the keyboard', async ({ endurance }) => {
   await press('Home', 'weather')
   await press('End', 'photos')
   // With a modifier, the key belongs to someone else.
-  await page.keyboard.press('Meta+ArrowLeft')
+  await page.keyboard.press('ControlOrMeta+ArrowLeft')
   await expectActive(page, 'photos')
   await press('ArrowLeft', 'cash')
 

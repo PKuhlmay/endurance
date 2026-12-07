@@ -197,7 +197,7 @@ test('leaves lines empty that are not committed yet, also unsaved ones, and foll
 
   // Unsaved text on the first line: it has no author, the others keep theirs and their place.
   await code(page, 'notes.txt').focus()
-  await page.keyboard.press('Meta+ArrowUp')
+  await page.keyboard.press('ControlOrMeta+ArrowUp')
   await page.keyboard.type('X')
   await expect(fileTab(page, 'notes.txt')).toContainText('nicht gespeichert')
   await expect.poll(() => entryTexts(page)).toEqual(['14.11.23 Grace', `${today} Test`, ''])
@@ -213,7 +213,7 @@ test('leaves lines empty that are not committed yet, also unsaved ones, and foll
   expect(await top(entries(page).nth(1))).toBeCloseTo(await top(lineOf('TWO')), 0)
 
   // Saved, it is still no commit's.
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect(fileTab(page, 'notes.txt')).not.toContainText('nicht gespeichert')
   await expect
     .poll(() => entryTexts(page))

@@ -8,6 +8,7 @@ import { rankFiles } from '../../search/fuzzy'
 import { useEditorStore } from '../../stores/editor'
 import { useProjectsStore } from '../../stores/projects'
 import { useSearchStore } from '../../stores/search'
+import { mainKey, mainKeyName, otherKey, shortcutLabel } from '../../platform'
 
 /**
  * Quick open: the search field in the title bar and ⌘P, over the file names of the project in
@@ -122,7 +123,7 @@ watch(query, () => {
 watch(() => projects.activeId, close)
 
 function onShortcut(event: KeyboardEvent): void {
-  if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  if (!mainKey(event) || otherKey(event) || event.altKey || event.shiftKey) return
   if (event.key.toLowerCase() !== 'p') return
   event.preventDefault()
   void open()
@@ -138,13 +139,13 @@ onBeforeUnmount(() => {
   <button
     type="button"
     class="trigger"
-    title="Datei suchen (⌘P)"
+    :title="`Datei suchen (${shortcutLabel('⌘P')})`"
     aria-haspopup="dialog"
-    aria-keyshortcuts="Meta+P"
+    :aria-keyshortcuts="`${mainKeyName()}+P`"
     @click="open"
   >
     <span class="trigger-text">Datei suchen</span>
-    <span class="keys" aria-hidden="true">⌘P</span>
+    <span class="keys" aria-hidden="true">{{ shortcutLabel('⌘P') }}</span>
   </button>
   <Teleport to="body">
     <dialog

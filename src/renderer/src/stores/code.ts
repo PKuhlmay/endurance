@@ -22,6 +22,7 @@ import { useEditorStore, type FileBuffer } from './editor'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
 import { useSearchStore } from './search'
+import { shortcutLabel } from '../platform'
 
 /** The usages of a name, in the shape of the results of the project search. */
 export interface UsagesState {
@@ -433,7 +434,7 @@ export const useCodeStore = defineStore('code', () => {
         notify(projectId, 'error', applied.message)
         return
       }
-      const note = applied.unsaved ? ' Geöffnete Dateien sind noch nicht gespeichert (⌘S).' : ''
+      const note = applied.unsaved ? shortcutLabel(' Geöffnete Dateien sind noch nicht gespeichert (⌘S).') : ''
       notify(
         projectId,
         'info',

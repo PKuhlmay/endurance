@@ -83,7 +83,7 @@ test('goes to a definition in another file of the package with ⌘B', async ({ e
 
   // The server answers once it has read the package: the first tries may be empty.
   await expect(async () => {
-    await page.keyboard.press('Meta+b')
+    await page.keyboard.press('ControlOrMeta+b')
     await expect(code(page, 'Greeter.swift')).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 60_000 })
 

@@ -176,7 +176,7 @@ test.describe('with xcode-build-server and a build', () => {
       await expect(code(page, 'ContentView.swift')).toBeVisible()
       await goTo(page, root, `${app}/ContentView.swift`, 10, 26)
       await expect(async () => {
-        await page.keyboard.press('Meta+b')
+        await page.keyboard.press('ControlOrMeta+b')
         await expect(code(page, 'Greeter.swift')).toBeVisible({ timeout: 1000 })
       }).toPass({ timeout: 60_000 })
       await expect(page.getByTestId('cursor-position')).toHaveText('Zeile 11, Spalte 17')

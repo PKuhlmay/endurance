@@ -5,6 +5,11 @@
  */
 export type Platform = NodeJS.Platform
 
+/** The system the app runs on: the one place that reads it. */
+export function currentPlatform(): Platform {
+  return process.platform
+}
+
 /** The shell of a user the system does not name one for. */
 export function defaultShell(platform: Platform): string {
   return platform === 'darwin' ? '/bin/zsh' : '/bin/bash'

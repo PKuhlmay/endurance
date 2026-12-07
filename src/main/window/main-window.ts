@@ -1,4 +1,5 @@
 import { BrowserWindow, nativeTheme, type BrowserWindowConstructorOptions } from 'electron'
+import { currentPlatform } from '../platform'
 import { windowBackground } from './appearance'
 import { secureWebPreferences } from './security'
 import { minimumWindowSize } from './size'
@@ -15,10 +16,12 @@ export function createMainWindow(
     minWidth: minimumWindowSize.width,
     minHeight: minimumWindowSize.height,
     title: 'Endurance',
-    // The page draws the title bar; only the window buttons stay native. Their position fits
-    // its height and the room it keeps free (--titlebar-height, --traffic-lights-space).
-    titleBarStyle: 'hidden',
-    trafficLightPosition: { x: 12, y: 16 },
+    // On a Mac the page draws the title bar; only the window buttons stay native. Their position
+    // fits its height and the room it keeps free (--titlebar-height, --traffic-lights-space).
+    // Elsewhere the system's own title bar stays, with its buttons, above the page (IDE-113).
+    ...(currentPlatform() === 'darwin'
+      ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 12, y: 16 } }
+      : {}),
     // What shows before the page has drawn; it changes with the theme (see index.ts).
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: secureWebPreferences(preload),

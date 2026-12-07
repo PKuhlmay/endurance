@@ -9,5 +9,7 @@ export interface AppInfo {
 }
 
 export interface AppApi {
+  /** The system the app runs on, as Node names it: `darwin`, `linux` or `win32`. */
+  readonly platform: string
   getInfo(): Promise<AppInfo>
 }

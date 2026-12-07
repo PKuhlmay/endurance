@@ -124,7 +124,7 @@ async function open(page: Page, root: string, name: string): Promise<Locator> {
 async function dirty(page: Page, root: string, name: string, text: string): Promise<void> {
   const editor = await open(page, root, name)
   await editor.focus()
-  await page.keyboard.press('Meta+ArrowUp')
+  await page.keyboard.press('ControlOrMeta+ArrowUp')
   await page.keyboard.type(text)
   await expect(unsavedTab(page, name)).toBeVisible()
 }
@@ -302,7 +302,7 @@ test('searches in the file, in German', async ({ endurance }) => {
   const editor = await open(page, root, 'a.ts')
   await editor.focus()
 
-  await page.keyboard.press('Meta+f')
+  await page.keyboard.press('ControlOrMeta+f')
 
   const field = page.getByRole('textbox', { name: 'Suchen', exact: true })
   await expect(field).toBeFocused()
@@ -333,7 +333,7 @@ test('saves with ⌘S and keeps line breaks, byte order mark, mode and links', a
   await expect(unsavedTab(page, 'link.ts')).toBeVisible()
   expect(readFileSync(target, 'utf8'), 'nothing is saved by itself').toBe('﻿const a = 1\r\n')
 
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
 
   await expect.poll(() => readFileSync(target, 'utf8')).toBe(
     '﻿const a = 1\r\nconst b = 2\r\n',
@@ -352,7 +352,7 @@ test('saves again and again while typing, without ever seeing a change from outs
   await dirty(page, root, 'a.ts', 'a')
 
   for (const letter of 'bcdef') {
-    await page.keyboard.press('Meta+s')
+    await page.keyboard.press('ControlOrMeta+s')
     // At once, while the save is on its way.
     await page.keyboard.type(letter)
     await page.waitForTimeout(250)
@@ -361,7 +361,7 @@ test('saves again and again while typing, without ever seeing a change from outs
 
   await expect(notice(page)).toHaveCount(0)
   await expect(lines(page, 'a.ts').first()).toHaveText('abcdef')
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => readFileSync(join(root, 'a.ts'), 'utf8')).toBe('abcdef\n')
   await letTheWatcherLook(page)
   await expect(notice(page)).toHaveCount(0)
@@ -415,7 +415,7 @@ test('never overwrites a change from outside: the user chooses', async ({ endura
   await expect(notice(page)).toContainText('außerhalb von Endurance geändert')
   await expect(lines(page, 'a.ts').first()).toHaveText('mine base')
   await code(page, 'a.ts').focus()
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await letTheWatcherLook(page)
   expect(readFileSync(path, 'utf8'), '⌘S does not decide').toBe('theirs\n')
 
@@ -428,14 +428,14 @@ test('never overwrites a change from outside: the user chooses', async ({ endura
   await page.keyboard.type('again ')
   await expect(unsavedTab(page, 'a.ts')).toBeVisible()
   replaceOutside(path, 'theirs again\n')
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect(notice(page)).toContainText('außerhalb von Endurance geändert')
   expect(readFileSync(path, 'utf8'), 'saving checks again').toBe('theirs again\n')
   await notice(page).getByRole('button', { name: 'Fassung der Datei laden' }).click()
   await expect(lines(page, 'a.ts').first()).toHaveText('theirs again')
   await expect(unsavedTab(page, 'a.ts')).toHaveCount(0)
   await code(page, 'a.ts').focus()
-  await page.keyboard.press('Meta+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await expect(lines(page, 'a.ts').first()).toHaveText('mine again base')
   await expect(unsavedTab(page, 'a.ts')).toBeVisible()
   expect(errors).toEqual([])
@@ -453,7 +453,7 @@ test('keeps the text of a file that is deleted or renamed outside, and says so',
   await expect(notice(page)).toContainText('gelöscht oder umbenannt')
   await expect(lines(page, 'a.ts').first()).toHaveText('precious')
   await code(page, 'a.ts').focus()
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await letTheWatcherLook(page)
   expect(existsSync(join(root, 'a.ts')), '⌘S does not bring it back').toBe(false)
 
@@ -490,7 +490,7 @@ test('says why it does not open a file, and why it could not save', async ({ end
 
   chmodSync(join(root, 'locked.ts'), 0o444)
   await dirty(page, root, 'locked.ts', 'x')
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
 
   await expect(editorArea(page).getByRole('alert')).toContainText(
     'Speichern fehlgeschlagen. Die Datei ist schreibgeschützt.',
@@ -746,7 +746,7 @@ test('asks before reloading, quitting or closing the window would lose text', as
   await expect(lines(page, 'a.ts').first()).toHaveText('unsaved still base')
 
   // Saved text needs no question.
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect(unsavedTab(page, 'a.ts')).toHaveCount(0)
   const reload = async (): Promise<void> => {
     const loaded = page.waitForEvent('load')
@@ -831,7 +831,7 @@ test('keeps text, cursor, scroll position and undo across file and project tabs'
   await expectAsLeft('after another project')
 
   await code(page, 'long.ts').focus()
-  await page.keyboard.press('Meta+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await expect(code(page, 'long.ts').locator('.cm-activeLine')).toHaveText('const line91 = 91')
   await expect(unsavedTab(page, 'long.ts')).toHaveCount(0)
   expect(errors).toEqual([])
@@ -856,7 +856,7 @@ test('takes open files along when the tree renames them or their folder', async 
   await treeRow(page, 'src').click()
   await treeRow(page, 'notes.txt').click()
   await code(page, 'notes.txt').focus()
-  await page.keyboard.press('Meta+ArrowUp')
+  await page.keyboard.press('ControlOrMeta+ArrowUp')
   await page.keyboard.type('// mine\n')
   await expect(unsavedTab(page, 'notes.txt')).toBeVisible()
 
@@ -878,7 +878,7 @@ test('takes open files along when the tree renames them or their folder', async 
   await expect(notice(page)).toHaveCount(0)
   await code(page, 'main.ts').focus()
   await page.keyboard.type('x')
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   const saved = join(root, 'lib/main.ts')
   await expect
     .poll(() => existsSync(saved) && readFileSync(saved, 'utf8'))
@@ -886,7 +886,7 @@ test('takes open files along when the tree renames them or their folder', async 
   expect(existsSync(join(root, 'src'))).toBe(false)
   // Undo reaches back to before the renames, however many steps the typing made.
   await expect(async () => {
-    await page.keyboard.press('Meta+z')
+    await page.keyboard.press('ControlOrMeta+z')
     await expect(lines(page, 'main.ts')).toHaveText(['const a = 1', ''], { timeout: 200 })
   }).toPass()
   expect(errors).toEqual([])
@@ -900,7 +900,7 @@ test('keeps ⌘S and ⌘W away from the files behind the project chooser', async
   await page.getByRole('button', { name: 'Projektauswahl anzeigen' }).click()
   const chooser = page.getByRole('dialog', { name: 'Projektauswahl' })
   await expect(chooser.getByRole('searchbox')).toBeFocused()
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await menuItem(app, 'close-file-tab')
   await letTheWatcherLook(page)
 
@@ -910,7 +910,7 @@ test('keeps ⌘S and ⌘W away from the files behind the project chooser', async
   await expect(unsavedTab(page, 'a.ts')).toBeVisible()
 
   await code(page, 'a.ts').focus()
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => readFileSync(join(root, 'a.ts'), 'utf8')).toBe('xa\n')
   expect(errors).toEqual([])
 })

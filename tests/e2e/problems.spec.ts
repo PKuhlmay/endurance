@@ -98,7 +98,7 @@ test('lists an error with its place, jumps to it, and counts it until it is fixe
 
   // Fixed: the count and the list follow.
   await code(page, 'a.ts').focus()
-  await page.keyboard.press('Meta+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('export const x: number = 1\n')
   await expect(count(page)).toHaveText('Keine Fehler', slow)
   await expect(entries(page)).toHaveCount(0)

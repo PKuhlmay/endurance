@@ -2,6 +2,7 @@ import { LSPPlugin } from '@codemirror/lsp-client'
 import { StateEffect, StateField, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 import type { Location, LocationLink, Position, Range } from './types'
+import { mainKey, mainKeyName } from '../../platform'
 
 /** The place that a definition is at: where the name of it is, not the whole declaration. */
 export interface Target {
@@ -129,19 +130,19 @@ export function definitionByClick(go: (view: EditorView, pos: number) => void): 
     EditorView.domEventHandlers({
       mousemove(event, view) {
         pointers.set(view, { x: event.clientX, y: event.clientY })
-        if (event.metaKey) show(view, pointers.get(view))
+        if (mainKey(event)) show(view, pointers.get(view))
         else if (view.state.field(link)) clear(view)
       },
       mouseleave: (_event, view) => clear(view),
       keydown(event, view) {
-        if (event.key === 'Meta') show(view, pointers.get(view))
+        if (event.key === mainKeyName()) show(view, pointers.get(view))
       },
       keyup(event, view) {
-        if (event.key === 'Meta') clear(view)
+        if (event.key === mainKeyName()) clear(view)
       },
       blur: (_event, view) => clear(view),
       mousedown(event, view) {
-        if (event.button !== 0 || !event.metaKey || event.shiftKey || event.altKey) return false
+        if (event.button !== 0 || !mainKey(event) || event.shiftKey || event.altKey) return false
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY }, false)
         if (pos === null || !view.state.wordAt(pos)) return false
         event.preventDefault()

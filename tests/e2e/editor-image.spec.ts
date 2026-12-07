@@ -171,7 +171,7 @@ test('opens every format of the list, also through ⌘P', async ({ endurance }) 
     'd.ico': ico(),
   })
 
-  await page.keyboard.press('Meta+p')
+  await page.keyboard.press('ControlOrMeta+p')
   const finder = page.getByRole('dialog', { name: 'Datei suchen' })
   await finder.getByRole('combobox').fill('b.gif')
   await expect(finder.getByRole('option')).toHaveCount(1)
@@ -306,7 +306,7 @@ test('the switch is reachable by keyboard, and the image shows unsaved text', as
 
   // Make the text differ from the file: a bigger picture, not saved.
   await code(page, 'logo.svg').focus()
-  await page.keyboard.press('Meta+ArrowDown')
+  await page.keyboard.press('ControlOrMeta+ArrowDown')
   await page.keyboard.type('<!-- changed -->')
   await switchButton(page, 'Text').focus()
   await page.keyboard.press('Tab')

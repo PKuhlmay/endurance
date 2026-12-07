@@ -6,6 +6,7 @@ import { applicationMenuTemplate } from './editor/menu'
 import { askBeforeDiscarding } from './editor/unload'
 import { cancelUserEnvironment, getUserEnvironment } from './environment'
 import { createIpcRegistrar } from './ipc/handle'
+import { currentPlatform } from './platform'
 import { createEventSender } from './ipc/send'
 import { isTrustedSender } from './ipc/sender'
 import { createProjectRegistry } from './projects/registry'
@@ -89,6 +90,7 @@ function buildMenu(): void {
           },
         },
         { state: blameMenu, toggle: () => send(gitBlameChannels.toggle, null) },
+        currentPlatform(),
       ),
     ),
   )

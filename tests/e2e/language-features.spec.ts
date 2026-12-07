@@ -256,7 +256,7 @@ test.describe('completion', () => {
         "import { formatCount, useCounter } from './counter'\n\nconsole.log(useCounter)\nformatCount\n",
       )
     // One step for the name and the import.
-    await page.keyboard.press('Meta+z')
+    await page.keyboard.press('ControlOrMeta+z')
     await expect
       .poll(() => textInEditor(page, root, 'src/draft.ts'))
       .toBe("import { useCounter } from './counter'\n\nconsole.log(useCounter)\nformatCo\n")
@@ -375,7 +375,7 @@ test.describe('going to a definition', () => {
     // 1. From a use of a name that an import brings: to where it is declared, in a file that
     // was not open. The server may still be loading, so the key is pressed until it answers.
     await expect(async () => {
-      await page.keyboard.press('Meta+b')
+      await page.keyboard.press('ControlOrMeta+b')
       await expectCursor(
         page,
         'src › views › report.ts',
@@ -387,12 +387,12 @@ test.describe('going to a definition', () => {
 
     // 2. From a call to a function, in another file: onto the name, not onto the `export`.
     await goTo(page, root, 'src/views/report.ts', 3, 25)
-    await page.keyboard.press('Meta+b')
+    await page.keyboard.press('ControlOrMeta+b')
     await expectCursor(page, 'src › counter.ts', 14, 17, 'export function useCounter(): Counter {')
 
     // 3. A function with documentation.
     await goTo(page, root, 'src/views/report.ts', 4, 22)
-    await page.keyboard.press('Meta+b')
+    await page.keyboard.press('ControlOrMeta+b')
     await expectCursor(
       page,
       'src › counter.ts',
@@ -403,23 +403,23 @@ test.describe('going to a definition', () => {
 
     // 4. A type, in the same file.
     await goTo(page, root, 'src/counter.ts', 14, 33)
-    await page.keyboard.press('Meta+b')
+    await page.keyboard.press('ControlOrMeta+b')
     await expectCursor(page, 'src › counter.ts', 1, 18, 'export interface Counter {')
 
     // 5. ⌘-click on a property: the name is underlined while ⌘ is held.
     await goTo(page, root, 'src/main.ts', 1, 1)
     const point = await pointAt(page, 'console.log(text, counter.label)', 'label')
-    await page.keyboard.down('Meta')
+    await page.keyboard.down('ControlOrMeta')
     await page.mouse.move(point.x, point.y)
     await expect(page.locator('.cm-definition-link')).toHaveText('label')
     await page.mouse.click(point.x, point.y)
-    await page.keyboard.up('Meta')
+    await page.keyboard.up('ControlOrMeta')
     await expectCursor(page, 'src › counter.ts', 2, 3, '  label: string')
     await expect(page.locator('.cm-definition-link')).toHaveCount(0)
 
     // 6. From an import: the same place as from a use.
     await goTo(page, root, 'src/main.ts', 1, 10)
-    await page.keyboard.press('Meta+b')
+    await page.keyboard.press('ControlOrMeta+b')
     await expectCursor(
       page,
       'src › views › report.ts',
@@ -440,7 +440,7 @@ test.describe('going to a definition', () => {
 
     // `String` is declared in the TypeScript library, which is not part of the project.
     await expect(async () => {
-      await page.keyboard.press('Meta+b')
+      await page.keyboard.press('ControlOrMeta+b')
       await expect(notice(page)).toContainText('Die Definition liegt außerhalb des Projekts', {
         timeout: 2000,
       })
@@ -449,7 +449,7 @@ test.describe('going to a definition', () => {
 
     // A place without a name.
     await goTo(page, root, 'src/counter.ts', 5, 1)
-    await page.keyboard.press('Meta+b')
+    await page.keyboard.press('ControlOrMeta+b')
     await expect(notice(page)).toContainText('Keine Definition gefunden.')
     await expectCursor(page, 'src › counter.ts', 5, 1, '')
   })
@@ -544,7 +544,7 @@ test.describe('renaming', () => {
     expect(disk(root, 'src/main.ts')).toBe(mainTs)
 
     // The change of the open file is a step of its history.
-    await page.keyboard.press('Meta+z')
+    await page.keyboard.press('ControlOrMeta+z')
     expect(await textInEditor(page, root, 'src/counter.ts')).toBe(counterTs)
     expect(errors).toEqual([])
   })

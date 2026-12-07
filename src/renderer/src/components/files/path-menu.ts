@@ -1,4 +1,5 @@
 import { isHtmlPath, type PathKind } from '../../../../shared/files'
+import { mainKey, otherKey, shortcutLabel } from '../../platform'
 
 /** What the context menus of the file tree and of the editor tabs offer for a path. */
 export type PathMenuAction = 'copy-path' | 'copy-absolute-path' | 'open-in-browser'
@@ -32,7 +33,7 @@ export const canOpenInBrowser = (path: string | null): boolean => path !== null 
 export const pathMenuItems = (target: PathTarget): PathMenuItem[] => [
   ...(target === 'project'
     ? []
-    : [{ action: 'copy-path' as const, label: 'Pfad kopieren', key: '⇧⌘C' }]),
+    : [{ action: 'copy-path' as const, label: 'Pfad kopieren', key: shortcutLabel('⇧⌘C') }]),
   { action: 'copy-absolute-path', label: 'Absoluten Pfad kopieren' },
   ...(target === 'html-file'
     ? [{ action: 'open-in-browser' as const, label: 'Im Browser öffnen' }]
@@ -40,11 +41,7 @@ export const pathMenuItems = (target: PathTarget): PathMenuItem[] => [
 ]
 
 /** ⇧⌘C, and nothing else. */
-export const isCopyPathShortcut = ({
-  key,
-  metaKey,
-  shiftKey,
-  ctrlKey,
-  altKey,
-}: Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'ctrlKey' | 'altKey'>): boolean =>
-  metaKey && shiftKey && !ctrlKey && !altKey && key.toLowerCase() === 'c'
+export const isCopyPathShortcut = (
+  event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'ctrlKey' | 'altKey'>,
+): boolean =>
+  mainKey(event) && event.shiftKey && !otherKey(event) && !event.altKey && event.key.toLowerCase() === 'c'

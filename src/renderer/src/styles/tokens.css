@@ -108,7 +108,7 @@
 
   /* Fixed sizes of the window frame. The resizable ones are in stores/layout.ts. */
   --titlebar-height: 46px;
-  --traffic-lights-space: 84px; /* the macOS window buttons, see main/window/main-window.ts */
+  --traffic-lights-space: 12px; /* elsewhere the window has the title bar of the system */
   --rail-width: 44px;
   --panel-header-height: 36px;
   --panel-header-height-compact: 32px; /* terminal and git log */
@@ -194,4 +194,9 @@
     --shadow-menu: 0 8px 24px rgb(0 0 0 / 50%);
     --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 50%);
   }
+}
+
+/* The macOS window buttons lie over the page, see main/window/main-window.ts. */
+:root[data-platform='darwin'] {
+  --traffic-lights-space: 84px;
 }

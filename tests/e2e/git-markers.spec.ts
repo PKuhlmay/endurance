@@ -173,7 +173,7 @@ test('tints new and changed lines, also while typing and in the line numbers', a
   // Undo brings the line that was changed first back to what it was.
   await expect
     .poll(async () => {
-      if ((await tinted(page).count()) > 3) await page.keyboard.press('Meta+z')
+      if ((await tinted(page).count()) > 3) await page.keyboard.press('ControlOrMeta+z')
       return tinted(page).count()
     })
     .toBe(3)
@@ -247,7 +247,7 @@ test('stays responsive in a large file', async ({ endurance }) => {
   await row(page, 'big.ts').click()
   // Only the lines in sight are drawn, so only the edits among them are tinted.
   await editorContent(page).click()
-  await page.keyboard.press('Meta+ArrowUp')
+  await page.keyboard.press('ControlOrMeta+ArrowUp')
   await page.keyboard.press('End')
   await page.keyboard.type(' // top')
   await expect.poll(() => tinted(page).count()).toBe(1)

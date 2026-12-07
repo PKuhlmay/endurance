@@ -10,6 +10,7 @@ import ContextMenu from './ContextMenu.vue'
 import FileIcon from './FileIcon.vue'
 import NameField from './NameField.vue'
 import { pathKinds, pathMenuItems, pathTargetOf, type PathMenuAction } from './path-menu'
+import { mainKey, otherKey, shortcutLabel } from '../../platform'
 
 /** The tree of one project, with the keys of a tree view and a context menu. */
 const props = defineProps<{
@@ -119,7 +120,7 @@ const menuItems = computed(() => {
   if (menu.value?.row) {
     items.push(
       { action: 'rename', label: 'Umbenennen', key: 'F2' },
-      { action: 'trash', label: 'In den Papierkorb legen', key: '⌘⌫' },
+      { action: 'trash', label: 'In den Papierkorb legen', key: shortcutLabel('⌘⌫') },
     )
     // IDE-85: for what git neither tracks nor ignores; greyed out for the rest.
     items.push({
@@ -195,11 +196,11 @@ function choose(action: MenuAction): void {
 
 /** The keys of a tree view, and those for renaming and deleting. */
 function onKeydown(event: KeyboardEvent, row: TreeRow): void {
-  if (event.ctrlKey || event.altKey) return
+  if (otherKey(event) || event.altKey) return
   const { key } = event
   const isDelete = key === 'Delete' || key === 'Backspace'
   // Everything else with ⌘ belongs to the app and its menu.
-  if (event.metaKey && !isDelete) return
+  if (mainKey(event) && !isDelete) return
 
   const { rows } = props.state
   const index = rows.findIndex((each) => each.path === row.path)

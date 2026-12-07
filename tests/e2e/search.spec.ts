@@ -61,7 +61,7 @@ test('opens a file by name with ⌘P, from the keyboard alone', async ({ enduran
   const size = await trigger(page).boundingBox()
   expect([size?.width, size?.height]).toEqual([300, 28])
 
-  await page.keyboard.press('Meta+p')
+  await page.keyboard.press('ControlOrMeta+p')
 
   await expect(nameField(page)).toBeFocused()
   await expect(options(page)).toHaveCount(5)
@@ -91,7 +91,7 @@ test('opens a file by name with ⌘P, from the keyboard alone', async ({ enduran
 
   // A new file is there the next time, and Escape gives the focus back.
   put(root, 'app/later.ts', '')
-  await page.keyboard.press('Meta+p')
+  await page.keyboard.press('ControlOrMeta+p')
   await nameField(page).fill('later')
   await expect(options(page)).toHaveCount(1)
   await page.keyboard.press('Escape')
@@ -172,7 +172,7 @@ test('searches the contents and jumps to a hit at its line and column', async ({
   )
 
   // Back to the search: it is as it was, and ArrowDown goes on from the same hit.
-  await page.keyboard.press('Meta+Shift+f')
+  await page.keyboard.press('ControlOrMeta+Shift+f')
   await expect(field(page)).toBeFocused()
   await expect(field(page)).toHaveValue('needle')
   await page.keyboard.press('ArrowDown')
@@ -189,7 +189,7 @@ test('searches the contents and jumps to a hit at its line and column', async ({
   await expect.poll(() => selectedText(page)).toBe('needle')
 
   // And one that is open, scrolled somewhere else, behind another tab.
-  await page.keyboard.press('Meta+ArrowUp')
+  await page.keyboard.press('ControlOrMeta+ArrowUp')
   await expect(cursor(page)).toHaveText('Zeile 1, Spalte 1')
   await page.getByRole('tab', { name: 'umlaut.ts' }).click()
   await hitsIn(page, 'long.ts').click()
@@ -221,13 +221,13 @@ test('keeps the search of each project apart, and says what it cut off', async (
   await projectTab('second').click()
   await expect(rail(page, 'Dateien')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('tree', { name: 'Dateien von second' })).toBeVisible()
-  await page.keyboard.press('Meta+Shift+f')
+  await page.keyboard.press('ControlOrMeta+Shift+f')
   await expect(field(page)).toHaveValue('')
   await expect(pane(page).getByRole('button')).toHaveCount(0)
   await field(page).fill('apple')
   await expect(summary(page)).toHaveText('Keine Treffer.')
   // ⌘P looks at the project in front.
-  await page.keyboard.press('Meta+p')
+  await page.keyboard.press('ControlOrMeta+p')
   await expect(options(page).locator('.name')).toHaveText(['one.txt'])
   await page.keyboard.press('Escape')
 
@@ -240,8 +240,8 @@ test('keeps the search of each project apart, and says what it cut off', async (
   await page.getByRole('button', { name: 'Projektauswahl anzeigen' }).click()
   const chooser = page.getByRole('dialog', { name: 'Projektauswahl' })
   await expect(chooser.getByRole('searchbox')).toBeFocused()
-  await page.keyboard.press('Meta+p')
-  await page.keyboard.press('Meta+Shift+f')
+  await page.keyboard.press('ControlOrMeta+p')
+  await page.keyboard.press('ControlOrMeta+Shift+f')
   await expect(quickOpen(page)).toHaveCount(0)
   await expect(chooser.getByRole('searchbox')).toBeFocused()
   await chooser.getByRole('button', { name: 'Zurück zu den Projekten' }).click()

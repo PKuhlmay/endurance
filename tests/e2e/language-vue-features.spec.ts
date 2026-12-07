@@ -183,7 +183,7 @@ test.describe('going to a definition', () => {
 
       // The servers may still be loading the project: the key is pressed until one answers.
       await expect(async () => {
-        await page.keyboard.press('Meta+b')
+        await page.keyboard.press('ControlOrMeta+b')
         await expectCursor(page, jump.to.breadcrumb, jump.to.place(), jump.to.text)
       }).toPass({ timeout: 60_000 })
       expect(errors).toEqual([])

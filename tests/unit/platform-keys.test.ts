@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { applicationMenuTemplate } from '../../src/main/editor/menu'
+import { clipboardKey, wordJump } from '../../src/renderer/src/terminal/keys'
+
+const none = { key: '', altKey: false, metaKey: false, ctrlKey: false, shiftKey: false }
+
+describe('jumping a word in the terminal', () => {
+  it('is ⌥ with an arrow on a Mac, and Strg with an arrow elsewhere', () => {
+    expect(wordJump({ ...none, key: 'ArrowLeft', altKey: true }, 'darwin')).toBe('\x1bb')
+    expect(wordJump({ ...none, key: 'ArrowRight', ctrlKey: true }, 'darwin')).toBeNull()
+    expect(wordJump({ ...none, key: 'ArrowLeft', ctrlKey: true }, 'linux')).toBe('\x1bb')
+    expect(wordJump({ ...none, key: 'ArrowRight', ctrlKey: true }, 'win32')).toBe('\x1bf')
+    expect(wordJump({ ...none, key: 'ArrowLeft', altKey: true }, 'linux')).toBeNull()
+  })
+
+  it('leaves a chord with Umschalt or another modifier to the terminal', () => {
+    expect(wordJump({ ...none, key: 'ArrowLeft', ctrlKey: true, shiftKey: true }, 'linux')).toBeNull()
+    expect(wordJump({ ...none, key: 'ArrowLeft', ctrlKey: true, altKey: true }, 'linux')).toBeNull()
+  })
+})
+
+describe('copying and pasting in the terminal', () => {
+  it('is Strg+Umschalt+C and Strg+Umschalt+V where Strg+C interrupts', () => {
+    const chord = { ...none, ctrlKey: true, shiftKey: true }
+    expect(clipboardKey({ ...chord, key: 'C' }, 'linux')).toBe('copy')
+    expect(clipboardKey({ ...chord, key: 'v' }, 'win32')).toBe('paste')
+  })
+
+  it('leaves Strg+C alone, and everything on a Mac', () => {
+    expect(clipboardKey({ ...none, key: 'c', ctrlKey: true }, 'linux')).toBeNull()
+    expect(clipboardKey({ ...none, key: 'C', ctrlKey: true, shiftKey: true }, 'darwin')).toBeNull()
+    expect(clipboardKey({ ...none, key: 'C', ctrlKey: true, shiftKey: true, altKey: true }, 'linux')).toBeNull()
+  })
+})
+
+describe('the application menu without a Mac', () => {
+  const build = (platform: NodeJS.Platform) =>
+    applicationMenuTemplate(() => {}, () => {}, { current: 'system', choose: () => {} }, undefined, platform)
+
+  it('has the application menu only on a Mac', () => {
+    expect(build('darwin')[0]).toEqual({ role: 'appMenu' })
+    expect(build('linux').some((item) => item.role === 'appMenu')).toBe(false)
+  })
+
+  it('ends "Ablage" with the way to quit, where there is no application menu', () => {
+    const file = (platform: NodeJS.Platform) => build(platform).find((item) => item.label === 'Ablage')
+    const entries = (platform: NodeJS.Platform) => (file(platform)?.submenu as { role?: string }[]).map((item) => item.role)
+    expect(entries('linux')).toContain('quit')
+    expect(entries('darwin')).not.toContain('quit')
+  })
+})

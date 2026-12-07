@@ -145,9 +145,9 @@ test('opens several with ⌘-click as tabs, in the order of the list', async ({ 
   await row(page, 'cash').click()
   // A click without ⌘ selects only that one.
   await expect(row(page, 'weather')).toHaveAttribute('aria-selected', 'false')
-  await row(page, 'photos').click({ modifiers: ['Meta'] })
-  await row(page, 'weather').click({ modifiers: ['Meta'] })
-  await row(page, 'weather').click({ modifiers: ['Meta'] })
+  await row(page, 'photos').click({ modifiers: ['ControlOrMeta'] })
+  await row(page, 'weather').click({ modifiers: ['ControlOrMeta'] })
+  await row(page, 'weather').click({ modifiers: ['ControlOrMeta'] })
   await expect(startScreen(page)).toContainText('2 Projekte ausgewählt')
   await expect(row(page, 'cash')).toHaveAttribute('aria-selected', 'true')
   await expect(row(page, 'photos')).toHaveAttribute('aria-selected', 'true')
@@ -170,7 +170,7 @@ test('keeps the selection while searching', async ({ endurance }) => {
   await search(page).fill('weather')
   await row(page, 'weather').click()
   await search(page).fill('cash')
-  await row(page, 'cash').click({ modifiers: ['Meta'] })
+  await row(page, 'cash').click({ modifiers: ['ControlOrMeta'] })
 
   await expect(startScreen(page)).toContainText('2 Projekte ausgewählt')
   await openAsTabs(page).click()

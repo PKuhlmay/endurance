@@ -9,6 +9,7 @@ import FailureMessage from './FailureMessage.vue'
 import MissingProjects from './MissingProjects.vue'
 import RecentList from './RecentList.vue'
 import { matchesSearch } from './recent-list'
+import { shortcutLabel } from '../../platform'
 import './controls.css'
 
 /**
@@ -132,7 +133,7 @@ async function createProject(): Promise<void> {
         />
         <div class="caption">
           <span>Zuletzt geöffnet</span>
-          <span>Mehrere auswählen: ⌘-Klick – jedes Projekt wird ein Tab</span>
+          <span>{{ shortcutLabel('Mehrere auswählen: ⌘-Klick – jedes Projekt wird ein Tab') }}</span>
         </div>
         <div class="entries">
           <RecentList

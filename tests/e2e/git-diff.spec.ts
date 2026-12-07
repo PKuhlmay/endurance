@@ -128,7 +128,7 @@ test('shows old and new side by side with the differences highlighted, read only
     await page.keyboard.type('x')
     await page.keyboard.press('Backspace')
   }
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => linesOf(after(page))).toEqual(edited.split('\n'))
   expect(readFileSync(join(root, forecast), 'utf8')).toBe(edited)
   expect(errors).toEqual([])
@@ -263,13 +263,13 @@ test('follows the disk, and leaves unsaved text out of it', async ({ endurance }
   await expect(after(page)).not.toContainText('unsaved')
   // ⌘S does not save a file that is not in front. There is nothing to wait for, so the test
   // gives a save the time it would need.
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await page.waitForTimeout(500)
   expect(readFileSync(join(root, forecast), 'utf8')).not.toContain('unsaved')
   await expect(view(page)).toContainText('ungespeicherte Änderungen')
 
   await fileTab(page, 'useForecast.ts (nicht gespeichert)').click()
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect(fileTab(page, 'useForecast.ts')).toBeVisible()
   await diffTab(page, 'useForecast.ts').click()
   await expect(after(page)).toContainText('// unsaved')

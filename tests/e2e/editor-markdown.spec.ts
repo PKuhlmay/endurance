@@ -200,7 +200,7 @@ test('shows the current text of the tab, also unsaved, and ⌘S still saves the 
   const file = join(root, 'plan.md')
   await treeRow(page, 'plan.md').click()
   await code(page, 'plan.md').focus()
-  await page.keyboard.press('Meta+ArrowDown')
+  await page.keyboard.press('ControlOrMeta+ArrowDown')
   await page.keyboard.type('Neu getippt.')
   await expect(page.getByRole('tab', { name: 'plan.md (nicht gespeichert)', exact: true })).toBeVisible()
 
@@ -214,7 +214,7 @@ test('shows the current text of the tab, also unsaved, and ⌘S still saves the 
   await expect(preview(page).locator('[contenteditable="true"], textarea, input[type="text"]')).toHaveCount(0)
   await article(page).locator('p').first().click()
   await page.keyboard.type('zzz')
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
 
   await expect.poll(() => readFileSync(file, 'utf8')).toBe('# Plan\n\nAlt.\nNeu getippt.')
   await expect(page.getByRole('tab', { name: 'plan.md', exact: true })).toBeVisible()

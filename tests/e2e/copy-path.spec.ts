@@ -127,21 +127,21 @@ test('copies the relative path with ⇧⌘C from the tree row or from the file i
   // The focus in the tree: the row, not the file in front.
   await row(page, 'src').click()
   await expect(row(page, 'src')).toBeFocused()
-  await page.keyboard.press('Meta+Shift+C')
+  await page.keyboard.press('ControlOrMeta+Shift+C')
   await expect.poll(() => copiedTexts(app)).toEqual(['src'])
   await expect(copied(page)).toHaveText('Pfad kopiert')
 
   // The terminal keeps the key.
   await page.getByTestId('terminal-pane').locator('.xterm-helper-textarea').first().focus()
-  await page.keyboard.press('Meta+Shift+C')
+  await page.keyboard.press('ControlOrMeta+Shift+C')
 
   // The focus in the editor: the file in front.
   await page.locator('.code-view .cm-content').click()
-  await page.keyboard.press('Meta+Shift+C')
+  await page.keyboard.press('ControlOrMeta+Shift+C')
   await expect.poll(() => copiedTexts(app)).toEqual(['src', 'package.json'])
 
   // ⌘C alone is still just copy.
-  await page.keyboard.press('Meta+c')
+  await page.keyboard.press('ControlOrMeta+c')
   expect(await copiedTexts(app)).toEqual(['src', 'package.json'])
   expect(errors).toEqual([])
 })

@@ -20,6 +20,7 @@ import MarkdownPreview from './MarkdownPreview.vue'
 import { refusalMessageOf } from './messages'
 import SvgView from './SvgView.vue'
 import ViewSwitch from './ViewSwitch.vue'
+import { mainKey, otherKey } from '../../platform'
 
 /** The "editor" area of one project: file tabs, breadcrumb and the editor. */
 const props = defineProps<{
@@ -83,7 +84,7 @@ watch(
 // ⌘S saves the file in front, wherever the focus is, unless a dialog lies over it.
 function onKeydown(event: KeyboardEvent): void {
   if (!props.active || editor.prompt || isModalOpen() || activePath.value === null) return
-  if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  if (!mainKey(event) || otherKey(event) || event.altKey || event.shiftKey) return
   if (event.key.toLowerCase() !== 's') return
   event.preventDefault()
   void editor.save(props.project.id, activePath.value)

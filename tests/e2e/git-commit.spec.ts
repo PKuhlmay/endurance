@@ -103,7 +103,7 @@ test('leaves out the ticket and its hyphen, and keeps what was typed or cleared'
   await expectChanges(page, ['M a.txt', 'M b.txt'])
   await expect(ticket(page)).toHaveValue('HO-9')
   await message(page).fill('Second')
-  await message(page).press('Meta+Enter')
+  await message(page).press('ControlOrMeta+Enter')
   await expect(notice(page)).toContainText('erstellt')
   expect(lastMessage(root)).toBe('[TASK] HO-9 - Second')
   expect(errors).toEqual([])
@@ -234,7 +234,7 @@ test('asks for a file, and tells about a detached HEAD', async ({ endurance }) =
   await expect(commitButton(page)).toBeDisabled()
   await expect(commitButton(page)).toHaveAttribute('title', 'Wähle mindestens eine Datei aus.')
   // The keyboard asks anyway, and is told.
-  await message(page).press('Meta+Enter')
+  await message(page).press('ControlOrMeta+Enter')
   await expect(failure(page)).toHaveText(/Wähle mindestens eine Datei/)
 
   await checkbox(page, 'a.txt').click()

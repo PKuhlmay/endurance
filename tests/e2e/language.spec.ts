@@ -104,11 +104,11 @@ test('shows a type error as an underline, and takes it away once it is fixed', a
   // Typed text goes to the server as a change, which brings the new answer: an error in another
   // place (the old underline went with the text that it was under).
   await code(page, 'a.ts').focus()
-  await page.keyboard.press('Meta+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('export const x: number = 1\nexport const y: string = 5\n')
   await expect(errorsUnderlined(page, 'a.ts')).toHaveCount(1, { timeout: 30_000 })
   await expect(errorsUnderlined(page, 'a.ts')).toHaveText('y')
-  await page.keyboard.press('Meta+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('export const x: number = 1\n')
   await expect(errorsUnderlined(page, 'a.ts')).toHaveCount(0, { timeout: 30_000 })
   expect(errors).toEqual([])
@@ -155,7 +155,7 @@ test('starts again after it ended, and says so when it keeps ending', async ({ e
     .not.toContain(first?.pid)
   await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 15_000 }).toBe(1)
   await code(page, 'a.ts').focus()
-  await page.keyboard.press('Meta+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('export const y: string = 5\n')
   await expect(errorsUnderlined(page, 'a.ts')).toHaveCount(1, { timeout: 30_000 })
   await expect(errorsUnderlined(page, 'a.ts')).toHaveText('y')
@@ -235,20 +235,20 @@ test('the SCSS server completes through a namespace and jumps to a variable of a
   // Typing `v.` brings the variables of the file behind the namespace, which came by `@forward`
   // and a `~/` path. The server answers once it has read the project: the first try may be empty.
   await code(page, 'main.scss').focus()
-  await page.keyboard.press('Meta+ArrowDown')
+  await page.keyboard.press('ControlOrMeta+ArrowDown')
   await page.keyboard.type('.b {\n  margin: v.')
   await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('$only-here', { timeout: 30_000 })
   await page.keyboard.press('Escape')
 
   // From inside `$only-here` on line 4: ⌘B opens `_vars.scss` at the declaration.
-  await page.keyboard.press('Meta+ArrowUp')
+  await page.keyboard.press('ControlOrMeta+ArrowUp')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Home')
   for (let step = 0; step < 15; step++) await page.keyboard.press('ArrowRight')
   await expect(async () => {
-    await page.keyboard.press('Meta+b')
+    await page.keyboard.press('ControlOrMeta+b')
     await expect(code(page, '_vars.scss')).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 30_000 })
   await expect(cursorPosition(page)).toHaveText('Zeile 2, Spalte 1')

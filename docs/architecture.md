@@ -2976,6 +2976,24 @@ the main process asks `process.platform`; it gets the platform as a parameter, s
   as by the Frameworks folder of a Mac bundle. A Linux `ps` prints the rows that
   `parseProcessTable` reads, checked against a real procps output.
 
+Window, menu and keys without a Mac (IDE-113):
+
+- **Window:** a Mac hides the title bar and draws the window buttons over the page
+  (`titleBarStyle: 'hidden'`, `--traffic-lights-space` 84 px, set by `:root[data-platform='darwin']`).
+  Elsewhere the window keeps the title bar of the system with its buttons, and the page starts under it.
+- **Menu:** only a Mac has the application menu; elsewhere "Ablage" ends with "Beenden".
+- **Main key:** `src/renderer/src/platform.ts` decides it: `mainKey(event)` is ⌘ on a Mac and Strg
+  elsewhere, `otherKey(event)` the one that a shortcut must leave unpressed. Handlers that only
+  exclude every modifier stay as they were. Shortcut texts are written with Mac symbols in the
+  source and go through `shortcutLabel` (⇧⌘F becomes Strg+Umschalt+F). The E2E tests press
+  `ControlOrMeta+…`, Playwright's name for the same thing.
+- **Terminal:** xterm.js sends Strg+letter to the shell and cancels the event, so the app does not
+  see Strg+P, Strg+W, Strg+R or Strg+S while a terminal has the focus; the shell keeps them, and a
+  tab is closed from the menu or the tab itself there. Strg+C still interrupts; copy and paste
+  are Strg+Umschalt+C and Strg+Umschalt+V (`clipboardKey`), and Strg+arrow jumps a word where a Mac
+  has ⌥+arrow (`wordJump`).
+- Not checked on a Linux screen: the window, the menu and the labels were only unit-tested.
+
 Open for Linux, to check on a Linux machine: the recursive `fs.watch` of the file tree is one watch
 per folder there, so a project with a large `node_modules` can reach the system limit of inotify
 watches (`fs.inotify.max_user_watches`); `locale` names for the language setting of the shell are

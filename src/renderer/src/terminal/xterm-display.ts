@@ -6,7 +6,7 @@ import { Terminal } from '@xterm/xterm'
 import type { TerminalDisplay, TerminalDisplayOptions } from './display'
 import { loadTerminalFonts, terminalFontFamily } from './fonts'
 import { createHtmlLinkProvider } from './html-links'
-import { wordJump } from './keys'
+import { clipboardKey, wordJump } from './keys'
 import { darkSchemeQuery, terminalThemeFor } from './theme'
 
 export function createTerminalDisplay(options: TerminalDisplayOptions): TerminalDisplay {
@@ -36,6 +36,17 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
   terminal.attachCustomKeyEventHandler((event) => {
     // Not while an input method is composing: Enter then confirms what it offers.
     if (event.isComposing) return true
+    const clipboard = clipboardKey(event)
+    if (clipboard !== null) {
+      // Copy writes the selection; paste is left to the browser, whose paste event xterm.js handles.
+      // Neither may reach the program as a control character.
+      if (clipboard === 'copy') {
+        event.preventDefault()
+        const selection = terminal.getSelection()
+        if (event.type === 'keydown' && selection !== '') void navigator.clipboard.writeText(selection)
+      }
+      return false
+    }
     const sequence = options.keys?.(event) ?? wordJump(event)
     if (sequence === null) return true
     event.preventDefault()

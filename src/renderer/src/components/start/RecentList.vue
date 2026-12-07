@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef } from 'vue'
 import type { RecentProject } from '../../../../shared/start'
 import { formatOpenedAt } from './recent-list'
+import { mainKey } from '../../platform'
 
 /**
  * The recent projects that can be opened, as a list with several selectable entries: ⌘-click
@@ -39,12 +40,12 @@ function toggle(root: string): void {
 }
 
 function onClick(event: MouseEvent, root: string): void {
-  if (event.metaKey) toggle(root)
+  if (mainKey(event)) toggle(root)
   else selected.value = new Set([root])
 }
 
 function onDoubleClick(event: MouseEvent, root: string): void {
-  if (!event.metaKey) emit('open', [root])
+  if (!mainKey(event)) emit('open', [root])
 }
 
 function onKeydown(event: KeyboardEvent, index: number, root: string): void {

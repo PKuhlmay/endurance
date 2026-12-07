@@ -5,6 +5,7 @@ import { isModalOpen } from '../../modal'
 import { useGitStore } from '../../stores/git'
 import { useProjectsStore } from '../../stores/projects'
 import BranchPicker from './BranchPicker.vue'
+import { mainKey, otherKey } from '../../platform'
 
 /**
  * The branch of the project in front, in the status bar. A click, or ⌘⇧B, opens the list of
@@ -52,7 +53,7 @@ function open(): void {
 }
 
 function onShortcut(event: KeyboardEvent): void {
-  if (!event.metaKey || event.ctrlKey || event.altKey || !event.shiftKey) return
+  if (!mainKey(event) || otherKey(event) || event.altKey || !event.shiftKey) return
   if (event.key.toLowerCase() !== 'b') return
   event.preventDefault()
   if (!isModalOpen()) open()

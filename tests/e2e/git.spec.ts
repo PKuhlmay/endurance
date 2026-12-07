@@ -93,7 +93,7 @@ test('follows the editor, the terminal and branch switches', async ({ endurance 
   await page.getByRole('treeitem', { name: 'README.md', exact: true }).click()
   await page.locator('.cm-content').filter({ visible: true }).click()
   await page.keyboard.type('sunny ')
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expectChanges(page, ['M README.md'])
   await expect(count(page)).toHaveText('1 Änderung')
 
@@ -266,7 +266,7 @@ test('works with the keyboard, and gives a click to the comparison', async ({ en
   await expect(checkbox(page, 'useForecast.spec.ts')).toBeFocused()
 
   await answerQuestions(app, agree)
-  await page.keyboard.press('Meta+Backspace')
+  await page.keyboard.press('ControlOrMeta+Backspace')
   await expectChanges(page, [
     'D ForecastChart.vue app/components',
     '-M useForecast.ts app/composables',

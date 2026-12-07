@@ -17,6 +17,7 @@ import { useGitStore } from '../../stores/git'
 import { useGitIgnoreStore } from '../../stores/git-ignore'
 import ContextMenu from '../files/ContextMenu.vue'
 import FileIcon from '../files/FileIcon.vue'
+import { mainKey, otherKey, shortcutLabel } from '../../platform'
 
 /**
  * The changed files of one project as a tree of folders, with their checkboxes. With many
@@ -189,7 +190,7 @@ const menu = ref<({ x: number; y: number } & MenuTarget) | null>(null)
 function itemsFor({ path, change }: MenuTarget): { action: MenuAction; label: string; key?: string }[] {
   const items: { action: MenuAction; label: string; key?: string }[] = []
   if (change && isDiscardable(change)) {
-    items.push({ action: 'discard', label: 'Verwerfen …', key: '⌘⌫' })
+    items.push({ action: 'discard', label: 'Verwerfen …', key: shortcutLabel('⌘⌫') })
   }
   if (ignores.canIgnore(props.project.id, path)) {
     items.push({ action: 'ignore', label: 'Zu .gitignore hinzufügen' })
@@ -231,11 +232,11 @@ watch(rows, (now) => {
 })
 
 function onKeydown(event: KeyboardEvent, index: number, row: ChangeRow): void {
-  if (event.ctrlKey || event.altKey) return
+  if (otherKey(event) || event.altKey) return
   const { key } = event
   const isDelete = key === 'Delete' || key === 'Backspace'
   // Everything else with ⌘ belongs to the app and its menu.
-  if (event.metaKey && !isDelete) return
+  if (mainKey(event) && !isDelete) return
   const file = row.kind === 'file' ? row.change : null
 
   if (isDelete) {

@@ -453,14 +453,14 @@ test('passes Ctrl keys to the shell and keeps the shortcuts of the app', async (
   await page.keyboard.press('Control+c')
 
   // ⌘P opens quick open, and the cursor comes back to the terminal.
-  await page.keyboard.press('Meta+p')
+  await page.keyboard.press('ControlOrMeta+p')
   const quickOpen = page.getByRole('combobox', { name: 'Dateiname' })
   await expect(quickOpen).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(input(page)).toBeFocused()
 
   // ⌘S saves the file in front, also from the terminal.
-  await page.keyboard.press('Meta+p')
+  await page.keyboard.press('ControlOrMeta+p')
   await quickOpen.fill('notes')
   await expect(page.getByRole('option')).toHaveCount(1)
   await page.keyboard.press('Enter')
@@ -468,10 +468,10 @@ test('passes Ctrl keys to the shell and keeps the shortcuts of the app', async (
   await expect(editor).toBeFocused()
   await page.keyboard.type('new ')
   await focusTerminal(page)
-  await page.keyboard.press('Meta+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await written(join(weather, 'notes.txt'), 'new old\n')
 
-  await page.keyboard.press('Shift+Meta+f')
+  await page.keyboard.press('Shift+ControlOrMeta+f')
   await expect(page.getByRole('searchbox', { name: 'Im Projekt suchen' })).toBeFocused()
   expect(errors).toEqual([])
 })

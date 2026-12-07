@@ -488,7 +488,7 @@ test('moves to the Trash only after the question is confirmed', async ({ enduran
   expect(existsSync(join(root, 'a.ts'))).toBe(true)
 
   await answerWith(app, confirm)
-  await page.keyboard.press('Meta+Backspace')
+  await page.keyboard.press('ControlOrMeta+Backspace')
 
   await expectRows(page, ['src', 'b.ts'])
   await expect(row(page, 'b.ts')).toBeFocused()

@@ -1,17 +1,22 @@
+import { currentPlatform, type Platform } from '../platform'
+
 /** What a key sends in place of what xterm.js would, or null to leave it to xterm.js. */
 export type TerminalKeys = (
   event: Pick<KeyboardEvent, 'key' | 'altKey' | 'metaKey' | 'ctrlKey' | 'shiftKey'>,
 ) => string | null
 
 /**
- * ⌥← and ⌥→ jump a word. xterm.js 6 sends `CSI 1;3D` and `CSI 1;3C` for them, which zsh does
- * not bind; these are the `ESC b` and `ESC f` that shells and `claude` understand.
+ * ⌥← and ⌥→ jump a word, and on a system without a Mac's option key Strg+← and Strg+→. xterm.js 6
+ * sends `CSI 1;3D` and `CSI 1;3C` for the first, which zsh does not bind; these are the `ESC b`
+ * and `ESC f` that shells and `claude` understand.
  */
 export function wordJump(
   event: Pick<KeyboardEvent, 'key' | 'altKey' | 'metaKey' | 'ctrlKey' | 'shiftKey'>,
+  platform: Platform = currentPlatform(),
 ): string | null {
   const { key, altKey, metaKey, ctrlKey, shiftKey } = event
-  if (!altKey || metaKey || ctrlKey || shiftKey) return null
+  const jumping = platform === 'darwin' ? altKey && !ctrlKey : ctrlKey && !altKey
+  if (!jumping || metaKey || shiftKey) return null
   if (key === 'ArrowLeft') return '\x1bb'
   return key === 'ArrowRight' ? '\x1bf' : null
 }
@@ -23,3 +28,17 @@ export function wordJump(
  */
 export const newLineKey: TerminalKeys = ({ key, altKey, metaKey, ctrlKey, shiftKey }) =>
   key === 'Enter' && shiftKey && !altKey && !metaKey && !ctrlKey ? '\x1b\r' : null
+
+/**
+ * Where Strg+C interrupts the program, copying and pasting in a terminal are Strg+Umschalt+C and
+ * Strg+Umschalt+V. On a Mac ⌘C and ⌘V do that, and the terminal never sees them.
+ */
+export function clipboardKey(
+  event: Pick<KeyboardEvent, 'key' | 'altKey' | 'metaKey' | 'ctrlKey' | 'shiftKey'>,
+  platform: Platform = currentPlatform(),
+): 'copy' | 'paste' | null {
+  if (platform === 'darwin') return null
+  if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return null
+  const key = event.key.toLowerCase()
+  return key === 'c' ? 'copy' : key === 'v' ? 'paste' : null
+}

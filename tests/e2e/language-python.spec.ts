@@ -237,14 +237,14 @@ test('goes to a definition in another file with ⌘B, and into the environment',
   await goTo(page, root, 'app/main.py', 6, 10)
 
   await expect(async () => {
-    await page.keyboard.press('Meta+b')
+    await page.keyboard.press('ControlOrMeta+b')
     await expectCursor(page, 'app › greeter.py', 11, 5, 'def make_greeting(name: str) -> str:')
   }).toPass({ timeout: 30_000 })
 
   // `shout` is declared in a package of `.venv`, a file of the project's folder.
   await openFile(page, root, 'app/main.py')
   await goTo(page, root, 'app/main.py', 7, 9)
-  await page.keyboard.press('Meta+b')
+  await page.keyboard.press('ControlOrMeta+b')
   await expect(page.getByTestId('breadcrumb')).toContainText('fakelib › __init__.py')
   await expect(page.getByTestId('cursor-position')).toHaveText('Zeile 1, Spalte 5')
   await expect(page.locator('.cm-activeLine')).toHaveText('def shout(text: str) -> str:')

@@ -1,5 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron'
 import type { BlameMenuState } from '../../shared/git-blame'
+import type { Platform } from '../platform'
 import type { Appearance } from '../window/appearance'
 
 /** The choices of "Erscheinungsbild", in the order of the menu. */
@@ -14,7 +15,8 @@ const appearanceChoices: readonly { appearance: Appearance; label: string }[] = 
  * the user is in and not the window (that is ⇧⌘W), and reloading goes through the app, because
  * it ends the terminals and the app asks first if something runs in them. "Darstellung" also
  * holds the choice between light and dark. The other menus stay the standard ones, so that
- * copy, paste, undo and quit keep working.
+ * copy, paste, undo and quit keep working. Only a Mac has the application menu, with the name of
+ * the app; elsewhere "Ablage" ends with the entry to quit it.
  */
 export function applicationMenuTemplate(
   closeTab: () => void,
@@ -24,9 +26,11 @@ export function applicationMenuTemplate(
     state: { available: false, shown: false },
     toggle: () => {},
   },
+  platform: Platform = 'darwin',
 ): MenuItemConstructorOptions[] {
+  const mac = platform === 'darwin'
   return [
-    { role: 'appMenu' },
+    ...(mac ? [{ role: 'appMenu' as const }] : []),
     {
       label: 'Ablage',
       submenu: [
@@ -42,6 +46,7 @@ export function applicationMenuTemplate(
           label: 'Fenster schließen',
           accelerator: 'Shift+CmdOrCtrl+W',
         },
+        ...(mac ? [] : [{ type: 'separator' as const }, { role: 'quit' as const, label: 'Beenden' }]),
       ],
     },
     { role: 'editMenu' },

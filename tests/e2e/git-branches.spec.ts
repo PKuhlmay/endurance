@@ -58,7 +58,7 @@ async function openFile(page: Page, name: string): Promise<Locator> {
 async function typeInto(page: Page, name: string, text: string): Promise<void> {
   const editor = await openFile(page, name)
   await editor.focus()
-  await page.keyboard.press('Meta+ArrowUp')
+  await page.keyboard.press('ControlOrMeta+ArrowUp')
   await page.keyboard.type(text)
   await expect(unsavedTab(page, name)).toBeVisible()
 }
@@ -109,7 +109,7 @@ test('lists the branches, marks the one of a copy, and switches with the keyboar
   expect(head(root)).toBe('feature/beta')
 
   // The shortcut opens it again; a branch of the remote gets a local one that tracks it.
-  await page.keyboard.press('Meta+Shift+B')
+  await page.keyboard.press('ControlOrMeta+Shift+B')
   await expect(filter(page)).toBeFocused()
   await listLoaded(page)
   await filter(page).fill('from-origin')
@@ -130,7 +130,7 @@ test('creates a branch at the current HEAD from its own field, and refuses bad n
   await openFolders(endurance, root)
   await expect(branchButton(page)).toHaveText('main')
 
-  await page.keyboard.press('Meta+Shift+B')
+  await page.keyboard.press('ControlOrMeta+Shift+B')
   await expect(picker(page)).toContainText('Startet bei „main“')
   await listLoaded(page)
   // The field is next in the tab order.
@@ -228,7 +228,7 @@ test('shows what git says when it refuses, and changes nothing', async ({ endura
   await openFolders(endurance, root)
   await expect(branchButton(page)).toHaveText('main')
 
-  await page.keyboard.press('Meta+Shift+B')
+  await page.keyboard.press('ControlOrMeta+Shift+B')
   await listLoaded(page)
   await filter(page).fill('other')
   await page.keyboard.press('Enter')
@@ -253,13 +253,13 @@ test('stays shut while another dialog lies over the window', async ({ endurance 
   await openFolders(endurance, root)
   await expect(branchButton(page)).toHaveText('main')
 
-  await page.keyboard.press('Meta+p')
+  await page.keyboard.press('ControlOrMeta+p')
   await expect(page.getByRole('dialog', { name: 'Datei suchen' })).toBeVisible()
-  await page.keyboard.press('Meta+Shift+B')
+  await page.keyboard.press('ControlOrMeta+Shift+B')
   await expect(picker(page)).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  await page.keyboard.press('Meta+Shift+B')
+  await page.keyboard.press('ControlOrMeta+Shift+B')
   await expect(picker(page)).toBeVisible()
   expect(errors).toEqual([])
 })

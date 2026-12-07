@@ -405,7 +405,7 @@ test('resizes with the keyboard', async ({ endurance }) => {
   await page.keyboard.press('End')
   expect((await paneSizes(page)).left).toBe(480)
   // Shortcuts with a modifier belong to someone else.
-  await page.keyboard.press('Meta+ArrowLeft')
+  await page.keyboard.press('ControlOrMeta+ArrowLeft')
   expect((await paneSizes(page)).left).toBe(480)
   await page.keyboard.press('Home')
 
