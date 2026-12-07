@@ -6,7 +6,7 @@
  * put in. The real index stays locked meanwhile and is only replaced when the commit is made,
  * so a commit that fails (a hook says no) leaves it as it was, byte for byte.
  */
-import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { isCheckable } from '../../shared/git'
@@ -261,7 +261,7 @@ async function commitLocked(
   if (head.commit === null) {
     problem = await step(['read-tree', '--empty'])
   } else {
-    await copyFile(indexFile, temporary).catch((error: unknown) => {
+    await copyIndex(indexFile, temporary).catch((error: unknown) => {
       if (!hasCode(error, 'ENOENT')) throw error
     })
     problem = await step(['read-tree', '--reset', head.commit])
@@ -314,6 +314,18 @@ async function commitLocked(
 const cancelled: CommitResult = { ok: false, reason: 'cancelled' }
 
 /**
+ * Copies an index and keeps its time. Git trusts what the index says about a file only if the file
+ * is older than the index: a copy that looks newer than the original lets git overlook a change of
+ * the same size made in the same second as the checkout or the last add. Cut to whole seconds,
+ * which can only make git look at a file once more.
+ */
+async function copyIndex(from: string, to: string): Promise<void> {
+  const { atimeMs, mtimeMs } = await stat(from)
+  await copyFile(from, to)
+  await utimes(to, Math.floor(atimeMs / 1000), Math.floor(mtimeMs / 1000))
+}
+
+/**
  * The commit is made. The real index still has the old state of the files of the commit: bring
  * them to what the commit has (hooks may have changed them too), and replace the index in one
  * step.
@@ -349,7 +361,7 @@ async function updateIndex(
   const affected = new Set([...chosen, ...committed])
 
   try {
-    await copyFile(indexFile, next)
+    await copyIndex(indexFile, next)
   } catch (error) {
     if (!hasCode(error, 'ENOENT')) return sorry(error instanceof Error ? error.message : null)
   }

@@ -8,6 +8,7 @@ import {
   rmSync,
   symlinkSync,
   unlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -574,6 +575,23 @@ describe('commit: other shapes of repositories', () => {
     expect(existsSync(join(linked, '.git'))).toBe(true)
     const linkedGitDir = sandbox.git(linked, 'rev-parse', '--absolute-git-dir')
     expect(readdirSync(linkedGitDir).filter((name) => /^endurance|\.lock$/.test(name))).toEqual([])
+  })
+
+  // Git trusts the size and time the index holds for a file only if the file is older than the
+  // index. A change of the same size in the same second as the checkout is such a case.
+  it('sees a change that only the age of the index gives away', async () => {
+    const then = new Date('2026-01-01T12:00:00Z')
+    git('config', 'core.trustctime', 'false')
+    utimesSync(at('b.txt'), then, then)
+    git('update-index', '--refresh')
+    write('b.txt', 'b: rewritten\n')
+    utimesSync(at('b.txt'), then, then)
+    utimesSync(at('.git/index'), then, then)
+
+    const result = await commit(['b.txt'], '[TASK] Same size')
+
+    expect(result).toMatchObject({ ok: true })
+    expect(git('show', 'HEAD:b.txt')).toBe('b: rewritten')
   })
 
   it('commits with a split index', async () => {
