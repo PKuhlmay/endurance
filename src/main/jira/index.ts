@@ -1,4 +1,6 @@
 import { app, safeStorage, shell } from 'electron'
+import { currentPlatform } from '../platform'
+import { tokenStoreProblem } from './token-store'
 import { join } from 'node:path'
 import {
   defaultJiraView,
@@ -36,7 +38,7 @@ const status = (account: JiraCredentials | null): JiraStatus =>
     ? { signedIn: false }
     : { signedIn: true, site: account.site, email: account.email }
 
-/** The token goes to the disk encrypted by the system's keychain, via Electron's safeStorage. */
+/** The token goes to the disk encrypted by the system's keychain or secret store, via Electron's safeStorage. */
 const keychainCipher: TokenCipher = {
   encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
   decrypt(stored) {
@@ -90,9 +92,15 @@ export const registerJiraIpc: RegisterDomain = ({ ipc, projects }) => {
       }
       if (!email.includes('@')) return { ok: false, message: 'Bitte die E-Mail-Adresse eintragen.' }
       if (token === '') return { ok: false, message: 'Bitte den API-Token eintragen.' }
-      if (!testRun && !safeStorage.isEncryptionAvailable()) {
-        return { ok: false, message: 'Der Schlüsselbund ist nicht verfügbar; der Token wird nicht gespeichert.' }
-      }
+      const platform = currentPlatform()
+      const storeProblem = testRun
+        ? null
+        : tokenStoreProblem(
+            platform,
+            safeStorage.isEncryptionAvailable(),
+            platform === 'linux' ? safeStorage.getSelectedStorageBackend() : null,
+          )
+      if (storeProblem !== null) return { ok: false, message: storeProblem }
       const credentials = { site, email, token }
       try {
         await client.check(credentials)

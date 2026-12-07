@@ -38,3 +38,25 @@ export function shortcutLabel(text: string, platform: Platform = currentPlatform
     return [...names, ...(key === '' ? [] : [key === '⌫' ? 'Rückschritt' : key])].join('+')
   })
 }
+
+/** What the system calls the program that shows folders: "Im Finder zeigen". */
+export function fileManagerName(platform: Platform = currentPlatform()): string {
+  return platform === 'darwin' ? 'Finder' : platform === 'win32' ? 'Explorer' : 'Dateimanager'
+}
+
+/** What the system calls the place for secrets, as it is said after "im": "im Schlüsselbund". */
+export function secretStoreWord(platform: Platform = currentPlatform()): string {
+  if (platform === 'darwin') return 'Schlüsselbund'
+  return platform === 'win32' ? 'Anmeldeinformationsspeicher' : 'Schlüsselspeicher'
+}
+
+/** The same with whose it is: "im Schlüsselbund dieses Macs". */
+export function secretStoreName(platform: Platform = currentPlatform()): string {
+  const owner = platform === 'darwin' ? 'dieses Macs' : platform === 'win32' ? 'von Windows' : 'dieses Systems'
+  return `${secretStoreWord(platform)} ${owner}`
+}
+
+/** The name of the system, as in "was macOS als Speicher der App zählt". */
+export function systemName(platform: Platform = currentPlatform()): string {
+  return platform === 'darwin' ? 'macOS' : platform === 'win32' ? 'Windows' : 'Linux'
+}

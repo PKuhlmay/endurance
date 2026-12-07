@@ -5,6 +5,7 @@ import type { Worktree, WorktreeListing } from '../../../shared/git-worktrees'
 import { useClaudeStore } from './claude'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
+import { fileManagerName } from '../platform'
 
 /** Two reads of the list that are closer together than this are one. */
 const minGapMs = 1000
@@ -112,7 +113,7 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
       return result.status === 'failed' ? result.message : null
     } catch (cause) {
       console.error(cause)
-      return 'Der Ordner konnte nicht im Finder gezeigt werden.'
+      return `Der Ordner konnte nicht im ${fileManagerName()} gezeigt werden.`
     }
   }
 

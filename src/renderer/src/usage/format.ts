@@ -1,4 +1,5 @@
 import type { AppUsage, MemoryBasis, UsagePart } from '../../../shared/usage'
+import { currentPlatform, systemName, type Platform } from '../platform'
 
 const MEGABYTE = 1024 * 1024
 const gigabytes = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -22,11 +23,14 @@ export function usageLabel(part: UsagePart): string {
 }
 
 /** The line under the numbers of the popover: what the memory is, and what it is not. */
-export function memoryFootnote(basis: MemoryBasis): string {
+export function memoryFootnote(basis: MemoryBasis, platform: Platform = currentPlatform()): string {
+  if (basis === 'footprint' && platform !== 'darwin') {
+    return 'Speicher als proportionaler Anteil (PSS) je Prozess, alle 10 Sekunden neu gemessen: Was sich Prozesse teilen, wird anteilig verteilt. Die CPU ist ein Mittel über etwa eine Minute.'
+  }
   if (basis === 'footprint') {
     return 'Speicher wie in der Aktivitätsanzeige: der physische Fußabdruck jedes Prozesses, alle 10 Sekunden neu gemessen. Geteilte Bibliotheken sind nicht mitgezählt. Die CPU ist ein Mittel über etwa eine Minute.'
   }
-  return 'Gemessen ist die belegte Größe je Prozess. Speicher, den sich Prozesse teilen, ist mehrfach gezählt; die Summe liegt über dem, was macOS als Speicher der App zählt. Die CPU ist ein Mittel über etwa eine Minute.'
+  return `Gemessen ist die belegte Größe je Prozess. Speicher, den sich Prozesse teilen, ist mehrfach gezählt; die Summe liegt über dem, was ${systemName(platform)} als Speicher der App zählt. Die CPU ist ein Mittel über etwa eine Minute.`
 }
 
 const processes = (count: number): string => (count === 1 ? '1 Prozess' : `${count} Prozesse`)

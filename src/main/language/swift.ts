@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { fileChangeType, type WatchedFileChange } from './scss'
 import type { Prepared } from './prepare'
 import type { LaunchSpec } from './servers'
+import { findOnPath, type Platform } from '../platform'
 import { prepareXcodeProject, type XcodeProject } from './xcode'
 
 /** How far below the project folder a package is looked for: `ios/Packages/Core` is level 3. */
@@ -66,7 +67,9 @@ export function findPackageRoot(projectRoot: string): string | null {
 export type SwiftProject = { kind: 'package'; folder: string } | ({ kind: 'xcode' } & XcodeProject)
 
 /** The `.xcodeproj` in a folder, the first by name if there are several. */
-function xcodeProjectIn(folder: string): string | undefined {
+function xcodeProjectIn(folder: string, platform: Platform): string | undefined {
+  // Xcode projects are a Mac feature: elsewhere there is no Xcode to build them, so none is found.
+  if (platform !== 'darwin') return undefined
   try {
     return readdirSync(folder, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && entry.name.endsWith('.xcodeproj'))
@@ -83,12 +86,12 @@ function xcodeProjectIn(folder: string): string | undefined {
  * wins over a deeper one, so an app with its local packages three levels down (`ios/Packages/Core`)
  * is the Xcode project in `ios`, not the package. Null if there is neither.
  */
-export function findSwiftProject(projectRoot: string): SwiftProject | null {
+export function findSwiftProject(projectRoot: string, platform: Platform = 'darwin'): SwiftProject | null {
   let level = [projectRoot]
   for (let depth = 0; depth <= maxDepth && level.length > 0; depth += 1) {
     for (const folder of level) {
       if (hasManifest(folder)) return { kind: 'package', folder }
-      const project = xcodeProjectIn(folder)
+      const project = xcodeProjectIn(folder, platform)
       if (project !== undefined) return { kind: 'xcode', folder, project }
     }
     level = level.flatMap(subfolders)
@@ -134,7 +137,14 @@ export const runTool: RunTool = (file, args, env, options = {}) =>
 export async function findSourcekitLsp(
   env: Readonly<Record<string, string | undefined>>,
   run: RunTool = runTool,
+  platform: Platform = 'darwin',
 ): Promise<string> {
+  // Only a Mac has Xcode. Elsewhere the Swift toolchain puts sourcekit-lsp on the PATH.
+  if (platform !== 'darwin') {
+    const found = findOnPath('sourcekit-lsp', env.PATH)
+    if (found === null) throw new Error('sourcekit-lsp not found in the PATH (it comes with the Swift toolchain)')
+    return found
+  }
   try {
     if (!env.DEVELOPER_DIR) await run('/usr/bin/xcode-select', ['-p'], env)
     const found = (await run('/usr/bin/xcrun', ['--find', 'sourcekit-lsp'], env)).trim()
@@ -271,8 +281,9 @@ export async function prepareSwift(
   projectRoot: string,
   env: Readonly<Record<string, string | undefined>>,
   run: RunTool = runTool,
+  platform: Platform = 'darwin',
 ): Promise<Prepared | undefined> {
-  const found = findSwiftProject(projectRoot)
+  const found = findSwiftProject(projectRoot, platform)
   if (found === null) {
     throw new Error(`no Package.swift or .xcodeproj in ${projectRoot} or the folders below it`)
   }

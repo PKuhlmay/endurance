@@ -1,6 +1,7 @@
 /** What push and pull tell the user, in German. git's own words go below, as it said them. */
 import type { GitActivity } from '../../../shared/git-commit'
 import type { SyncResult } from '../../../shared/git-sync'
+import { secretStoreWord } from '../platform'
 
 export type SyncAction = 'push' | 'pull'
 
@@ -112,7 +113,7 @@ function gitFailure(
       )
     case 'authentication':
       return say(
-        `Der Server verlangt eine Anmeldung, und Endurance kann sie nicht abfragen. Melde dich einmal im Terminal an (zum Beispiel mit „git fetch“) oder hinterlege den Schlüssel im ssh-agent beziehungsweise das Passwort im Schlüsselbund. Danach klappt es hier.`,
+        `Der Server verlangt eine Anmeldung, und Endurance kann sie nicht abfragen. Melde dich einmal im Terminal an (zum Beispiel mit „git fetch“) oder hinterlege den Schlüssel im ssh-agent beziehungsweise das Passwort im ${secretStoreWord()}. Danach klappt es hier.`,
       )
     case 'network':
       return say(`Der Server ist nicht erreichbar. Prüfe die Verbindung und versuche ${name} dann erneut.`)

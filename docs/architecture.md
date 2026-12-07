@@ -2994,6 +2994,20 @@ Window, menu and keys without a Mac (IDE-113):
   has ⌥+arrow (`wordJump`).
 - Not checked on a Linux screen: the window, the menu and the labels were only unit-tested.
 
+Mac words and Mac features without a Mac (IDE-114):
+
+- **Words:** "Im Finder zeigen", "Schlüsselbund dieses Macs" and "wie macOS zählt" come from
+  `fileManagerName`, `secretStoreName` and `systemName` (`src/renderer/src/platform.ts`): Finder,
+  Explorer or Dateimanager; Schlüsselbund, Anmeldeinformationsspeicher or Schlüsselspeicher.
+- **Jira token:** `tokenStoreProblem` (`src/main/jira/token-store.ts`). On Linux Electron's
+  `safeStorage` says "available" also for `basic_text`, which is no encryption; then the token is
+  not stored and the sign-in says why.
+- **Swift:** a Xcode project is only found on a Mac (`findSwiftProject`); elsewhere a folder with only
+  an `.xcodeproj` is no Swift project and shows no Xcode message. `sourcekit-lsp` comes from the
+  PATH (`findOnPath`) where there is no `xcrun`; if it is missing the start fails with that text in
+  the log, as for any server that cannot start.
+- **Memory note:** on Linux the figure is the PSS and the note under it says so.
+
 Open for Linux, to check on a Linux machine: the recursive `fs.watch` of the file tree is one watch
 per folder there, so a project with a large `node_modules` can reach the system limit of inotify
 watches (`fs.inotify.max_user_watches`); `locale` names for the language setting of the shell are

@@ -8,6 +8,7 @@ import FloatingWindow from '../layout/FloatingWindow.vue'
 import JiraFilterBar from './JiraFilterBar.vue'
 import JiraFilterDialog from './JiraFilterDialog.vue'
 import JiraTree from './JiraTree.vue'
+import { secretStoreName } from '../../platform'
 
 /**
  * The tickets of the Jira project of the project in front: sign-in with an API token, the key
@@ -162,7 +163,7 @@ function refresh(): void {
         </ol>
       </details>
       <p class="safe">
-        <span aria-hidden="true">🔒</span> Der Token wird verschlüsselt im Schlüsselbund dieses Macs
+        <span aria-hidden="true">🔒</span> Der Token wird verschlüsselt im {{ secretStoreName() }}
         gehalten und verlässt ihn nur Richtung Jira.
       </p>
     </form>

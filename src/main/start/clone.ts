@@ -77,7 +77,7 @@ function failureFrom(messages: string): StartFailure {
     /terminal prompts disabled|Authentication failed|Authentifizierung fehlgeschlagen|could not read (Username|Password)|Permission denied \(/i
   if (login.test(messages)) {
     return failure(
-      'Klonen fehlgeschlagen: Die Anmeldung ist nicht möglich. Endurance fragt nicht nach Passwörtern. Richte den Zugang einmal im Terminal ein (Schlüsselbund oder SSH-Agent).',
+      'Klonen fehlgeschlagen: Die Anmeldung ist nicht möglich. Endurance fragt nicht nach Passwörtern. Richte den Zugang einmal im Terminal ein (Schlüsselspeicher oder SSH-Agent).',
       detail,
     )
   }

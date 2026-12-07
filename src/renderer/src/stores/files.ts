@@ -16,6 +16,7 @@ import type { Project } from '../../../shared/projects'
 import { isExpandable, maxOpenFolders, type ExpandPolicy } from '../files/expand-all'
 import { useEditorStore, type TabInTheWay } from './editor'
 import { createProjectStates } from './project-state'
+import { fileManagerName } from '../platform'
 
 /** One visible line of the tree. */
 export interface TreeRow {
@@ -83,7 +84,7 @@ const verbs: Record<Operation, string> = {
   create: 'angelegt',
   rename: 'umbenannt',
   trash: 'in den Papierkorb gelegt',
-  reveal: 'im Finder gezeigt',
+  reveal: `im ${fileManagerName()} gezeigt`,
   open: 'im Browser geöffnet',
 }
 

@@ -11,6 +11,7 @@ import FileIcon from './FileIcon.vue'
 import NameField from './NameField.vue'
 import { pathKinds, pathMenuItems, pathTargetOf, type PathMenuAction } from './path-menu'
 import { mainKey, otherKey, shortcutLabel } from '../../platform'
+import { fileManagerName } from '../../platform'
 
 /** The tree of one project, with the keys of a tree view and a context menu. */
 const props = defineProps<{
@@ -112,7 +113,7 @@ const menuItems = computed(() => {
   const items: { action: MenuAction; label: string; key?: string; disabled?: boolean }[] = [
     { action: 'new-file', label: 'Neue Datei' },
     { action: 'new-folder', label: 'Neuer Ordner' },
-    { action: 'reveal', label: 'Im Finder zeigen' },
+    { action: 'reveal', label: `Im ${fileManagerName()} zeigen` },
     ...pathMenuItems(
       menu.value?.row ? pathTargetOf(menu.value.row.kind === 'file', menu.value.row.name) : 'project',
     ),

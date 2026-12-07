@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { projectIndicatorText, type ProjectIndicator } from '../../claude/status-summary'
 import { cellText, type SizeCell } from '../../git/size-text'
 import { changesText, type WorktreeActionState, type WorktreeRow } from '../../git/worktree-list'
+import { fileManagerName } from '../../platform'
 
 /**
  * One row of the list of worktrees in the window "Zweige und Kopien": a worktree, or several
@@ -144,7 +145,7 @@ const subline = computed(() => {
           data-testid="worktree-reveal"
           @click.stop="emit('reveal')"
         >
-          Im Finder zeigen
+          Im {{ fileManagerName() }} zeigen
         </button>
         <button
           v-if="actions.remove.kind !== 'none'"

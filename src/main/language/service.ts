@@ -4,6 +4,7 @@ import { createLanguageManager, type LanguageManager, type ServerLauncher } from
 import { pythonWatchOptions } from './python'
 import { createWatchedFilesForwarder } from './scss'
 import { launchSpec, type ServerPaths } from './servers'
+import { currentPlatform } from '../platform'
 import { createSwiftFilesForwarder, findSourcekitLsp, prepareSwift } from './swift'
 
 export interface LanguageDeps {
@@ -27,9 +28,10 @@ export function registerLanguageHandlers(
   const manager = createLanguageManager({
     projectRoot,
     specFor: (server: LanguageServerId, root, program) => launchSpec(server, paths(), root, program),
-    locate: (server, env) => (server === 'swift' ? findSourcekitLsp(env) : Promise.resolve(undefined)),
+    locate: (server, env) =>
+      server === 'swift' ? findSourcekitLsp(env, undefined, currentPlatform()) : Promise.resolve(undefined),
     prepare: (server, root, env) =>
-      server === 'swift' ? prepareSwift(root, env) : Promise.resolve(undefined),
+      server === 'swift' ? prepareSwift(root, env, undefined, currentPlatform()) : Promise.resolve(undefined),
     environment,
     launch,
     sendMessage: (message) => send(languageChannels.message, message),

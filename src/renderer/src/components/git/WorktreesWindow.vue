@@ -41,6 +41,7 @@ import ContextMenu from '../files/ContextMenu.vue'
 import FloatingWindow from '../layout/FloatingWindow.vue'
 import BranchQuestion from './BranchQuestion.vue'
 import WorktreeRow from './WorktreeRow.vue'
+import { fileManagerName } from '../../platform'
 
 /**
  * All worktrees of the project's repository, and below them its branches: where each one is, and
@@ -159,7 +160,7 @@ const menuItems = computed(() => {
   const state = actionsOf(menu.value.worktree)
   const items: { action: ActionKind; label: string; disabled?: boolean; title?: string }[] = []
   if (state.open) items.push({ action: 'open', label: 'Als Projekt öffnen' })
-  if (state.reveal) items.push({ action: 'reveal', label: 'Im Finder zeigen' })
+  if (state.reveal) items.push({ action: 'reveal', label: `Im ${fileManagerName()} zeigen` })
   if (state.remove.kind === 'ready') items.push({ action: 'remove', label: 'Entfernen …' })
   if (state.remove.kind === 'blocked') {
     items.push({
