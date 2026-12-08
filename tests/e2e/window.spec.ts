@@ -36,7 +36,8 @@ test('a test run shows nothing, and the page still behaves like one on screen', 
       focused: window?.isFocused(),
     }
   })
-  expect(main).toMatchObject({ visible: false, focused: false })
+  // Elsewhere than on a Mac the window is on a virtual screen, and shown (main/window/test-run.ts).
+  if (process.platform === 'darwin') expect(main).toMatchObject({ visible: false, focused: false })
   // Soft, so that both are reported: how macOS lists the app now, and, because it reads this
   // before the first line of the app runs, that there is no Dock icon while it starts either.
   if (process.platform === 'darwin') {

@@ -72,7 +72,8 @@ pnpm dev:own      # like pnpm dev, with its own data folder ~/.endurance-dev: us
 pnpm lint         # ESLint
 pnpm typecheck    # tsc and vue-tsc, including .vue files
 pnpm test         # unit tests (Vitest); starts real zsh processes
-pnpm test:e2e     # build into out/ (no .app), then Playwright with unseen windows (needs a GUI session)
+pnpm test:e2e     # build into out/ (no .app), then Playwright with unseen windows (needs a GUI
+                  # session; on Linux run it as xvfb-run pnpm test:e2e)
 pnpm notices      # rewrite the third-party license texts after changing dependencies
 ```
 

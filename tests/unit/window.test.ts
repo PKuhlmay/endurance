@@ -107,4 +107,10 @@ describe('hidden test runs', () => {
       webPreferences: { ...secureWebPreferences('/preload.js'), backgroundThrottling: false },
     })
   })
+
+  // Under Linux the tests run on a virtual screen, where a hidden window draws at a crawl.
+  it('show the window where the screen it is on is a virtual one', () => {
+    expect(unseenWindow({}, 'linux').show).toBe(true)
+    expect(unseenWindow({}, 'darwin').show).toBe(false)
+  })
 })

@@ -26,7 +26,7 @@ export function createMainWindow(
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: secureWebPreferences(preload),
   }
-  const window = new BrowserWindow(unseen ? unseenWindow(options) : options)
+  const window = new BrowserWindow(unseen ? unseenWindow(options, currentPlatform()) : options)
   void window.loadURL(page)
   return window
 }

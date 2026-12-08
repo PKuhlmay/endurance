@@ -3177,7 +3177,9 @@ ESLint additionally forbids the UI to import `electron`, `node:*`, main or prelo
   harness replaces `dialog.showOpenDialog` in the main process of the app under test and keeps
   the requests (`dialogRequests`). The app itself has no way for tests to open folders. A test
   that needs another kind of dialog extends that stub.
-- **A test run shows nothing:** no window, no Dock icon, no focus taken away. The harness sets
+- **A test run shows nothing on a Mac:** no window, no Dock icon, no focus taken away. (On Linux
+  the tests run under `xvfb-run`, on a screen nobody sees, and the window is shown there: a
+  hidden one draws at a crawl, dragging took half a minute.) The harness sets
   `ENDURANCE_TEST_HIDDEN=1`; the app then never shows its window and cannot become the active
   app (`main/window/test-run.ts`). Only an unpackaged app with `ENDURANCE_USER_DATA` listens to
   it. That alone leaves a Dock icon during the first moment of a launch, before any code of the

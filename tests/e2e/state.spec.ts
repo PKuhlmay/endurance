@@ -195,7 +195,8 @@ test('loses nothing across restarts with three open projects', async ({ enduranc
     expect(await paneSizes(page)).toEqual(sizes)
     expect(
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible()),
-    ).toBe(false)
+      // Hidden on a Mac only; elsewhere the screen is a virtual one (main/window/test-run.ts).
+    ).toBe(process.platform !== 'darwin')
     expect(errors).toEqual([])
   }
 

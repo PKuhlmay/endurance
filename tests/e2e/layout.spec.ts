@@ -434,7 +434,10 @@ test('stays usable at the minimum window size', async ({ endurance }) => {
   await setWindowSize(app, page, 1280, 800)
   await separator(page, 'left').press('End')
   await separator(page, 'bottom').press('End')
-  expect(await paneSizes(page)).toEqual({ left: 480, right: 380, bottom: 567 })
+  // 233 px belong to the bars and the least the editor keeps; where the menu bar is inside of the
+  // window, the page can be lower than asked for.
+  const height = await page.evaluate(() => window.innerHeight)
+  expect(await paneSizes(page)).toEqual({ left: 480, right: 380, bottom: height - 233 })
 
   await setWindowSize(app, page, 960, 600)
 

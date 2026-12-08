@@ -1,4 +1,5 @@
 import type { App, BrowserWindowConstructorOptions } from 'electron'
+import type { Platform } from '../platform'
 
 /*
  * End-to-end tests start the app again and again while somebody works at this Mac, so such a
@@ -14,13 +15,16 @@ export const isHiddenTestRun = (app: Pick<App, 'isPackaged'>, env: NodeJS.Proces
   !app.isPackaged && env.ENDURANCE_TEST_HIDDEN === '1' && !!env.ENDURANCE_USER_DATA
 
 /**
- * A window that is never shown. Without background throttling, the page goes on rendering and
- * counts as visible, so layout, timers and animation frames behave as in a shown window.
+ * A window that is never shown on a Mac. Without background throttling, the page goes on rendering
+ * and counts as visible, so layout, timers and animation frames behave as in a shown window.
+ * Elsewhere the tests run on a virtual screen (`xvfb-run`) that nobody looks at, and there the
+ * window is shown: a hidden one draws at a crawl, which made dragging take half a minute.
  */
 export const unseenWindow = (
   options: BrowserWindowConstructorOptions,
+  platform: Platform = 'darwin',
 ): BrowserWindowConstructorOptions => ({
   ...options,
-  show: false,
+  show: platform !== 'darwin',
   webPreferences: { ...options.webPreferences, backgroundThrottling: false },
 })
