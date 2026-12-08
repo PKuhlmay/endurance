@@ -97,6 +97,11 @@ describe('locale', () => {
     expect(utf8Locale('zh-Hans-CN', allLocales)).toBe('zh_CN.UTF-8')
   })
 
+  // Outside of a Mac the name built from the system locale need not be installed; C.UTF-8 is.
+  it('takes C.UTF-8 on Linux', () => {
+    expect(withLocale({}, 'de-DE', germanOnly, 'linux')).toEqual({ LANG: 'C.UTF-8' })
+  })
+
   it('sets LANG only when the environment has no locale', () => {
     expect(withLocale({}, 'de-DE', germanOnly)).toEqual({ LANG: 'de_DE.UTF-8' })
     for (const name of ['LANG', 'LC_ALL', 'LC_CTYPE']) {

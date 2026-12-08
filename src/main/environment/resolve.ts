@@ -131,7 +131,7 @@ export function cacheEnvironment(read: () => Promise<UserEnvironment>): Environm
 /** Never rejects and never takes much longer than the timeout. */
 export async function resolveUserEnvironment(options: ResolveOptions): Promise<UserEnvironment> {
   const { shell, baseEnv, systemLocale, localeExists, homeDir } = options
-  const launchEnv = withLocale(cleanLaunchEnv(baseEnv), systemLocale, localeExists)
+  const launchEnv = withLocale(cleanLaunchEnv(baseEnv), systemLocale, localeExists, options.platform)
   try {
     const env = await readLoginShellEnv(options, launchEnv)
     return { env, shell, source: 'login-shell', failure: null }

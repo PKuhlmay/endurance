@@ -92,6 +92,10 @@ export function applicationMenuTemplate(
         { role: 'togglefullscreen' },
       ],
     },
-    { role: 'windowMenu' },
+    // The standard window menu of a Mac has no key that is in the way; the one of the other systems
+    // closes the window with Strg+W.
+    mac
+      ? { role: 'windowMenu' as const }
+      : { label: 'Fenster', submenu: [{ role: 'minimize' as const }, { role: 'zoom' as const }] },
   ]
 }

@@ -42,6 +42,14 @@ describe('the application menu without a Mac', () => {
     expect(build('linux').some((item) => item.role === 'appMenu')).toBe(false)
   })
 
+  // The standard window menu of Linux and Windows has "Close" on Strg+W, which belongs to the tab.
+  it('brings no second Strg+W: the standard window menu is only on a Mac', () => {
+    expect(build('darwin').some((item) => item.role === 'windowMenu')).toBe(true)
+    expect(build('linux').some((item) => item.role === 'windowMenu')).toBe(false)
+    const window = build('linux').find((item) => item.label === 'Fenster')
+    expect((window?.submenu as { role?: string }[]).map((item) => item.role)).toEqual(['minimize', 'zoom'])
+  })
+
   it('ends "Ablage" with the way to quit, where there is no application menu', () => {
     const file = (platform: NodeJS.Platform) => build(platform).find((item) => item.label === 'Ablage')
     const entries = (platform: NodeJS.Platform) => (file(platform)?.submenu as { role?: string }[]).map((item) => item.role)

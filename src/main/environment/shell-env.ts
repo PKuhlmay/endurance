@@ -79,9 +79,11 @@ export function withLocale(
   env: Env,
   systemLocale: string,
   exists: (locale: string) => boolean,
+  platform: Platform = 'darwin',
 ): Env {
   if (env.LANG || env.LC_ALL || env.LC_CTYPE) return env
-  return { ...env, LANG: utf8Locale(systemLocale, exists) }
+  // /usr/share/locale lists locales on a Mac; elsewhere it holds translations. C.UTF-8 is there.
+  return { ...env, LANG: platform === 'darwin' ? utf8Locale(systemLocale, exists) : 'C.UTF-8' }
 }
 
 /**

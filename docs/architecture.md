@@ -2992,7 +2992,9 @@ Window, menu and keys without a Mac (IDE-113):
   tab is closed from the menu or the tab itself there. Strg+C still interrupts; copy and paste
   are Strg+Umschalt+C and Strg+Umschalt+V (`clipboardKey`), and Strg+arrow jumps a word where a Mac
   has ⌥+arrow (`wordJump`).
-- Not checked on a Linux screen: the window, the menu and the labels were only unit-tested.
+- **Window menu:** only a Mac gets the standard one; the standard one elsewhere closes the window
+  with Strg+W, so "Fenster" there has only minimize and zoom.
+- Not looked at on a real Linux desktop: the E2E specs drive the app on a virtual screen only.
 
 Mac words and Mac features without a Mac (IDE-114):
 
@@ -3008,10 +3010,16 @@ Mac words and Mac features without a Mac (IDE-114):
   the log, as for any server that cannot start.
 - **Memory note:** on Linux the figure is the PSS and the note under it says so.
 
+Found by running the app on Linux (IDE-116):
+
+- **Locale:** an environment without one gets `C.UTF-8` there; the names a Mac has in
+  `/usr/share/locale` mean something else on Linux.
+- **Watching:** a watch belongs to the folder that was there, not to its path, so
+  `watchRecursively` also watches the folder above and starts anew when the project folder is back.
+
 Open for Linux, to check on a Linux machine: the recursive `fs.watch` of the file tree is one watch
 per folder there, so a project with a large `node_modules` can reach the system limit of inotify
-watches (`fs.inotify.max_user_watches`); `locale` names for the language setting of the shell are
-looked up in `/usr/share/locale`, which a Mac and Linux fill differently.
+watches (`fs.inotify.max_user_watches`).
 
 ## Window security
 

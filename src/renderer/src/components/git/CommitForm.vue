@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { commitTypes } from '../../../../shared/git-commit'
 import type { Project } from '../../../../shared/projects'
+import { mainKey } from '../../platform'
 import { useGitStore } from '../../stores/git'
 import { useGitCommitStore } from '../../stores/git-commit'
 import { useGitSyncStore } from '../../stores/git-sync'
@@ -69,6 +70,13 @@ const commitLabel = computed(() =>
   draft.value?.committing && !syncState.value?.afterCommit ? 'Committet …' : 'Commit',
 )
 
+/** ⌘↩ on a Mac, Strg+Eingabe elsewhere. */
+function commitOnMainKey(event: KeyboardEvent): void {
+  if (!mainKey(event)) return
+  event.preventDefault()
+  void commit()
+}
+
 function commit(): void {
   // The shortcut gets here too, with the button disabled.
   if (syncState.value?.running) return
@@ -97,7 +105,7 @@ function clearNotice(): void {
         autocomplete="off"
         spellcheck="false"
         data-testid="commit-ticket"
-        @keydown.meta.enter.prevent="commit"
+        @keydown.enter="commitOnMainKey"
       />
     </div>
     <textarea
@@ -107,7 +115,7 @@ function clearNotice(): void {
       spellcheck="false"
       data-testid="commit-message"
       @input="clearNotice"
-      @keydown.meta.enter.prevent="commit"
+      @keydown.enter="commitOnMainKey"
     />
     <p v-if="isDetached" class="hint">
       Kein Zweig ausgecheckt: Der Commit gehört zu keinem Zweig.

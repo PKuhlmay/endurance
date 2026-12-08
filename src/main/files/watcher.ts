@@ -1,6 +1,7 @@
-import { watch } from 'node:fs'
-import { basename } from 'node:path'
+import { existsSync, watch } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import { isAtOrBelowPath, parentPath } from '../../shared/files'
+import { currentPlatform } from '../platform'
 
 export interface TreeWatch {
   close(): void
@@ -21,11 +22,39 @@ export type WatchTree = (
  * per project, no matter which folders are expanded, and follows paths, so folders can be
  * deleted, moved and recreated under it. The price is that events from node_modules and .git
  * arrive too; they cost about 2 µs each here, as long as nothing is done with them.
+ *
+ * Elsewhere the watch belongs to the folder that was there and not to its path, so a second
+ * watch on the folder above notices when the root goes or comes back (IDE-116).
  */
 export const watchRecursively: WatchTree = (root, onEvent, onError) => {
-  const watcher = watch(root, { recursive: true }, (_event, filename) => onEvent(filename))
-  watcher.on('error', onError)
-  return watcher
+  const open = (): TreeWatch => {
+    const watcher = watch(root, { recursive: true }, (_event, filename) => onEvent(filename))
+    watcher.on('error', onError)
+    return watcher
+  }
+  if (currentPlatform() === 'darwin') return open()
+
+  const name = basename(root)
+  let tree: TreeWatch | null = open()
+  const above = watch(dirname(root), (event, filename) => {
+    // Only a name that comes or goes; a change of the folder's attributes is none of this.
+    if (event !== 'rename' || filename !== name) return
+    tree?.close()
+    tree = null
+    try {
+      if (existsSync(root)) tree = open()
+    } catch (error) {
+      onError(error instanceof Error ? error : new Error(String(error)))
+    }
+    onEvent(name)
+  })
+  above.on('error', onError)
+  return {
+    close() {
+      above.close()
+      tree?.close()
+    },
+  }
 }
 
 /** A report goes out after this long without a further event ... */
