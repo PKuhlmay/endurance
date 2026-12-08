@@ -54,7 +54,15 @@ test('a test run shows nothing, and the page still behaves like one on screen', 
         size: [window.innerWidth, window.innerHeight],
       }
     }),
-  ).toEqual({ visibility: 'visible', focus: true, size: [1280, 800] })
+  ).toEqual({
+    visibility: 'visible',
+    focus: true,
+    // The window is 1280 by 800. Elsewhere than on a Mac its menu bar takes a part of that.
+    size: await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getContentSize()),
+  })
+  expect(
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getSize()),
+  ).toEqual([1280, 800])
   await expect(page.getByRole('searchbox')).toBeFocused()
   await page.keyboard.type('typed')
   await expect(page.getByRole('searchbox')).toHaveValue('typed')

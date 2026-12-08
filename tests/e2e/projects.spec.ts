@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { renameSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './harness'
+import { onMac } from './platform'
 
 /** The project tabs. The terminals of the project in front have tabs of their own. */
 const projectTabs = (page: Page): Locator =>
@@ -73,7 +74,9 @@ test('activates the tab when its folder is opened again', async ({ endurance }) 
   const alias = join(tempDir, 'alias')
   symlinkSync(weather, alias)
 
-  for (const spelling of [weather, alias, join(tempDir, 'projects', 'WEATHER')]) {
+  // Only the file system of a Mac takes another case for the same folder.
+  const spellings = [weather, alias, ...(onMac ? [join(tempDir, 'projects', 'WEATHER')] : [])]
+  for (const spelling of spellings) {
     await tab(page, 'cash').click()
     await chooseInDialog([spelling])
     await addButton(page).click()
@@ -81,7 +84,7 @@ test('activates the tab when its folder is opened again', async ({ endurance }) 
     await expectActive(page, 'weather')
     expect(await tabNames(page)).toEqual(['weather', 'cash'])
   }
-  expect(await dialogRequests()).toHaveLength(4)
+  expect(await dialogRequests()).toHaveLength(spellings.length + 1)
 })
 
 test('says which folder could not be opened', async ({ endurance }) => {

@@ -18,6 +18,7 @@ import {
 } from './claude-fixtures'
 import { endingOf, fakeStarts, installFakeClaude, lastSize, typedInto } from './fake-claude'
 import { answerQuestions, clickMenu, keep, proceed, questions } from './harness'
+import { wordLeft } from './platform'
 
 test('starts no session by itself; the user starts claude in the project folder', async ({
   claudes,
@@ -77,7 +78,7 @@ test('passes the keys of claude on, and pastes text as one piece', async ({ clau
     ['Control+w', '\x17'],
     ['Tab', '\t'],
     ['Shift+Tab', '\x1b[Z'],
-    ['Alt+ArrowLeft', '\x1bb'],
+    [wordLeft, '\x1bb'],
   ]
   for (const [key, sends] of keys) {
     await page.keyboard.press(key)

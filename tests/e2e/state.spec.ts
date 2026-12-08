@@ -9,6 +9,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, launchApp, test, type Endurance } from './harness'
+import { documentEnd, documentStart } from './platform'
 
 /** A run of the app after the first one, which is the one of the fixture. */
 interface Run {
@@ -138,7 +139,7 @@ async function threeProjects(endurance: Endurance): Promise<string[]> {
   for (const name of ['z.ts', 'long.ts', 'a.ts']) await openFromTree(page, name)
   await fileTab(page, 'long.ts').click()
   await code(page, 'long.ts').focus()
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
+  await page.keyboard.press(documentStart)
   for (let step = 0; step < 120; step++) await page.keyboard.press('ArrowDown')
   await page.keyboard.press('End')
   await expect(cursor(page)).toHaveText('Zeile 121, Spalte 20')
@@ -151,7 +152,7 @@ async function threeProjects(endurance: Endurance): Promise<string[]> {
   await projectTab(page, 'photos').click()
   await openFromTree(page, 'notes.md')
   await code(page, 'notes.md').focus()
-  await page.keyboard.press('ControlOrMeta+ArrowDown')
+  await page.keyboard.press(documentEnd)
   await expect(cursor(page)).toHaveText('Zeile 4, Spalte 1')
 
   await projectTab(page, 'cash').click()
@@ -159,7 +160,7 @@ async function threeProjects(endurance: Endurance): Promise<string[]> {
   await openFromTree(page, 'b.ts')
   await fileTab(page, 'c.ts').click()
   await code(page, 'c.ts').focus()
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
+  await page.keyboard.press(documentStart)
   for (let step = 0; step < 6; step++) await page.keyboard.press('ArrowRight')
   await expect(cursor(page)).toHaveText('Zeile 1, Spalte 7')
   return roots
@@ -258,7 +259,7 @@ test('loses little when the app is killed: it saves while you work', async ({ en
   put(weather, 'a.ts', numbered(40))
   await openFromTree(page, 'a.ts')
   await code(page, 'a.ts').focus()
-  await page.keyboard.press('ControlOrMeta+ArrowDown')
+  await page.keyboard.press(documentEnd)
   await expect(cursor(page)).toHaveText('Zeile 41, Spalte 1')
   await expect.poll(() => stateText(endurance)).toContain('"line": 41')
 

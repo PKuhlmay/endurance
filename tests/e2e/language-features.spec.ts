@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test, type Endurance } from './harness'
+import { shortcut } from './platform'
 
 interface StoresOfTheApp {
   get(name: 'projects'): { projects: { id: string; root: string }[] }
@@ -533,7 +534,7 @@ test.describe('renaming', () => {
     await renameWhenReady(page, 'makeCounter', 'wurde in 2 Dateien zu „makeCounter“ umbenannt')
 
     await expect(notice(page)).toContainText(
-      '„useCounter“ wurde in 2 Dateien zu „makeCounter“ umbenannt. Geöffnete Dateien sind noch nicht gespeichert (⌘S).',
+      shortcut('„useCounter“ wurde in 2 Dateien zu „makeCounter“ umbenannt. Geöffnete Dateien sind noch nicht gespeichert (⌘S).'),
     )
     // The open file changed in the editor and not on disk; the closed one on disk.
     expect(await textInEditor(page, root, 'src/counter.ts')).toBe(

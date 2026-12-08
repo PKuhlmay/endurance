@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test, type Endurance } from './harness'
+import { showInFileManager } from './platform'
 
 declare global {
   // In the main process of the app under test.
@@ -321,7 +322,7 @@ test('offers the actions in a context menu, also from the keyboard', async ({ en
   await expect(menu(page).getByRole('menuitem')).toHaveText([
     /Neue Datei/,
     /Neuer Ordner/,
-    /Im Finder zeigen/,
+    new RegExp(showInFileManager),
     /Pfad kopieren/,
     /Absoluten Pfad kopieren/,
     /Umbenennen/,
@@ -349,7 +350,7 @@ test('offers the actions in a context menu, also from the keyboard', async ({ en
   await expect(menu(page).getByRole('menuitem')).toHaveText([
     /Neue Datei/,
     /Neuer Ordner/,
-    /Im Finder zeigen/,
+    new RegExp(showInFileManager),
     /Absoluten Pfad kopieren/,
   ])
   await menuItem(page, 'Neuer Ordner').press('Enter')
@@ -366,13 +367,13 @@ test('shows a file, a folder and the project folder in the Finder from the conte
   // A test run does not open a real Finder window; the menu closes and nothing is reported.
   for (const name of ['package.json', 'src']) {
     await row(page, name).click({ button: 'right' })
-    await menuItem(page, 'Im Finder zeigen').click()
+    await menuItem(page, showInFileManager).click()
     await expect(menu(page)).toHaveCount(0)
     await expect(row(page, name)).toBeFocused()
   }
   const box = await tree(page).boundingBox()
   await tree(page).click({ button: 'right', position: { x: 20, y: (box?.height ?? 0) - 5 } })
-  await menuItem(page, 'Im Finder zeigen').click()
+  await menuItem(page, showInFileManager).click()
   await expect(menu(page)).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(errors).toEqual([])

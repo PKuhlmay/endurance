@@ -226,7 +226,7 @@ test('opens the copy as a project of its own, which it still is after a restart'
   await expect(projectTab(page, 'charts')).toHaveAttribute('aria-selected', 'true')
   const own = 'Editor und Terminal: Kopie „charts“ von weather · Zweig claude/charts'
   await expect(whereStatus(page)).toHaveText(own)
-  const files = page.getByRole('tree').filter({ visible: true })
+  const files = page.getByRole('tree', { name: /^Dateien von / }).filter({ visible: true })
   await expect(files.getByRole('treeitem', { name: 'only-in-copy.txt' })).toBeVisible()
   // The original project keeps its folder, and says where its session works.
   await projectTab(page, 'weather').click()

@@ -2,6 +2,7 @@ import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test, type Endurance } from './harness'
+import { documentStart, shortcut } from './platform'
 
 function put(root: string, name: string, content = 'needle\n'): void {
   const path = join(root, name)
@@ -57,7 +58,7 @@ test('opens a file by name with ⌘P, from the keyboard alone', async ({ enduran
     'node_modules/forecast/index.js': '',
   })
 
-  await expect(trigger(page)).toContainText('⌘P')
+  await expect(trigger(page)).toContainText(shortcut('⌘P'))
   const size = await trigger(page).boundingBox()
   expect([size?.width, size?.height]).toEqual([300, 28])
 
@@ -189,7 +190,7 @@ test('searches the contents and jumps to a hit at its line and column', async ({
   await expect.poll(() => selectedText(page)).toBe('needle')
 
   // And one that is open, scrolled somewhere else, behind another tab.
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
+  await page.keyboard.press(documentStart)
   await expect(cursor(page)).toHaveText('Zeile 1, Spalte 1')
   await page.getByRole('tab', { name: 'umlaut.ts' }).click()
   await hitsIn(page, 'long.ts').click()

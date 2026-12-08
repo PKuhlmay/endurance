@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'nod
 import { dirname, join } from 'node:path'
 import { expect, test, type Endurance } from './harness'
 import { openedUrls, stubOpenExternal } from './path-support'
+import { showInFileManager } from './platform'
 
 test.beforeEach(async ({ endurance }) => {
   await stubOpenExternal(endurance.app)
@@ -59,7 +60,7 @@ test('opens an HTML file from the tree menu, and offers it for nothing else', as
   await expect(menu(page).getByRole('menuitem')).toHaveText([
     /Neue Datei/,
     /Neuer Ordner/,
-    /Im Finder zeigen/,
+    new RegExp(showInFileManager),
     /Pfad kopieren/,
     /Absoluten Pfad kopieren/,
     'Im Browser öffnen',
@@ -148,9 +149,8 @@ test('says so when the file is gone, and opens nothing', async ({ endurance }) =
   await fileTab(page, 'report.html').click({ button: 'right' })
   await menuItem(page, 'Im Browser öffnen').click()
 
-  await expect(page.getByRole('alert').filter({ hasText: 'report.html' })).toHaveText(
-    '„report.html“ ist nicht mehr da.',
-  )
+  // The open tab may say that the file is gone as well; this is the answer to the click.
+  await expect(page.getByText('„report.html“ ist nicht mehr da.', { exact: true })).toBeVisible()
   expect(await openedUrls(app)).toEqual([])
   expect(errors).toEqual([])
 })
@@ -214,9 +214,8 @@ test('the button says so when the file is gone, and opens nothing', async ({ end
   rmSync(join(root, 'docs/report.html'))
   await browserButton(page).click()
 
-  await expect(page.getByRole('alert').filter({ hasText: 'report.html' })).toHaveText(
-    '„report.html“ ist nicht mehr da.',
-  )
+  // The open tab may say that the file is gone as well; this is the answer to the click.
+  await expect(page.getByText('„report.html“ ist nicht mehr da.', { exact: true })).toBeVisible()
   expect(await openedUrls(app)).toEqual([])
   expect(errors).toEqual([])
 })

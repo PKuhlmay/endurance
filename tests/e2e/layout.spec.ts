@@ -56,7 +56,7 @@ async function setWindowSize(
   height: number,
 ): Promise<void> {
   await app.evaluate(
-    ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]?.setSize(size[0], size[1]),
+    ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]?.setContentSize(size[0], size[1]),
     [width, height] as const,
   )
   await expect
@@ -208,6 +208,7 @@ test('ships IBM Plex Sans and Mono with their licenses', async ({ endurance }) =
 })
 
 test('draws its own title bar around the macOS traffic lights', async ({ endurance }) => {
+  test.skip(process.platform !== 'darwin', 'Elsewhere the system draws the title bar and its buttons')
   const { app, page } = endurance
   await expect(area(page, 'title-bar')).toBeVisible()
 

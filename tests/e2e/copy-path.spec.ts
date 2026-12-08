@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { changeRow, createRepository, expect, openFolders, test, write } from './git-fixtures'
 import type { Endurance } from './harness'
 import { copiedTexts, stubClipboard } from './path-support'
+import { literally, shortcut, showInFileManager } from './platform'
 
 const files = {
   'src/main/git/log.ts': 'export {}\n',
@@ -43,8 +44,8 @@ test('copies the path of a file, a folder and the project folder from the tree m
   await expect(menu(page).getByRole('menuitem')).toHaveText([
     /Neue Datei/,
     /Neuer Ordner/,
-    /Im Finder zeigen/,
-    /Pfad kopieren\s*⇧⌘C/,
+    new RegExp(showInFileManager),
+    new RegExp(`Pfad kopieren\\s*${literally(shortcut('⇧⌘C'))}`),
     /Absoluten Pfad kopieren/,
     /Umbenennen/,
     /In den Papierkorb legen/,
@@ -72,7 +73,7 @@ test('copies the path of a file, a folder and the project folder from the tree m
   await expect(menu(page).getByRole('menuitem')).toHaveText([
     /Neue Datei/,
     /Neuer Ordner/,
-    /Im Finder zeigen/,
+    new RegExp(showInFileManager),
     /Absoluten Pfad kopieren/,
   ])
   await menuItem(page, 'Absoluten Pfad kopieren').click()
@@ -94,7 +95,7 @@ test('copies the path from the menu of a file tab and of a comparison', async ({
     'Andere schließen',
     'Alle schließen',
     /Blame/,
-    /Pfad kopieren\s*⇧⌘C/,
+    new RegExp(`Pfad kopieren\\s*${literally(shortcut('⇧⌘C'))}`),
     'Absoluten Pfad kopieren',
   ])
   await menuItem(page, 'Pfad kopieren').click()

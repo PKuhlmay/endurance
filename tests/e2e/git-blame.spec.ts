@@ -1,6 +1,7 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { createRepository, expect, git, openFolders, test, write } from './git-fixtures'
 import type { Endurance } from './harness'
+import { documentStart } from './platform'
 
 /*
  * The blame column of the editor (IDE-84): who changed each line last, from the "Darstellung"
@@ -197,7 +198,7 @@ test('leaves lines empty that are not committed yet, also unsaved ones, and foll
 
   // Unsaved text on the first line: it has no author, the others keep theirs and their place.
   await code(page, 'notes.txt').focus()
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
+  await page.keyboard.press(documentStart)
   await page.keyboard.type('X')
   await expect(fileTab(page, 'notes.txt')).toContainText('nicht gespeichert')
   await expect.poll(() => entryTexts(page)).toEqual(['14.11.23 Grace', `${today} Test`, ''])

@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import { join } from 'node:path'
 import { expect, launchApp, test, type Endurance } from './harness'
+import { shortcut } from './platform'
 
 /** For the git of these tests and of the app under test: not the configuration of this Mac. */
 const isolatedGit = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }
@@ -112,7 +113,7 @@ test('lists the recent projects with path, branch and time, the latest first', a
   // Without Git there is no branch, and no separator in front of the time.
   await expect(row(page, 'photos')).toContainText(photos)
   await expect(row(page, 'photos').getByTestId('recent-meta')).toHaveText('gerade eben')
-  await expect(startScreen(page)).toContainText('Mehrere auswählen: ⌘-Klick')
+  await expect(startScreen(page)).toContainText(shortcut('Mehrere auswählen: ⌘-Klick'))
   expect(errors).toEqual([])
 })
 

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, launchApp, test, type Endurance } from './harness'
 import { png } from './image-files'
+import { documentEnd } from './platform'
 
 declare global {
   // In the main process of the app under test.
@@ -200,7 +201,7 @@ test('shows the current text of the tab, also unsaved, and ⌘S still saves the 
   const file = join(root, 'plan.md')
   await treeRow(page, 'plan.md').click()
   await code(page, 'plan.md').focus()
-  await page.keyboard.press('ControlOrMeta+ArrowDown')
+  await page.keyboard.press(documentEnd)
   await page.keyboard.type('Neu getippt.')
   await expect(page.getByRole('tab', { name: 'plan.md (nicht gespeichert)', exact: true })).toBeVisible()
 

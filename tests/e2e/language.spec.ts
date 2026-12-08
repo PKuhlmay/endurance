@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test, type Endurance } from './harness'
+import { documentEnd, documentStart } from './platform'
 
 interface StoresOfTheApp {
   get(name: 'projects'): { projects: { id: string; root: string }[] }
@@ -235,13 +236,13 @@ test('the SCSS server completes through a namespace and jumps to a variable of a
   // Typing `v.` brings the variables of the file behind the namespace, which came by `@forward`
   // and a `~/` path. The server answers once it has read the project: the first try may be empty.
   await code(page, 'main.scss').focus()
-  await page.keyboard.press('ControlOrMeta+ArrowDown')
+  await page.keyboard.press(documentEnd)
   await page.keyboard.type('.b {\n  margin: v.')
   await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('$only-here', { timeout: 30_000 })
   await page.keyboard.press('Escape')
 
   // From inside `$only-here` on line 4: ⌘B opens `_vars.scss` at the declaration.
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
+  await page.keyboard.press(documentStart)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')

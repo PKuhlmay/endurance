@@ -11,6 +11,7 @@ import {
   test as base,
   type Endurance,
 } from './harness'
+import { onMac, wordLeft, wordRight } from './platform'
 
 /*
  * Commands are typed into real shells. Those have the harness's own ZDOTDIR; its .zshrc turns
@@ -420,10 +421,10 @@ test('jumps a word with ⌥← and ⌥→', async ({ terminals }) => {
   await focusTerminal(page)
   await page.keyboard.type('print -r -- one two three')
 
-  await page.keyboard.press('Alt+ArrowLeft')
-  await page.keyboard.press('Alt+ArrowLeft')
+  await page.keyboard.press(wordLeft)
+  await page.keyboard.press(wordLeft)
   await page.keyboard.type('X')
-  await page.keyboard.press('Alt+ArrowRight')
+  await page.keyboard.press(wordRight)
   await page.keyboard.type('Y')
   await page.keyboard.press('Control+e')
   await enter(page, ' > words.txt')
@@ -451,6 +452,13 @@ test('passes Ctrl keys to the shell and keeps the shortcuts of the app', async (
   await page.keyboard.press('Control+p')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.keyboard.press('Control+c')
+
+  // Outside of a Mac the main key is Strg, which the shell keeps while it has the focus
+  // (docs/architecture.md, "Platform"), so the shortcuts of the app below are a Mac's.
+  if (!onMac) {
+    expect(errors).toEqual([])
+    return
+  }
 
   // ⌘P opens quick open, and the cursor comes back to the terminal.
   await page.keyboard.press('ControlOrMeta+p')

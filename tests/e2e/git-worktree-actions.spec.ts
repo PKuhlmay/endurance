@@ -14,6 +14,7 @@ import {
   type Claudes,
 } from './claude-fixtures'
 import { clickMenu } from './harness'
+import { showInFileManager } from './platform'
 
 const isolatedGit = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }
 
@@ -211,13 +212,13 @@ test('opens a worktree as a project, shows it in the Finder, and offers no remov
   // The context menu has the same entries, by keyboard too.
   await rowOf(page, 'fix-login').click({ button: 'right' })
   const menu = page.getByRole('menu', { name: 'Aktionen für fix-login' })
-  await expect(menu.getByRole('menuitem')).toHaveText(['Als Projekt öffnen', 'Im Finder zeigen'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['Als Projekt öffnen', showInFileManager])
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(rowOf(page, 'fix-login')).toBeFocused()
 
   await rowOf(page, 'fix-login').click({ button: 'right' })
-  await menu.getByRole('menuitem', { name: 'Im Finder zeigen' }).click()
+  await menu.getByRole('menuitem', { name: showInFileManager }).click()
   await expect.poll(() => shown(app)).toEqual([stranger, stranger])
 
   // Open it: a project tab of its own, in front.

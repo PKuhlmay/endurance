@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { join } from 'node:path'
 import { createRepository, expect, git, openFolders, test, write } from './git-fixtures'
 import type { Endurance } from './harness'
+import { documentStart } from './platform'
 
 const branchButton = (page: Page): Locator => page.getByTestId('git-branch')
 const picker = (page: Page): Locator => page.getByTestId('branch-picker')
@@ -58,7 +59,7 @@ async function openFile(page: Page, name: string): Promise<Locator> {
 async function typeInto(page: Page, name: string, text: string): Promise<void> {
   const editor = await openFile(page, name)
   await editor.focus()
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
+  await page.keyboard.press(documentStart)
   await page.keyboard.type(text)
   await expect(unsavedTab(page, name)).toBeVisible()
 }

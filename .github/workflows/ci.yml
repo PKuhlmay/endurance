@@ -83,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15]
+        os: [macos-15, ubuntu-24.04]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -91,11 +91,20 @@ jobs:
         with:
           node-version-file: package.json
           cache: pnpm
-      - run: brew install ripgrep
+      - name: Install ripgrep (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        run: brew install ripgrep
+      - name: Install ripgrep, zsh and a virtual screen (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        run: sudo apt-get update && sudo apt-get install -y ripgrep zsh xvfb
       # The app starts the login shell of the user, and the tests are written for zsh, the shell
       # of every Mac user; the runner's account has bash.
-      - name: Make zsh the login shell of the runner
+      - name: Make zsh the login shell of the runner (macOS)
+        if: ${{ runner.os == 'macOS' }}
         run: sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
+      - name: Make zsh the login shell of the runner (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        run: sudo chsh -s /usr/bin/zsh "$USER"
       # The app runs a login shell, which builds its PATH from /etc/paths and never sees the one of
       # the workflow steps. /usr/local/bin is on it, so pnpm and node go there, where a developer's
       # shell has them from a profile; the package-scripts specs run `pnpm` in the app's terminal.
@@ -112,8 +121,11 @@ jobs:
           # Only set by a manual start; the filter is split into words on purpose.
           E2E_FILTER: ${{ inputs.e2e_filter }}
         run: |
+          # Linux has no screen on the runner; xvfb-run gives the app a virtual one.
+          screen=""
+          if [ "$RUNNER_OS" = "Linux" ]; then screen="xvfb-run -a"; fi
           # shellcheck disable=SC2086
-          pnpm test:e2e $E2E_FILTER
+          $screen pnpm test:e2e $E2E_FILTER
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

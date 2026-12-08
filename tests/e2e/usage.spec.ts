@@ -1,4 +1,5 @@
 import { expect, test } from './harness'
+import { onMac } from './platform'
 
 test('shows the memory and CPU of the whole app at the right end of the status bar', async ({
   endurance,
@@ -75,7 +76,7 @@ test('opens the history and the biggest processes above the usage item, and clos
   await expect(row.locator('td').nth(1)).toHaveText(/^\d+ MB$|^\d+,\d GB$/)
   await expect(row.locator('td').nth(2)).toHaveText(/^\d+ %$/)
   // The footnote says which memory this is.
-  await expect(popover.getByTestId('usage-note')).toContainText('Aktivitätsanzeige')
+  await expect(popover.getByTestId('usage-note')).toContainText(onMac ? 'Aktivitätsanzeige' : 'PSS')
 
   // Esc closes it, and the focus is back on the item.
   await page.keyboard.press('Escape')

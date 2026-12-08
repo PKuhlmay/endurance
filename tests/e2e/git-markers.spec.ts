@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRepository, expect, git, openFolders, test, write } from './git-fixtures'
+import { documentStart } from './platform'
 
 const forecast = [
   "import { ref } from 'vue'",
@@ -247,7 +248,7 @@ test('stays responsive in a large file', async ({ endurance }) => {
   await row(page, 'big.ts').click()
   // Only the lines in sight are drawn, so only the edits among them are tinted.
   await editorContent(page).click()
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
+  await page.keyboard.press(documentStart)
   await page.keyboard.press('End')
   await page.keyboard.type(' // top')
   await expect.poll(() => tinted(page).count()).toBe(1)

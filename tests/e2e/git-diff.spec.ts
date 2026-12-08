@@ -12,6 +12,7 @@ import {
   write,
 } from './git-fixtures'
 import { clickMenu } from './harness'
+import { literally } from './platform'
 
 const forecast = 'app/composables/useForecast.ts'
 const original = [
@@ -51,8 +52,12 @@ const compare = (page: Page, path: string): Promise<void> =>
     .getByText(path.slice(path.lastIndexOf('/') + 1), { exact: true })
     .click()
 
+// In the file tree only, and with or without the word about its git state, which comes a moment
+// after the file does.
 const treeFile = (page: Page, name: string): Locator =>
-  page.getByRole('treeitem', { name, exact: true })
+  page
+    .getByRole('tree', { name: /^Dateien von / })
+    .getByRole('treeitem', { name: new RegExp(`^${literally(name)}( [a-zäöü]+)?$`) })
 
 /** What the history (IDE-37) will do: ask the store for a file of a commit. */
 async function openDiffOfCommit(

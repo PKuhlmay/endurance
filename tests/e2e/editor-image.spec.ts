@@ -3,6 +3,7 @@ import { mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, launchApp, test, type Endurance } from './harness'
 import { gif, ico, png, webp } from './image-files'
+import { documentEnd } from './platform'
 
 function put(root: string, name: string, content: string | Buffer): string {
   const path = join(root, name)
@@ -306,7 +307,7 @@ test('the switch is reachable by keyboard, and the image shows unsaved text', as
 
   // Make the text differ from the file: a bigger picture, not saved.
   await code(page, 'logo.svg').focus()
-  await page.keyboard.press('ControlOrMeta+ArrowDown')
+  await page.keyboard.press(documentEnd)
   await page.keyboard.type('<!-- changed -->')
   await switchButton(page, 'Text').focus()
   await page.keyboard.press('Tab')

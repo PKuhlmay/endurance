@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test, type Endurance } from './harness'
+import { documentStart } from './platform'
 
 declare global {
   // In the main process of the app under test.
@@ -124,7 +125,7 @@ async function open(page: Page, root: string, name: string): Promise<Locator> {
 async function dirty(page: Page, root: string, name: string, text: string): Promise<void> {
   const editor = await open(page, root, name)
   await editor.focus()
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
+  await page.keyboard.press(documentStart)
   await page.keyboard.type(text)
   await expect(unsavedTab(page, name)).toBeVisible()
 }
@@ -856,7 +857,7 @@ test('takes open files along when the tree renames them or their folder', async 
   await treeRow(page, 'src').click()
   await treeRow(page, 'notes.txt').click()
   await code(page, 'notes.txt').focus()
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
+  await page.keyboard.press(documentStart)
   await page.keyboard.type('// mine\n')
   await expect(unsavedTab(page, 'notes.txt')).toBeVisible()
 
