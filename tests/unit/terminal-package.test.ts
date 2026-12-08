@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { copyNodePty, makeSpawnHelperExecutable } from '../../scripts/node-pty.mts'
+import { onMac } from './mac-only'
 
 let box: string
 beforeEach(() => {
@@ -54,7 +55,8 @@ describe('node-pty', () => {
     expect(mode(helper) & 0o111).toBe(0o111)
   })
 
-  it('is packaged with only what runs on this Mac', () => {
+  // Linux has no prebuild; what is packaged there is checked by the build itself (packaged-pty.mts).
+  it.skipIf(!onMac)('is packaged with only what runs on this Mac (macOS prebuild)', () => {
     const source = join(box, 'source')
     for (const file of [
       'package.json',
