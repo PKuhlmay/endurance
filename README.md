@@ -25,8 +25,9 @@ understands the code, Claude Code with several sessions per project, a terminal 
 
 ## Where it runs
 
-Today only on **macOS with Apple Silicon**. Linux and Windows are planned. The interface is in
-German; an English one is planned as well.
+On **macOS with Apple Silicon**, and, experimentally, on **Linux** (x64; built and tested on
+Ubuntu 24.04 in CI, with the E2E suite on a virtual screen, but not yet used on a real desktop).
+Windows is planned. The interface is in German; an English one is planned as well.
 
 ## Install
 
