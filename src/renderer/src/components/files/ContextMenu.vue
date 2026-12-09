@@ -14,6 +14,8 @@ const props = defineProps<{
     disabled?: boolean
     /** Shown on hover; for a disabled item the reason. */
     title?: string
+    /** A line above the item (IDE-127). */
+    separatorBefore?: boolean
   }[]
 }>()
 const emit = defineEmits<{
@@ -82,19 +84,20 @@ function onKeydown(event: KeyboardEvent): void {
     @keydown.stop="onKeydown"
     @contextmenu.prevent.stop
   >
-    <button
-      v-for="item in items"
-      :key="item.action"
-      type="button"
-      role="menuitem"
-      tabindex="-1"
-      :disabled="item.disabled"
-      :title="item.title"
-      @click="emit('choose', item.action)"
-    >
-      <span>{{ item.label }}</span>
-      <span v-if="item.key" class="key" aria-hidden="true">{{ item.key }}</span>
-    </button>
+    <template v-for="item in items" :key="item.action">
+      <div v-if="item.separatorBefore" class="separator" role="separator" />
+      <button
+        type="button"
+        role="menuitem"
+        tabindex="-1"
+        :disabled="item.disabled"
+        :title="item.title"
+        @click="emit('choose', item.action)"
+      >
+        <span>{{ item.label }}</span>
+        <span v-if="item.key" class="key" aria-hidden="true">{{ item.key }}</span>
+      </button>
+    </template>
   </div>
 </template>
 
@@ -142,5 +145,11 @@ button:disabled {
 
 .key {
   color: var(--color-text-muted);
+}
+
+.separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--color-line);
 }
 </style>

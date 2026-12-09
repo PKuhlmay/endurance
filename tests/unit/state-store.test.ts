@@ -263,6 +263,42 @@ describe('state store', () => {
     expect(store().notice).toBeNull()
   })
 
+  it('restores the order of the project tabs and which ones are parked (IDE-127)', async () => {
+    stateBridge.load.mockResolvedValue({
+      ...saved,
+      activeProjectId: photos.id,
+      projects: [
+        { projectId: photos.id, files: [], activeFile: null, parked: true },
+        { projectId: weather.id, files: [], activeFile: null },
+        { projectId: cash.id, files: [], activeFile: null, parked: true },
+      ],
+    })
+
+    await store().start()
+    await nextTick()
+
+    const projects = useProjectsStore()
+    expect(projects.projects.map((each) => each.id)).toEqual([photos.id, weather.id, cash.id])
+    expect(projects.parked.map((each) => each.id)).toEqual([photos.id, cash.id])
+    expect(projects.activeId).toBe(photos.id)
+    expect(last()?.projects.map((each) => [each.projectId, each.parked])).toEqual([
+      [photos.id, true],
+      [weather.id, undefined],
+      [cash.id, true],
+    ])
+
+    // A later change is reported, too.
+    const count = reports.length
+    projects.unpark(cash.id)
+    await nextTick()
+    expect(reports.length).toBeGreaterThan(count)
+    expect(last()?.projects.map((each) => [each.projectId, each.parked])).toEqual([
+      [photos.id, true],
+      [weather.id, undefined],
+      [cash.id, undefined],
+    ])
+  })
+
   it('reports nothing before the saved state is there: that would wipe it', async () => {
     let answer: (session: LoadedSession) => void = () => {}
     stateBridge.load.mockReturnValue(new Promise((resolve) => (answer = resolve)))

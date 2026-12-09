@@ -19,7 +19,11 @@ export const useStateStore = defineStore('state', () => {
 
   const session = (): Session => ({
     activeProjectId: projects.activeId,
-    projects: projects.projects.map(({ id }) => ({ projectId: id, ...editor.sessionOf(id) })),
+    projects: projects.projects.map(({ id }) => ({
+      projectId: id,
+      ...editor.sessionOf(id),
+      ...(projects.isParked(id) ? { parked: true as const } : {}),
+    })),
     panes: layout.preferred,
     bottomShown: layout.bottomShown,
   })
@@ -28,6 +32,10 @@ export const useStateStore = defineStore('state', () => {
     for (const { projectId, files, activeFile } of loaded.projects) {
       editor.restoreTabs(projectId, files, activeFile)
     }
+    // The order of the tabs and which are parked (IDE-127).
+    projects.restoreLayout(
+      loaded.projects.map(({ projectId, parked }) => ({ projectId, parked: parked === true })),
+    )
     if (loaded.panes) layout.preferred = { ...loaded.panes }
     if (loaded.bottomShown) layout.bottomShown = { ...loaded.bottomShown }
     if (loaded.activeProjectId !== null) projects.activate(loaded.activeProjectId)

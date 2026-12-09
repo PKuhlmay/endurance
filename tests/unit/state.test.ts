@@ -292,6 +292,27 @@ describe('state file', () => {
     expect(file.notice).toBeNull()
     expect(dataFiles()).toEqual(['state.json'])
   })
+
+  it('reads which projects are parked; a file from before has none (IDE-127)', () => {
+    put(
+      JSON.stringify({
+        version: 1,
+        projects: [
+          { root: '/p/weather', files: [], parked: true },
+          { root: '/p/cash', files: [] },
+          { root: '/p/photos', files: [], parked: 'yes' },
+        ],
+      }),
+    )
+
+    const file = openStateFile(stateFile())
+
+    expect(file.initial.projects.map(({ root, parked }) => [root, parked])).toEqual([
+      ['/p/weather', true],
+      ['/p/cash', undefined],
+      ['/p/photos', undefined],
+    ])
+  })
 })
 
 // --- The session of a run -----------------------------------------------------------------
@@ -381,6 +402,34 @@ describe('session: restoring', () => {
         { projectId: third, files: [], activeFile: null },
       ],
     })
+  })
+
+  it('restores which projects are parked; a state without the flag has none (IDE-127)', async () => {
+    const weather = project('weather')
+    const cash = project('cash')
+    const photos = project('photos')
+    save({
+      projects: [
+        { ...savedProject(weather), parked: true },
+        savedProject(cash),
+        { ...savedProject(photos), parked: true },
+      ],
+    })
+    const { projects, session } = run()
+
+    const loaded = await session.load()
+
+    const ids = projects.list().map((each) => each.id)
+    expect(loaded.projects.map((each) => [each.projectId, each.parked])).toEqual([
+      [ids[0], true],
+      [ids[1], undefined],
+      [ids[2], true],
+    ])
+
+    // A file without the flag, as older versions wrote it: nothing is parked.
+    save({ projects: [savedProject(weather), savedProject(cash)] })
+    const old = await run().session.load()
+    expect(old.projects.map((each) => each.parked)).toEqual([undefined, undefined])
   })
 
   it('restores only once, also when the UI asks again or twice at a time', async () => {
@@ -565,6 +614,53 @@ describe('session: saving', () => {
         },
       ],
     })
+  })
+
+  it('saves the tab order and the parked ones, and forgets them on close (IDE-127)', async () => {
+    const { session, projects, opened } = await running('weather', 'cash', 'photos')
+    const [weather, cash, photos] = opened as [Project, Project, Project]
+
+    session.report({
+      activeProjectId: cash.id,
+      panes: null,
+      projects: [
+        { ...tabs(photos), parked: true },
+        tabs(cash),
+        { ...tabs(weather), parked: true },
+      ],
+    })
+    session.flush()
+
+    expect(saved().projects.map((each) => [each.root, each.parked])).toEqual([
+      [photos.root, true],
+      [cash.root, undefined],
+      [weather.root, true],
+    ])
+    const loaded = await session.load()
+    expect(loaded.projects.map((each) => [each.projectId, each.parked])).toEqual([
+      [photos.id, true],
+      [cash.id, undefined],
+      [weather.id, true],
+    ])
+
+    // A flag that is not a plain true is no choice; a project that closes takes it along.
+    session.report({
+      activeProjectId: cash.id,
+      panes: null,
+      projects: [{ ...tabs(photos), parked: 'yes' } as unknown as ProjectSession, tabs(cash)],
+    })
+    session.flush()
+    expect(saved().projects.map((each) => each.parked)).toEqual([undefined, undefined, undefined])
+
+    session.report({
+      activeProjectId: null,
+      panes: null,
+      projects: [{ ...tabs(weather), parked: true }],
+    })
+    await projects.close(weather.id)
+    await projects.open(weather.root)
+    session.flush()
+    expect(saved().projects.find((each) => each.root === weather.root)?.parked).toBeUndefined()
   })
 
   it('keeps which tabs show the rendered view, and nothing else about it', async () => {
@@ -811,6 +907,9 @@ describe('the IPC of the state', () => {
     expect(accepts(stateChannels.report, good)).toBe(true)
     expect(accepts(stateChannels.report, { ...good, panes: null })).toBe(true)
     const [one] = good.projects
+    expect(accepts(stateChannels.report, { ...good, projects: [{ ...one, parked: true }] })).toBe(
+      true,
+    )
     for (const bad of [
       null,
       'text',
@@ -826,6 +925,8 @@ describe('the IPC of the state', () => {
       { ...good, projects: [{ ...one, files: [{ path: '/p/a', cursor: 1, scroll: null }] }] },
       { ...good, projects: [{ ...one, files: [{ path: '/p/a', cursor: null, scroll: {} }] }] },
       { ...good, projects: [{ ...one, activeFile: 3 }] },
+      { ...good, projects: [{ ...one, parked: 'yes' }] },
+      { ...good, projects: [{ ...one, parked: false }] },
     ]) {
       expect(accepts(stateChannels.report, bad), JSON.stringify(bad)).toBe(false)
     }

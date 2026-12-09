@@ -1,0 +1,274 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { Project } from '../../../../shared/projects'
+import { projectIndicatorDescription, type ProjectStatus } from '../../claude/status-summary'
+import { projectTabId } from './tab-order'
+
+/** One tab of a project in the title bar: its name, what its Claude sessions do, and the ×. */
+const props = defineProps<{
+  project: Project
+  /** What the Claude sessions of the project do; null while none works or waits. */
+  status: ProjectStatus | null
+  active: boolean
+  /** Shown in the parked group (IDE-127). */
+  parked: boolean
+  /** The tab is being dragged: it stays as a faint place holder. */
+  ghost: boolean
+}>()
+const emit = defineEmits<{
+  choose: []
+  keydown: [event: KeyboardEvent]
+  press: [event: PointerEvent]
+  menu: [event: MouseEvent]
+  close: []
+}>()
+
+const nameId = computed(() => `project-tab-name-${props.project.id}`)
+const indicatorId = computed(() => `project-tab-indicator-${props.project.id}`)
+const description = computed(() => (props.status ? projectIndicatorDescription(props.status) : ''))
+/** More than one waiting session: the pill says how many. */
+const count = computed(() =>
+  props.status?.indicator === 'waiting' && props.status.waiting > 1 ? props.status.waiting : null,
+)
+const describedBy = computed(() =>
+  [
+    props.status ? indicatorId.value : null,
+    props.parked ? 'project-tabs-parked' : null,
+    'project-tabs-keys',
+  ]
+    .filter((id) => id !== null)
+    .join(' '),
+)
+</script>
+
+<template>
+  <div
+    class="tab"
+    :class="{
+      'tab--active': active,
+      'tab--parked': parked,
+      'tab--ghost': ghost,
+      'tab--with-indicator': status !== null,
+    }"
+    :data-project-id="project.id"
+    role="presentation"
+    @contextmenu.prevent="emit('menu', $event)"
+  >
+    <button
+      :id="projectTabId(project.id)"
+      type="button"
+      class="select"
+      role="tab"
+      :aria-selected="active"
+      :aria-labelledby="nameId"
+      :aria-describedby="describedBy"
+      :tabindex="active ? 0 : -1"
+      :title="project.root"
+      @click="emit('choose')"
+      @keydown="emit('keydown', $event)"
+      @pointerdown="emit('press', $event)"
+    >
+      <span :id="nameId" class="name">{{ project.name }}</span>
+      <!-- IDE-127: an icon instead of the words. The words are the tooltip, and they are what a
+           screen reader gets, through aria-describedby on the tab. -->
+      <span
+        v-if="status"
+        :id="indicatorId"
+        class="indicator"
+        :class="`indicator--${status.indicator}`"
+        :data-indicator="status.indicator"
+        :title="description"
+      >
+        <svg
+          v-if="status.indicator === 'working'"
+          class="spin"
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+        >
+          <circle
+            cx="8"
+            cy="8"
+            r="5.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-opacity=".3"
+            stroke-width="2.2"
+          />
+          <path
+            d="M8 2.5a5.5 5.5 0 0 1 5.5 5.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          />
+        </svg>
+        <svg v-else viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 2.8v6.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="8" cy="12.8" r="1.4" fill="currentColor" />
+        </svg>
+        <span v-if="count !== null" class="count" aria-hidden="true">{{ count }}</span>
+        <span class="words">{{ description }}</span>
+      </span>
+    </button>
+    <!-- For the mouse. The keyboard and screen readers close with Delete on the tab, because
+         a tab list may only contain tabs. -->
+    <button
+      type="button"
+      class="close"
+      tabindex="-1"
+      aria-hidden="true"
+      :title="`${project.name} schließen`"
+      @mousedown.prevent
+      @click="emit('close')"
+    >
+      ×
+    </button>
+  </div>
+</template>
+
+<style scoped>
+button {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Tabs shrink to their minimum first, then the strip scrolls. */
+.tab {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 112px;
+  max-width: 220px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  color: var(--color-text-secondary);
+}
+
+.tab--active {
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+/* Room for the icon next to some of the name. */
+.tab--with-indicator {
+  min-width: 140px;
+  max-width: 240px;
+}
+
+/* Parked and not in front: greyed out, by the muted text color and not by opacity, which would
+   fall short of the contrast. The status keeps its color, so a waiting session shows. */
+.tab--parked:not(.tab--active) .name,
+.tab--parked:not(.tab--active) .close {
+  color: var(--color-text-muted);
+}
+
+.tab--ghost {
+  opacity: 0.25;
+}
+
+.select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  overflow: hidden;
+  border-radius: 7px 0 0;
+  white-space: nowrap;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.indicator {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: var(--font-size-status);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.indicator svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.indicator--working {
+  background: var(--color-working-surface);
+  color: var(--color-working);
+}
+
+.indicator--waiting {
+  background: var(--color-waiting-surface);
+  color: var(--color-waiting);
+}
+
+/* Only for screen readers; the tooltip says it to the mouse. */
+.words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.spin {
+  transform-origin: 50% 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+.close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  border-radius: 5px;
+  color: var(--color-text-muted);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.close:hover {
+  background: var(--color-rail);
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+</style>

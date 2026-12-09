@@ -52,6 +52,8 @@ export interface ProjectSession {
   /** In tab order. Absolute paths, built from the project's root. */
   files: SessionFile[]
   activeFile: string | null
+  /** The tab sits in the parked group (IDE-127); absent for an active project. */
+  parked?: true
 }
 
 /** What the UI knows and the next start needs. It names open projects by id only. */

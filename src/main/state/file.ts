@@ -50,6 +50,8 @@ export interface SavedProject {
   activeFile: string | null
   /** Missing without a Claude session. */
   claude?: SavedClaude
+  /** The tab is in the parked group (IDE-127). Missing for an active project. */
+  parked?: true
 }
 
 export interface SavedWindow {
@@ -216,6 +218,8 @@ function parseProject(value: unknown, note: Note): SavedProject | null {
   const claude = parseClaude(value.claude, note)
   return {
     root: value.root,
+    // Anything but a plain true leaves it active; a file from before has no such field.
+    ...(value.parked === true ? { parked: true as const } : {}),
     ...(claude ? { claude } : {}),
     files: list(
       value.files,

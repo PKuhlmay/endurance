@@ -172,8 +172,10 @@ const px = (size: number): string => `${size}px`
   -webkit-app-region: no-drag;
 }
 
+/* Takes all the room the title bar has: the parked tabs sit at its right end (IDE-127). */
 .project-tabs {
   display: flex;
+  flex: 1 1 auto;
   align-items: flex-end;
   align-self: stretch;
   gap: 4px;
@@ -188,8 +190,7 @@ const px = (size: number): string => `${size}px`
 
 /* Never gone: however much the title bar holds, there is a place to drag the window by. */
 .title-space {
-  flex: 1;
-  min-width: 48px;
+  flex: 0 0 48px;
 }
 
 .workspace {

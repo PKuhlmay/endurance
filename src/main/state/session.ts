@@ -111,6 +111,8 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
   const tabs = new Map<string, Tabs>()
   /** The tab order of the UI, by project id. */
   let order: readonly string[] = []
+  /** The projects in the parked group, by id (IDE-127). */
+  let parked: ReadonlySet<string> = new Set()
   let claudeSessions: ClaudeSessionSource | undefined
 
   /** The open projects, in tab order; ones that the UI has not named yet come last. */
@@ -139,7 +141,12 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       activeProject: open.find((each) => each.id === activeId)?.root ?? null,
       projects: open.map(({ id, root }) => {
         const claude = claudeSessions?.savedOf(id)
-        return { root, ...(tabs.get(id) ?? noTabs()), ...(claude ? { claude } : {}) }
+        return {
+          root,
+          ...(tabs.get(id) ?? noTabs()),
+          ...(parked.has(id) ? { parked: true as const } : {}),
+          ...(claude ? { claude } : {}),
+        }
       }),
     }
   }
@@ -163,6 +170,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
     tabs.delete(id)
     // Opened again, it is a new tab at the end.
     order = order.filter((each) => each !== id)
+    parked = new Set([...parked].filter((each) => each !== id))
     scheduleSave()
   })
 
@@ -187,16 +195,19 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
   async function restoreProjects(): Promise<string[]> {
     if (!restoreOnStart) return []
     const reopened = new Map<string, Project>()
+    const wasParked = new Set<string>()
     // One after the other: the order of opening is the order of the tabs.
     for (const each of saved.projects) {
       const project = await reopen(each.root)
       if (!project) continue
       reopened.set(each.root, project)
       tabs.set(project.id, { files: each.files, activeFile: each.activeFile })
+      if (each.parked) wasParked.add(project.id)
       // Before anything is saved again, or the sessions would be lost.
       if (each.claude) claudeSessions?.restore(project.id, each.claude)
     }
     order = [...reopened.values()].map((project) => project.id)
+    parked = wasParked
     const wasActive = saved.projects.findIndex((each) => each.root === saved.activeProject)
     const active = nearest(saved.projects, wasActive, (each) => reopened.has(each.root))
     activeId = active ? (reopened.get(active.root)?.id ?? null) : null
@@ -234,6 +245,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       projectId: id,
       files: [...there].map(absolute),
       activeFile: active ? childPath(root, active.path) : null,
+      ...(parked.has(id) ? { parked: true as const } : {}),
     }
   }
 
@@ -275,6 +287,11 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
         if (project) tabs.set(project.id, tabsFrom(project, reported))
       }
       order = session.projects.map((each) => each.projectId).filter((id) => open.has(id))
+      parked = new Set(
+        session.projects
+          .filter((each) => each.parked === true && open.has(each.projectId))
+          .map((each) => each.projectId),
+      )
       activeId = session.activeProjectId
       panes = parsePanes(session.panes) ?? panes
       bottomShown = parseBottomShown(session.bottomShown) ?? bottomShown

@@ -34,6 +34,27 @@ export function projectIndicator(tabs: readonly SessionState[]): ProjectIndicato
   return phases.has('working') ? 'working' : null
 }
 
+export interface ProjectStatus {
+  indicator: ProjectIndicator
+  /** How many running sessions wait; 0 unless the indicator is `waiting`. */
+  waiting: number
+}
+
+/** The indicator of a project, with how many of its sessions wait (IDE-127). */
+export function projectStatus(tabs: readonly SessionState[]): ProjectStatus | null {
+  const indicator = projectIndicator(tabs)
+  if (indicator === null) return null
+  const waiting = tabs.filter((tab) => isRunning(tab) && tab.activity.phase === 'waiting').length
+  return { indicator, waiting }
+}
+
+/** The status in words, for the tooltip and for screen readers. */
+export function projectIndicatorDescription({ indicator, waiting }: ProjectStatus): string {
+  return indicator === 'waiting' && waiting > 1
+    ? `${waiting} Sitzungen warten auf dich`
+    : projectIndicatorText[indicator]
+}
+
 const germanList = new Intl.ListFormat('de', { type: 'conjunction' })
 
 /**

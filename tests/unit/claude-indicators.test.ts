@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   projectIndicator,
+  projectIndicatorDescription,
   projectIndicatorText,
+  projectStatus,
   runningSessionGroups,
   sessionMark,
   totalSummaryText,
@@ -75,6 +77,39 @@ describe('what a project tab says', () => {
   it('has German words for both', () => {
     expect(projectIndicatorText.working).toBe('Claude arbeitet')
     expect(projectIndicatorText.waiting).toBe('wartet auf dich')
+  })
+
+  it('counts the sessions that wait (IDE-127)', () => {
+    expect(projectStatus([])).toBeNull()
+    expect(projectStatus([session('working'), session('working')])).toEqual({
+      indicator: 'working',
+      waiting: 0,
+    })
+    expect(projectStatus([session('waiting'), session('working')])).toEqual({
+      indicator: 'waiting',
+      waiting: 1,
+    })
+    expect(
+      projectStatus([
+        session('waiting'),
+        session('waiting'),
+        session('working'),
+        session('waiting', 'exited'),
+        session('idle'),
+      ]),
+    ).toEqual({ indicator: 'waiting', waiting: 2 })
+  })
+
+  it('names the status in words, with the number of sessions that wait (IDE-127)', () => {
+    expect(projectIndicatorDescription({ indicator: 'working', waiting: 0 })).toBe(
+      'Claude arbeitet',
+    )
+    expect(projectIndicatorDescription({ indicator: 'waiting', waiting: 1 })).toBe(
+      'wartet auf dich',
+    )
+    expect(projectIndicatorDescription({ indicator: 'waiting', waiting: 3 })).toBe(
+      '3 Sitzungen warten auf dich',
+    )
   })
 })
 

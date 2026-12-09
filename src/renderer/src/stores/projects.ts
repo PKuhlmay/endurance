@@ -41,6 +41,82 @@ export const useProjectsStore = defineStore('projects', () => {
     if (find(id)) activeProjectId.value = id
   }
 
+  // --- Order and parking (IDE-127) ------------------------------------------------------
+  //
+  // `open` is the tab order. A parked project is only shown in a group of its own: the two
+  // groups are views of that one list, so the order within each is the order in `open`.
+
+  const parkedIds = shallowRef<ReadonlySet<string>>(new Set())
+  const isParked = (id: string): boolean => parkedIds.value.has(id)
+  const unparked = computed(() => open.value.filter((each) => !parkedIds.value.has(each.id)))
+  const parked = computed(() => open.value.filter((each) => parkedIds.value.has(each.id)))
+  const groupOf = (id: string): readonly Project[] => (isParked(id) ? parked.value : unparked.value)
+
+  function setParked(id: string, value: boolean): void {
+    if (isParked(id) === value) return
+    const next = new Set(parkedIds.value)
+    if (value) next.add(id)
+    else next.delete(id)
+    parkedIds.value = next
+  }
+
+  /**
+   * Puts a project into the parked group or the active one, before another project of that
+   * group, or at its end. Nothing about the project itself changes, and it stays active if it is.
+   */
+  function place(id: string, toParked: boolean, before: string | null = null): void {
+    const project = find(id)
+    if (!project) return
+    const rest = open.value.filter((each) => each.id !== id)
+    // Only a project of the target group is a place to go before.
+    const target = before !== null && isParked(before) === toParked ? before : null
+    const index = target === null ? -1 : rest.findIndex((each) => each.id === target)
+    open.value =
+      index < 0 ? [...rest, project] : [...rest.slice(0, index), project, ...rest.slice(index)]
+    setParked(id, toParked)
+  }
+
+  const park = (id: string): void => place(id, true)
+  const unpark = (id: string): void => place(id, false)
+
+  /** The project next to this one in its own group, in that direction. */
+  function neighbour(id: string, direction: 'left' | 'right'): Project | undefined {
+    const group = groupOf(id)
+    const index = group.findIndex((each) => each.id === id)
+    return index < 0 ? undefined : group[index + (direction === 'left' ? -1 : 1)]
+  }
+
+  const canMove = (id: string, direction: 'left' | 'right'): boolean =>
+    neighbour(id, direction) !== undefined
+
+  /** One place within its group; nothing past the edge. */
+  function move(id: string, direction: 'left' | 'right'): void {
+    const next = neighbour(id, direction)
+    if (!next) return
+    if (direction === 'left') {
+      place(id, isParked(id), next.id)
+      return
+    }
+    const group = groupOf(id)
+    place(id, isParked(id), group[group.findIndex((each) => each.id === next.id) + 1]?.id ?? null)
+  }
+
+  /**
+   * Takes over the order and the parked state of the last run. Projects that are not named
+   * stay after the named ones, in their order.
+   */
+  function restoreLayout(layout: readonly { projectId: string; parked: boolean }[]): void {
+    const rank = (project: Project): number => {
+      const index = layout.findIndex((each) => each.projectId === project.id)
+      return index < 0 ? layout.length : index
+    }
+    // `sort` is stable.
+    open.value = [...open.value].sort((a, b) => rank(a) - rank(b))
+    parkedIds.value = new Set(
+      layout.filter((each) => each.parked && find(each.projectId)).map((each) => each.projectId),
+    )
+  }
+
   /** Adds tabs for projects that have none yet, at the end. */
   function add(projects: readonly Project[]): void {
     const added = projects.filter((project) => !find(project.id))
@@ -117,12 +193,16 @@ export const useProjectsStore = defineStore('projects', () => {
       return false
     }
 
-    const index = open.value.findIndex((each) => each.id === project.id)
     const rest = open.value.filter((each) => each.id !== project.id)
     if (activeProjectId.value === project.id) {
-      // The right neighbour moves into its place; after the last tab it is the left one.
-      activeProjectId.value = (rest[index] ?? rest[index - 1])?.id ?? null
+      // The right neighbour moves into its place; after the last tab it is the left one. That
+      // is as the tabs are shown (IDE-127): the active group, then the parked one.
+      const shown = [...unparked.value, ...parked.value]
+      const index = shown.findIndex((each) => each.id === project.id)
+      const others = shown.filter((each) => each.id !== project.id)
+      activeProjectId.value = (others[index] ?? others[index - 1])?.id ?? null
     }
+    setParked(project.id, false)
     open.value = rest
     for (const listener of closeListeners) {
       try {
@@ -155,7 +235,7 @@ export const useProjectsStore = defineStore('projects', () => {
   }
 
   return {
-    /** The open projects in tab order. */
+    /** The open projects in tab order, both groups together. */
     projects: computed(() => open.value),
     activeId: computed(() => activeProjectId.value),
     active,
@@ -163,6 +243,17 @@ export const useProjectsStore = defineStore('projects', () => {
     loaded: computed(() => loaded.value),
     /** What went wrong last, in German for the UI. */
     error: computed(() => error.value),
+    /** The projects of the active group, in tab order (IDE-127). */
+    unparked,
+    /** The projects of the parked group, in tab order. */
+    parked,
+    isParked,
+    canMove,
+    move,
+    park,
+    unpark,
+    place,
+    restoreLayout,
     find,
     load,
     openFromDialog,

@@ -262,7 +262,10 @@ another open project. The pure functions are in `src/main/projects/paths.ts`:
 
 | Member | |
 |---|---|
-| `projects`, `activeId`, `active` | Read only. Tab order never changes |
+| `projects`, `activeId`, `active` | Read only. `projects` is the tab order of both groups together; it changes only by `place`, `move`, `park`, `unpark` and `restoreLayout` (IDE-127) |
+| `unparked`, `parked`, `isParked(id)` | The two groups, each in tab order (IDE-127) |
+| `place(id, parked, before)`, `move(id, 'left' \| 'right')`, `canMove`, `park(id)`, `unpark(id)` | Order and parking. `place` puts a project into a group before another project of it, or at its end; `move` swaps with the neighbour in the project's own group; `park` and `unpark` put it at the end of the other group. None of them touches sessions, terminals or language servers: parking is display only |
+| `restoreLayout(layout)` | Order and parked state from the last run (`stores/state.ts` calls it) |
 | `loaded` | Whether `list()` has answered |
 | `error` | The last failure, in German; the start screen and the status bar show it |
 | `activate(id)`, `find(id)` | |
@@ -279,7 +282,20 @@ resolve in every case: until then, further requests to close that project get th
 Then the tab goes, the state of the project is dropped, and last the main process ends the
 access. Calls that the cleanup sends therefore still reach an open project. Guards only cover
 closing a tab. **Quitting, closing the window and reloading do not ask them**; unsaved text is
-protected there by the page's `beforeunload`, see "Editor".
+protected there by the page's `beforeunload`, see "Editor". The tab to come to the front after
+closing is the right neighbour as the tabs are shown (the active group, then the parked one), else
+the left one.
+
+**Parking** (IDE-127): `components/projects/ProjectTabs.vue` shows the active projects at the
+left, with "+" behind them, and the parked ones at the right end of the title bar, with free
+room between. The room gives way first. Then both groups scroll; the parked one takes at most
+half of the room, and the active one never gets narrower than a tab. A tab is dragged with the
+pointer (from a move of 4 px on; a plain click only activates), or moved and parked from its
+context menu (right click, ContextMenu key, Shift+F10). Letting go anywhere right of the left
+edge of the parked group parks, also over the free room at the end of the title bar; Escape
+cancels. While a tab is dragged, the title bar is `no-drag`, or the system would take the
+pointer away. The status of a project is an icon in a pill (`ProjectTab.vue`); its words are
+the tooltip and what `aria-describedby` points at, together with "geparkt" for a parked tab.
 
 ### State per project
 
@@ -760,14 +776,16 @@ only one to write `state.json` in the app's data folder:
         { "path": "src/a.ts", "cursor": { "line": 3, "column": 5 },
           "scroll": { "line": 1, "offset": 0 } }
       ],
-      "activeFile": "src/a.ts"
+      "activeFile": "src/a.ts",
+      "parked": true
     }
   ]
 }
 ```
 
-- `projects` and `files` are in tab order. File paths are relative to `root`, with no `.` or
-  `..` part, so they cannot name anything outside. `cursor` counts from 1; `scroll` is the line
+- `projects` and `files` are in tab order. `parked` (IDE-127) is there only for a project that
+  is shown in the parked group; a file without it has none. File paths are relative to `root`,
+  with no `.` or `..` part, so they cannot name anything outside. `cursor` counts from 1; `scroll` is the line
   at the top of the view and the pixels scrolled past it. Either can be `null`.
 - **Extending:** add an optional field, for example to a project, like `claude` (see "Resuming
   after a restart"). A missing field gets its default and unknown fields are ignored, so the

@@ -398,3 +398,169 @@ describe('state per project', () => {
     expect(count.value).toBe(0)
   })
 })
+
+describe('projects store: order and parking (IDE-127)', () => {
+  const [one, two, three, four] = ['one', 'two', 'three', 'four'].map(project) as [
+    Project,
+    Project,
+    Project,
+    Project,
+  ]
+  const unparked = (): string[] => useProjectsStore().unparked.map((each) => each.id)
+  const parked = (): string[] => useProjectsStore().parked.map((each) => each.id)
+
+  function withFour() {
+    const store = useProjectsStore()
+    store.show([one, two, three, four])
+    store.activate(two.id)
+    return store
+  }
+
+  it('moves a tab one place left or right', () => {
+    const store = withFour()
+
+    store.move(three.id, 'left')
+    expect(unparked()).toEqual([one.id, three.id, two.id, four.id])
+
+    store.move(three.id, 'right')
+    store.move(three.id, 'right')
+    expect(unparked()).toEqual([one.id, two.id, four.id, three.id])
+  })
+
+  it('moves nothing past the edge of its group', () => {
+    const store = withFour()
+
+    expect([store.canMove(one.id, 'left'), store.canMove(one.id, 'right')]).toEqual([false, true])
+    expect([store.canMove(four.id, 'left'), store.canMove(four.id, 'right')]).toEqual([true, false])
+    store.move(one.id, 'left')
+    store.move(four.id, 'right')
+
+    expect(unparked()).toEqual([one.id, two.id, three.id, four.id])
+  })
+
+  it('parks a tab at the end of the parked group and keeps the active project', () => {
+    const store = withFour()
+
+    store.park(three.id)
+    store.park(one.id)
+
+    expect(parked()).toEqual([three.id, one.id])
+    expect(unparked()).toEqual([two.id, four.id])
+    expect([store.isParked(one.id), store.isParked(two.id)]).toEqual([true, false])
+    expect(store.activeId).toBe(two.id)
+    // Everything stays open, only shown differently.
+    expect(ids()).toHaveLength(4)
+  })
+
+  it('parks the active project without leaving it', () => {
+    const store = withFour()
+
+    store.park(two.id)
+
+    expect(parked()).toEqual([two.id])
+    expect(store.activeId).toBe(two.id)
+  })
+
+  it('takes a parked project back at the end of the active group', () => {
+    const store = withFour()
+    store.park(one.id)
+    store.park(three.id)
+
+    store.unpark(one.id)
+
+    expect(unparked()).toEqual([two.id, four.id, one.id])
+    expect(parked()).toEqual([three.id])
+  })
+
+  it('moves a tab only within its own group', () => {
+    const store = withFour()
+    store.park(one.id)
+    store.park(four.id)
+
+    expect([store.canMove(one.id, 'left'), store.canMove(one.id, 'right')]).toEqual([false, true])
+    store.move(one.id, 'right')
+    expect(parked()).toEqual([four.id, one.id])
+    store.move(two.id, 'right')
+    expect(unparked()).toEqual([three.id, two.id])
+  })
+
+  it('places a tab before another one, also across the groups', () => {
+    const store = withFour()
+    store.park(four.id)
+
+    store.place(one.id, true, four.id)
+    expect(parked()).toEqual([one.id, four.id])
+    expect(unparked()).toEqual([two.id, three.id])
+
+    store.place(four.id, false, two.id)
+    expect(unparked()).toEqual([four.id, two.id, three.id])
+    expect(parked()).toEqual([one.id])
+
+    store.place(four.id, false)
+    expect(unparked()).toEqual([two.id, three.id, four.id])
+  })
+
+  it('opens new projects at the end of the active group', () => {
+    const store = withFour()
+    store.park(four.id)
+
+    store.show([photos])
+
+    expect(unparked()).toEqual([one.id, two.id, three.id, photos.id])
+    expect(parked()).toEqual([four.id])
+    expect(store.activeId).toBe(photos.id)
+  })
+
+  it('restores order and parked state, and keeps unknown projects after them', () => {
+    const store = withFour()
+
+    store.restoreLayout([
+      { projectId: three.id, parked: true },
+      { projectId: 'gone', parked: true },
+      { projectId: one.id, parked: false },
+      { projectId: two.id, parked: true },
+    ])
+
+    expect(store.projects.map((each) => each.id)).toEqual([three.id, one.id, two.id, four.id])
+    expect(parked()).toEqual([three.id, two.id])
+    expect(unparked()).toEqual([one.id, four.id])
+  })
+
+  it('forgets that a project was parked when it closes', async () => {
+    const store = withFour()
+    store.park(three.id)
+
+    await store.close(three.id)
+    store.show([three])
+
+    expect(store.isParked(three.id)).toBe(false)
+    expect(unparked()).toEqual([one.id, two.id, four.id, three.id])
+  })
+
+  it('hands over to the neighbour as shown: the active group, then the parked one', async () => {
+    const store = withFour()
+    // Shown: three, four, then the parked one and two. In the list of tabs, one comes first.
+    store.park(one.id)
+    store.park(two.id)
+    store.activate(four.id)
+
+    await store.close(four.id)
+
+    expect(store.activeId).toBe(one.id)
+  })
+
+  it('takes the right neighbour as shown across the groups, else the left one', async () => {
+    const store = withFour()
+    store.park(two.id)
+    store.park(four.id)
+    // Shown: one, three, two, four.
+    store.activate(three.id)
+    await store.close(three.id)
+    expect(store.activeId).toBe(two.id)
+
+    // Shown: one, two, four.
+    store.activate(four.id)
+    await store.close(four.id)
+    expect(store.activeId).toBe(two.id)
+  })
+})

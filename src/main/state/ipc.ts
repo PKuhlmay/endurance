@@ -26,7 +26,8 @@ const isProject = (value: unknown): boolean =>
   isRecord(value) &&
   isString(value.projectId) &&
   isListOf(value.files, isFile) &&
-  isPath(value.activeFile)
+  isPath(value.activeFile) &&
+  (value.parked === undefined || value.parked === true)
 
 /** The shape only: what of it is taken over is for the session to decide. */
 const isSession = (value: unknown): value is Session =>
