@@ -127,6 +127,9 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
     // profile out of the tests.
     const zdotdir = join(tempDir, 'zsh')
     mkdirSync(zdotdir)
+    // Ubuntu's /etc/zsh/zshrc runs compinit before this .zshrc, and on a runner it stops to ask about
+    // insecure folders. This variable is what that file looks at.
+    writeFileSync(join(zdotdir, '.zshenv'), 'skip_global_compinit=1\n')
     writeFileSync(join(zdotdir, '.zshrc'), zshrc)
     const home = join(tempDir, 'home')
     if (ownHome) mkdirSync(home)

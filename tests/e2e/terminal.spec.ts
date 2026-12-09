@@ -47,6 +47,7 @@ const isAlive = (pid: number): boolean => {
 const test = base.extend<{ terminals: Terminals }>({
   terminals: async ({ endurance }, use) => {
     const zdotdir = join(endurance.tempDir, 'zsh')
+    writeFileSync(join(zdotdir, '.zshenv'), 'skip_global_compinit=1\n')
     writeFileSync(join(zdotdir, '.zshrc'), zshrc)
     const shells = (): number[] =>
       readdirSync(zdotdir).flatMap((name) => {
