@@ -1,7 +1,7 @@
 {
   "name": "endurance",
   "productName": "Endurance IDE",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "A lean IDE: project tabs, a code editor with language servers, Claude Code sessions, a terminal and git",
   "license": "GPL-3.0-or-later",

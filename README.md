@@ -36,6 +36,12 @@ page, open it and drag Endurance onto the Applications folder. The app is signed
 ID and notarized by Apple, so it opens without a warning. The `SHA256SUMS.txt` next to it lets you
 check the download. How a release is made: [docs/release.md](docs/release.md).
 
+On Linux, download `Endurance_<version>_Linux-x64.AppImage`, make it executable
+(`chmod +x Endurance_*.AppImage`) and run it. It is not signed. It needs FUSE 2 (`libfuse2`), or
+start it with `--appimage-extract-and-run`. It also needs zsh and git. It has not been started on a
+real desktop yet; if it does not open on Ubuntu 24.04, the AppArmor limit on unprivileged user
+namespaces for the Chromium sandbox is the first suspect. Please report what you see.
+
 ## Build it yourself
 
 You need Node 24 or newer, pnpm 12, git, [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`

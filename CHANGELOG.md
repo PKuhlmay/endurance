@@ -3,6 +3,20 @@
 One section per version; the text of a version is what the release notes on GitHub show
 (`scripts/changelog-section.sh`). English first, then German.
 
+## 1.6.0 - 2026-12-09
+
+### English
+
+- Linux (x64) as an experimental platform: `Endurance_<version>_Linux-x64.AppImage` next to the Mac disk image. It is built and tested on Ubuntu 24.04 in CI, but not yet used on a real desktop, and it is not signed. The system title bar, `Ctrl` instead of `Cmd`, and the file manager of the system take the place of the Mac ones.
+- Project tabs: reorder them by dragging, park projects on the right, and see the Claude status as a compact icon.
+- Fixes: a commit no longer says "nothing to commit" after a change of the same size made in the same second as the checkout, a project folder that was renamed and comes back is watched again, and a click on a blame entry keeps the commit in sight in the history.
+
+### Deutsch
+
+- Linux (x64) als experimentelle Plattform: `Endurance_<Version>_Linux-x64.AppImage` neben dem Mac-Disk-Image. Es wird in der CI auf Ubuntu 24.04 gebaut und getestet, aber noch nicht auf einem echten Desktop benutzt, und es ist nicht signiert. Die Titelleiste des Systems, `Strg` statt `Cmd` und der Dateimanager des Systems treten an die Stelle der Mac-Entsprechungen.
+- Projekt-Tabs: per Ziehen umsortieren, Projekte rechts parken und den Claude-Status als kleines Symbol sehen.
+- Korrekturen: ein Commit meldet nicht mehr „nichts zu committen" nach einer Änderung gleicher Größe in derselben Sekunde wie der Checkout, ein umbenannter Projektordner, der zurückkommt, wird wieder beobachtet, und ein Klick auf einen Blame-Eintrag hält den Commit in der Historie im Blick.
+
 ## 1.5.0 - 2026-12-07
 
 ### English
