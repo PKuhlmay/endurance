@@ -80,6 +80,22 @@ function readMoreIfNeeded(): void {
   if (props.hasMore && below <= readAhead * rowHeight) log.loadMore(props.project.id)
 }
 
+/**
+ * The commit that was asked for to be in sight, and until when its place is kept. The detail below
+ * the list takes its room a moment after the request; the list gets lower, and the row, centered
+ * for the old height, may be out of sight then.
+ */
+let revealed: { commit: string; until: number } | null = null
+const settleMs = 1500
+
+/** Scrolls so that the commit is in the middle of what is in sight. */
+function centerOn(commit: string): void {
+  const element = viewport.value
+  const index = props.commits.findIndex((each) => each.id === commit)
+  if (!element || index < 0) return
+  element.scrollTop = Math.max(index * rowHeight - (element.clientHeight - rowHeight) / 2, 0)
+}
+
 let observer: ResizeObserver | undefined
 onMounted(() => {
   const element = viewport.value
@@ -87,6 +103,7 @@ onMounted(() => {
   element.scrollTop = props.state.scrollTop
   observer = new ResizeObserver(() => {
     height.value = element.clientHeight
+    if (revealed && Date.now() < revealed.until) centerOn(revealed.commit)
     readMoreIfNeeded()
   })
   observer.observe(element)
@@ -160,11 +177,10 @@ watch(
   async (target) => {
     if (!target) return
     await nextTick()
-    const element = viewport.value
-    const index = props.commits.findIndex((commit) => commit.id === target.commit)
-    if (!element || index < 0) return
+    if (!props.commits.some((commit) => commit.id === target.commit)) return
     current.value = target.commit
-    element.scrollTop = Math.max(index * rowHeight - (element.clientHeight - rowHeight) / 2, 0)
+    revealed = { commit: target.commit, until: Date.now() + settleMs }
+    centerOn(target.commit)
   },
 )
 
