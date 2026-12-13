@@ -62,6 +62,17 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
       }),
   )
 
+  /** The innermost repository inside the project that holds the path, with what it leaves untracked. */
+  function innerRepositoryOf(
+    projectId: string,
+    key: string,
+  ): { root: string; untracked: ReadonlySet<string> } | undefined {
+    return nestedStates
+      .of(projectId)
+      ?.value.filter(({ root }) => key.startsWith(`${root}/`))
+      .sort((a, b) => b.root.length - a.root.length)[0]
+  }
+
   /**
    * Whether the file or folder can go into `.gitignore`: git does not track it (a folder: nothing
    * in it) and does not ignore it yet.
@@ -71,10 +82,7 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
     if (untracked === undefined) return false
     const key = keyOf(path)
     // Below another repository, its own list decides: the innermost one that holds the path.
-    const inner = nestedStates
-      .of(projectId)
-      ?.value.filter(({ root }) => key.startsWith(`${root}/`))
-      .sort((a, b) => b.root.length - a.root.length)[0]
+    const inner = innerRepositoryOf(projectId, key)
     if (!isIgnoredPath(inner?.untracked ?? untracked, key)) return false
     return !markers.isIgnored(projectId, path)
   }
@@ -92,8 +100,10 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
     state.error = null
     const name = nameOf(path)
 
-    // The one in the project's folder: a repository above it is out of the editor's reach.
-    if ((await editor.unsavedFiles(projectId)).includes(childPath(project.root, '.gitignore'))) {
+    // The one of the repository that holds the path: an inner repository, else the project's
+    // folder. A repository above the project is out of the editor's reach.
+    const top = innerRepositoryOf(projectId, keyOf(path))?.root ?? project.root
+    if ((await editor.unsavedFiles(projectId)).includes(childPath(top, '.gitignore'))) {
       state.error = `In der .gitignore stehen ungespeicherte Änderungen. „${name}“ wurde nicht eingetragen. Speichere die Datei zuerst.`
       return false
     }

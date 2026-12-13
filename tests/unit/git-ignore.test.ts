@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { gitIgnoreChannels, type GitIgnoreResult } from '../../src/shared/git-ignore'
+import { maxScannedFolders } from '../../src/main/git/status'
 import type { GitRepositoryStatus } from '../../src/shared/git'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
@@ -258,6 +259,33 @@ describe('a repository inside the project', () => {
           untracked: [at('nested/new.txt'), at('nested/sub')],
         },
       ])
+    })
+  })
+
+  describe('nested inside an untracked folder', () => {
+    beforeEach(() => {
+      initInner(join(root, 'parent/nested'))
+    })
+
+    it('lists what the inner repository does not track, though the outer one lists only the folder', async () => {
+      const { untracked, nestedUntracked } = await repositoryStatus()
+      expect(untracked).toContain(at('parent'))
+      expect(nestedUntracked).toEqual([
+        { root: at('parent/nested'), untracked: [at('parent/nested/new.txt'), at('parent/nested/sub')] },
+      ])
+    })
+  })
+
+  describe('with many untracked folders', () => {
+    it('looks for inner repositories in a bounded number of folders only', async () => {
+      const folders = maxScannedFolders + 20
+      for (let index = 0; index < folders; index++) {
+        sandbox.write(join(root, `bulk/f${String(index).padStart(4, '0')}/x.txt`), 'x\n')
+      }
+      initInner(join(root, 'bulk/f0000'))
+      initInner(join(root, `bulk/f${String(folders - 1).padStart(4, '0')}`))
+      const { nestedUntracked } = await repositoryStatus()
+      expect((nestedUntracked ?? []).map(({ root: inner }) => inner)).toEqual([at('bulk/f0000')])
     })
   })
 

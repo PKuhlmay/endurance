@@ -130,6 +130,35 @@ describe('adding', () => {
     )
   })
 
+  describe('in an inner repository', () => {
+    beforeEach(async () => {
+      await answer(
+        repository(['/p/app/secret.env'], [], [
+          { root: '/p/app/nested', untracked: ['/p/app/nested/new.txt'] },
+        ]),
+      )
+    })
+
+    it('does not write while the .gitignore of the inner repository has unsaved text', async () => {
+      vi.spyOn(useEditorStore(), 'unsavedFiles').mockResolvedValue(['/p/app/nested/.gitignore'])
+      await expect(store.add(app.id, '/p/app/nested/new.txt')).resolves.toBe(false)
+      expect(bridge.addToGitignore).not.toHaveBeenCalled()
+      expect(error()).toBe(
+        'In der .gitignore stehen ungespeicherte Änderungen. „new.txt“ wurde nicht eingetragen. Speichere die Datei zuerst.',
+      )
+    })
+
+    it('writes while only the .gitignore of the project has unsaved text', async () => {
+      vi.spyOn(useEditorStore(), 'unsavedFiles').mockResolvedValue(['/p/app/.gitignore'])
+      await expect(store.add(app.id, '/p/app/nested/new.txt')).resolves.toBe(true)
+    })
+
+    it('does not look at the .gitignore of the inner repository for a path of the project', async () => {
+      vi.spyOn(useEditorStore(), 'unsavedFiles').mockResolvedValue(['/p/app/nested/.gitignore'])
+      await expect(store.add(app.id, '/p/app/secret.env')).resolves.toBe(true)
+    })
+  })
+
   it('writes while other files have unsaved text', async () => {
     vi.spyOn(useEditorStore(), 'unsavedFiles').mockResolvedValue(['/p/app/src/a.ts'])
     await expect(store.add(app.id, '/p/app/secret.env')).resolves.toBe(true)

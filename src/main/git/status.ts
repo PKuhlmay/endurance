@@ -1,5 +1,5 @@
 /** The status of the open projects, and the watching for what may change it. */
-import { access } from 'node:fs/promises'
+import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   gitChannels,
@@ -167,6 +167,7 @@ async function readUntracked(
   /** The folder of an inner repository below the top, ending in "/". Empty for the repository itself. */
   dir = '',
   depth = 0,
+  budget: { left: number } = { left: maxScannedFolders },
 ): Promise<{ untracked: string[]; nested: GitNestedUntracked[] }> {
   const none = { untracked: [], nested: [] }
   const here = dir === '' ? repository : { ...repository, top: join(repository.top, dir) }
@@ -193,18 +194,65 @@ async function readUntracked(
   // Inner repositories (IDE-85): a nested one is listed as a folder, a submodule is named in
   // `.gitmodules`. Their own `.gitignore` decides what is untracked below them.
   if (depth >= maxNestingDepth) return { untracked, nested: [] }
-  const candidates = new Set(
-    result.stdout.split('\0').filter((path) => path.endsWith('/')),
+  const folders = result.stdout.split('\0').filter((path) => path.endsWith('/'))
+  const submodules = (await submodulePaths(here)).map((path) => `${path}/`)
+  // All at once: the folders share one budget, so that a project full of untracked folders
+  // costs a bounded number of reads. The budget is spent in listing order.
+  const found = await Promise.all([
+    ...submodules.map(async (path) => ((await exists(join(here.top, path, '.git'))) ? [path] : [])),
+    ...folders.map((path) => findInnerRepositories(here.top, path, budget)),
+  ])
+  const inners = [...new Set(found.flat())]
+  const inside = await Promise.all(
+    inners.map(async (inner) => {
+      const root = projectPath(repository, (dir + inner).slice(0, -1))
+      if (root === null) return null
+      return { root, ...(await readUntracked(repository, dir + inner, depth + 1, budget)) }
+    }),
   )
-  for (const path of await submodulePaths(here)) candidates.add(`${path}/`)
   const nested: GitNestedUntracked[] = []
-  for (const candidate of candidates) {
-    const root = projectPath(repository, (dir + candidate).slice(0, -1))
-    if (root === null || !(await exists(join(here.top, candidate, '.git')))) continue
-    const inner = await readUntracked(repository, dir + candidate, depth + 1)
-    nested.push({ root, untracked: inner.untracked }, ...inner.nested)
+  for (const entry of inside) {
+    if (entry === null) continue
+    nested.push({ root: entry.root, untracked: entry.untracked }, ...entry.nested)
   }
   return { untracked, nested }
+}
+
+/**
+ * The folders at or below `folder` (ending in "/", below `top`) that hold a `.git`, as paths
+ * below `top`. Git lists a whole untracked folder as one entry, so a repository below the
+ * folder's own top level is only found by looking: `maxNestingDepth` levels down, and never in
+ * more folders than what is left of `budget`. Does not look into a repository it found.
+ */
+async function findInnerRepositories(
+  top: string,
+  folder: string,
+  budget: { left: number },
+): Promise<string[]> {
+  const found: string[] = []
+  let level = [folder]
+  for (let depth = 0; depth <= maxNestingDepth && level.length > 0; depth++) {
+    const visited = level.slice(0, Math.max(budget.left, 0))
+    budget.left -= visited.length
+    const listings = await Promise.all(
+      visited.map((path) =>
+        readdir(join(top, path), { withFileTypes: true }).catch(() => null),
+      ),
+    )
+    level = []
+    listings.forEach((entries, index) => {
+      const path = visited[index]
+      if (!entries || path === undefined) return
+      if (entries.some((entry) => entry.name === '.git')) {
+        found.push(path)
+        return
+      }
+      for (const entry of entries) {
+        if (entry.isDirectory()) level.push(`${path}${entry.name}/`)
+      }
+    })
+  }
+  return found
 }
 
 /** How many repositories may lie inside each other below a project. */
@@ -397,3 +445,6 @@ export function findChanges(
   }
   return found
 }
+
+/** How many folders one status reading looks into for inner repositories (IDE-85). */
+export const maxScannedFolders = 200

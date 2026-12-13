@@ -1514,6 +1514,11 @@ hooks of the repository, as in a terminal.
   inside. `GitRepositoryStatus.nestedUntracked` therefore lists, per inner repository (found as
   an untracked folder with a `.git`, or named in `.gitmodules`; up to three levels deep), what
   that one neither tracks nor ignores; `canIgnore` asks the innermost list that holds the path.
+  Git lists an untracked folder as one entry, so a repository below it (`parent/nested/.git`) is
+  found by looking: `findInnerRepositories` reads folders level by level, in parallel, up to
+  three levels down and in at most `maxScannedFolders` (200) folders per status reading, shared
+  by all candidates and levels. A repository deeper than that, or in a folder beyond the budget,
+  is missing from the list, and `canIgnore` then goes by the outer repository.
   `findUntracked` asks `git rev-parse --show-toplevel` in the folder of the path and runs
   `ls-files` there. The folder of an inner repository itself still belongs to the outer one.
 - **Writing** appends to `<top>/.gitignore`, the file of the repository that holds the path (an
@@ -1523,10 +1528,11 @@ hooks of the repository, as in a terminal.
   is not written again (`added: false`), a link or folder named `.gitignore` is not written to.
   The file is created if it is missing. `status.refresh` follows, because a `.gitignore` above
   the project's folder is not watched.
-- **Unsaved text** stops it in the UI: if the editor holds unsaved text of
-  `<project>/.gitignore`, the store sets the notice of the changes area (`GitProjectState.error`)
-  and does not call the main process. A repository above the project's folder is out of the
-  editor's reach, so only the project's own `.gitignore` is checked.
+- **Unsaved text** stops it in the UI: if the editor holds unsaved text of the `.gitignore` of
+  the repository that holds the path (the innermost entry of `nestedUntracked`, else
+  `<project>/.gitignore`), the store sets the notice of the changes area
+  (`GitProjectState.error`) and does not call the main process. A repository above the
+  project's folder is out of the editor's reach and is not checked.
 
 #### For the other parts (main process)
 

@@ -47,7 +47,9 @@ async function findUntracked(
   const below = relative(repository.top, holderTop)
   if (below.startsWith('..') || isAbsolute(below)) return null
   const owner = below === '' ? repository : { ...repository, top: holderTop }
-  const inside = below === '' ? outside : outside.slice(below.length + 1)
+  // Spelled by the holder's own top, not cut from the outer path: the two may spell it differently.
+  const inside = below === '' ? outside : relative(holderTop, join(repository.top, outside))
+  if (inside.startsWith('..') || isAbsolute(inside)) return null
 
   const result = await readGit(owner, [
     '--literal-pathspecs',
