@@ -138,6 +138,10 @@ test('opens the saved file from the menu of its tab, not the unsaved text', asyn
   expect(errors).toEqual([])
 })
 
+/** The announced answer to a click on a file that is gone (IDE-116 keeps the role in the check). */
+const missingAlert = (page: Page): Locator =>
+  page.getByRole('alert').filter({ hasText: /^„report\.html“ ist nicht mehr da\.$/ })
+
 test('says so when the file is gone, and opens nothing', async ({ endurance }) => {
   const { app, page, errors } = endurance
   const root = await open(endurance)
@@ -149,8 +153,8 @@ test('says so when the file is gone, and opens nothing', async ({ endurance }) =
   await fileTab(page, 'report.html').click({ button: 'right' })
   await menuItem(page, 'Im Browser öffnen').click()
 
-  // The open tab may say that the file is gone as well; this is the answer to the click.
-  await expect(page.getByText('„report.html“ ist nicht mehr da.', { exact: true })).toBeVisible()
+  // The open tab may announce that the file is gone as well; this alert is the answer to the click.
+  await expect(missingAlert(page)).toHaveCount(1)
   expect(await openedUrls(app)).toEqual([])
   expect(errors).toEqual([])
 })
@@ -214,8 +218,8 @@ test('the button says so when the file is gone, and opens nothing', async ({ end
   rmSync(join(root, 'docs/report.html'))
   await browserButton(page).click()
 
-  // The open tab may say that the file is gone as well; this is the answer to the click.
-  await expect(page.getByText('„report.html“ ist nicht mehr da.', { exact: true })).toBeVisible()
+  // The open tab may announce that the file is gone as well; this alert is the answer to the click.
+  await expect(missingAlert(page)).toHaveCount(1)
   expect(await openedUrls(app)).toEqual([])
   expect(errors).toEqual([])
 })
