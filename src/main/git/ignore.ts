@@ -1,9 +1,10 @@
 /**
  * IDE-85, "Zu .gitignore hinzufügen". The one part that writes a file of the working tree on
- * its own: a line at the end of the `.gitignore` in the top folder of the repository.
+ * its own: a line at the end of the `.gitignore` in the top folder of the repository that holds
+ * the path (a nested repository or a submodule, if the path lies in one).
  */
 import { appendFile, lstat, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import { gitIgnoreChannels, type GitIgnoreResult } from '../../shared/git-ignore'
 import { hasCode } from '../files/errors'
 import type { GitContext, RegisterGitPart } from './context'
@@ -31,9 +32,24 @@ async function findUntracked(
   const found = await git.status.lookup(projectId)
   if (found.kind !== 'repository') return null
   const { repository } = found
-  const inside = repositoryPath(repository, path)
-  if (inside === null) return null
-  const result = await readGit(repository, [
+  const outside = repositoryPath(repository, path)
+  if (outside === null) return null
+
+  // A nested repository or a submodule has its own `.gitignore`, and the outer repository knows
+  // nothing of what is in it: ask the one that holds the folder of the path. The folder of an
+  // inner repository itself stays with the outer one.
+  const holder = await readGit({ ...repository, top: dirname(join(repository.top, outside)) }, [
+    'rev-parse',
+    '--show-toplevel',
+  ])
+  if (holder.code !== 0) return null
+  const holderTop = holder.stdout.replace(/\n$/, '')
+  const below = relative(repository.top, holderTop)
+  if (below.startsWith('..') || isAbsolute(below)) return null
+  const owner = below === '' ? repository : { ...repository, top: holderTop }
+  const inside = below === '' ? outside : outside.slice(below.length + 1)
+
+  const result = await readGit(owner, [
     '--literal-pathspecs',
     'ls-files',
     '--others',
@@ -48,7 +64,7 @@ async function findUntracked(
   const entry = result.stdout
     .split('\0')
     .find((record) => record !== '' && sameName(record.replace(/\/$/, ''), inside))
-  return entry === undefined ? null : { entry, top: repository.top }
+  return entry === undefined ? null : { entry, top: owner.top }
 }
 
 export async function addToGitignore(

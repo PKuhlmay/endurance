@@ -76,6 +76,19 @@ export interface GitRepositoryStatus {
    * it is untracked too. These are the paths that can be added to `.gitignore`.
    */
   untracked: string[]
+  /**
+   * The same for each repository inside the project (nested, or a submodule), which has its own
+   * `.gitignore` (IDE-85). The outer repository lists a nested one's folder as untracked and
+   * knows nothing of what is in it; below `root`, these lists decide instead of `untracked`.
+   * Absent counts as none.
+   */
+  nestedUntracked?: GitNestedUntracked[]
+}
+
+export interface GitNestedUntracked {
+  /** The folder of the inner repository, in the spelling of the file tree. */
+  root: string
+  untracked: string[]
 }
 
 export type GitStatus =

@@ -1,11 +1,19 @@
 /** The status of the open projects, and the watching for what may change it. */
+import { access } from 'node:fs/promises'
+import { join } from 'node:path'
 import {
   gitChannels,
   maxListedChanges,
   maxListedIgnored,
   maxListedUntracked,
 } from '../../shared/git'
-import type { GitChange, GitChangeKind, GitChanged, GitStatus } from '../../shared/git'
+import type {
+  GitChange,
+  GitChangeKind,
+  GitChanged,
+  GitNestedUntracked,
+  GitStatus,
+} from '../../shared/git'
 import type { MainContext } from '../domain'
 import type { Env } from '../environment/shell-env'
 import type { TreeWatch, WatchTree } from '../files/watcher'
@@ -154,8 +162,15 @@ async function readIgnored(repository: Repository): Promise<string[]> {
  * `readIgnored`: a folder with nothing tracked in it is listed once. `--no-empty-directory`
  * leaves out folders without a file, which git does not see at all.
  */
-async function readUntracked(repository: Repository): Promise<string[]> {
-  const result = await readGit(repository, [
+async function readUntracked(
+  repository: Repository,
+  /** The folder of an inner repository below the top, ending in "/". Empty for the repository itself. */
+  dir = '',
+  depth = 0,
+): Promise<{ untracked: string[]; nested: GitNestedUntracked[] }> {
+  const none = { untracked: [], nested: [] }
+  const here = dir === '' ? repository : { ...repository, top: join(repository.top, dir) }
+  const result = await readGit(here, [
     '--literal-pathspecs',
     'ls-files',
     '--others',
@@ -164,21 +179,64 @@ async function readUntracked(repository: Repository): Promise<string[]> {
     '--no-empty-directory',
     '-z',
     '--',
-    repository.prefix || '.',
+    (dir === '' && repository.prefix) || '.',
   ])
-  if (result.code !== 0) return []
+  if (result.code !== 0) return none
   const untracked: string[] = []
   // The output has the shape of the ignored paths: a folder that is listed as a whole.
   for (const path of parseIgnored(result.stdout)) {
-    const uiPath = projectPath(repository, path)
+    const uiPath = projectPath(repository, dir + path)
     if (uiPath !== null) untracked.push(uiPath)
     if (untracked.length >= maxListedUntracked) break
   }
-  return untracked
+
+  // Inner repositories (IDE-85): a nested one is listed as a folder, a submodule is named in
+  // `.gitmodules`. Their own `.gitignore` decides what is untracked below them.
+  if (depth >= maxNestingDepth) return { untracked, nested: [] }
+  const candidates = new Set(
+    result.stdout.split('\0').filter((path) => path.endsWith('/')),
+  )
+  for (const path of await submodulePaths(here)) candidates.add(`${path}/`)
+  const nested: GitNestedUntracked[] = []
+  for (const candidate of candidates) {
+    const root = projectPath(repository, (dir + candidate).slice(0, -1))
+    if (root === null || !(await exists(join(here.top, candidate, '.git')))) continue
+    const inner = await readUntracked(repository, dir + candidate, depth + 1)
+    nested.push({ root, untracked: inner.untracked }, ...inner.nested)
+  }
+  return { untracked, nested }
+}
+
+/** How many repositories may lie inside each other below a project. */
+const maxNestingDepth = 3
+
+const exists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
+
+/** The folders that the `.gitmodules` of a working tree names, as the file spells them. */
+async function submodulePaths(repository: Repository): Promise<string[]> {
+  const file = join(repository.top, '.gitmodules')
+  if (!(await exists(file))) return []
+  const result = await readGit(repository, [
+    'config',
+    '-z',
+    '--file',
+    file,
+    '--get-regexp',
+    '^submodule\\..*\\.path$',
+  ])
+  if (result.code !== 0) return []
+  return result.stdout
+    .split('\0')
+    .map((record) => record.split('\n').slice(1).join('\n').replace(/\/+$/, ''))
+    .filter((path) => path !== '')
 }
 
 async function readStatus(repository: Repository): Promise<StatusReading> {
-  const [result, ignored, untracked] = await Promise.all([
+  const [result, ignored, { untracked, nested }] = await Promise.all([
     readGit(repository, [
       '--literal-pathspecs',
       'status',
@@ -211,6 +269,7 @@ async function readStatus(repository: Repository): Promise<StatusReading> {
       total: changes.length,
       ignored,
       untracked,
+      nestedUntracked: nested,
     },
     repository,
     entries,

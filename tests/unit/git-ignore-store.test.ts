@@ -4,13 +4,17 @@ import { useEditorStore } from '../../src/renderer/src/stores/editor'
 import { useGitStore } from '../../src/renderer/src/stores/git'
 import { useGitIgnoreStore } from '../../src/renderer/src/stores/git-ignore'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
-import type { GitStatus } from '../../src/shared/git'
+import type { GitNestedUntracked, GitStatus } from '../../src/shared/git'
 import type { GitIgnoreApi, GitIgnoreResult } from '../../src/shared/git-ignore'
 import type { Project } from '../../src/shared/projects'
 
 const app: Project = { id: 'id-app', root: '/p/app', name: 'app' }
 
-const repository = (untracked: string[], ignored: string[] = []): GitStatus => ({
+const repository = (
+  untracked: string[],
+  ignored: string[] = [],
+  nestedUntracked: GitNestedUntracked[] = [],
+): GitStatus => ({
   kind: 'repository',
   head: { branch: 'main', commit: 'c1' },
   upstream: null,
@@ -18,6 +22,7 @@ const repository = (untracked: string[], ignored: string[] = []): GitStatus => (
   total: 0,
   ignored,
   untracked,
+  nestedUntracked,
 })
 
 let status: GitStatus
@@ -83,6 +88,24 @@ describe('which paths can be added', () => {
     await answer(repository(['/p/app/dist'], ['/p/app/dist/debug.log']))
     expect(store.canIgnore(app.id, '/p/app/dist/a.js')).toBe(true)
     expect(store.canIgnore(app.id, '/p/app/dist/debug.log')).toBe(false)
+  })
+
+  it('asks the inner repository for a path below a nested repository or a submodule', async () => {
+    await answer(
+      repository(['/p/app/nested'], [], [
+        { root: '/p/app/nested', untracked: ['/p/app/nested/new.txt', '/p/app/nested/cache'] },
+        { root: '/p/app/sub', untracked: ['/p/app/sub/local.txt'] },
+      ]),
+    )
+    // The folder of the inner repository belongs to the outer one.
+    expect(store.canIgnore(app.id, '/p/app/nested')).toBe(true)
+    expect(store.canIgnore(app.id, '/p/app/nested/new.txt')).toBe(true)
+    expect(store.canIgnore(app.id, '/p/app/nested/cache/a.js')).toBe(true)
+    // Tracked by the inner repository, although the outer one lists the whole folder.
+    expect(store.canIgnore(app.id, '/p/app/nested/tracked.txt')).toBe(false)
+    expect(store.canIgnore(app.id, '/p/app/sub/local.txt')).toBe(true)
+    expect(store.canIgnore(app.id, '/p/app/sub/tracked.txt')).toBe(false)
+    expect(store.canIgnore(app.id, '/p/app/sub')).toBe(false)
   })
 
   it('follows the status', async () => {

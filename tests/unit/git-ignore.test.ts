@@ -215,3 +215,80 @@ describe('adding to .gitignore', () => {
     expect(app.send).toHaveBeenCalledWith('git:changed', { projectId: project.id, refs: false })
   })
 })
+
+describe('a repository inside the project', () => {
+  /** A repository of its own at `folder`, with one commit of `tracked.txt`. */
+  const initInner = (folder: string): void => {
+    sandbox.write(join(folder, 'tracked.txt'), 't\n')
+    sandbox.git(folder, 'init', '--quiet', '--initial-branch=main')
+    sandbox.git(folder, 'add', '--all')
+    sandbox.git(folder, 'commit', '--quiet', '--message=init')
+    sandbox.write(join(folder, 'sub/new.txt'), 'x\n')
+    sandbox.write(join(folder, 'new.txt'), 'x\n')
+  }
+
+  describe('nested, not tracked by the outer one', () => {
+    beforeEach(() => {
+      initInner(join(root, 'nested'))
+    })
+
+    it('writes into the .gitignore of the inner repository for what it does not track', async () => {
+      expect(await add('nested/new.txt')).toEqual({ ok: true, added: true })
+      expect(await add('nested/sub')).toEqual({ ok: true, added: true })
+      expect(gitignore(join(root, 'nested'))).toBe('/new.txt\n/sub/\n')
+      expect(gitignore()).toBe('ignored.log\n')
+      expect(isIgnored('new.txt', join(root, 'nested'))).toBe(true)
+    })
+
+    it('refuses what the inner repository tracks', async () => {
+      expect(await add('nested/tracked.txt')).toEqual(notUntracked)
+      expect(existsSync(join(root, 'nested/.gitignore'))).toBe(false)
+    })
+
+    it('still takes the folder of the inner repository as part of the outer one', async () => {
+      expect(await add('nested')).toEqual({ ok: true, added: true })
+      expect(gitignore()).toBe('ignored.log\n/nested/\n')
+    })
+
+    it('lists what the inner repository does not track, for the file tree', async () => {
+      const { nestedUntracked } = await repositoryStatus()
+      expect(nestedUntracked).toEqual([
+        {
+          root: at('nested'),
+          untracked: [at('nested/new.txt'), at('nested/sub')],
+        },
+      ])
+    })
+  })
+
+  describe('a submodule', () => {
+    beforeEach(() => {
+      const source = sandbox.folder('submodule-source')
+      initInner(source)
+      sandbox.git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', source, 'sub')
+      sandbox.git(root, 'commit', '--quiet', '--message=add submodule')
+      sandbox.write(join(root, 'sub/local.txt'), 'x\n')
+    })
+
+    it('writes into the .gitignore of the submodule', async () => {
+      expect(await add('sub/local.txt')).toEqual({ ok: true, added: true })
+      expect(gitignore(join(root, 'sub'))).toBe('/local.txt\n')
+      expect(gitignore()).toBe('ignored.log\n')
+      expect(isIgnored('local.txt', join(root, 'sub'))).toBe(true)
+    })
+
+    it('refuses what the submodule tracks', async () => {
+      expect(await add('sub/tracked.txt')).toEqual(notUntracked)
+    })
+
+    it('lists what the submodule does not track, for the file tree', async () => {
+      const { nestedUntracked } = await repositoryStatus()
+      expect(nestedUntracked).toEqual([
+        {
+          root: at('sub'),
+          untracked: expect.arrayContaining([at('sub/local.txt')]),
+        },
+      ])
+    })
+  })
+})

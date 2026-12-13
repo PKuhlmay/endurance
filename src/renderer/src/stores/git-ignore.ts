@@ -49,13 +49,33 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
       }),
   )
 
+  /** The same for the repositories inside a project, each with the folder it holds. */
+  const nestedStates = createProjectStates(
+    (project): ComputedRef<{ root: string; untracked: ReadonlySet<string> }[]> =>
+      computed(() => {
+        const status = git.stateOf(project.id)?.status
+        if (status?.kind !== 'repository') return []
+        return (toRaw(status).nestedUntracked ?? []).map(({ root, untracked }) => ({
+          root: keyOf(root),
+          untracked: new Set(untracked.map(keyOf)),
+        }))
+      }),
+  )
+
   /**
    * Whether the file or folder can go into `.gitignore`: git does not track it (a folder: nothing
    * in it) and does not ignore it yet.
    */
   function canIgnore(projectId: string, path: string): boolean {
     const untracked = untrackedStates.of(projectId)?.value
-    if (untracked === undefined || !isIgnoredPath(untracked, keyOf(path))) return false
+    if (untracked === undefined) return false
+    const key = keyOf(path)
+    // Below another repository, its own list decides: the innermost one that holds the path.
+    const inner = nestedStates
+      .of(projectId)
+      ?.value.filter(({ root }) => key.startsWith(`${root}/`))
+      .sort((a, b) => b.root.length - a.root.length)[0]
+    if (!isIgnoredPath(inner?.untracked ?? untracked, key)) return false
     return !markers.isIgnored(projectId, path)
   }
 

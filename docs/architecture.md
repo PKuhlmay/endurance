@@ -1509,8 +1509,16 @@ hooks of the repository, as in a terminal.
 - **The line** (`main/git/gitignore.ts`, pure): the path as git spells it, below the top of the
   repository, with a leading "/" and a trailing "/" for a folder; `\ # ! * ? [` are masked, and
   so are spaces at the end. A name with a line break is refused (`unusable-name`).
-- **Writing** appends to `<top>/.gitignore`, the file of the repository that holds the path (the
-  one of the project's folder, or above it in a subfolder project). The rest of the file stays
+- **Inner repositories**: a nested repository or a submodule has its own `.gitignore`, and the
+  outer one lists the folder of a nested one as untracked as a whole and knows nothing of the
+  inside. `GitRepositoryStatus.nestedUntracked` therefore lists, per inner repository (found as
+  an untracked folder with a `.git`, or named in `.gitmodules`; up to three levels deep), what
+  that one neither tracks nor ignores; `canIgnore` asks the innermost list that holds the path.
+  `findUntracked` asks `git rev-parse --show-toplevel` in the folder of the path and runs
+  `ls-files` there. The folder of an inner repository itself still belongs to the outer one.
+- **Writing** appends to `<top>/.gitignore`, the file of the repository that holds the path (an
+  inner repository, else the one of the project's folder, or above it in a subfolder project).
+  The rest of the file stays
   byte for byte; a missing last line break is added, in the file's own style. An existing line
   is not written again (`added: false`), a link or folder named `.gitignore` is not written to.
   The file is created if it is missing. `status.refresh` follows, because a `.gitignore` above
