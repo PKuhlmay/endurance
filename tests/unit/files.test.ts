@@ -743,7 +743,9 @@ describe('file channels', () => {
     rmSync(root, { recursive: true })
 
     await expect(call(filesChannels.list, project.id, root)).resolves.toBeNull()
-    await expect(call(filesChannels.list, project.id, at('src'))).resolves.toBeNull()
+    // An error, not "no folder": the tree would otherwise forget that the folder was expanded, and
+    // it has to be open again when the project folder comes back.
+    await expect(call(filesChannels.list, project.id, at('src'))).rejects.toThrow()
     await expect(call(filesChannels.list, project.id, outside)).rejects.toThrow('outside')
     expect(watches).toEqual([])
   })
