@@ -20,11 +20,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # The index of sourcekit-lsp does not come up on the runners, so the Swift tests are skipped
-  # there until IDE-126 finds out why.
-  ENDURANCE_SKIP_SWIFT: "1"
-
 jobs:
   check:
     name: Lint, types and unit tests (${{ matrix.os }})
@@ -44,6 +39,11 @@ jobs:
           # "engines.node" in package.json
           node-version-file: package.json
           cache: pnpm
+      # With the default Xcode of the image (16.4) sourcekit-lsp never built its index there, so
+      # hover, usages and rename of the Swift tests failed (IDE-126).
+      - name: Select a newer Xcode (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app
       # Quick open and the project search run the installed ripgrep.
       - name: Install ripgrep (macOS)
         if: ${{ runner.os == 'macOS' }}
@@ -91,6 +91,11 @@ jobs:
         with:
           node-version-file: package.json
           cache: pnpm
+      # With the default Xcode of the image (16.4) sourcekit-lsp never built its index there, so
+      # hover, usages and rename of the Swift tests failed (IDE-126).
+      - name: Select a newer Xcode (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app
       - name: Install ripgrep (macOS)
         if: ${{ runner.os == 'macOS' }}
         run: brew install ripgrep
