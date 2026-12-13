@@ -34,7 +34,7 @@ const isMissing = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT'
 
 /** True only if there is no entry at all, not even a link that leads nowhere. */
-async function isAbsent(path: string): Promise<boolean> {
+export async function isAbsent(path: string): Promise<boolean> {
   try {
     await lstat(path)
     return false

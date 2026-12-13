@@ -8,6 +8,7 @@ import {
   type TrashResult,
 } from '../../shared/files'
 import type { MainContext } from '../domain'
+import { isAbsent, isCleanPath } from '../projects/paths'
 import { readFolder } from './listing'
 import {
   copyEntryPath,
@@ -83,6 +84,10 @@ export function registerFileHandlers(
     try {
       const project = projects.list().find((each) => each.id === projectId)
       if (!project) throw new Error(`Project is not open: ${projectId}`)
+      // With the project folder itself gone, the registry would call every path "outside" of it,
+      // and the tree asks again when the watcher reports the removal (IDE-109).
+      const inProject = isCleanPath(folder) && isAtOrBelowPath(folder, project.root)
+      if (inProject && (await isAbsent(project.root))) return null
       const root = await projects.resolvePath(projectId, project.root)
       const location = await projects.resolvePath(projectId, folder)
       // Watching starts before reading, so that no change falls between the two.

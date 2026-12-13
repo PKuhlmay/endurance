@@ -738,6 +738,16 @@ describe('file channels', () => {
 
   const nextFlush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 250))
 
+  it('says that there is no folder, not "outside", once the project folder is gone', async () => {
+    folder('src')
+    rmSync(root, { recursive: true })
+
+    await expect(call(filesChannels.list, project.id, root)).resolves.toBeNull()
+    await expect(call(filesChannels.list, project.id, at('src'))).resolves.toBeNull()
+    await expect(call(filesChannels.list, project.id, outside)).rejects.toThrow('outside')
+    expect(watches).toEqual([])
+  })
+
   it('watches a project once, from its first listing, and reports what was listed', async () => {
     folder('src')
     expect(watches).toEqual([])
