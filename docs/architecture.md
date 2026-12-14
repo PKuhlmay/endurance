@@ -3082,8 +3082,9 @@ Window, menu and keys without a Mac (IDE-113):
 - **Terminal:** xterm.js sends Strg+letter to the shell and cancels the event, so the app does not
   see Strg+P, Strg+W, Strg+R or Strg+S while a terminal has the focus; the shell keeps them, and a
   tab is closed from the menu or the tab itself there. Strg+C still interrupts; copy and paste
-  are Strg+Umschalt+C and Strg+Umschalt+V (`clipboardKey`), and Strg+arrow jumps a word where a Mac
-  has ⌥+arrow (`wordJump`).
+  are Strg+Umschalt+C and Strg+Umschalt+V (`clipboardKey`), on Windows also plain Strg+V for
+  pasting (claude takes Alt+V for an image there), and Strg+arrow jumps a word where a Mac has
+  ⌥+arrow (`wordJump`).
 - **Window menu:** only a Mac gets the standard one; the standard one elsewhere closes the window
   with Strg+W, so "Fenster" there has only minimize and zoom.
 - Not looked at on a real Linux desktop: the E2E specs drive the app on a virtual screen only.

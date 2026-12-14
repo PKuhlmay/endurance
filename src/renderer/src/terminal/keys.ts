@@ -31,14 +31,16 @@ export const newLineKey: TerminalKeys = ({ key, altKey, metaKey, ctrlKey, shiftK
 
 /**
  * Where Strg+C interrupts the program, copying and pasting in a terminal are Strg+Umschalt+C and
- * Strg+Umschalt+V. On a Mac ⌘C and ⌘V do that, and the terminal never sees them.
+ * Strg+Umschalt+V. On a Mac ⌘C and ⌘V do that, and the terminal never sees them. Windows also
+ * pastes with plain Strg+V, as its own terminal does; claude pastes an image with Alt+V there.
  */
 export function clipboardKey(
   event: Pick<KeyboardEvent, 'key' | 'altKey' | 'metaKey' | 'ctrlKey' | 'shiftKey'>,
   platform: Platform = currentPlatform(),
 ): 'copy' | 'paste' | null {
   if (platform === 'darwin') return null
-  if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return null
+  if (!event.ctrlKey || event.altKey || event.metaKey) return null
   const key = event.key.toLowerCase()
-  return key === 'c' ? 'copy' : key === 'v' ? 'paste' : null
+  if (key === 'v') return event.shiftKey || platform === 'win32' ? 'paste' : null
+  return key === 'c' && event.shiftKey ? 'copy' : null
 }

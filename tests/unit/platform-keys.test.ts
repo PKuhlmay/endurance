@@ -26,6 +26,17 @@ describe('copying and pasting in the terminal', () => {
     expect(clipboardKey({ ...chord, key: 'v' }, 'win32')).toBe('paste')
   })
 
+  it('is also Strg+V on Windows, where its own terminal pastes with that', () => {
+    const strg = { ...none, ctrlKey: true, key: 'v' }
+    expect(clipboardKey(strg, 'win32')).toBe('paste')
+    // A shell on Linux reads Strg+V as "take the next key as it is".
+    expect(clipboardKey(strg, 'linux')).toBeNull()
+    expect(clipboardKey(strg, 'darwin')).toBeNull()
+    // AltGr arrives as Strg+Alt, and Alt+V is how claude pastes an image on Windows.
+    expect(clipboardKey({ ...strg, altKey: true }, 'win32')).toBeNull()
+    expect(clipboardKey({ ...none, altKey: true, key: 'v' }, 'win32')).toBeNull()
+  })
+
   it('leaves Strg+C alone, and everything on a Mac', () => {
     expect(clipboardKey({ ...none, key: 'c', ctrlKey: true }, 'linux')).toBeNull()
     expect(clipboardKey({ ...none, key: 'C', ctrlKey: true, shiftKey: true }, 'darwin')).toBeNull()
