@@ -26,16 +26,9 @@ understands the code, Claude Code with several sessions per project, a terminal 
 ## Where it runs
 
 On **macOS with Apple Silicon**, and, experimentally, on **Linux** (x64; built and tested on
-Ubuntu 24.04 in CI, with the E2E suite on a virtual screen, but not yet used on a real desktop).
-**Windows** (x64) is being worked on: CI builds an installer, but there is no release of it yet.
+Ubuntu 24.04 in CI, with the E2E suite on a virtual screen, but not yet used on a real desktop)
+and on **Windows** (x64; built in CI, where only the main steps are tested so far).
 The interface is in German; an English one is planned as well.
-
-To try the Windows build, open the latest run of the
-[CI workflow](https://github.com/PKuhlmay/endurance/actions/workflows/ci.yml) and download the
-artifact `installer-windows`. It is not signed, so Windows SmartScreen warns: choose "More info",
-then "Run anyway". It needs [Git for Windows](https://git-scm.com/download/win); for the Claude
-sessions, the native Claude Code 2.1.139 or newer; for the search,
-[ripgrep](https://github.com/BurntSushi/ripgrep).
 
 ## Install
 
@@ -49,6 +42,12 @@ On Linux, download `Endurance_<version>_Linux-x64.AppImage`, make it executable
 start it with `--appimage-extract-and-run`. It also needs zsh and git. It has not been started on a
 real desktop yet; if it does not open on Ubuntu 24.04, the AppArmor limit on unprivileged user
 namespaces for the Chromium sandbox is the first suspect. Please report what you see.
+
+On Windows, download `Endurance_<version>_Windows-x64-setup.exe` and run it; it installs for your
+user only, without administrator rights. It is not signed, so SmartScreen warns: choose "More
+info", then "Run anyway". It needs [Git for Windows](https://git-scm.com/download/win); for the
+Claude sessions, the native Claude Code 2.1.139 or newer; for the search,
+[ripgrep](https://github.com/BurntSushi/ripgrep). Please report what you see.
 
 ## Build it yourself
 

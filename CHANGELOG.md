@@ -3,6 +3,20 @@
 One section per version; the text of a version is what the release notes on GitHub show
 (`scripts/changelog-section.sh`). English first, then German.
 
+## 1.7.0 - 2026-12-14
+
+### English
+
+- Windows (x64) as an experimental platform: `Endurance_<version>_Windows-x64-setup.exe`. PowerShell terminals, Claude sessions, git and the usage display run there; CI builds the installer and checks the main steps on Windows, but not the full test suite yet. It is not signed, so SmartScreen warns: choose "More info", then "Run anyway". It needs Git for Windows, ripgrep for the search and Claude Code 2.1.139 or newer (native installation).
+- On Windows, `Ctrl+V` pastes in the terminals and Claude sessions, as `Ctrl+Shift+V` does.
+- Fixes: "Add to .gitignore" writes to the nested repository or submodule that holds the file, and expanded folders stay expanded while the project folder is gone for a moment.
+
+### Deutsch
+
+- Windows (x64) als experimentelle Plattform: `Endurance_<Version>_Windows-x64-setup.exe`. PowerShell-Terminals, Claude-Sitzungen, Git und die Verbrauchsanzeige laufen dort; die CI baut den Installer und prüft die wichtigsten Schritte auf Windows, aber noch nicht die ganze Testreihe. Er ist nicht signiert, deshalb warnt SmartScreen: „Weitere Informationen“, dann „Trotzdem ausführen“. Gebraucht werden Git for Windows, ripgrep für die Suche und Claude Code ab 2.1.139 (native Installation).
+- Unter Windows fügt `Strg+V` in den Terminals und Claude-Sitzungen ein, wie auch `Strg+Umschalt+V`.
+- Korrekturen: „Zu .gitignore hinzufügen“ schreibt in das eingebettete Repository oder Submodul, in dem die Datei liegt, und aufgeklappte Ordner bleiben aufgeklappt, während der Projektordner kurz fehlt.
+
 ## 1.6.0 - 2026-12-09
 
 ### English
