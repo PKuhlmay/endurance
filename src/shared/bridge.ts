@@ -10,6 +10,7 @@ import type { SearchApi } from './search'
 import type { StartApi } from './start'
 import type { StateApi } from './state'
 import type { TerminalApi } from './terminal'
+import type { UpdateApi } from './update'
 import type { UsageApi } from './usage'
 
 /** Everything the UI can reach outside its own page, as `window.endurance`. One line per domain. */
@@ -26,5 +27,6 @@ export interface EnduranceApi {
   start: StartApi
   state: StateApi
   terminal: TerminalApi
+  update: UpdateApi
   usage: UsageApi
 }

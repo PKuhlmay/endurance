@@ -15,18 +15,30 @@ export function mayReload(
   return !hasOpenWork(work) || confirm(closeQuestion({ what: 'reload' }, work))
 }
 
+/** Whether the app may restart to install an update (IDE-188): it ends all terminals. */
+export function mayRestartForUpdate(
+  host: Pick<TerminalHost, 'openWork'>,
+  confirm: ConfirmNow,
+): boolean {
+  const work = host.openWork()
+  return !hasOpenWork(work) || confirm(closeQuestion({ what: 'update' }, work))
+}
+
 /**
  * Closing the window quits the app and ends the terminals, so it asks first while jobs or
- * Claude sessions run.
+ * Claude sessions run, unless the app quits to install an update (`restarting`): the question
+ * for that came before.
  * A page that has been loaded anew cannot reach the terminals of the old one: they end.
  */
 export function guardWindow(
   window: Pick<BrowserWindow, 'on' | 'webContents'>,
   host: Pick<TerminalHost, 'openWork' | 'closeAll'>,
   confirm: ConfirmNow,
+  restarting: () => boolean = () => false,
 ): void {
   // Before the page is asked whether it may go. Nothing ends here, so it can still say no.
   window.on('close', (event) => {
+    if (restarting()) return
     const work = host.openWork()
     if (hasOpenWork(work) && !confirm(closeQuestion({ what: 'quit' }, work))) event.preventDefault()
   })

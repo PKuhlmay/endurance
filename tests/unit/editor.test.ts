@@ -690,11 +690,44 @@ describe('the application menu', () => {
     expect(closeTab).toHaveBeenCalledOnce()
     expect(all.find((item) => item.role === 'close')?.accelerator).toBe('Shift+CmdOrCtrl+W')
     expect(all.map((item) => item.role)).toEqual(
-      expect.arrayContaining(['appMenu', 'editMenu', 'windowMenu']),
+      expect.arrayContaining(['about', 'quit', 'editMenu', 'windowMenu']),
     )
     expect(all.map((item) => item.role), 'the default File menu has its own ⌘W').not.toContain(
       'fileMenu',
     )
+  })
+
+  // IDE-188
+  it('searches for updates on request, and keeps the switch for the automatic search', () => {
+    const check = vi.fn()
+    const setAuto = vi.fn()
+    const build = (auto: boolean, platform: NodeJS.Platform) =>
+      items(
+        applicationMenuTemplate(() => {}, () => {}, noAppearance, undefined, platform, {
+          auto,
+          check,
+          setAuto,
+        }),
+      )
+
+    for (const platform of ['darwin', 'linux'] as const) {
+      const all = build(true, platform)
+      const manual = all.find((item) => item.id === 'check-for-updates')
+      const automatic = all.find((item) => item.id === 'auto-update')
+      expect([manual?.label, automatic?.label, automatic?.type]).toEqual([
+        'Nach Updates suchen…',
+        'Automatisch nach Updates suchen',
+        'checkbox',
+      ])
+      expect(automatic?.checked).toBe(true)
+      expect(build(false, platform).find((item) => item.id === 'auto-update')?.checked).toBe(false)
+      ;(manual?.click as () => void)()
+      // What the checkbox shows after the click is what is chosen.
+      ;(automatic?.click as (item: { checked: boolean }) => void)({ checked: false })
+    }
+
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(setAuto.mock.calls).toEqual([[false], [false]])
   })
 })
 
@@ -729,7 +762,7 @@ describe('reloading from the menu', () => {
 })
 
 describe('leaving the page with unsaved text', () => {
-  function unload(choice: number, minimized = false) {
+  function unload(choice: number, minimized = false, onKept: () => void = () => {}) {
     let handler: ((event: { preventDefault(): void }) => void) | undefined
     const window = {
       isMinimized: () => minimized,
@@ -741,11 +774,21 @@ describe('leaving the page with unsaved text', () => {
       },
     }
     electron.showMessageBoxSync.mockReturnValue(choice)
-    askBeforeDiscarding(window as unknown as Parameters<typeof askBeforeDiscarding>[0])
+    askBeforeDiscarding(window as unknown as Parameters<typeof askBeforeDiscarding>[0], onKept)
     const preventDefault = vi.fn()
     handler?.({ preventDefault })
     return { preventDefault, restore: window.restore }
   }
+
+  // IDE-188: an update that restarts the app is called off by this question; the updater learns it.
+  it('tells when the user keeps the page', () => {
+    const kept = vi.fn()
+
+    unload(1, false, kept)
+    expect(kept).not.toHaveBeenCalled()
+    unload(0, false, kept)
+    expect(kept).toHaveBeenCalledOnce()
+  })
 
   it('brings a minimized window back, so that the question can be seen', () => {
     expect(unload(0, true).restore).toHaveBeenCalledOnce()

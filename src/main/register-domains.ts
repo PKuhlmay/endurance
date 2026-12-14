@@ -14,13 +14,15 @@ import { registerStartIpc } from './start'
 import { registerStateIpc } from './state'
 import type { SessionStore } from './state/session'
 import { registerTerminalIpc, type TerminalHost } from './terminal'
+import type { Updater } from './update/controller'
+import { registerUpdateIpc } from './update'
 import { registerUsageIpc } from './usage'
 
 /** One line per domain. Returns what other parts of the main process need. */
 export function registerDomains(
   context: MainContext,
   session: SessionStore,
-): { terminals: TerminalHost } {
+): { terminals: TerminalHost; updates: Updater } {
   registerAppIpc(context.ipc, app)
   registerProjectsIpc(context.ipc, context.projects, () => chooseProjectFolders(context.window()))
   registerEditorIpc(context)
@@ -33,6 +35,8 @@ export function registerDomains(
   registerStateIpc(context, session)
   const terminals = registerTerminalIpc(context)
   registerClaudeIpc(context, terminals, session)
+  // After the terminals: the restart asks about what runs in them.
+  const updates = registerUpdateIpc(context, terminals)
   registerUsageIpc(context)
-  return { terminals }
+  return { terminals, updates }
 }

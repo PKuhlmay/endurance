@@ -1,3 +1,4 @@
+import type { MenuItemConstructorOptions } from 'electron'
 import { describe, expect, it } from 'vitest'
 import { applicationMenuTemplate } from '../../src/main/editor/menu'
 import { clipboardKey, wordJump } from '../../src/renderer/src/terminal/keys'
@@ -48,9 +49,33 @@ describe('the application menu without a Mac', () => {
   const build = (platform: NodeJS.Platform) =>
     applicationMenuTemplate(() => {}, () => {}, { current: 'system', choose: () => {} }, undefined, platform)
 
+  // IDE-188: the Mac keeps all the standard items of its application menu, and has the two for
+  // updates in it; elsewhere they are in "Hilfe".
+  const entries = (item: MenuItemConstructorOptions | undefined): string[] =>
+    ((item?.submenu ?? []) as MenuItemConstructorOptions[]).map((entry) => entry.role ?? entry.id ?? entry.type ?? '')
+
   it('has the application menu only on a Mac', () => {
-    expect(build('darwin')[0]).toEqual({ role: 'appMenu' })
+    expect(entries(build('darwin')[0])).toEqual([
+      'about',
+      'check-for-updates',
+      'auto-update',
+      'separator',
+      'services',
+      'separator',
+      'hide',
+      'hideOthers',
+      'unhide',
+      'separator',
+      'quit',
+    ])
     expect(build('linux').some((item) => item.role === 'appMenu')).toBe(false)
+    expect(build('linux').some((item) => item.label === 'Endurance')).toBe(false)
+  })
+
+  it('has "Hilfe" with the two update items where there is no application menu', () => {
+    const help = build('win32').find((item) => item.label === 'Hilfe')
+    expect(entries(help)).toEqual(['check-for-updates', 'auto-update'])
+    expect(build('darwin').some((item) => item.label === 'Hilfe')).toBe(false)
   })
 
   // The standard window menu of Linux and Windows has "Close" on Strg+W, which belongs to the tab.

@@ -3,9 +3,9 @@ import { dialog, type BrowserWindow } from 'electron'
 /**
  * Closing the window, quitting and reloading all unload the page. While it holds unsaved text,
  * the page objects (`beforeunload`), and Electron then silently does nothing. This asks the
- * user instead. Without the answer "Verwerfen", the page stays.
+ * user instead. Without the answer "Verwerfen", the page stays, and `onKept` is called.
  */
-export function askBeforeDiscarding(window: BrowserWindow): void {
+export function askBeforeDiscarding(window: BrowserWindow, onKept: () => void = () => {}): void {
   window.webContents.on('will-prevent-unload', (event) => {
     // The question hangs on the window. In a minimized one, quitting would seem to do nothing.
     if (window.isMinimized()) window.restore()
@@ -21,5 +21,6 @@ export function askBeforeDiscarding(window: BrowserWindow): void {
     })
     // Preventing this event lets the page unload after all.
     if (choice === 1) event.preventDefault()
+    else onKept()
   })
 }

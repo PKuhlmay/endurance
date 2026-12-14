@@ -8,7 +8,13 @@ import { currentPlatform } from '../platform'
 import { isHiddenTestRun } from '../window/test-run'
 import { registerTerminalHandlers, type TerminalHost } from './host'
 import { registerHtmlLinkIpc } from './html-link'
-import { endTerminalsBeforeQuit, guardWindow, mayReload, type ConfirmNow } from './lifecycle'
+import {
+  endTerminalsBeforeQuit,
+  guardWindow,
+  mayReload,
+  mayRestartForUpdate,
+  type ConfirmNow,
+} from './lifecycle'
 import { systemProcesses } from './processes'
 import { createPtyService } from './pty-service'
 import { proceedResponse } from './questions'
@@ -51,9 +57,29 @@ export function registerTerminalIpc(context: MainContext): TerminalHost {
     context.ipc,
     externalOpener(isHiddenTestRun(app, process.env), (url) => shell.openExternal(url)),
   )
-  app.on('browser-window-created', (_event, window) => guardWindow(window, host, confirmNow(window)))
+  app.on('browser-window-created', (_event, window) =>
+    guardWindow(window, host, confirmNow(window), () => restartingForUpdate),
+  )
   endTerminalsBeforeQuit(app, host)
   return host
+}
+
+/** The app is about to quit and install an update that the user confirmed (IDE-188). */
+let restartingForUpdate = false
+
+/**
+ * "Installieren und neu starten": asks like quitting does while jobs or Claude sessions run. On
+ * "Neu starten" the window no longer asks when it closes; if the restart then does not happen,
+ * `cancelRestartForUpdate` takes that back.
+ */
+export function confirmRestartForUpdate(window: BrowserWindow, host: TerminalHost): boolean {
+  if (!mayRestartForUpdate(host, confirmNow(window))) return false
+  restartingForUpdate = true
+  return true
+}
+
+export function cancelRestartForUpdate(): void {
+  restartingForUpdate = false
 }
 
 /**

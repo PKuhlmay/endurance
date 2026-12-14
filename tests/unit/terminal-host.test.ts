@@ -14,6 +14,7 @@ import {
   endTerminalsBeforeQuit,
   guardWindow,
   mayReload,
+  mayRestartForUpdate,
   type ConfirmNow,
 } from '../../src/main/terminal/lifecycle'
 import type { PtyExit, PtyService, PtySession, PtySpec } from '../../src/main/terminal/pty-service'
@@ -630,7 +631,7 @@ describe('the window and the app', () => {
     }
   }
 
-  function guard(open: OpenWork, proceed: boolean) {
+  function guard(open: OpenWork, proceed: boolean, restarting: () => boolean = () => false) {
     const listeners = new Map<string, (event: { preventDefault(): void }) => void>()
     const on = (name: string, listener: (event: { preventDefault(): void }) => void): void => {
       listeners.set(name, listener)
@@ -641,6 +642,7 @@ describe('the window and the app', () => {
       { on, webContents: { on } } as unknown as Parameters<typeof guardWindow>[0],
       guarded,
       confirm,
+      restarting,
     )
     const preventDefault = vi.fn()
     const fire = (name: string): void => listeners.get(name)?.({ preventDefault })
@@ -669,6 +671,29 @@ describe('the window and the app', () => {
     expect(preventDefault).toHaveBeenCalledTimes(prevented)
     // The page may still object to being closed (unsaved text): nothing ends yet.
     expect(host.closeAll).not.toHaveBeenCalled()
+  })
+
+  // IDE-188: "Installieren und neu starten" has asked already; quitting for it must not ask again.
+  it('does not ask a second time while the app quits for an update the user confirmed', () => {
+    const { fire, confirm, preventDefault } = guard(work(['pnpm']), false, () => true)
+
+    fire('close')
+
+    expect(confirm).not.toHaveBeenCalled()
+    expect(preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('asks before the restart for an update only while a job runs', () => {
+    const confirm = vi.fn<ConfirmNow>(() => false)
+
+    expect(mayRestartForUpdate(fakeHost(noWork), confirm)).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(mayRestartForUpdate(fakeHost(work(['vim'])), confirm)).toBe(false)
+    expect(confirm.mock.calls[0]?.[0]).toMatchObject({
+      message: 'Endurance für das Update neu starten?',
+      buttons: ['Abbrechen', 'Neu starten'],
+    })
+    expect(mayRestartForUpdate(fakeHost(work([], ['Sitzung 1'])), () => true)).toBe(true)
   })
 
   it.each(['did-navigate', 'render-process-gone'])(

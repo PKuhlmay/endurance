@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import AppInfo from './components/app/AppInfo.vue'
+import UpdateDialog from './components/app/UpdateDialog.vue'
 import UsageIndicator from './components/app/UsageIndicator.vue'
 import ClaudePane from './components/claude/ClaudePane.vue'
 import CopyStatus from './components/claude/CopyStatus.vue'
@@ -75,5 +76,6 @@ onMounted(() => state.start())
     </WorkbenchLayout>
   </template>
   <UnsavedDialog />
+  <UpdateDialog />
   <PathCopy />
 </template>

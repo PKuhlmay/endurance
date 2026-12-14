@@ -10,11 +10,20 @@ const appearanceChoices: readonly { appearance: Appearance; label: string }[] = 
   { appearance: 'dark', label: 'Dunkel' },
 ]
 
+/** What the two menu items for updates (IDE-188) do and show. */
+export interface UpdateMenu {
+  /** Whether the app looks for updates by itself at the start. */
+  auto: boolean
+  check: () => void
+  setAuto: (on: boolean) => void
+}
+
 /**
- * The application menu. It differs from Electron's default in two places: ⌘W closes the tab
+ * The application menu. It differs from Electron's default in three places: ⌘W closes the tab
  * the user is in and not the window (that is ⇧⌘W), and reloading goes through the app, because
  * it ends the terminals and the app asks first if something runs in them. "Darstellung" also
- * holds the choice between light and dark. The other menus stay the standard ones, so that
+ * holds the choice between light and dark. The two items for updates are in the application
+ * menu of a Mac, and in "Hilfe" elsewhere. The other menus stay the standard ones, so that
  * copy, paste, undo and quit keep working. Only a Mac has the application menu, with the name of
  * the app; elsewhere "Ablage" ends with the entry to quit it.
  */
@@ -27,10 +36,40 @@ export function applicationMenuTemplate(
     toggle: () => {},
   },
   platform: Platform = 'darwin',
+  updates: UpdateMenu = { auto: true, check: () => {}, setAuto: () => {} },
 ): MenuItemConstructorOptions[] {
   const mac = platform === 'darwin'
+  const updateItems: MenuItemConstructorOptions[] = [
+    { id: 'check-for-updates', label: 'Nach Updates suchen…', click: updates.check },
+    {
+      id: 'auto-update',
+      label: 'Automatisch nach Updates suchen',
+      type: 'checkbox',
+      checked: updates.auto,
+      click: (item) => updates.setAuto(item.checked),
+    },
+  ]
   return [
-    ...(mac ? [{ role: 'appMenu' as const }] : []),
+    // Electron's `appMenu` role, written out to put the update items after "Über Endurance".
+    ...(mac
+      ? [
+          {
+            label: 'Endurance',
+            submenu: [
+              { role: 'about' as const },
+              ...updateItems,
+              { type: 'separator' as const },
+              { role: 'services' as const },
+              { type: 'separator' as const },
+              { role: 'hide' as const },
+              { role: 'hideOthers' as const },
+              { role: 'unhide' as const },
+              { type: 'separator' as const },
+              { role: 'quit' as const },
+            ],
+          },
+        ]
+      : []),
     {
       label: 'Ablage',
       submenu: [
@@ -97,5 +136,6 @@ export function applicationMenuTemplate(
     mac
       ? { role: 'windowMenu' as const }
       : { label: 'Fenster', submenu: [{ role: 'minimize' as const }, { role: 'zoom' as const }] },
+    ...(mac ? [] : [{ label: 'Hilfe', submenu: updateItems }]),
   ]
 }

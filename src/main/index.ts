@@ -12,7 +12,7 @@ import { isTrustedSender } from './ipc/sender'
 import { createProjectRegistry } from './projects/registry'
 import { registerDomains } from './register-domains'
 import { openSavedWindow, openSession } from './state'
-import { reloadWindow } from './terminal'
+import { cancelRestartForUpdate, reloadWindow } from './terminal'
 import { useDataFolder } from './user-data'
 import { readAppearance, saveAppearance, windowBackground, type Appearance } from './window/appearance'
 import { createMainWindow } from './window/main-window'
@@ -57,7 +57,7 @@ const session = openSession(app.getPath('userData'), projects)
 const ipc = createIpcRegistrar(ipcMain, (event) =>
   isTrustedSender(event, mainWindow?.webContents ?? null, page),
 )
-const { terminals } = registerDomains(
+const { terminals, updates } = registerDomains(
   {
     ipc,
     send,
@@ -92,6 +92,14 @@ function buildMenu(): void {
         },
         { state: blameMenu, toggle: () => send(gitBlameChannels.toggle, null) },
         currentPlatform(),
+        {
+          auto: updates.auto(),
+          check: () => void updates.checkNow(),
+          setAuto: (on) => {
+            updates.setAuto(on)
+            buildMenu()
+          },
+        },
       ),
     ),
   )
@@ -112,7 +120,11 @@ void app.whenReady().then(() => {
   mainWindow = openSavedWindow(session, hiddenTestRun, (placement) =>
     createMainWindow(preload, page, hiddenTestRun, placement),
   )
-  askBeforeDiscarding(mainWindow)
+  // A restart for an update that the user called off, by keeping the unsaved text, did not happen.
+  askBeforeDiscarding(mainWindow, () => {
+    cancelRestartForUpdate()
+    updates.restartAborted()
+  })
   mainWindow.on('closed', () => {
     mainWindow = null
   })

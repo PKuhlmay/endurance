@@ -247,6 +247,7 @@ describe('the questions before a running job ends', () => {
     [{ what: 'project', name: 'weather' } as const, '„weather“ schließen?', 'Schließen'],
     [{ what: 'quit' } as const, 'Endurance beenden?', 'Beenden'],
     [{ what: 'reload' } as const, 'Fenster neu laden?', 'Neu laden'],
+    [{ what: 'update' } as const, 'Endurance für das Update neu starten?', 'Neu starten'],
   ])('asks for %o, and keeping things is the default', (closing, message, proceed) => {
     const question = closeQuestion(closing, { jobs: ['pnpm'], claude: [] })
 

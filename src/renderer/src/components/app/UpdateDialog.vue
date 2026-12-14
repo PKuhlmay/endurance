@@ -1,0 +1,262 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { useUpdateStore } from '../../stores/update'
+
+/**
+ * The dialog of a new version (IDE-188): what is new, then "Installieren und neu starten",
+ * "Später" or "Diese Version überspringen". Also the compact answer of "Nach Updates suchen…"
+ * when there is nothing to offer. The main process runs the flow; this only shows its state.
+ * The release notes are plain text and never interpreted as HTML.
+ */
+const store = useUpdateStore()
+const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+
+onMounted(() => void store.start())
+onBeforeUnmount(() => store.stop())
+
+const offer = computed(() => (store.dialog?.kind === 'offer' ? store.dialog : null))
+const notice = computed(() => (store.dialog?.kind === 'notice' ? store.dialog : null))
+const working = computed(() => offer.value !== null && offer.value.phase !== 'ready')
+const percent = computed(() =>
+  offer.value?.progress == null ? null : Math.round(offer.value.progress * 100),
+)
+const progressText = computed(() => {
+  if (offer.value?.phase === 'installing') return 'Wird installiert…'
+  return percent.value === null ? 'Wird geladen…' : `Wird geladen… ${percent.value}%`
+})
+
+watch(
+  () => store.dialog !== null,
+  (open) => {
+    if (open) {
+      if (!dialog.value?.open) dialog.value?.showModal()
+    } else dialog.value?.close()
+  },
+  { flush: 'post' },
+)
+
+// Escape means "Später", but not while the update is on its way.
+function onCancel(): void {
+  if (!working.value) store.dismiss()
+}
+</script>
+
+<template>
+  <dialog
+    ref="dialog"
+    class="update"
+    aria-modal="true"
+    :aria-labelledby="offer ? 'update-title' : 'update-notice'"
+    data-testid="update-dialog"
+    @cancel.prevent="onCancel"
+  >
+    <template v-if="offer">
+      <h2 id="update-title">Endurance {{ offer.version }} ist verfügbar</h2>
+      <p class="current">Du hast Version {{ offer.current }}.</p>
+
+      <p class="caption">Was ist neu</p>
+      <div class="notes" tabindex="0" aria-label="Versionshinweise">
+        <template v-if="offer.notes !== ''">{{ offer.notes }}</template>
+        <span v-else class="none">Zu dieser Version gibt es keine Hinweise.</span>
+      </div>
+
+      <div v-if="offer.blockReason !== null" class="hint" data-testid="update-blocked">
+        <span>{{ offer.blockReason }}</span>
+        <button type="button" data-testid="update-open-page" @click="store.openReleasePage()">
+          Download-Seite öffnen
+        </button>
+      </div>
+      <p v-if="offer.error !== null" class="hint failed" role="alert" data-testid="update-error">
+        {{ offer.error }}
+      </p>
+
+      <div v-if="working" class="progress" role="status">
+        <span>{{ progressText }}</span>
+        <progress
+          max="100"
+          :value="offer.phase === 'installing' ? 100 : (percent ?? undefined)"
+          :aria-label="progressText"
+        />
+      </div>
+
+      <div class="actions">
+        <button type="button" class="skip" :disabled="working" @click="store.skip()">
+          Diese Version überspringen
+        </button>
+        <button type="button" :disabled="working" :autofocus="offer.blockReason !== null" @click="store.dismiss()">
+          Später
+        </button>
+        <button
+          type="button"
+          class="primary"
+          :disabled="working || offer.blockReason !== null"
+          :title="offer.blockReason ?? undefined"
+          :autofocus="offer.blockReason === null"
+          data-testid="update-install"
+          @click="store.install()"
+        >
+          Installieren und neu starten
+        </button>
+      </div>
+    </template>
+
+    <template v-else-if="notice">
+      <p id="update-notice" class="message" :class="{ failed: notice.failed }" role="status">
+        {{ notice.text }}
+      </p>
+      <div class="actions">
+        <button type="button" class="primary" autofocus data-testid="update-ok" @click="store.dismiss()">
+          OK
+        </button>
+      </div>
+    </template>
+  </dialog>
+</template>
+
+<style scoped>
+.update {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  padding: 20px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  -webkit-app-region: no-drag;
+}
+
+.update::backdrop {
+  background: var(--color-scrim);
+}
+
+h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+p {
+  margin: 0;
+}
+
+.current,
+.caption {
+  color: var(--color-text-secondary);
+}
+
+.caption {
+  margin-top: 12px;
+  margin-bottom: 4px;
+  font-size: var(--font-size-small);
+}
+
+.notes {
+  max-height: 220px;
+  min-height: 48px;
+  padding: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-ground);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.none {
+  color: var(--color-text-muted);
+}
+
+.hint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 8px 8px 12px;
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-hover);
+  border-radius: 6px;
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.hint.failed {
+  border-left-color: var(--color-error);
+  background: transparent;
+  color: var(--color-error);
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
+progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--color-accent);
+}
+
+.message {
+  overflow-wrap: anywhere;
+}
+
+.message.failed {
+  color: var(--color-error);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.skip {
+  margin-right: auto;
+}
+
+button {
+  height: 30px;
+  padding: 0 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+  opacity: 0.6;
+}
+
+.primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 600;
+}
+
+.primary:disabled {
+  background: transparent;
+  color: var(--color-text-muted);
+  border-color: var(--color-line);
+}
+
+button:focus-visible,
+.notes:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+</style>

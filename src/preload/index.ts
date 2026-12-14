@@ -12,6 +12,7 @@ import { searchBridge } from './search'
 import { startBridge } from './start'
 import { stateBridge } from './state'
 import { terminalBridge } from './terminal'
+import { updateBridge } from './update'
 import { usageBridge } from './usage'
 
 // One line per domain.
@@ -28,6 +29,7 @@ const api: EnduranceApi = {
   start: startBridge,
   state: stateBridge,
   terminal: terminalBridge,
+  update: updateBridge,
   usage: usageBridge,
 }
 

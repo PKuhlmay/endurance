@@ -21,6 +21,8 @@ export type Closing =
   | { what: 'project'; name: string }
   | { what: 'quit' }
   | { what: 'reload' }
+  /** The restart that installs an update (IDE-188). */
+  | { what: 'update' }
 
 /** The answer "go ahead"; every other one keeps things as they are. */
 export const proceedResponse = 1
@@ -31,6 +33,7 @@ const wording: Record<Closing['what'], { message: (name: string) => string; proc
   project: { message: (name) => `„${name}“ schließen?`, proceed: 'Schließen' },
   quit: { message: () => 'Endurance beenden?', proceed: 'Beenden' },
   reload: { message: () => 'Fenster neu laden?', proceed: 'Neu laden' },
+  update: { message: () => 'Endurance für das Update neu starten?', proceed: 'Neu starten' },
 }
 
 function describeJobs(jobs: readonly string[]): string {
@@ -45,7 +48,8 @@ function describeJobs(jobs: readonly string[]): string {
  * says which one it belongs to: sessions of two projects can be called the same.
  */
 function describeSessions(closing: Closing, sessions: readonly ClaudeAtRisk[]): string {
-  const everywhere = closing.what === 'quit' || closing.what === 'reload'
+  const everywhere =
+    closing.what === 'quit' || closing.what === 'reload' || closing.what === 'update'
   const names = sessions
     .map(({ title, project }) => (everywhere ? `„${title}“ (${project})` : `„${title}“`))
     .join(', ')
