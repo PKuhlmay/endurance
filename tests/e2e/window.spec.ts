@@ -94,6 +94,7 @@ test('the page reaches the system only through the typed bridge', async ({ endur
       'start',
       'state',
       'terminal',
+      'update',
       'usage',
     ],
     app: ['platform', 'getInfo'],
