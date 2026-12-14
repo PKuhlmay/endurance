@@ -102,11 +102,19 @@ test('runs a script of the package.json', async ({ endurance }) => {
 
 /** A key stroke as Windows delivers it, through the menu's shortcuts too, unlike Playwright's. */
 async function sendKeys(endurance: Endurance, keys: string): Promise<void> {
-  await endurance.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.focus())
+  await endurance.app.evaluate(({ app, BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0]
+    // On top, or Windows leaves the keyboard with the program that started the test.
+    window?.setAlwaysOnTop(true)
+    window?.show()
+    app.focus({ steal: true })
+    window?.focus()
+  })
   execFileSync('powershell', [
     '-NoProfile',
     '-Command',
-    `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`,
+    `(New-Object -ComObject WScript.Shell).AppActivate(${endurance.app.process().pid}) | Out-Null; ` +
+      `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`,
   ])
 }
 
@@ -130,13 +138,16 @@ test('pastes with Strg+V into a program that reads the keyboard itself, once', a
   await page.keyboard.press('Enter')
   await expect.poll(() => read(join(folder, 'ready.txt')), patient).toBe('ready')
   await app.evaluate(({ clipboard }) => clipboard.writeText('from the clipboard'))
+  // First a plain letter: without it, nothing arriving could also mean that no key reached the window.
+  await sendKeys(endurance, 'x')
+  await expect.poll(() => read(join(folder, 'keys.txt'))).toBe('x')
 
   await sendKeys(endurance, '^v')
 
-  await expect.poll(() => read(join(folder, 'keys.txt')), patient).toBe('from the clipboard')
+  await expect.poll(() => read(join(folder, 'keys.txt'))).toBe('xfrom the clipboard')
   // A second paste, by the menu's own shortcut, would come right after.
   await page.waitForTimeout(1000)
-  expect(read(join(folder, 'keys.txt'))).toBe('from the clipboard')
+  expect(read(join(folder, 'keys.txt'))).toBe('xfrom the clipboard')
 })
 
 /*
