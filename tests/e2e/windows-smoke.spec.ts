@@ -100,6 +100,45 @@ test('runs a script of the package.json', async ({ endurance }) => {
   await expect.poll(() => read(join(folder, 'script.txt')), patient).toContain('done')
 })
 
+/** A key stroke as Windows delivers it, through the menu's shortcuts too, unlike Playwright's. */
+async function sendKeys(endurance: Endurance, keys: string): Promise<void> {
+  await endurance.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.focus())
+  execFileSync('powershell', [
+    '-NoProfile',
+    '-Command',
+    `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`,
+  ])
+}
+
+// Reads the keyboard as claude does: raw, so that no shell pastes on its own behalf.
+const rawReader = `
+const fs = require('node:fs')
+process.stdin.setRawMode(true)
+process.stdin.on('data', (data) => fs.appendFileSync('keys.txt', data))
+fs.writeFileSync('ready.txt', 'ready')
+`
+
+test('pastes with Strg+V into a program that reads the keyboard itself, once', async ({
+  endurance,
+}) => {
+  const { app, page } = endurance
+  const folder = await openDemo(endurance)
+  write(folder, 'raw.js', rawReader)
+  await expect(page.getByRole('tab', { name: 'PowerShell', exact: true })).toBeVisible(patient)
+  await terminalInput(page).focus()
+  await page.keyboard.type('node raw.js')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => read(join(folder, 'ready.txt')), patient).toBe('ready')
+  await app.evaluate(({ clipboard }) => clipboard.writeText('from the clipboard'))
+
+  await sendKeys(endurance, '^v')
+
+  await expect.poll(() => read(join(folder, 'keys.txt')), patient).toBe('from the clipboard')
+  // A second paste, by the menu's own shortcut, would come right after.
+  await page.waitForTimeout(1000)
+  expect(read(join(folder, 'keys.txt'))).toBe('from the clipboard')
+})
+
 /*
  * A stand-in for claude where the native installer puts it, so that finding it, starting a script
  * with a path in its arguments, and the hooks with the system's curl are all real. Only on a
