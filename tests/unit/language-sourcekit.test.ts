@@ -208,13 +208,17 @@ describe.skipIf(!installed)('sourcekit-lsp on a Swift package', { timeout: 60_00
   })
 
   it('shows the declaration and its doc comment on hover', async () => {
-    const hover = await session.request<{ contents: { value: string } }>('textDocument/hover', {
-      textDocument: { uri: session.uriOf('Sources/Greeter/Welcome.swift') },
-      position: greetInWelcome,
-    })
+    // The first diagnostics can be there before the server knows the other files: it then
+    // answers with nothing (IDE-126).
+    await vi.waitFor(async () => {
+      const hover = await session.request<{ contents: { value: string } } | null>('textDocument/hover', {
+        textDocument: { uri: session.uriOf('Sources/Greeter/Welcome.swift') },
+        position: greetInWelcome,
+      })
 
-    expect(hover.contents.value).toContain('func greet(name: String) -> String')
-    expect(hover.contents.value).toContain('Builds the sentence for one name.')
+      expect(hover?.contents.value).toContain('func greet(name: String) -> String')
+      expect(hover?.contents.value).toContain('Builds the sentence for one name.')
+    }, wait)
   })
 
   it('goes to the definition in another file of the package', async () => {
