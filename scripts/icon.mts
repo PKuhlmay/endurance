@@ -55,7 +55,13 @@ export function createIco(svg: string, ico: string): void {
 }
 
 function renderPng(svg: string, pixels: number): Buffer {
-  return new Resvg(readFileSync(svg), { fitTo: { mode: 'width', value: pixels } }).render().asPng()
+  return new Resvg(readFileSync(svg), {
+    fitTo: { mode: 'width', value: pixels },
+    // The icon has no text. Looking through the system's fonts takes seconds per image.
+    font: { loadSystemFonts: false },
+  })
+    .render()
+    .asPng()
 }
 
 /** The icon as a square PNG, `pixels` wide. Linux wants one of at least 512. */
