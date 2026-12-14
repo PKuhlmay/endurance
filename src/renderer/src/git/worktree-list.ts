@@ -1,7 +1,14 @@
 /** What the window "Zweige und Kopien" says about worktrees, and how it groups them in rows. */
 import type { CopyInfo } from '../../../shared/claude'
-import { isAtOrBelowPath } from '../../../shared/files'
 import { otherWorktrees, type Worktree } from '../../../shared/git-worktrees'
+import {
+  baseName,
+  childPath,
+  isAtOrBelowPath,
+  isSamePath,
+  parentPath,
+  toSlashes,
+} from '../../../shared/paths'
 import { projectIndicator, type ProjectIndicator } from '../claude/status-summary'
 import type { ClaudeTab } from '../stores/claude'
 
@@ -21,12 +28,10 @@ export type WorktreeRow =
       expanded: boolean
     }
 
-const parentOf = (folder: string): string => folder.slice(0, Math.max(folder.lastIndexOf('/'), 1))
-
 /** "6 Kopien von Claude Code" for what Claude Code makes, otherwise by the folder's name. */
 export function groupLabel(parent: string, count: number): string {
-  if (parent.endsWith('/.claude/worktrees')) return `${count} Kopien von Claude Code`
-  return `${count} weitere Kopien in ${parent.slice(parent.lastIndexOf('/') + 1)}`
+  if (toSlashes(parent).endsWith('/.claude/worktrees')) return `${count} Kopien von Claude Code`
+  return `${count} weitere Kopien in ${baseName(parent)}`
 }
 
 /** A stranger: neither the main folder nor a copy that Endurance made. */
@@ -44,7 +49,7 @@ export function worktreeRows(
 ): WorktreeRow[] {
   const byParent = new Map<string, Worktree[]>()
   for (const worktree of worktrees.filter(isStranger)) {
-    const parent = parentOf(worktree.folder)
+    const parent = parentPath(worktree.folder)
     byParent.set(parent, [...(byParent.get(parent) ?? []), worktree])
   }
   const grouped = new Set(
@@ -54,7 +59,7 @@ export function worktreeRows(
   const rows: WorktreeRow[] = []
   const started = new Set<string>()
   for (const worktree of worktrees) {
-    const parent = parentOf(worktree.folder)
+    const parent = parentPath(worktree.folder)
     if (!isStranger(worktree) || !grouped.has(parent)) {
       rows.push({ kind: 'worktree', worktree, nested: false })
       continue
@@ -64,12 +69,12 @@ export function worktreeRows(
     const members = byParent.get(parent) ?? []
     const open = expanded.has(parent)
     const first = members[0]
-    const shown = first ? parentOf(first.displayPath) : ''
+    const shown = first ? parentPath(first.displayPath) : ''
     rows.push({
       kind: 'group',
       id: parent,
       label: groupLabel(parent, members.length),
-      where: `${shown === '' || shown === '/' ? '' : `${shown}/`}…`,
+      where: shown === '' || shown === '/' ? '…' : childPath(shown, '…'),
       members,
       expanded: open,
     })
@@ -159,5 +164,5 @@ export function sessionIndicator(
   tabs: readonly Pick<ClaudeTab, 'id' | 'status' | 'activity'>[],
   copies: Readonly<Record<string, Pick<CopyInfo, 'folder'>>>,
 ): ProjectIndicator | null {
-  return projectIndicator(tabs.filter((tab) => copies[tab.id]?.folder === folder))
+  return projectIndicator(tabs.filter((tab) => isSamePath(copies[tab.id]?.folder ?? '', folder)))
 }

@@ -20,6 +20,7 @@ import type {
 } from '../../../shared/editor'
 import { isAtOrBelowPath } from '../../../shared/files'
 import { isPicture } from '../../../shared/images'
+import { baseName as nameOf } from '../../../shared/paths'
 import type {
   CursorPosition,
   ProjectSession,
@@ -170,7 +171,6 @@ function withCursor(state: DocumentState, cursor: CursorPosition | null): Docume
 const centerCursor = (state: DocumentState): StateEffect<unknown> =>
   EditorView.scrollIntoView(state.selection.main.head, { y: 'center' })
 
-const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 const keyOf = ({ projectId, path }: WatchedFile): string => `${projectId}\0${path}`
 const formatOf = ({ eol, bom }: TextFormat): TextFormat => ({ eol, bom })
 

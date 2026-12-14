@@ -1,4 +1,5 @@
 /** The problems that language servers report, as the problem list and the status bar show them. */
+import { relativePath as below } from '../../../shared/paths'
 
 export type Severity = 'error' | 'warning' | 'info'
 
@@ -88,20 +89,7 @@ export function parseDiagnostics(raw: unknown): Problem[] {
 }
 
 /** The path of a `file:` URI, however the server spelled it; null for any other URI. */
-export function pathOfUri(uri: string): string | null {
-  let url: URL
-  try {
-    url = new URL(uri)
-  } catch {
-    return null
-  }
-  if (url.protocol !== 'file:') return null
-  try {
-    return url.pathname.split('/').map(decodeURIComponent).join('/')
-  } catch {
-    return null
-  }
-}
+export { pathOfFileUri as pathOfUri } from '../../../shared/paths'
 
 const byPlace = (a: Problem, b: Problem): number =>
   a.line - b.line || a.column - b.column || a.message.localeCompare(b.message)
@@ -168,8 +156,5 @@ export function summaryText({ errors, warnings, infos }: Counts, files: number):
   return parts.length > 0 ? `${parts.join(', ')} in ${noun(files, 'Datei', 'Dateien')}` : ''
 }
 
-/** The path below the project's folder. */
-export function relativePath(root: string, path: string): string {
-  const folder = root.endsWith('/') ? root : `${root}/`
-  return path.startsWith(folder) ? path.slice(folder.length) : path
-}
+/** The path below the project's folder, with "/"; a path outside of it stays as it is. */
+export const relativePath = (root: string, path: string): string => below(root, path) ?? path

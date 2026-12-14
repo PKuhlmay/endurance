@@ -1,21 +1,25 @@
 import { existsSync, watch } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { isAtOrBelowPath, parentPath } from '../../shared/files'
-import { currentPlatform } from '../platform'
+import { childPath, isAtOrBelowPath, parentPath } from '../../shared/files'
+import { currentPlatform, type Platform } from '../platform'
 
 export interface TreeWatch {
   close(): void
 }
 
 /**
- * Watches everything below `root`. `onEvent` gets the path relative to the root, or the name of
- * the root folder when the folder itself is renamed or deleted.
+ * Watches everything below `root`. `onEvent` gets the path relative to the root, with "/" on
+ * every system, or the name of the root folder when the folder itself is renamed or deleted.
  */
 export type WatchTree = (
   root: string,
   onEvent: (filename: string | null) => void,
   onError: (error: Error) => void,
 ) => TreeWatch
+
+/** Windows names a changed file with "\"; what gets the events reads "/" (IDE-117). */
+export const treeName = (name: string | null, platform: Platform): string | null =>
+  platform === 'win32' ? (name?.replaceAll('\\', '/') ?? null) : name
 
 /**
  * On macOS a recursive `fs.watch` is one FSEvents stream for the whole tree. It is set up once
@@ -28,7 +32,9 @@ export type WatchTree = (
  */
 export const watchRecursively: WatchTree = (root, onEvent, onError) => {
   const open = (): TreeWatch => {
-    const watcher = watch(root, { recursive: true }, (_event, filename) => onEvent(filename))
+    const watcher = watch(root, { recursive: true }, (_event, filename) =>
+      onEvent(treeName(filename, currentPlatform())),
+    )
     watcher.on('error', onError)
     return watcher
   }
@@ -177,7 +183,7 @@ export function createProjectWatcher(
     if (name === null || name === rootName) {
       markAll()
     } else {
-      const path = `${rootKey}/${name}`
+      const path = childPath(rootKey, name)
       mark(showing.get(parentPath(path)))
       mark(affectedBy.get(path))
     }

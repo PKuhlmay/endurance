@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { baseName } from '../../../../shared/paths'
 import { useEditorStore, type FileBuffer } from '../../stores/editor'
 import { refusalMessages, saveFailureMessages } from './messages'
 import { shortcutLabel } from '../../platform'
@@ -8,7 +9,7 @@ import { shortcutLabel } from '../../platform'
 const props = defineProps<{ buffer: FileBuffer }>()
 const editor = useEditorStore()
 
-const name = computed(() => props.buffer.path.slice(props.buffer.path.lastIndexOf('/') + 1))
+const name = computed(() => baseName(props.buffer.path))
 const issue = computed(() => props.buffer.disk)
 
 const message = computed(() => {

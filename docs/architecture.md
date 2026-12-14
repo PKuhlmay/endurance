@@ -246,8 +246,9 @@ another open project. The pure functions are in `src/main/projects/paths.ts`:
   device and inode that the root had when it was opened. That settles prefixes (`/a/bc` is not
   in `/a/b`), case, Unicode normalization and firmlinks as the file system sees them. If
   another folder or a link takes the root's place, access ends until the user opens it again.
-- Only clean absolute paths: no `.` or `..` parts, no doubled or trailing slash, no NUL. Behind
-  a link, `..` means something else to the file system than to string handling.
+- Only clean absolute paths, spelled as `node:path` writes them (see "Paths"): no `.` or `..`
+  parts, no doubled or trailing separator, no NUL. Behind a link, `..` means something else to the
+  file system than to string handling.
 - A missing file (also in missing folders) is judged by the real location of the nearest
   existing folder. A link that leads nowhere is rejected, because writing to it would create
   its target. So are loops, files used as folders and unreadable folders.
@@ -255,6 +256,46 @@ another open project. The pure functions are in `src/main/projects/paths.ts`:
   keep using the path built from `project.root`.
 - Not covered: something that changes the file system between the check and the use, and hard
   links to files outside.
+
+## Paths
+
+Two kinds of path exist (IDE-117):
+
+| Kind | Which | Spelled |
+|---|---|---|
+| File system path | Absolute: project roots, tree rows, tabs, problems, worktree folders, saved roots, everything in `Project.root` and below | As the system spells it: "/" on macOS and Linux, "\" on Windows (`C:\x`, `\\server\share\x`) |
+| Relative path | Git paths, search and quick-open results, `state.json`'s tabs, "Copy relative path", the folders of the change list, the names that the watchers report | Always "/", on every system, without a leading "./" |
+
+**Over the bridge** both cross unchanged: an absolute path as the main process has it (from
+`realpath`, or `node:path`), a relative one with "/". Nothing is rewritten at the bridge.
+
+**The one helper** is `shared/paths.ts`, for the UI and the main process: file name, parent
+folder, breadcrumbs, "is below the project folder", the relative path, `file:` URIs. Outside of it
+nobody splits or joins a file system path by hand. It reads the system from the **form** of a path,
+not from the platform, so it can be tested anywhere:
+
+- A drive (`C:\`, `c:/`), a share (`\\server\share`) or `~\` is a Windows path. Both separators
+  count there, comparisons ignore case (`isAtOrBelowPath`, `isSamePath`, `pathKey`), and a joined
+  path gets "\".
+- Every other path is a Unix path: only "/" separates, a backslash is a character of a name, and
+  case counts.
+
+**In the main process** file system paths go through `node:path`; the helper is for what also has
+to judge a path's form (git output, watcher names, URIs).
+
+Where another spelling comes in, it is turned around at once:
+
+- **git** prints absolute paths with "/" on Windows (`rev-parse`, `worktree list`): `nativePath`,
+  where they are read. Paths below the top of a working tree stay with "/".
+- **ripgrep** prints "\" on Windows: `searchPath` (`main/search/queries.ts`).
+- **The file watcher** names changes with "\" on Windows: `treeName` (`main/files/watcher.ts`).
+- **Language servers** may write a drive as `file:///c%3A/…` and another case than the project
+  has. The main process maps URIs by `pathKey` (`language/documents.ts`); the UI turns a server's
+  path into the project's spelling (`inRootSpelling`), so that one file has one tab.
+
+A name for a new file or folder (tree, new project, clone) is refused on Windows if it holds
+`\ / : * ? " < > |` or ends in a dot or a space (`isWindowsName`): ":" would write a hidden
+stream into another file.
 
 ## Projects in the UI
 
@@ -460,9 +501,9 @@ always English.
 ### Files
 
 `window.endurance.files` (`shared/files.ts`): `list`, `release`, `create`, `rename`, `trash` and
-the event `onChanged`. Every path goes through the registry. `shared/files.ts` also has
-`childPath`, `parentPath` and `isAtOrBelowPath` for paths in their tree spelling. Only
-`stores/files.ts` calls the bridge.
+the event `onChanged`. Every path goes through the registry. `shared/files.ts` passes on
+`childPath`, `parentPath`, `relativePath` and `isAtOrBelowPath` of `shared/paths.ts` (see "Paths").
+Only `stores/files.ts` calls the bridge.
 
 - **Listing** is one folder at a time. `.git` and `.DS_Store` are left out. A link is listed with
   the kind of its target; if that is outside of the project or missing, the kind is
@@ -981,7 +1022,8 @@ default browser.
   `findHtmlPaths` matches an absolute path without spaces that ends in `.html` or `.htm`, after
   the start of the line, a space, a quote, a bracket, `>`, `=`, `,` or `;`: not in a relative path or
   an address, and not followed by more letters, so `.`, `)`, `,` and quotes after it are not part
-  of it. Umlauts, `#` and `?` stay in the name. Rows that the terminal wrapped
+  of it. On Windows "absolute" means from a drive or a share, with either separator, and a path
+  that starts with "/" is no link. Umlauts, `#` and `?` stay in the name. Rows that the terminal wrapped
   (`isWrapped`) are read as one line, with wide characters counted in cells; a line that the
   program ended itself is not joined. A click with text selected (a drag) or with another
   button than the main one does nothing. The other program links (OSC 8) stay without effect.
@@ -2990,6 +3032,24 @@ const { env, shell, source, failure } = await getUserEnvironment()
   again (so far when claude is not found); a fallback never replaces what the shell gave.
 - `TERM`, `COLORTERM` and `TERM_PROGRAM` are not set. Whoever starts a terminal adds them.
 
+**Windows (IDE-118)** has no login shell. `environment/windows.ts` reads the machine's and the
+user's variables from the registry (`reg export`, UTF-16, so umlauts survive) and lays them over
+the launch environment: a `PATH` changed after the start counts. There is one `PATH` entry,
+whatever the registry calls it, plus `~\.local\bin`. The shell is `pwsh` if installed, otherwise
+Windows PowerShell, started with `-NoLogo`.
+
+- **Starting programs:** every `spawn` sets `windowsHide`, and no process group (`detached` would
+  open a console). `signalTree` ends a tree with `taskkill /t /f`; there is no polite signal, so a
+  git that is stopped there can leave a lock file behind.
+- **Scripts** (`claude.cmd`, `pnpm.cmd`) start only through cmd: `commandLine` in `platform/`
+  builds the whole command line for node-pty.
+- **Terminals** have no signals: the tree of the shell is ended at once. What runs in the
+  foreground is the shell's first child (`terminal/windows-processes.ts`).
+- **Claude hooks** name `System32\curl.exe` with `args`, which claude starts without a shell
+  (Claude Code 2.1.139 or newer).
+- **Usage and sizes:** the process table comes from PowerShell, at most every 10 s, with resident
+  size and no footprint (`usage/windows.ts`); folder sizes are added up in Node instead of `du`.
+
 ## Platform
 
 `src/main/platform/` is the one place that knows how the systems differ (IDE-112). Nothing else in
@@ -3169,6 +3229,15 @@ itself (`buildPlatform` and `buildArch` in `scripts/app-bundle.mts`).
   running (`--appimage-extract-and-run`, there is no FUSE in a container). Not checked: a real
   desktop, FUSE mounting, and the Chromium sandbox on Ubuntu 24.04, where AppArmor restricts
   unprivileged user namespaces.
+
+### Windows (IDE-121)
+
+`pnpm build` makes `dist/Endurance-win32-x64/` with `Endurance.exe`, `pnpm release` from it
+`dist/Endurance_<version>_Windows-x64-setup.exe` (`scripts/make-setup.mts`, NSIS through
+electron-builder): per user, without administrator rights, keeping the data folder on update and
+removal. It is not signed. The icon is an `.ico` written by `scripts/icon.mts`; node-pty comes
+with its ConPTY and winpty files. The CI job `windows` builds it, installs it, starts it once with
+a screenshot and runs `tests/e2e/windows-smoke.spec.ts`.
 
 ## TypeScript
 

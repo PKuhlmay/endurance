@@ -1,4 +1,5 @@
 /** Disk space per worktree (IDE-93): what the main process measures and how it is told. */
+import { isAtOrBelowPath, isSamePath } from './paths'
 
 export const gitWorktreeSizesChannels = {
   /** What is known of the sizes of this project's repository. Starts nothing. */
@@ -47,7 +48,8 @@ export function needsMeasuring(snapshot: WorktreeSizes, now: number): boolean {
   return snapshot.measuredAt === null || now - snapshot.measuredAt > staleAfterMs
 }
 
-const isInside = (folder: string, outer: string): boolean => folder.startsWith(`${outer}/`)
+const isInside = (folder: string, outer: string): boolean =>
+  !isSamePath(folder, outer) && isAtOrBelowPath(folder, outer)
 
 /**
  * What each folder takes by itself. `du` of a folder counts the worktrees inside of it too (a

@@ -1,4 +1,6 @@
 /** Checks of what the UI sends for a clone or a new project. The messages are for the UI. */
+import { isWindowsName } from '../../shared/paths'
+import { currentPlatform, type Platform } from '../platform'
 
 const allowedProtocols = ['file', 'git', 'http', 'https', 'ssh']
 
@@ -20,7 +22,10 @@ function serverProblem(authority: string): string | null {
  * Why git must not get this address, or null. Only three forms are let through: a URL with a
  * known protocol, the short SSH form `[user@]host:path`, and an absolute folder path.
  */
-export function cloneAddressProblem(address: string): string | null {
+export function cloneAddressProblem(
+  address: string,
+  platform: Platform = currentPlatform(),
+): string | null {
   if (address === '') return 'Bitte gib eine Adresse ein.'
   if (hasControlCharacter(address)) return 'Die Adresse enthält Zeichen, die nicht erlaubt sind.'
   if (address.startsWith('-')) return 'Die Adresse darf nicht mit „-“ beginnen.'
@@ -29,6 +34,9 @@ export function cloneAddressProblem(address: string): string | null {
     return 'Adressen mit „::“ starten andere Programme und werden nicht unterstützt.'
   }
   if (address.startsWith('/')) return null
+  // A folder with a drive or on a share. Without this, "C:" would read as an SSH host (IDE-117).
+  const windows = platform === 'win32'
+  if (windows && /^(?:[A-Za-z]:[\\/]|\\\\)/.test(address)) return null
 
   const url = /^([a-z][a-z0-9+.-]*):\/\/([^/]*)/i.exec(address)
   if (url) {
@@ -39,14 +47,21 @@ export function cloneAddressProblem(address: string): string | null {
   // A slash in front of the colon would make it a relative path.
   const short = /^((?:[^/:@\s]+@)?[^/:\s]+):(?!:)/.exec(address)
   if (short) return serverProblem(short[1] ?? '')
-  return 'Bitte gib eine vollständige Adresse an: https://…, git@server:projekt.git oder einen Ordnerpfad ab „/“.'
+  const folder = windows ? 'wie „C:\\Projekte\\name“' : 'ab „/“'
+  return `Bitte gib eine vollständige Adresse an: https://…, git@server:projekt.git oder einen Ordnerpfad ${folder}.`
 }
 
 /** Why `name` cannot be the folder of a new project, or null. */
-export function folderNameProblem(name: string): string | null {
+export function folderNameProblem(
+  name: string,
+  platform: Platform = currentPlatform(),
+): string | null {
   if (name === '') return 'Bitte gib einen Ordnernamen ein.'
   if (name === '.' || name === '..' || name.includes('/') || hasControlCharacter(name)) {
     return 'Dieser Ordnername ist nicht möglich: ohne Schrägstrich, und nicht „.“ oder „..“.'
+  }
+  if (platform === 'win32' && !isWindowsName(name)) {
+    return 'Dieser Ordnername ist unter Windows nicht möglich: ohne \\ : * ? " < > |, und ohne Punkt oder Leerzeichen am Ende.'
   }
   // A repository cloned into ".git" would turn the folder around it into a repository whose
   // configuration, and so the programs git runs, comes from the cloned files.

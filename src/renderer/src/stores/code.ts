@@ -9,7 +9,7 @@ import { EditorView } from '@codemirror/view'
 import { defineStore } from 'pinia'
 import { markRaw, onScopeDispose, reactive } from 'vue'
 import type { DiskFile, FileText, SaveResult } from '../../../shared/editor'
-import { childPath, isAtOrBelowPath } from '../../../shared/files'
+import { baseName, inRootSpelling, isAtOrBelowPath, relativePath } from '../../../shared/paths'
 import type { FileHits, SearchHit } from '../../../shared/search'
 import { documentOf } from '../editor/document'
 import type { CodeActions } from '../editor/lsp/features'
@@ -53,7 +53,6 @@ export const maxUsages = 1000
 const infoMs = 10_000
 const previewLength = 240
 
-const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 const filesCount = (count: number): string => `${count} ${count === 1 ? 'Datei' : 'Dateien'}`
 
 /** The text of a failed request: lsp-client rejects with the plain JSON-RPC error, not an Error. */
@@ -145,7 +144,12 @@ export const useCodeStore = defineStore('code', () => {
     const plugin = LSPPlugin.get(view)
     if (!project || !plugin) return
     const { client } = plugin
-    const currentPath = pathOfUri(plugin.uri)
+    // Spelled like the project's paths, so that one file has one tab (IDE-117).
+    const pathIn = (uri: string): string | null => {
+      const path = pathOfUri(uri)
+      return path === null ? null : inRootSpelling(project.root, path)
+    }
+    const currentPath = pathIn(plugin.uri)
     try {
       client.sync()
       await client.withMapping(async (mapping) => {
@@ -159,7 +163,7 @@ export const useCodeStore = defineStore('code', () => {
           notify(projectId, 'info', 'Keine Definition gefunden.')
           return
         }
-        const path = pathOfUri(target.uri)
+        const path = pathIn(target.uri)
         if (!inProject || path === null) {
           notify(
             projectId,
@@ -248,8 +252,8 @@ export const useCodeStore = defineStore('code', () => {
       let counted = 0
       let cut = false
       for (const location of answer ?? []) {
-        const path = pathOfUri(location.uri)
-        if (path === null || !isAtOrBelowPath(path, project.root)) {
+        const named = pathOfUri(location.uri)
+        if (named === null || !isAtOrBelowPath(named, project.root)) {
           outside++
           continue
         }
@@ -258,6 +262,7 @@ export const useCodeStore = defineStore('code', () => {
           continue
         }
         counted++
+        const path = inRootSpelling(project.root, named)
         byPath.set(path, [...(byPath.get(path) ?? []), location])
       }
 
@@ -281,7 +286,7 @@ export const useCodeStore = defineStore('code', () => {
               ...previewOf(text, start.character, to),
             }
           })
-        files.push({ path: path.slice(childPath(project.root, '').length), hits, truncated: false })
+        files.push({ path: relativePath(project.root, path) ?? path, hits, truncated: false })
       }
       files.sort((a, b) => a.path.localeCompare(b.path))
       if (!isCurrent()) return
@@ -321,7 +326,7 @@ export const useCodeStore = defineStore('code', () => {
     }[] = []
 
     for (const file of files) {
-      const name = nameOf(file.path)
+      const name = baseName(file.path)
       const buffer = editor.bufferOf(projectId, file.path)
       if (buffer) {
         const editable = await editor.editableText(buffer)
@@ -360,9 +365,9 @@ export const useCodeStore = defineStore('code', () => {
       for (const item of [...written].reverse()) {
         try {
           const result = await window.endurance.editor.write(projectId, item.path, item.before, item.version)
-          if (result.kind !== 'saved') stuck.push(nameOf(item.path))
+          if (result.kind !== 'saved') stuck.push(baseName(item.path))
         } catch {
-          stuck.push(nameOf(item.path))
+          stuck.push(baseName(item.path))
         }
       }
       return stuck.length === 0 ? '' : ` Nicht zurückgesetzt: ${stuck.join(', ')}.`
@@ -379,7 +384,7 @@ export const useCodeStore = defineStore('code', () => {
         continue
       }
       const undone = await undoWrites()
-      const name = nameOf(item.path)
+      const name = baseName(item.path)
       const reason =
         result.kind === 'conflict'
           ? `„${name}“ wurde währenddessen geändert.`
@@ -393,7 +398,7 @@ export const useCodeStore = defineStore('code', () => {
       const undone = await undoWrites()
       return {
         ok: false,
-        message: `„${nameOf(stale.buffer.path)}“ hat sich währenddessen geändert. Die Umbenennung wurde abgebrochen.${undone}`,
+        message: `„${baseName(stale.buffer.path)}“ hat sich währenddessen geändert. Die Umbenennung wurde abgebrochen.${undone}`,
       }
     }
     for (const { buffer, changes } of open) editor.editText(buffer, { changes, userEvent: 'input.rename' })

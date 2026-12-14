@@ -4,8 +4,8 @@
  */
 import { defineStore } from 'pinia'
 import { computed, toRaw, type ComputedRef } from 'vue'
-import { childPath } from '../../../shared/files'
 import type { GitIgnoreResult } from '../../../shared/git-ignore'
+import { childPath, relativePath } from '../../../shared/paths'
 import { nameOf } from '../git/change-text'
 import { isIgnoredPath } from '../git/ignored'
 import { useEditorStore } from './editor'
@@ -69,7 +69,7 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
   ): { root: string; untracked: ReadonlySet<string> } | undefined {
     return nestedStates
       .of(projectId)
-      ?.value.filter(({ root }) => key.startsWith(`${root}/`))
+      ?.value.filter(({ root }) => relativePath(root, key) !== null)
       .sort((a, b) => b.root.length - a.root.length)[0]
   }
 

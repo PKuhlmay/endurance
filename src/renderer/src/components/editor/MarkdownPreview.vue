@@ -7,6 +7,7 @@ const scrolledTo = new WeakMap<FileBuffer, number>()
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { baseName } from '../../../../shared/paths'
 import { anchorPrefix, renderMarkdown } from '../../editor/markdown'
 import { useEditorStore } from '../../stores/editor'
 
@@ -27,7 +28,7 @@ const content = useTemplateRef<HTMLElement>('content')
 /** What the main process gave for an image: the same bytes give the same URL again. */
 const pictures = new Map<string, { version: string; url: string }>()
 
-const name = (): string => props.buffer.path.slice(props.buffer.path.lastIndexOf('/') + 1)
+const name = (): string => baseName(props.buffer.path)
 
 /** Puts the image into its place, or the text of the image if there is nothing to show. */
 function place(image: HTMLImageElement, url: string | null): void {

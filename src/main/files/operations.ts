@@ -13,6 +13,7 @@ import {
   type PathKind,
   type TrashResult,
 } from '../../shared/files'
+import { isWindowsName, isWindowsPath } from '../../shared/paths'
 import type { ProjectRegistry } from '../projects/registry'
 import { isSameFile } from '../projects/paths'
 import { hasCode } from './errors'
@@ -46,9 +47,14 @@ export interface FileActions extends TrashActions {
 const done: FileResult = { ok: true }
 const failed = (reason: FileFailure): FileResult => ({ ok: false, reason })
 
-/** One name in a folder: nothing that leads elsewhere. */
-const isEntryName = (name: string): boolean =>
-  name !== '' && name !== '.' && name !== '..' && !name.includes('/') && !name.includes('\0')
+/** One name in a folder: nothing that leads elsewhere, on Windows also by its own rules. */
+const isEntryName = (folder: string, name: string): boolean =>
+  name !== '' &&
+  name !== '.' &&
+  name !== '..' &&
+  !name.includes('/') &&
+  !name.includes('\0') &&
+  (!isWindowsPath(folder) || isWindowsName(name))
 
 export function failureOf(error: unknown): FileResult {
   if (hasCode(error, 'EEXIST', 'ENOTEMPTY', 'EISDIR')) return failed('exists')
@@ -76,7 +82,7 @@ export async function createEntry(
   name: string,
   kind: NewEntryKind,
 ): Promise<FileResult> {
-  if (!isEntryName(name)) return failed('invalid-name')
+  if (!isEntryName(folder, name)) return failed('invalid-name')
   const path = await projects.resolveEntry(projectId, childPath(folder, name))
   try {
     // Both fail if anything has the name, in one step. "wx" does not follow a link either.
@@ -128,7 +134,7 @@ export async function renameEntry(
   path: string,
   name: string,
 ): Promise<FileResult> {
-  if (!isEntryName(name)) return failed('invalid-name')
+  if (!isEntryName(path, name)) return failed('invalid-name')
   const from = await projects.resolveEntry(projectId, path)
   const to = await projects.resolveEntry(projectId, childPath(parentPath(path), name))
   try {

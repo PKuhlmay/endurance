@@ -7,9 +7,7 @@ import { Compartment } from '@codemirror/state'
 export const languageSupport = new Compartment()
 
 /**
- * The `file:` URI of a path. Every character that is not plain is escaped, so that the URI
- * stands for the path under any reading. How a server spells it back does not matter: the main
- * process maps the URIs of what it reports to this spelling.
+ * The `file:` URI of a path, as the UI spells it. How a server spells it back does not matter:
+ * the main process maps the URIs of what it reports to this spelling.
  */
-export const fileUri = (path: string): string =>
-  `file://${path.split('/').map(encodeURIComponent).join('/')}`
+export { fileUri } from '../../../shared/paths'

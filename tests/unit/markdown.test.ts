@@ -136,6 +136,23 @@ describe('what the preview does not show', () => {
 describe('links', () => {
   const go = (href: string) => classifyLink(href, context)
 
+  it('stay inside of a project with Windows paths, and are spelled like it (IDE-117)', () => {
+    const windows = {
+      projectRoot: 'C:\\work\\demo',
+      filePath: 'C:\\work\\demo\\docs\\guide\\intro.md',
+    }
+    const to = (href: string) => classifyLink(href, windows)
+
+    expect(to('../api.md')).toEqual({ kind: 'file', path: 'C:\\work\\demo\\docs\\api.md' })
+    expect(to('/src/a.ts')).toEqual({ kind: 'file', path: 'C:\\work\\demo\\src\\a.ts' })
+    expect(to('img/a%20b.png')).toEqual({
+      kind: 'file',
+      path: 'C:\\work\\demo\\docs\\guide\\img\\a b.png',
+    })
+    expect(to('..%5C..%5C..%5Coutside.md')).toEqual({ kind: 'none' })
+    expect(to('../../../outside.md')).toEqual({ kind: 'none' })
+  })
+
   it('opens http and https in the browser, and nothing else with a scheme', () => {
     expect(go('https://example.com/a?b=1#c')).toEqual({ kind: 'external', url: 'https://example.com/a?b=1#c' })
     expect(go('http://example.com')).toEqual({ kind: 'external', url: 'http://example.com/' })

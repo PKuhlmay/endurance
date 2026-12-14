@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { baseName } from '../../../../shared/paths'
 import { useEditorStore, type FileBuffer } from '../../stores/editor'
 import ImageView from './ImageView.vue'
 
@@ -17,7 +18,7 @@ const text = computed(() => {
 })
 const url = computed(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text.value)}`)
 const bytes = computed(() => new TextEncoder().encode(text.value).length)
-const file = computed(() => props.buffer.path.slice(props.buffer.path.lastIndexOf('/') + 1))
+const file = computed(() => baseName(props.buffer.path))
 </script>
 
 <template>

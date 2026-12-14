@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
+import { baseName, folderPart } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import {
   countProblems,
@@ -33,11 +34,10 @@ const groups = computed(() => {
   let index = 0
   return files.value.map((file) => {
     const path = relativePath(props.project.root, file.path)
-    const slash = path.lastIndexOf('/')
     return {
       file,
-      name: path.slice(slash + 1),
-      folder: path.slice(0, Math.max(slash, 0)),
+      name: baseName(path),
+      folder: folderPart(path),
       path,
       rows: file.problems.map((problem) => ({ problem, index: index++ })),
     }

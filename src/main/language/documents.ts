@@ -1,4 +1,5 @@
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileUri, isWindowsPath, pathKey, pathOfFileUri } from '../../shared/paths'
 
 export interface Position {
   line: number
@@ -15,12 +16,21 @@ export interface ContentChange {
   text: string
 }
 
+/** The path of a URI with a drive or a share; null for every other URI. */
+function windowsPathOf(uri: string): string | null {
+  const path = pathOfFileUri(uri)
+  return path !== null && isWindowsPath(path) ? path : null
+}
+
 /**
  * Servers percent-encode a file URI differently than the UI does (`@`, `+`, `[` ...), and the
  * UI compares URIs as strings. This is the form that two spellings of one file share.
  */
 export function canonicalUri(uri: string): string {
   if (!uri.startsWith('file:')) return uri
+  // VS Code's servers write a drive as "c%3A", the UI as "C:" (IDE-117).
+  const windowsPath = windowsPathOf(uri)
+  if (windowsPath !== null) return fileUri(windowsPath)
   try {
     return pathToFileURL(fileURLToPath(uri)).href
   } catch {
@@ -65,6 +75,12 @@ export function replaceRange(text: string, range: Range, replacement: string): s
   return text.slice(0, from) + replacement + text.slice(to)
 }
 
+/** What the spellings of one file share; on Windows the case does not count either. */
+function keyOf(uri: string): string {
+  const windowsPath = windowsPathOf(uri)
+  return windowsPath === null ? canonicalUri(uri) : pathKey(windowsPath)
+}
+
 interface Open {
   /** The URI as the UI spelled it. */
   uri: string
@@ -80,20 +96,20 @@ export class DocumentMirror {
   private readonly open = new Map<string, Open>()
 
   didOpen(uri: string, text: string): void {
-    this.open.set(canonicalUri(uri), { uri, text })
+    this.open.set(keyOf(uri), { uri, text })
   }
 
   isOpen(uri: string): boolean {
-    return this.open.has(canonicalUri(uri))
+    return this.open.has(keyOf(uri))
   }
 
   didClose(uri: string): void {
-    this.open.delete(canonicalUri(uri))
+    this.open.delete(keyOf(uri))
   }
 
   /** Applies the changes, and returns them as the ones to send: every one with a range. */
   didChange(uri: string, changes: ContentChange[]): ContentChange[] {
-    const document = this.open.get(canonicalUri(uri))
+    const document = this.open.get(keyOf(uri))
     if (!document) return changes.filter((change) => change.range !== undefined)
     return changes.map((change) => {
       const range = change.range ?? { start: { line: 0, character: 0 }, end: endOf(document.text) }
@@ -104,6 +120,6 @@ export class DocumentMirror {
 
   /** The URI as the UI wrote it for a URI as a server wrote it; unknown ones stay as they are. */
   uiUri(serverUri: string): string {
-    return this.open.get(canonicalUri(serverUri))?.uri ?? serverUri
+    return this.open.get(keyOf(serverUri))?.uri ?? serverUri
   }
 }

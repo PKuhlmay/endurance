@@ -5,8 +5,8 @@
  */
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
-import { isAtOrBelowPath } from '../../shared/files'
 import { gitWorktreesChannels, type Worktree, type WorktreeListing } from '../../shared/git-worktrees'
+import { isSamePath, nativePath, relativePath, tildePath } from '../../shared/paths'
 import { readCopy } from '../claude/worktree'
 import { uncommittedFiles } from './branches'
 import type { GitContext, RegisterGitPart } from './context'
@@ -40,7 +40,7 @@ export function parseWorktreeList(output: string): ListedWorktree[] {
   for (const field of output.split('\0')) {
     if (field.startsWith('worktree ')) {
       found.push({
-        folder: field.slice('worktree '.length),
+        folder: nativePath(field.slice('worktree '.length)),
         head: null,
         branch: null,
         bare: false,
@@ -74,11 +74,7 @@ export function parseWorktreeList(output: string): ListedWorktree[] {
  * with "~" for the home folder.
  */
 export function displayPathOf(folder: string, projectRoot: string, home: string): string {
-  if (folder !== projectRoot && isAtOrBelowPath(folder, projectRoot)) {
-    return folder.slice(projectRoot.length).replace(/^\//, '')
-  }
-  if (isAtOrBelowPath(folder, home)) return `~${folder.slice(home.length)}`
-  return folder
+  return relativePath(projectRoot, folder) ?? tildePath(folder, home)
 }
 
 export type WorktreeRead =
@@ -103,7 +99,7 @@ export async function readWorktrees(
         // The way Endurance makes copies puts a note into the worktree's git folder; it takes
         // the main folder to be where the copy came from.
         const copy = isMain || each.prunable ? null : await readCopy(each.folder)
-        const made = copy !== null && copy.repository === main?.folder ? copy : null
+        const made = copy !== null && main && isSamePath(copy.repository, main.folder) ? copy : null
         return {
           folder: each.folder,
           displayPath: displayPathOf(each.folder, repository.uiRoot, home),
@@ -111,7 +107,7 @@ export async function readWorktrees(
           branch: each.branch,
           commit: each.head === null ? null : each.head.slice(0, 7),
           isMain,
-          here: each.folder === repository.top,
+          here: isSamePath(each.folder, repository.top),
           locked: each.locked,
           missing: each.prunable,
           copy: made === null ? null : { name: made.name },

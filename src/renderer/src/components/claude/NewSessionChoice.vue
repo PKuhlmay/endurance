@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId, useTemplateRef } from 'vue'
 import { copiesFolderOf, copyBranchOf, copyNameLimit } from '../../../../shared/claude'
+import { separatorOf } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import { useClaudeStore } from '../../stores/claude'
 
@@ -20,7 +21,9 @@ const error = ref<string | null>(null)
 const busy = ref(false)
 
 const shownName = computed(() => name.value.trim() || '<Name>')
-const folder = computed(() => `${copiesFolderOf(props.project.name)}/${shownName.value}`)
+const folder = computed(
+  () => `${copiesFolderOf(props.project.name)}${separatorOf(props.project.root)}${shownName.value}`,
+)
 const branch = computed(() => copyBranchOf(shownName.value))
 
 onMounted(() => field.value?.focus())

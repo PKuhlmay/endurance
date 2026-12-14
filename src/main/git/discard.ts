@@ -5,7 +5,7 @@
  */
 import { lstat, readdir } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
-import { basename, dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { isDiscardable, type DiscardResult } from '../../shared/git'
 import { hasCode } from '../files/errors'
 import { isSameFile } from '../projects/paths'
@@ -61,7 +61,8 @@ class Refused extends Error {
 
 class StepFailed extends Error {}
 
-const top = (repository: Repository, path: string): string => `${repository.top}/${path}`
+/** In the spelling of the system: the Recycle Bin of Windows takes nothing else. */
+const top = (repository: Repository, path: string): string => join(repository.top, path)
 
 /**
  * What is at a path of the working tree, itself and no link followed. Null if there is

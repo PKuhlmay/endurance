@@ -1,4 +1,4 @@
-import { isAtOrBelowPath } from '../../../../shared/files'
+import { inRootSpelling, isAtOrBelowPath } from '../../../../shared/paths'
 import { isInNodeModules, pathOfUri } from './paths'
 import type { TextEdit, WorkspaceEdit } from './types'
 
@@ -32,14 +32,15 @@ const endsBefore = (a: TextEdit, b: TextEdit): boolean =>
 export function planRename(edit: WorkspaceEdit | null, root: string): RenamePlan {
   const byPath = new Map<string, TextEdit[]>()
   const add = (uri: string, edits: TextEdit[]): string | null => {
-    const path = pathOfUri(uri)
-    if (path === null) return 'Die Umbenennung betrifft eine Datei, die nicht auf diesem Rechner liegt.'
-    if (isInNodeModules(path)) {
+    const named = pathOfUri(uri)
+    if (named === null) return 'Die Umbenennung betrifft eine Datei, die nicht auf diesem Rechner liegt.'
+    if (isInNodeModules(named)) {
       return 'Die Umbenennung würde Dateien in node_modules ändern. Es wurde nichts geändert.'
     }
-    if (!isAtOrBelowPath(path, root)) {
+    if (!isAtOrBelowPath(named, root)) {
       return 'Die Umbenennung würde Dateien außerhalb des Projekts ändern. Es wurde nichts geändert.'
     }
+    const path = inRootSpelling(root, named)
     byPath.set(path, [...(byPath.get(path) ?? []), ...edits])
     return null
   }

@@ -4,7 +4,7 @@
  * checked.
  */
 import { isCheckable, type GitChange } from '../../../shared/git'
-import { belowRoot } from './change-text'
+import { breadcrumbs } from '../../../shared/paths'
 
 export interface FileNode {
   kind: 'file'
@@ -38,7 +38,7 @@ const byName = (a: { name: string }, b: { name: string }): number =>
 function collect(root: string, changes: GitChange[]): Directory {
   const top: Directory = { name: '', directories: new Map(), files: [] }
   for (const change of changes) {
-    const parts = belowRoot(root, change.path).split('/')
+    const parts = breadcrumbs(root, change.path)
     const name = parts.pop() ?? ''
     let directory = top
     for (const part of parts) {

@@ -12,7 +12,7 @@ import {
   copyNameProblem,
   type CopyInfo,
 } from '../../shared/claude'
-import { isAtOrBelowPath } from '../../shared/files'
+import { isAtOrBelowPath, isSamePath, nativePath } from '../../shared/paths'
 import type { Env } from '../environment/shell-env'
 import { isCleanPath, isSameFile } from '../projects/paths'
 import { runGit, type GitResult } from '../start/git'
@@ -109,7 +109,8 @@ export async function readCopy(folder: string): Promise<Copy | null> {
     if (!isCleanPath(folder) || (await realpath(folder)) !== folder) return null
     const adminDir = await gitDirNamedIn(folder)
     const back = (await readFile(join(adminDir, 'gitdir'), 'utf8')).trimEnd()
-    if (resolve(adminDir, back) !== join(folder, '.git')) return null
+    // Git writes these paths itself; on Windows its drive letter may differ in case (IDE-117).
+    if (!isSamePath(resolve(adminDir, back), join(folder, '.git'))) return null
 
     const note: unknown = JSON.parse(await readFile(join(adminDir, noteName), 'utf8'))
     if (typeof note !== 'object' || note === null) return null
@@ -118,7 +119,7 @@ export async function readCopy(folder: string): Promise<Copy | null> {
     if (!isCleanPath(repository) || copyNameProblem(name) !== null) return null
     if (folder !== join(copiesFolderOf(repository), name)) return null
     const kept = join(await realpath(await gitDirOf(repository)), 'worktrees')
-    if (resolve(adminDir, '..') !== kept) return null
+    if (!isSamePath(resolve(adminDir, '..'), kept)) return null
 
     const head = await readFile(join(adminDir, 'HEAD'), 'utf8')
     const branch = /^ref: refs\/heads\/(.+?)\n?$/.exec(head)?.[1] ?? null
@@ -153,7 +154,7 @@ async function worktreesOf(git: Git): Promise<Worktree[] | null> {
   const found: Worktree[] = []
   for (const line of result.stdout.split('\0')) {
     if (line.startsWith('worktree ')) {
-      found.push({ folder: line.slice('worktree '.length), locked: false })
+      found.push({ folder: nativePath(line.slice('worktree '.length)), locked: false })
     }
     const last = found.at(-1)
     if (last && (line === 'locked' || line.startsWith('locked '))) last.locked = true
@@ -186,7 +187,7 @@ async function startingPoint(git: Git, root: string): Promise<string> {
   const [top = '', gitDir = '', commonDir = ''] = linesOf(places)
   if (!(await isSameFolder(top, root))) {
     throw refusal(
-      `Der Projektordner ist nur ein Unterordner des Git-Repositorys in „${top}“. ` +
+      `Der Projektordner ist nur ein Unterordner des Git-Repositorys in „${nativePath(top)}“. ` +
         'Eine eigene Kopie gibt es nur für dessen obersten Ordner: Öffne ihn als Projekt.',
     )
   }
@@ -435,7 +436,7 @@ export async function checkCopy(copy: Copy, env: Readonly<Env>): Promise<CopyChe
     const inside = gitIn(copy.folder, env)
 
     const known = await worktreesOf(repository)
-    const own = known?.find((each) => each.folder === copy.folder)
+    const own = known?.find((each) => isSamePath(each.folder, copy.folder))
     if (!known || !own) return blocked('Git führt sie nicht als Kopie dieses Repositorys.')
     if (own.locked) return blocked('Sie ist gesperrt („git worktree lock“).')
     const nested = known.find(

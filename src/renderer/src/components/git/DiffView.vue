@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
-import { belowRoot } from '../../git/change-text'
+import { breadcrumbs } from '../../../../shared/paths'
 import { insteadOfSides, noteText, sideTitles } from '../../git/diff-text'
 import { useGitDiffStore } from '../../stores/git-diff'
 import { isUnsaved, useEditorStore } from '../../stores/editor'
@@ -36,7 +36,7 @@ const renamedFrom = computed(() => {
 const path = computed(() => {
   const current = request.value
   if (!current) return ''
-  const crumbs = (each: string): string => belowRoot(props.project.root, each).split('/').join(' › ')
+  const crumbs = (each: string): string => breadcrumbs(props.project.root, each).join(' › ')
   const from = renamedFrom.value
   return from === null ? crumbs(current.path) : `${crumbs(from)} → ${crumbs(current.path)}`
 })

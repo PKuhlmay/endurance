@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { imageTypeOf } from '../../../../shared/images'
+import { baseName as nameOf, breadcrumbs } from '../../../../shared/paths'
 import { renderedViewOf } from '../../editor/rendered-view'
 import { isModalOpen } from '../../modal'
 import { useEditorStore } from '../../stores/editor'
@@ -45,7 +46,6 @@ const switchable = computed(() =>
   buffer.value?.status === 'ready' ? renderedViewOf(buffer.value.path) : null,
 )
 const rendered = computed(() => switchable.value !== null && buffer.value?.rendered === true)
-const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
 function chooseView(showRendered: boolean): void {
   if (activePath.value !== null) editor.setRendered(props.project.id, activePath.value, showRendered)
@@ -65,9 +65,7 @@ watch(
 /** The way from the project's folder to the file. */
 const breadcrumb = computed(() => {
   const path = activePath.value
-  if (path === null) return ''
-  const prefix = props.project.root.endsWith('/') ? props.project.root : `${props.project.root}/`
-  return (path.startsWith(prefix) ? path.slice(prefix.length) : path).split('/').join(' › ')
+  return path === null ? '' : breadcrumbs(props.project.root, path).join(' › ')
 })
 
 async function focusEditor(): Promise<void> {

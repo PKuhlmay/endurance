@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
+import { baseName, folderPart } from '../../../../shared/paths'
 import type { FileHits, SearchHit } from '../../../../shared/search'
 
 /**
@@ -18,11 +19,10 @@ const list = useTemplateRef<HTMLElement>('list')
 const groups = computed(() => {
   let index = 0
   return props.files.map((file) => {
-    const slash = file.path.lastIndexOf('/')
     return {
       file,
-      name: file.path.slice(slash + 1),
-      folder: file.path.slice(0, Math.max(slash, 0)),
+      name: baseName(file.path),
+      folder: folderPart(file.path),
       rows: file.hits.map((hit) => ({ hit, index: index++ })),
     }
   })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { childPath } from '../../../../shared/paths'
 import type { StartFailure } from '../../../../shared/start'
 import { useStartStore } from '../../stores/start'
 import FailureMessage from './FailureMessage.vue'
@@ -38,7 +39,7 @@ const canClone = computed(
 
 const target = computed(() => {
   if (destination.value === null || folderName.value === '') return null
-  return `${destination.value.replace(/\/$/, '')}/${folderName.value}`
+  return childPath(destination.value, folderName.value)
 })
 
 const status = computed(() => {

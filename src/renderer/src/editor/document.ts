@@ -23,6 +23,7 @@ import {
   rectangularSelection,
 } from '@codemirror/view'
 import type { FileText, LineEnding } from '../../../shared/editor'
+import { baseName } from '../../../shared/paths'
 import { germanPhrases } from './german'
 import { gitBlame } from './git-blame'
 import { gitLineMarkers } from './git-lines'
@@ -46,9 +47,9 @@ const separatorFor = (eol: LineEnding) =>
 const byName = new Compartment()
 const namedBy = (path: string) => [
   languageOf(path).extension(),
-  path.slice(path.lastIndexOf('/') + 1) === 'package.json' ? packageScripts : [],
+  baseName(path) === 'package.json' ? packageScripts : [],
   EditorView.contentAttributes.of({
-    'aria-label': path.slice(path.lastIndexOf('/') + 1),
+    'aria-label': baseName(path),
     spellcheck: 'false',
   }),
 ]

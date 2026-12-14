@@ -1,4 +1,5 @@
 /** The image formats the editor shows (IDE-91), by file extension. */
+import { baseName } from './paths'
 
 export interface ImageType {
   mime: string
@@ -22,7 +23,7 @@ const types: Record<string, ImageType> = {
 export const maxImageBytes = 20 * 1024 * 1024
 
 function extensionOf(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1)
+  const name = baseName(path)
   const dot = name.lastIndexOf('.')
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
 }

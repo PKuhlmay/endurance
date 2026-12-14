@@ -9,6 +9,7 @@ import { vue } from '@codemirror/lang-vue'
 import { LanguageSupport, StreamLanguage } from '@codemirror/language'
 import { swift } from '@codemirror/legacy-modes/mode/swift'
 import type { Extension } from '@codemirror/state'
+import { baseName } from '../../../shared/paths'
 
 export interface FileLanguage {
   /** Shown in the status bar. */
@@ -69,7 +70,7 @@ const byEnding = new Map<string, FileLanguage>([
 ])
 
 export function languageOf(path: string): FileLanguage {
-  const name = path.slice(path.lastIndexOf('/') + 1)
+  const name = baseName(path)
   const dot = name.lastIndexOf('.')
   return (dot < 0 ? undefined : byEnding.get(name.slice(dot + 1).toLowerCase())) ?? plainText
 }

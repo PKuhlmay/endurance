@@ -1,5 +1,6 @@
 /** How a change is written in the UI. */
 import type { GitChange, GitChangeKind } from '../../../shared/git'
+import { baseName, folderPart, relativePath } from '../../../shared/paths'
 
 /** The status letters of the design: geändert, neu, gelöscht, umbenannt, Konflikt. */
 export const changeLetters: Record<GitChangeKind, string> = {
@@ -26,14 +27,10 @@ export function changeWord({ kind, repository }: GitChange): string {
   return repository === 'submodule' ? `Untermodul, ${words[kind]}` : words[kind]
 }
 
-/** `path` as seen from the project's folder. */
-export const belowRoot = (root: string, path: string): string =>
-  path.slice(root.endsWith('/') ? root.length : root.length + 1)
+/** `path` as seen from the project's folder, with "/". */
+export const belowRoot = (root: string, path: string): string => relativePath(root, path) ?? path
 
-export const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+export const nameOf = baseName
 
 /** The folder of a file below the project's folder; empty for a file right in it. */
-export function folderOf(root: string, path: string): string {
-  const relative = belowRoot(root, path)
-  return relative.slice(0, Math.max(relative.lastIndexOf('/'), 0))
-}
+export const folderOf = (root: string, path: string): string => folderPart(belowRoot(root, path))

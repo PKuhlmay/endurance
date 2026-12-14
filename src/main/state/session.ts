@@ -1,5 +1,5 @@
 import { realpath, stat } from 'node:fs/promises'
-import { childPath } from '../../shared/files'
+import { childPath, relativePath } from '../../shared/paths'
 import type { Project } from '../../shared/projects'
 import {
   stateLimits,
@@ -68,8 +68,7 @@ function nearest<T>(items: readonly T[], index: number, isKept: (item: T) => boo
 
 /** The path below the root, or null for anything else. A comparison of spellings only. */
 function relativeTo(root: string, path: string): string | null {
-  const prefix = childPath(root, '')
-  const rest = path.startsWith(prefix) ? path.slice(prefix.length) : null
+  const rest = relativePath(root, path)
   return isRelativePath(rest) ? rest : null
 }
 

@@ -6,6 +6,7 @@
 import { appendFile, lstat, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import { gitIgnoreChannels, type GitIgnoreResult } from '../../shared/git-ignore'
+import { nativePath, relativePath } from '../../shared/paths'
 import { hasCode } from '../files/errors'
 import type { GitContext, RegisterGitPart } from './context'
 import { appendixFor, ignoreLine } from './gitignore'
@@ -43,13 +44,14 @@ async function findUntracked(
     '--show-toplevel',
   ])
   if (holder.code !== 0) return null
-  const holderTop = holder.stdout.replace(/\n$/, '')
+  const holderTop = nativePath(holder.stdout.replace(/\n$/, ''))
   const below = relative(repository.top, holderTop)
   if (below.startsWith('..') || isAbsolute(below)) return null
   const owner = below === '' ? repository : { ...repository, top: holderTop }
   // Spelled by the holder's own top, not cut from the outer path: the two may spell it differently.
-  const inside = below === '' ? outside : relative(holderTop, join(repository.top, outside))
-  if (inside.startsWith('..') || isAbsolute(inside)) return null
+  // With "/": it goes to git and is compared with what git prints.
+  const inside = below === '' ? outside : relativePath(holderTop, join(repository.top, outside))
+  if (inside === null) return null
 
   const result = await readGit(owner, [
     '--literal-pathspecs',

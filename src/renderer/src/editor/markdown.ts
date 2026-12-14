@@ -1,7 +1,13 @@
 import DOMPurify, { type Config } from 'dompurify'
 import MarkdownIt, { type StateCore } from 'markdown-it'
-import { isAtOrBelowPath } from '../../../shared/files'
 import { imageTypeOf } from '../../../shared/images'
+import {
+  childPath,
+  isAtOrBelowPath,
+  isSamePath,
+  isWindowsPath,
+  parentPath,
+} from '../../../shared/paths'
 
 /**
  * Markdown to a document fragment for the preview (IDE-89): GitHub's flavor as far as the
@@ -35,18 +41,18 @@ function resolveInProject(reference: string, { projectRoot, filePath }: Markdown
     return null
   }
   if (decoded === '' || decoded.includes('\0')) return null
-  const folder = filePath.slice(0, filePath.lastIndexOf('/'))
-  const base = decoded.startsWith('/') ? projectRoot : folder
-  const parts = base.split('/')
-  for (const part of decoded.split('/')) {
+  // On Windows "\" separates too: it must not carry a ".." past the check.
+  const target = isWindowsPath(projectRoot) ? decoded.replaceAll('\\', '/') : decoded
+  let path = target.startsWith('/') ? projectRoot : parentPath(filePath)
+  for (const part of target.split('/')) {
     if (part === '' || part === '.') continue
     if (part === '..') {
-      if (parts.length <= 1) return null
-      parts.pop()
-    } else parts.push(part)
+      const parent = parentPath(path)
+      if (parent === path) return null
+      path = parent
+    } else path = childPath(path, part)
   }
-  const path = parts.join('/')
-  return isAtOrBelowPath(path, projectRoot) && path !== projectRoot ? path : null
+  return isAtOrBelowPath(path, projectRoot) && !isSamePath(path, projectRoot) ? path : null
 }
 
 export function classifyLink(href: string, context: MarkdownContext): LinkTarget {

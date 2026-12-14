@@ -1,4 +1,5 @@
 /** Interface of the "language" domain: language servers per project, reached through the bridge. */
+import { baseName } from './paths'
 
 export const languageChannels = {
   /** Request: starts the server of a project with a fresh process. */
@@ -111,7 +112,7 @@ const stylesheetLanguageIds: ReadonlySet<string> = new Set(['scss', 'sass', 'css
 
 /** The LSP language id of a file, by its name; null if no server takes the file. */
 export function languageIdOf(path: string): string | null {
-  const name = path.slice(path.lastIndexOf('/') + 1)
+  const name = baseName(path)
   const dot = name.lastIndexOf('.')
   return dot < 0 ? null : (languageIds.get(name.slice(dot + 1).toLowerCase()) ?? null)
 }

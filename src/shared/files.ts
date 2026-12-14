@@ -1,4 +1,6 @@
 /** Interface of the "files" domain: the file tree of a project. */
+import { baseName } from './paths'
+
 export const filesChannels = {
   list: 'files:list',
   release: 'files:release',
@@ -76,26 +78,8 @@ export interface FilesApi {
   onChanged(listener: (change: FilesChanged) => void): () => void
 }
 
-const asFolder = (folder: string): string => (folder.endsWith('/') ? folder : `${folder}/`)
-
-export const childPath = (folder: string, name: string): string => asFolder(folder) + name
-
-/** The folder that holds the entry at `path`. */
-export const parentPath = (path: string): string =>
-  path.slice(0, Math.max(path.lastIndexOf('/'), 1))
+/** The paths of the tree, joined and compared as `paths.ts` does it. */
+export { childPath, isAtOrBelowPath, parentPath, relativePath } from './paths'
 
 /** Whether a file with this name is a page that the browser can show: `.html` or `.htm`. */
-export const isHtmlPath = (path: string): boolean => /[^/]\.html?$/i.test(path)
-
-/**
- * The way from the project folder `root` to `path`, with slashes and without a leading "./".
- * Null for the folder itself and for what is not below it.
- */
-export const relativePath = (root: string, path: string): string | null => {
-  const prefix = asFolder(root)
-  return path.length > prefix.length && path.startsWith(prefix) ? path.slice(prefix.length) : null
-}
-
-/** Whether `path` names `folder` or something below it. A comparison of spellings only. */
-export const isAtOrBelowPath = (path: string, folder: string): boolean =>
-  path === folder || path.startsWith(asFolder(folder))
+export const isHtmlPath = (path: string): boolean => /.\.html?$/i.test(baseName(path))

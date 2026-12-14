@@ -1,8 +1,8 @@
 /** The problems that the language servers report, per project (IDE-42). */
 import { defineStore } from 'pinia'
 import { markRaw, reactive } from 'vue'
-import { isAtOrBelowPath } from '../../../shared/files'
 import type { LanguageServerId } from '../../../shared/language'
+import { inRootSpelling, isAtOrBelowPath } from '../../../shared/paths'
 import {
   applyFilter,
   countProblems,
@@ -53,8 +53,10 @@ export const useProblemsStore = defineStore('problems', () => {
   ): void {
     const state = states.of(projectId)
     const root = projects.find(projectId)?.root
-    const path = pathOfUri(uri)
-    if (!state || root === undefined || path === null || !isAtOrBelowPath(path, root)) return
+    const named = pathOfUri(uri)
+    if (!state || root === undefined || named === null || !isAtOrBelowPath(named, root)) return
+    // A server may write the drive in another case than the project has it (IDE-117).
+    const path = inRootSpelling(root, named)
     const key = keyOf(server, path)
     const problems = parseDiagnostics(diagnostics)
     if (problems.length > 0) {

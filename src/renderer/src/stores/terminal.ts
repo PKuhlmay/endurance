@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, ref } from 'vue'
+import { baseName } from '../../../shared/paths'
 import {
   cleanTerminalTitle,
   type StartedTerminal,
@@ -99,7 +100,7 @@ export const useTerminalStore = defineStore('terminal', () => {
 
   /** Opens a page whose path was clicked in the output; the main process judges the path. */
   async function openHtmlFile(path: string): Promise<void> {
-    const name = path.slice(path.lastIndexOf('/') + 1)
+    const name = baseName(path)
     try {
       const result = await bridge.openHtml(path)
       if (result.ok) linkNotice.value = null

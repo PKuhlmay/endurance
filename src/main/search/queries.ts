@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { maxOpenBytes } from '../../shared/editor'
+import { isWindowsPath } from '../../shared/paths'
 import type {
   ContentResult,
   FileHits,
@@ -36,7 +37,14 @@ export interface SearchContext {
   signal: AbortSignal
 }
 
-const relative = (path: string): string => (path.startsWith('./') ? path.slice(2) : path)
+/**
+ * A path as ripgrep prints it below the project folder: relative, with "/" and without "./".
+ * On Windows it prints "\" (IDE-117).
+ */
+export function searchPath(root: string, path: string): string {
+  const slashed = isWindowsPath(root) ? path.replaceAll('\\', '/') : path
+  return slashed.startsWith('./') ? slashed.slice(2) : slashed
+}
 
 const run = (
   context: SearchContext,
@@ -82,7 +90,7 @@ export async function listProjectFiles(context: SearchContext): Promise<FileList
         more = true
         return false
       }
-      files.push(relative(record.toString('utf8')))
+      files.push(searchPath(context.root, record.toString('utf8')))
       return true
     },
     onLongRecord: () => {},
@@ -131,7 +139,7 @@ export async function searchProjectContent(
   function take({ type, data }: Message): boolean {
     if (type === 'summary') summarized = true
     if (data.path?.text === undefined) return true
-    const path = relative(data.path.text)
+    const path = searchPath(context.root, data.path.text)
     // Matches before the first zero byte of a binary file, which the editor cannot open.
     if (type === 'end' && typeof data.binary_offset === 'number') {
       count -= files.get(path)?.hits.length ?? 0
@@ -178,7 +186,7 @@ export async function searchProjectContent(
     onRecord: (record) => take(JSON.parse(record.toString('utf8')) as Message),
     onLongRecord(beginning) {
       const path = longMatch.exec(beginning.toString('utf8'))?.[1]
-      if (path !== undefined) longLines.add(relative(JSON.parse(path) as string))
+      if (path !== undefined) longLines.add(searchPath(context.root, JSON.parse(path) as string))
     },
   })
   if (context.signal.aborted) return { status: 'cancelled' }

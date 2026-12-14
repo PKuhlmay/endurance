@@ -1,5 +1,5 @@
 /** Watches for whatever may change the status of a repository: files, index, branches. */
-import { isAtOrBelowPath } from '../../shared/files'
+import { childPath, isAtOrBelowPath, relativePath } from '../../shared/paths'
 import type { TreeWatch, WatchTree } from '../files/watcher'
 import { watchRecursively } from '../files/watcher'
 
@@ -36,13 +36,14 @@ function inGitFolder(path: string): Interest {
   return first === 'refs' || path === 'HEAD' || path === 'packed-refs' ? 'refs' : 'other'
 }
 
-const below = (path: string, folder: string): string => path.slice(folder.length + 1)
+/** With "/", as `inGitFolder` reads it; empty for the folder itself. */
+const below = (path: string, folder: string): string => relativePath(folder, path) ?? ''
 
 /** The same name can come in composed and decomposed form. */
 const keyOf = (path: string): string => path.normalize('NFC')
 
 function interestIn({ projectRoot, git }: WatchedPlace, root: string, name: string): Interest {
-  const path = keyOf(`${root}/${name}`)
+  const path = keyOf(childPath(root, name))
   if (git === null) return name === '.git' || name.startsWith('.git/') ? 'other' : 'none'
   const gitDir = keyOf(git.gitDir)
   const commonDir = keyOf(git.commonDir)

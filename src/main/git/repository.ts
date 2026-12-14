@@ -1,6 +1,6 @@
 /** Finding the repository of a project, and looking into it. */
 import { join } from 'node:path'
-import { childPath } from '../../shared/files'
+import { childPath, nativePath, relativePath } from '../../shared/paths'
 import type { Env } from '../environment/shell-env'
 import { identify, isSameFile } from '../projects/paths'
 import { readEnvironment, withConfig } from './environment'
@@ -128,7 +128,13 @@ export async function findRepository({
     return none ? { kind: 'no-repository' } : failureOf(found)
   }
   const lines = found.stdout.split('\n')
-  const [top = '', gitDir = '', commonDir = '', prefix = ''] = lines
+  const [printedTop = '', printedGitDir = '', printedCommonDir = '', prefix = ''] = lines
+  // git writes C:/x on Windows, too: folders are spelled the way the system does (IDE-117).
+  const [top, gitDir, commonDir] = [
+    nativePath(printedTop),
+    nativePath(printedGitDir),
+    nativePath(printedCommonDir),
+  ]
   const mismatch: RepositoryLookup = {
     kind: 'error',
     detail: 'Das Arbeitsverzeichnis des Repositorys passt nicht zum Projektordner.',
@@ -204,9 +210,8 @@ export function readGit(
 
 /** The path of `uiPath` as git knows it, or null if it is not below the project's folder. */
 export function repositoryPath(repository: Repository, uiPath: string): string | null {
-  const start = childPath(repository.uiRoot, '')
-  if (!uiPath.startsWith(start) || uiPath.length === start.length) return null
-  return repository.prefix + uiPath.slice(start.length)
+  const below = relativePath(repository.uiRoot, uiPath)
+  return below === null ? null : repository.prefix + below
 }
 
 /** The UI's spelling of a path as git knows it, or null if it is outside of the project. */

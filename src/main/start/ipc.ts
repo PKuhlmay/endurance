@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { tildePath } from '../../shared/paths'
 import { startChannels, type NewProjectResult, type RecentProject } from '../../shared/start'
 import type { MainContext } from '../domain'
 import type { Env } from '../environment/shell-env'
@@ -33,12 +34,6 @@ const isString = (value: unknown): value is string => typeof value === 'string'
 interface CloneRun {
   cancelled: boolean
   job: CloneJob | null
-}
-
-function withTilde(path: string, homeDir: string): string {
-  if (path === homeDir) return '~'
-  const below = join(homeDir, '/')
-  return path.startsWith(below) ? `~/${path.slice(below.length)}` : path
 }
 
 /** Whether `openAllowed` would accept the root: still a folder, reached without a link. */
@@ -75,7 +70,7 @@ export function registerStartHandlers(
       recent.entries().map(async ({ root, openedAt }) => ({
         root,
         name: basename(root) || root,
-        displayPath: withTilde(root, homeDir),
+        displayPath: tildePath(root, homeDir),
         openedAt,
         exists: await isThere(root),
       })),
@@ -117,7 +112,7 @@ export function registerStartHandlers(
       const chosen = await chooseCloneParent()
       if (chosen === null) return null
       cloneParent = chosen
-      return withTilde(chosen, homeDir)
+      return tildePath(chosen, homeDir)
     } finally {
       choosing = false
     }

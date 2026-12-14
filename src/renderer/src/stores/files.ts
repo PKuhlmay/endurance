@@ -12,6 +12,7 @@ import {
   type PathKind,
   type TrashResult,
 } from '../../../shared/files'
+import { baseName as nameOf } from '../../../shared/paths'
 import type { Project } from '../../../shared/projects'
 import { isExpandable, maxOpenFolders, type ExpandPolicy } from '../files/expand-all'
 import { useEditorStore, type TabInTheWay } from './editor'
@@ -103,7 +104,6 @@ function messageFor(operation: Operation, reason: FileFailure, name: string): st
   }
 }
 
-const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
 function sameRows(known: TreeRow[], rows: TreeRow[]): boolean {
   return (

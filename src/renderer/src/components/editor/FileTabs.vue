@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { baseName as nameOf } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import { shortCommit } from '../../git/diff-text'
 import { isUnsaved, useEditorStore } from '../../stores/editor'
@@ -49,8 +50,6 @@ interface Tab {
   blameItem(): BlameItem | null
   toggleBlame(): void
 }
-
-const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
 function fileTab(path: string): Tab {
   const projectId = props.project.id

@@ -1,3 +1,5 @@
+import { baseName, pathParts, toSlashes } from '../../shared/paths'
+
 /** On a Mac, Electron's helpers run from the Frameworks folder of the app bundle and have "Helper" in the name. */
 const helperPattern = /\/Contents\/Frameworks\/.*Helper/
 /** Elsewhere they are the app's own binary, started with the type of the Chromium process. */
@@ -12,8 +14,6 @@ const emptyScriptNames = new Set(['index', 'main', 'cli', 'bin', 'run'])
 const innerFolders = new Set(['lib', 'bin', 'dist', 'src', 'build', 'out', 'esm', 'cjs', 'bundle'])
 /** Options of node that take the next word as their value; the script is not that word. */
 const optionsWithValue = new Set(['-r', '--require', '--import', '--loader', '-e', '--eval', '-p', '--print'])
-
-const lastSegment = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
 function helperName(type: string, command: string): string {
   if (type === 'renderer') return 'Fenster (Renderer)'
@@ -35,7 +35,7 @@ function split(command: string): { executable: string; args: string[] } {
     return { executable: rest.slice(0, end), args: rest.slice(end).trim().split(/\s+/) }
   }
   const [executable = '', ...args] = command.trim().split(/\s+/)
-  return { executable: lastSegment(executable).replace(/^-/, ''), args }
+  return { executable: baseName(executable).replace(/^-/, ''), args }
 }
 
 function scriptOf(args: readonly string[]): string | undefined {
@@ -49,10 +49,10 @@ function scriptOf(args: readonly string[]): string | undefined {
 
 /** "vtsls.js", or the package for a script like `lib/cli.mjs` that says nothing by itself. */
 function scriptLabel(script: string): string {
-  const file = lastSegment(script)
+  const file = baseName(script)
   const stem = file.replace(/\.[^.]+$/, '')
   if (!emptyScriptNames.has(stem)) return file
-  const folders = script.split('/').slice(0, -1)
+  const folders = pathParts(script).slice(0, -1)
   const named = folders.reverse().find((folder) => folder !== '' && !innerFolders.has(folder))
   return named ?? file
 }
@@ -78,7 +78,7 @@ export function processName(command: string, isMain: boolean): string {
   if (executable === 'node' || helper) {
     const script = scriptOf(args)
     if (script === undefined) return 'node'
-    if (script.includes('/claude-code/')) return 'Claude-Sitzung'
+    if (toSlashes(script).includes('/claude-code/')) return 'Claude-Sitzung'
     return `node (${scriptLabel(script)})`
   }
   return executable === '' ? 'Prozess' : executable

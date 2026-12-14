@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { childPath } from '../../../../shared/files'
+import { baseName, childPath, folderPart } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import { maxQueryLength } from '../../../../shared/search'
 import { isCloseOf, isModalOpen } from '../../modal'
@@ -33,10 +33,7 @@ const list = computed(() =>
 )
 const ranked = computed(() => rankFiles(list.value?.candidates ?? [], query.value, maxShown))
 const results = computed(() =>
-  ranked.value.paths.map((path) => {
-    const slash = path.lastIndexOf('/')
-    return { path, name: path.slice(slash + 1), folder: path.slice(0, Math.max(slash, 0)) }
-  }),
+  ranked.value.paths.map((path) => ({ path, name: baseName(path), folder: folderPart(path) })),
 )
 // By path, so that a fresh list does not change what Return opens.
 const current = computed(() => Math.max(ranked.value.paths.indexOf(chosen.value ?? ''), 0))
