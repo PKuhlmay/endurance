@@ -1,6 +1,7 @@
 /** Runs git without a shell and without a terminal. */
 import { spawn } from 'node:child_process'
 import type { Env } from '../environment/shell-env'
+import { hasProcessGroups, signalTree } from '../platform'
 
 export interface GitCommand {
   /** Everything after `git`. */
@@ -59,7 +60,9 @@ export function runGitCommand({
       // Not the project's folder: a relative entry in PATH must not find a "git" in it.
       cwd: '/',
       env: { ...env },
-      detached: true,
+      detached: hasProcessGroups(),
+      // Windows would flash a console window for every run (IDE-118).
+      windowsHide: true,
       stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     })
     const output: Buffer[] = []
@@ -72,12 +75,7 @@ export function runGitCommand({
     let finished = false
 
     function signalGroup(name: NodeJS.Signals): void {
-      if (child.pid === undefined) return
-      try {
-        process.kill(-child.pid, name)
-      } catch {
-        // The process group has already ended.
-      }
+      if (child.pid !== undefined) signalTree(child.pid, name)
     }
     function stop(reason: GitRunFailure): void {
       if (stopped !== null || finished) return

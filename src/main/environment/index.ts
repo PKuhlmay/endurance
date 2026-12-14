@@ -1,8 +1,9 @@
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { defaultShell } from '../platform'
+import { currentPlatform, defaultShell } from '../platform'
 import { cacheEnvironment, resolveUserEnvironment, type UserEnvironment } from './resolve'
+import { resolveWindowsEnvironment } from './windows'
 
 export type { UserEnvironment } from './resolve'
 
@@ -11,16 +12,20 @@ const abort = new AbortController()
 async function resolveOnce(): Promise<UserEnvironment> {
   // The system locale is only available once the app is ready.
   await app.whenReady()
-  const result = await resolveUserEnvironment({
-    shell: userInfo().shell || process.env.SHELL || defaultShell(process.platform),
-    baseEnv: process.env,
-    systemLocale: app.getSystemLocale(),
-    localeExists: (locale) => existsSync(`/usr/share/locale/${locale}`),
-    homeDir: homedir(),
-    platform: process.platform,
-    timeoutMs: 10_000,
-    signal: abort.signal,
-  })
+  // Windows has no login shell; its variables are in the registry (IDE-118).
+  const result =
+    currentPlatform() === 'win32'
+      ? await resolveWindowsEnvironment(process.env, homedir(), 10_000)
+      : await resolveUserEnvironment({
+          shell: userInfo().shell || process.env.SHELL || defaultShell(process.platform),
+          baseEnv: process.env,
+          systemLocale: app.getSystemLocale(),
+          localeExists: (locale) => existsSync(`/usr/share/locale/${locale}`),
+          homeDir: homedir(),
+          platform: process.platform,
+          timeoutMs: 10_000,
+          signal: abort.signal,
+        })
   if (result.failure !== null && !abort.signal.aborted) {
     console.warn(`[environment] using the fallback environment: ${result.failure}`)
   }

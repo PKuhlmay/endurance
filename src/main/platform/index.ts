@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 
 
@@ -20,6 +21,7 @@ export function defaultShell(platform: Platform): string {
 
 /** Where tools are installed that a failed login shell leaves out of the PATH, first one first. */
 export function installFolders(platform: Platform, homeDir: string): string[] {
+  if (platform === 'win32') return [`${homeDir}\\.local\\bin`]
   const common = [`${homeDir}/.local/bin`]
   if (platform === 'darwin') {
     return [...common, '/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin']
@@ -27,18 +29,69 @@ export function installFolders(platform: Platform, homeDir: string): string[] {
   return [...common, '/usr/local/bin']
 }
 
+/** The endings of what Windows can start, in the order it tries them. */
+const windowsEndings = ['.exe', '.cmd', '.bat']
+
 /** The first executable called `name` in the folders of a PATH, or null. */
 export function findOnPath(
   name: string,
   path: string | undefined,
   isExecutable: (file: string) => boolean = canExecute,
+  platform: Platform = 'darwin',
 ): string | null {
-  for (const folder of (path ?? '').split(':')) {
+  const windows = platform === 'win32'
+  const names = windows && !/\.[a-z]+$/i.test(name) ? windowsEndings.map((end) => name + end) : [name]
+  for (const folder of (path ?? '').split(windows ? ';' : ':')) {
     if (folder === '') continue
-    const file = `${folder}/${name}`
-    if (isExecutable(file)) return file
+    for (const each of names) {
+      const file = windows ? `${folder.replace(/\\+$/, '')}\\${each}` : `${folder}/${each}`
+      if (isExecutable(file)) return file
+    }
   }
   return null
+}
+
+/**
+ * What node-pty is given to start a program. Windows starts a script (`.cmd`, `.bat`) only
+ * through cmd, whose quoting is its own: with `/s` it takes the outer pair of quotes away and
+ * keeps the rest as written. So the command line is put together here, and a string is what
+ * node-pty then passes on unchanged.
+ */
+export function commandLine(
+  file: string,
+  args: readonly string[],
+  platform: Platform,
+  comspec: string,
+): { file: string; args: string[] | string } {
+  if (platform !== 'win32' || !/\.(cmd|bat)$/i.test(file)) return { file, args: [...args] }
+  const word = (text: string): string => (/^[\w.:\\/=-]+$/.test(text) ? text : `"${text}"`)
+  return { file: comspec, args: `/d /s /c "${[file, ...args].map(word).join(' ')}"` }
+}
+
+/**
+ * Whether a program gets a process group of its own, to be ended with all it started. Windows
+ * has no such groups, and `detached` would give the program a console window there.
+ */
+export const hasProcessGroups = (platform: Platform = currentPlatform()): boolean => platform !== 'win32'
+
+/**
+ * Ends a program that was started with its own group, together with all it started. Windows has
+ * no signals that could ask it to end: the whole tree goes at once.
+ */
+export function signalTree(pid: number, signal: NodeJS.Signals, platform = currentPlatform()): void {
+  try {
+    if (hasProcessGroups(platform)) process.kill(-pid, signal)
+    else {
+      const taskkill = `${process.env['SystemRoot'] ?? 'C:\\Windows'}\\System32\\taskkill.exe`
+      execFileSync(taskkill, ['/pid', String(pid), '/t', '/f'], {
+        stdio: 'ignore',
+        timeout: 5000,
+        windowsHide: true,
+      })
+    }
+  } catch {
+    // The tree has already ended.
+  }
 }
 
 function canExecute(file: string): boolean {

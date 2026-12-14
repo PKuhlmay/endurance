@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { currentPlatform } from '../../platform'
 import type { HookReceiver } from './hook-receiver'
 import { buildCurlConfig, buildHookSettings } from './hook-settings'
 
@@ -81,7 +82,8 @@ export function createHookService(folder: string, receiver: HookReceiver): HookS
           writeFileSync(file, content, { mode: 0o600, flag: 'wx' })
         }
         write(curlConfig, buildCurlConfig(endpoint.url))
-        write(settingsFile, JSON.stringify(buildHookSettings(curlConfig)))
+        const settings = buildHookSettings(curlConfig, currentPlatform(), process.env['SystemRoot'])
+        write(settingsFile, JSON.stringify(settings))
         return { settingsFile, release }
       } catch (error) {
         release()

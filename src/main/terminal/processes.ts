@@ -1,5 +1,6 @@
 /** Reading the process table, to find what belongs to a terminal. */
 import { execFileSync } from 'node:child_process'
+import { baseName } from '../../shared/paths'
 
 export interface ProcessRow {
   pid: number
@@ -60,8 +61,7 @@ export function terminalProcesses(rows: readonly ProcessRow[], leader: number): 
 }
 
 /** `ps` prints a path or, for a login shell, the name with a dash. */
-const nameOf = (command: string): string =>
-  command.slice(command.lastIndexOf('/') + 1).replace(/^-/, '')
+const nameOf = (command: string): string => baseName(command).replace(/^-/, '')
 
 /** The name of the job in the foreground, unless that is the first process itself. */
 export function foregroundJob(rows: readonly ProcessRow[], leader: number): string | null {
@@ -78,6 +78,10 @@ export interface SystemProcesses {
   list(): ProcessRow[]
   /** Sends a signal; a negative target means a process group. False if nothing is there. */
   signal(target: number, signal: NodeJS.Signals | 0): boolean
+  /**
+   * Set where there are no signals (Windows): ends a process and all below it at once.
+   */
+  endTree?(pid: number): void
 }
 
 const psArguments = ['-axww', '-o', 'pid=,ppid=,pgid=,tpgid=,tty=,stat=,comm=']

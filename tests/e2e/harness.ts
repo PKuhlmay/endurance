@@ -121,7 +121,10 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
   ownHome: [false, { option: true }],
 
   endurance: async ({ zshrc, launchVariables, ownHome }, use, testInfo) => {
-    const tempDir = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-e2e-')))
+    // A Windows runner names its temp folder in the short form (RUNNER~1), which only the native
+    // call writes out as the app sees it.
+    const real = process.platform === 'win32' ? realpathSync.native : realpathSync
+    const tempDir = real(mkdtempSync(join(tmpdir(), 'endurance-e2e-')))
     const userData = join(tempDir, 'user-data')
     // The app asks a login shell for the environment. An empty ZDOTDIR keeps the real user
     // profile out of the tests.
@@ -195,7 +198,8 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
           .catch(() => undefined)
       }
       await app?.close()
-      rmSync(tempDir, { recursive: true, force: true })
+      // Windows keeps a folder while a program that just ended still holds it.
+      rmSync(tempDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
     }
   },
 })

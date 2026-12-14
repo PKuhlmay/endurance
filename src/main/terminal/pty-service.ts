@@ -1,6 +1,7 @@
 /** Programs in pseudo-terminals. Knows nothing about the UI. */
 import type { IPty, IPtyForkOptions } from 'node-pty'
 import type { TerminalSize } from '../../shared/terminal'
+import { commandLine, findOnPath, type Platform } from '../platform'
 import { foregroundJob, terminalProcesses, type SystemProcesses } from './processes'
 
 export interface PtySpec {
@@ -52,13 +53,15 @@ export interface PtyService {
   killAll(): Promise<void>
 }
 
-export type SpawnPty = (file: string, args: string[], options: IPtyForkOptions) => IPty
+/** A string instead of the list is the whole command line (Windows, see `commandLine`). */
+export type SpawnPty = (file: string, args: string[] | string, options: IPtyForkOptions) => IPty
 
 export interface PtyServiceOptions {
   spawn: SpawnPty
   processes: SystemProcesses
   /** How long a program may take to end after the hangup before it is killed. */
   graceMs?: number
+  platform?: Platform
 }
 
 const defaultGraceMs = 2000
@@ -88,7 +91,14 @@ export function createPtyService({
   spawn,
   processes,
   graceMs = defaultGraceMs,
+  platform = 'darwin',
 }: PtyServiceOptions): PtyService {
+  /** What node-pty is given. Windows does not look up a bare name such as `pnpm` (`pnpm.cmd`). */
+  function launch({ file, args, env }: PtySpec): { file: string; args: string[] | string } {
+    if (platform !== 'win32') return { file, args: [...args] }
+    const found = /[\\/]/.test(file) ? file : (findOnPath(file, env['PATH'], undefined, platform) ?? file)
+    return commandLine(found, args, platform, env['ComSpec'] ?? 'C:\\Windows\\System32\\cmd.exe')
+  }
   const live = new Map<PtySession, Running>()
 
   /** Waits until `done` says so. False if it has not after `ms`. */
@@ -106,7 +116,21 @@ export function createPtyService({
    * foreground are killed if they stay: a background job that ignores the hangup was made to
    * outlive its terminal. What has left the terminal and has no parent in it is not found.
    */
-  async function endProcesses(leader: number, ended: () => boolean, ms: number): Promise<void> {
+  async function endProcesses(
+    leader: number,
+    ended: () => boolean,
+    ms: number,
+    hangUp: () => void,
+  ): Promise<void> {
+    // Windows: no hangup that a program could act on. The tree goes at once, so that no child is
+    // left without its parent; closing the pseudo-console takes what was attached to it.
+    if (processes.endTree) {
+      processes.endTree(leader)
+      if (await until(ended, killedMs)) return
+      hangUp()
+      if (!(await until(ended, killedMs))) console.error(`Process ${leader} did not end`)
+      return
+    }
     const rows = processes.list()
     const own = rows.find((row) => row.pid === process.pid)?.pgid
     const reachable = (group: number): boolean => group > 1 && group !== own
@@ -126,7 +150,8 @@ export function createPtyService({
   }
 
   function create(spec: PtySpec): Running {
-    const pty = spawn(spec.file, [...spec.args], {
+    const program = launch(spec)
+    const pty = spawn(program.file, program.args, {
       name: spec.env.TERM,
       cwd: spec.cwd,
       env: { ...spec.env },
@@ -177,7 +202,8 @@ export function createPtyService({
         session.resume()
         // It counts as running until its processes are gone, which `killAll` waits for.
         const ms = spec.graceMs ?? graceMs
-        ending ??= endProcesses(pty.pid, () => exit !== null, ms).finally(() => {
+        const hangUp = (): void => whileRunning(() => pty.kill())
+        ending ??= endProcesses(pty.pid, () => exit !== null, ms, hangUp).finally(() => {
           if (exit) live.delete(session)
         })
         return ending

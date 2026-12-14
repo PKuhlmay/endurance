@@ -39,7 +39,7 @@ export function runGit(
     execFile(
       'git',
       args,
-      { env: gitEnvironment(env), timeout: timeoutMs, maxBuffer, encoding: 'utf8' },
+      { env: gitEnvironment(env), timeout: timeoutMs, maxBuffer, encoding: 'utf8', windowsHide: true },
       (error, stdout, stderr) => {
         const code = error === null ? 0 : typeof error.code === 'number' ? error.code : null
         const failure = code === null ? (error as NodeJS.ErrnoException) : null

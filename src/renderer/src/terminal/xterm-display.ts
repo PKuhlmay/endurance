@@ -3,6 +3,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
+import { currentPlatform } from '../platform'
 import type { TerminalDisplay, TerminalDisplayOptions } from './display'
 import { loadTerminalFonts, terminalFontFamily } from './fonts'
 import { createHtmlLinkProvider } from './html-links'
@@ -20,6 +21,8 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
     scrollback: 10_000,
     // Has to stay off: German keyboards need ⌥ for @ [ ] { } | \ ~
     macOptionIsMeta: false,
+    // ConPTY redraws lines itself when the size changes; xterm.js must not wrap them again.
+    ...(currentPlatform() === 'win32' ? { windowsPty: { backend: 'conpty' as const } } : {}),
     theme: terminalThemeFor(scheme.matches),
     // Links that programs mark up (OSC 8) do nothing: the app opens no pages. Only the paths to
     // HTML files that it finds itself open, through the link provider below.

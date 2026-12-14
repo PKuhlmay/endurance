@@ -10,6 +10,7 @@ import {
   treeOf,
   type ProcessRow,
 } from './processes'
+import { windowsSources } from './windows'
 
 /** Where a sample gets its data from; the real one runs `ps` and `footprint`. */
 export interface UsageSources {
@@ -113,6 +114,7 @@ async function readLinuxFootprints(pids: readonly number[]): Promise<Map<number,
  * Activity Monitor shows, or /proc on Linux. Both programs come from the PATH.
  */
 export function systemSources(env: NodeJS.ProcessEnv, platform: Platform): UsageSources {
+  if (platform === 'win32') return windowsSources()
   return {
     async readTable() {
       const result = await run('ps', processTableArguments, env, 5000)

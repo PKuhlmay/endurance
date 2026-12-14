@@ -27,7 +27,15 @@ understands the code, Claude Code with several sessions per project, a terminal 
 
 On **macOS with Apple Silicon**, and, experimentally, on **Linux** (x64; built and tested on
 Ubuntu 24.04 in CI, with the E2E suite on a virtual screen, but not yet used on a real desktop).
-Windows is planned. The interface is in German; an English one is planned as well.
+**Windows** (x64) is being worked on: CI builds an installer, but there is no release of it yet.
+The interface is in German; an English one is planned as well.
+
+To try the Windows build, open the latest run of the
+[CI workflow](https://github.com/PKuhlmay/endurance/actions/workflows/ci.yml) and download the
+artifact `installer-windows`. It is not signed, so Windows SmartScreen warns: choose "More info",
+then "Run anyway". It needs [Git for Windows](https://git-scm.com/download/win); for the Claude
+sessions, the native Claude Code 2.1.139 or newer; for the search,
+[ripgrep](https://github.com/BurntSushi/ripgrep).
 
 ## Install
 

@@ -107,6 +107,18 @@ jobs:
           name: windows-start-screenshot
           path: windows-start.png
           retention-days: 14
+      # Opening files, Git, PowerShell, package scripts, a language server and Claude's hooks.
+      - name: Run the Windows smoke specs
+        run: pnpm test:e2e windows-smoke
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-windows
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+          if-no-files-found: ignore
 
   secrets:
     name: Secret scan (gitleaks)

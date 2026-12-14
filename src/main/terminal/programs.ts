@@ -40,8 +40,14 @@ export function terminalEnvironment(
   }
 }
 
-/** The user's shell as a login and interactive shell, so that the whole profile applies. */
+/**
+ * The user's shell as a login and interactive shell, so that the whole profile applies.
+ * PowerShell (Windows) loads its profile by itself.
+ */
 export function shellProgram({ shell }: Pick<UserEnvironment, 'shell'>): Program {
+  if (/(^|\\)(pwsh|powershell)\.exe$/i.test(shell)) {
+    return { file: shell, args: ['-NoLogo'], title: 'PowerShell' }
+  }
   return { file: shell, args: ['-l', '-i'], title: basename(shell) }
 }
 

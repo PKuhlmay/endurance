@@ -8,6 +8,8 @@
  * that runs as the user can read the file and could report a false status; that is accepted.
  */
 
+import type { Platform } from '../../platform'
+
 /** The events that the status is made of. Each one costs claude a run of curl. */
 export const subscribedHookEvents: readonly string[] = [
   'SessionStart',
@@ -33,8 +35,16 @@ const hookTimeout = 5
 /** How long claude may have to wait for Endurance, per hook. */
 const curlSeconds = 1
 
+/** With `args`, claude starts `command` itself; without, a shell reads it. */
+export interface HookCommand {
+  type: 'command'
+  command: string
+  args?: string[]
+  timeout: number
+}
+
 export interface HookSettings {
-  hooks: Record<string, { hooks: { type: 'command'; command: string; timeout: number }[] }[]>
+  hooks: Record<string, { hooks: HookCommand[] }[]>
 }
 
 const endpointPattern = /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-z]+$/
@@ -67,14 +77,48 @@ export function buildHookCommand(curlConfigFile: string): string {
   ].join(' ')
 }
 
-export function buildHookSettings(curlConfigFile: string): HookSettings {
-  const command = buildHookCommand(curlConfigFile)
+/**
+ * The same on Windows, where the shell of a hook depends on what is installed (Git Bash or
+ * PowerShell): the curl of Windows is started directly, without any (IDE-120).
+ */
+function windowsHook(curlConfigFile: string, systemRoot: string): HookCommand {
   return {
-    hooks: Object.fromEntries(
-      subscribedHookEvents.map((event) => [
-        event,
-        [{ hooks: [{ type: 'command' as const, command, timeout: hookTimeout }] }],
-      ]),
-    ),
+    type: 'command',
+    command: `${systemRoot}\\System32\\curl.exe`,
+    args: [
+      '-q',
+      '--silent',
+      '--output',
+      'NUL',
+      '--noproxy',
+      '*',
+      '--connect-timeout',
+      String(curlSeconds),
+      '--max-time',
+      String(curlSeconds),
+      '--header',
+      'Content-Type: application/json',
+      '--header',
+      'Expect:',
+      '--data-binary',
+      '@-',
+      '--config',
+      curlConfigFile,
+    ],
+    timeout: hookTimeout,
+  }
+}
+
+export function buildHookSettings(
+  curlConfigFile: string,
+  platform: Platform = 'darwin',
+  systemRoot = 'C:\\Windows',
+): HookSettings {
+  const hook: HookCommand =
+    platform === 'win32'
+      ? windowsHook(curlConfigFile, systemRoot)
+      : { type: 'command', command: buildHookCommand(curlConfigFile), timeout: hookTimeout }
+  return {
+    hooks: Object.fromEntries(subscribedHookEvents.map((event) => [event, [{ hooks: [hook] }]])),
   }
 }

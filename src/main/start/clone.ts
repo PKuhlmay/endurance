@@ -4,6 +4,7 @@ import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { CloneProgress, StartFailure } from '../../shared/start'
 import type { Env } from '../environment/shell-env'
+import { hasProcessGroups, signalTree } from '../platform'
 import { gitProtocols } from './checks'
 import { gitEnvironment } from './git'
 import { errorText, failure, inspectTarget, occupied } from './target'
@@ -144,12 +145,7 @@ export function startClone({
 
   /** git and what it started (ssh, the https helper) form a process group of their own. */
   function signalGit(signal: NodeJS.Signals): void {
-    if (child?.pid === undefined) return
-    try {
-      process.kill(-child.pid, signal)
-    } catch {
-      // The process group has already ended.
-    }
+    if (child?.pid !== undefined) signalTree(child.pid, signal)
   }
 
   function removeStaging(): void {
@@ -176,7 +172,8 @@ export function startClone({
     child = spawn('git', ['clone', '--progress', '--', address, staging], {
       cwd: dirname(target),
       env: cloneEnvironment(env),
-      detached: true,
+      detached: hasProcessGroups(),
+      windowsHide: true,
       stdio: ['ignore', 'ignore', 'pipe'],
     })
     const exit = await waitForClone(child, (progress) => {

@@ -46,6 +46,7 @@ export function runRipgrep(run: RipgrepRun): Promise<RipgrepEnd> {
       env: searchEnvironment(run.env),
       // Without an input, or ripgrep would search that instead of the folder.
       stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
     })
     let parts: Buffer[] = []
     let size = 0

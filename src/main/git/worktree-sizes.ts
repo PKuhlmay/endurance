@@ -9,7 +9,9 @@ import {
   type WorktreeSizesChange,
 } from '../../shared/git-worktree-sizes'
 import type { Env } from '../environment/shell-env'
+import { currentPlatform } from '../platform'
 import type { GitContext, RegisterGitPart } from './context'
+import { folderSize } from './folder-size'
 import { createLimit } from './limit'
 import { readWorktrees } from './worktrees'
 
@@ -47,6 +49,8 @@ export async function measureFolder(
   } catch {
     return 'missing'
   }
+  // There is no du on Windows (IDE-119).
+  if (currentPlatform() === 'win32') return folderSize(folder, { signal, timeoutMs })
   return new Promise((resolve) => {
     let stdout = ''
     let timedOut = false

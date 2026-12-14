@@ -4,6 +4,7 @@ import { spawn } from 'node-pty'
 import type { MainContext } from '../domain'
 import { getUserEnvironment } from '../environment'
 import { externalOpener } from '../files/system'
+import { currentPlatform } from '../platform'
 import { isHiddenTestRun } from '../window/test-run'
 import { registerTerminalHandlers, type TerminalHost } from './host'
 import { registerHtmlLinkIpc } from './html-link'
@@ -11,6 +12,7 @@ import { endTerminalsBeforeQuit, guardWindow, mayReload, type ConfirmNow } from 
 import { systemProcesses } from './processes'
 import { createPtyService } from './pty-service'
 import { proceedResponse } from './questions'
+import { windowsProcesses } from './windows-processes'
 
 export type { TerminalHost } from './host'
 export type { Program } from './programs'
@@ -36,7 +38,11 @@ const confirmNow =
  */
 export function registerTerminalIpc(context: MainContext): TerminalHost {
   const host = registerTerminalHandlers(context, {
-    pty: createPtyService({ spawn, processes: systemProcesses }),
+    pty: createPtyService({
+      spawn,
+      processes: currentPlatform() === 'win32' ? windowsProcesses : systemProcesses,
+      platform: currentPlatform(),
+    }),
     environment: getUserEnvironment,
     appVersion: app.getVersion(),
     confirm: (question) => confirm(context.window(), question),
