@@ -27,6 +27,7 @@ import {
 } from './language-servers.mts'
 import { copyNodePty } from './node-pty.mts'
 import { signNodePty, verifyPackagedPty } from './packaged-pty.mts'
+import { updaterPackages, verifyPackagedUpdater } from './updater-package.mts'
 
 interface Manifest {
   name: string
@@ -42,19 +43,23 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as
 const workFolder = join(outputFolder, 'work')
 rmSync(workFolder, { recursive: true, force: true })
 
-// All that goes into the app: the built files, what Electron reads from package.json, node-pty
-// and the language servers. Vite has bundled every other npm package the code uses. node-pty is
-// native code and stays a package, and the servers are programs that load their own packages:
-// a new one that main or preload import has to be added here as well.
+// All that goes into the app: the built files, what Electron reads from package.json, node-pty,
+// electron-updater and the language servers. Vite has bundled every other npm package the code
+// uses. node-pty is native code and stays a package, electron-updater is left external by
+// electron-vite, and the servers are programs that load their own packages: a new one that main
+// or preload import has to be added here as well.
 const appFolder = join(workFolder, 'app')
 mkdirSync(appFolder, { recursive: true })
 cpSync(join(root, 'out'), join(appFolder, 'out'), { recursive: true })
 const { name, productName, version, main } = manifest
 const nodePty = realpathSync(join(root, 'node_modules', 'node-pty'))
 copyNodePty(nodePty, join(appFolder, 'node_modules', 'node-pty'))
-copyLanguageServers(root, join(appFolder, 'node_modules'))
+copyLanguageServers(root, join(appFolder, 'node_modules'), updaterPackages)
 const dependencies = Object.fromEntries(
-  ['node-pty', ...languageServerPackages].map((each) => [each, manifest.dependencies[each] ?? '']),
+  ['node-pty', ...updaterPackages, ...languageServerPackages].map((each) => [
+    each,
+    manifest.dependencies[each] ?? '',
+  ]),
 )
 writeFileSync(
   join(appFolder, 'package.json'),
@@ -132,6 +137,7 @@ if (!mac) {
 }
 verifyPackagedPty(builtApp)
 verifyPackagedLanguageServers(builtApp, executableOf(builtApp))
+verifyPackagedUpdater(builtApp, executableOf(builtApp))
 
 rmSync(workFolder, { recursive: true })
 console.log(`\nFertig: ${builtApp}`)

@@ -91,9 +91,17 @@ export function installPlan(root: string, names: readonly string[]): Placement[]
   return [...placed.values()]
 }
 
-/** Copies the servers and their dependencies into the `node_modules` folder of an app. */
-export function copyLanguageServers(root: string, nodeModules: string): Placement[] {
-  const plan = installPlan(root, languageServerPackages)
+/**
+ * Copies packages and their dependencies into the `node_modules` folder of an app: the servers,
+ * and with them what else the main process imports (`extra`, IDE-188: electron-updater). One
+ * plan for all of them, so that two packages that need the same dependency share it.
+ */
+export function copyLanguageServers(
+  root: string,
+  nodeModules: string,
+  extra: readonly string[] = [],
+): Placement[] {
+  const plan = installPlan(root, [...languageServerPackages, ...extra])
   for (const { target, folder } of plan) {
     const to = join(nodeModules, target)
     mkdirSync(dirname(to), { recursive: true })

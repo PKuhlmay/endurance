@@ -1,7 +1,7 @@
 // `pnpm release`: after `pnpm build`, puts the built app in a disk image, the installer:
-// open it and drag Endurance onto the Applications folder next to it. Like the app, it is only
-// signed and notarized when the environment names a Developer ID (apple-signing.mts); without
-// one it is for this Mac only.
+// open it and drag Endurance onto the Applications folder next to it, and in a zip with the feed
+// for updates (update-feed.mts). Like the app, the image is only signed and notarized when the
+// environment names a Developer ID (apple-signing.mts); without one it is for this Mac only.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,6 +10,7 @@ import { builtApp, bundleId, bundleName, outputFolder, readBundleId } from './ap
 import { appleSettings } from './apple-settings.mts'
 import { notarize, signImage } from './apple-signing.mts'
 import { releaseAssetName } from './release-assets.mts'
+import { writeUpdateFeed } from './update-feed.mts'
 
 const root = resolve(import.meta.dirname, '..')
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
@@ -20,6 +21,11 @@ const volumeName = `${bundleName} ${version}`
 const image = join(
   outputFolder,
   releaseAssetName({ version, platform: 'darwin', arch: 'arm64', extension: 'dmg' }),
+)
+// The same app in a zip, for the updater of installed apps (and `latest-mac.yml` next to it).
+const archive = join(
+  outputFolder,
+  releaseAssetName({ version, platform: 'darwin', arch: 'arm64', extension: 'zip' }),
 )
 
 /** The version in the Info.plist of the app that was built: it has to be the one of the name. */
@@ -84,6 +90,23 @@ try {
   } finally {
     execFileSync('/usr/bin/hdiutil', ['detach', mountPoint, '-force'], { stdio: 'ignore' })
   }
+
+  // What installed apps update from (IDE-188): Squirrel.Mac, which electron-updater drives, wants
+  // the app in a zip, not in the image. It is the app of `pnpm build`, signed and notarized there
+  // if the environment has a Developer ID, so it gets no signature of its own.
+  rmSync(archive, { force: true })
+  execFileSync('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', builtApp, archive], {
+    stdio: 'inherit',
+  })
+  const unpacked = join(work, 'unzipped')
+  mkdirSync(unpacked)
+  execFileSync('/usr/bin/ditto', ['-x', '-k', archive, unpacked], { stdio: 'inherit' })
+  const unzipped = join(unpacked, `${bundleName}.app`)
+  if (readBundleId(unzipped) !== bundleId) throw new Error('Die App im Zip hat eine andere Kennung.')
+  if (builtVersion(unzipped) !== version) throw new Error('Die App im Zip hat eine andere Version.')
+  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', unzipped], { stdio: 'inherit' })
+  const feed = writeUpdateFeed(archive, { version, platform: 'darwin', arch: 'arm64' })
+  console.log(`\nUpdate: ${archive}\nUpdate feed: ${feed}`)
 } finally {
   rmSync(work, { recursive: true, force: true })
 }

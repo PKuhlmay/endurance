@@ -2,7 +2,9 @@ name: Release
 
 # A tag v<version> builds the disk image for macOS (signed and notarized), the AppImage for Linux
 # and the installer for Windows (not signed), and leaves them and their SHA-256 checksums in a
-# draft release. Publishing the draft is done by hand. Setup and steps: docs/release.md.
+# draft release. Next to them go the zip of the Mac app and the three latest*.yml files, which
+# installed apps read to update themselves (IDE-188). Publishing the draft is done by hand, and
+# is what makes the update visible. Setup and steps: docs/release.md.
 on:
   push:
     tags: ['v*']
@@ -137,8 +139,10 @@ jobs:
           name: installer-${{ matrix.os }}
           path: |
             dist/*.dmg
+            dist/*.zip
             dist/*.AppImage
             dist/*.exe
+            dist/latest*.yml
           if-no-files-found: error
 
       - name: Remove the keychain and the key

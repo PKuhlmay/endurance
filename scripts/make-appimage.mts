@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import { buildArch, builtApp, bundleId, bundleName, outputFolder } from './app-bundle.mts'
 import { createPng } from './icon.mts'
 import { releaseAssetName } from './release-assets.mts'
+import { writeUpdateFeed } from './update-feed.mts'
 
 const root = resolve(import.meta.dirname, '..')
 const { version, description } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
@@ -42,4 +43,6 @@ try {
 } finally {
   rmSync(iconFolder, { recursive: true, force: true })
 }
-console.log(`\nInstaller: ${join(outputFolder, file)}`)
+// electron-builder writes no feed when it does not publish; installed apps update from this one.
+const feed = writeUpdateFeed(join(outputFolder, file), { version, platform: 'linux', arch: buildArch })
+console.log(`\nInstaller: ${join(outputFolder, file)}\nUpdate feed: ${feed}`)
