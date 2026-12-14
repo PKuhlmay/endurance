@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { buildPlatform, resourcesOf } from './app-bundle.mts'
+import { buildPlatform, nodeEnvironment, resourcesOf } from './app-bundle.mts'
 import { nativeFiles } from './node-pty.mts'
 
 /** Where the packaged node-pty has its files that cannot be inside of app.asar. */
@@ -38,6 +38,6 @@ export function verifyPackagedPty(bundle: string): void {
   execFileSync(electron, [resolve(import.meta.dirname, 'check-packaged-pty.mts'), resourcesOf(bundle)], {
     stdio: 'inherit',
     timeout: 30_000,
-    env: { ELECTRON_RUN_AS_NODE: '1' },
+    env: nodeEnvironment(),
   })
 }

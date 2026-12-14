@@ -18,7 +18,7 @@
   "scripts": {
     "postinstall": "install-electron && node scripts/postinstall.mts",
     "dev": "electron-vite dev",
-    "dev:own": "ENDURANCE_USER_DATA=$HOME/.endurance-dev electron-vite dev",
+    "dev:own": "node scripts/dev-own.mts",
     "build": "electron-vite build && node scripts/package-app.mts",
     "notices": "node scripts/third-party-notices.mts",
     "install:app": "node scripts/install-app.mts",

@@ -1,0 +1,6 @@
+# Line endings are LF everywhere, also in a checkout on Windows: lint and tests expect them.
+* text=auto eol=lf
+
+*.icns binary
+*.png binary
+*.ttf binary

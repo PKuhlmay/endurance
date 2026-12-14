@@ -93,6 +93,43 @@ describe('node-pty', () => {
     expect(mode(join(target, 'prebuilds/darwin-arm64/spawn-helper'))).toBe(0o755)
   })
 
+  it('is packaged for Windows with the ConPTY and winpty files, without the debug symbols', () => {
+    const source = join(box, 'source')
+    for (const file of [
+      'package.json',
+      'LICENSE',
+      'lib/index.js',
+      'prebuilds/darwin-arm64/pty.node',
+      'prebuilds/darwin-arm64/spawn-helper',
+      'prebuilds/win32-x64/pty.node',
+      'prebuilds/win32-x64/pty.pdb',
+      'prebuilds/win32-x64/conpty.node',
+      'prebuilds/win32-x64/conpty_console_list.node',
+      'prebuilds/win32-x64/winpty-agent.exe',
+      'prebuilds/win32-x64/winpty.dll',
+      'prebuilds/win32-x64/conpty/conpty.dll',
+      'prebuilds/win32-x64/conpty/OpenConsole.exe',
+    ]) {
+      write(source, file)
+    }
+    const target = join(box, 'app/node_modules/node-pty')
+
+    copyNodePty(source, target, 'win32', 'x64')
+
+    expect(filesIn(target).map((file) => file.replaceAll('\\', '/'))).toEqual([
+      'LICENSE',
+      'lib/index.js',
+      'package.json',
+      'prebuilds/win32-x64/conpty.node',
+      'prebuilds/win32-x64/conpty/OpenConsole.exe',
+      'prebuilds/win32-x64/conpty/conpty.dll',
+      'prebuilds/win32-x64/conpty_console_list.node',
+      'prebuilds/win32-x64/pty.node',
+      'prebuilds/win32-x64/winpty-agent.exe',
+      'prebuilds/win32-x64/winpty.dll',
+    ])
+  })
+
   it('refuses to package a node-pty without its native files', () => {
     const source = join(box, 'source')
     write(source, 'package.json')

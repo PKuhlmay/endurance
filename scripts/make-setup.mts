@@ -1,0 +1,51 @@
+// `pnpm release` on Windows: after `pnpm build`, puts the app folder into an installer (NSIS).
+// It installs for one user, without administrator rights, and leaves the data folder alone when
+// the app is updated or removed. Like make-appimage.mts, electron-builder only does this last step
+// (`prepackaged`). The installer is not signed yet, so Windows warns before it runs (IDE-121).
+import { build, Arch, Platform } from 'electron-builder'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { buildArch, builtApp, bundleId, bundleName, outputFolder } from './app-bundle.mts'
+import { createIco } from './icon.mts'
+import { releaseAssetName } from './release-assets.mts'
+
+const root = resolve(import.meta.dirname, '..')
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+  version: string
+}
+
+const file = releaseAssetName({
+  version,
+  platform: 'win32',
+  arch: buildArch,
+  kind: 'setup',
+  extension: 'exe',
+})
+const iconFolder = mkdtempSync(join(tmpdir(), 'endurance-icon-'))
+const icon = join(iconFolder, 'icon.ico')
+createIco(join(root, 'resources', 'icon.svg'), icon)
+
+try {
+  await build({
+    targets: Platform.WINDOWS.createTarget('nsis', buildArch === 'arm64' ? Arch.arm64 : Arch.x64),
+    prepackaged: builtApp,
+    publish: 'never',
+    config: {
+      appId: bundleId,
+      productName: bundleName,
+      directories: { output: outputFolder },
+      artifactName: file,
+      win: { icon },
+      nsis: {
+        oneClick: false,
+        perMachine: false,
+        allowToChangeInstallationDirectory: true,
+        deleteAppDataOnUninstall: false,
+      },
+    },
+  })
+} finally {
+  rmSync(iconFolder, { recursive: true, force: true })
+}
+console.log(`\nInstaller: ${join(outputFolder, file)}`)

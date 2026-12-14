@@ -1,5 +1,5 @@
 // The second half of `pnpm build`: turns out/ into dist/…/Endurance.app on a Mac, or into the
-// folder dist/Endurance-linux-x64 on Linux. On a Mac it is signed ad hoc, for this Mac only, unless
+// folder dist/Endurance-linux-x64 or dist/Endurance-win32-x64. On a Mac it is signed ad hoc, for this Mac only, unless
 // the environment names a Developer ID (apple-signing.mts). No updates.
 import { flipFuses, FuseV1Options, FuseVersion } from '@electron/fuses'
 import { packager } from '@electron/packager'
@@ -19,7 +19,7 @@ import {
 } from './app-bundle.mts'
 import { appleSettings } from './apple-settings.mts'
 import { notarize, signBundle } from './apple-signing.mts'
-import { createIcns, createPng } from './icon.mts'
+import { createIco, createIcns, createPng } from './icon.mts'
 import {
   copyLanguageServers,
   languageServerPackages,
@@ -62,11 +62,14 @@ writeFileSync(
   JSON.stringify({ name, productName, version, main, dependencies }, null, 2),
 )
 
-// A Mac wants .icns, Linux a PNG of at least 512 pixels.
+// A Mac wants .icns, Windows .ico, Linux a PNG of at least 512 pixels.
 const mac = buildPlatform === 'darwin'
-const icon = join(workFolder, mac ? `${bundleName}.icns` : `${bundleName}.png`)
-if (mac) createIcns(join(root, 'resources', 'icon.svg'), icon, workFolder)
-else createPng(join(root, 'resources', 'icon.svg'), icon, 512)
+const windows = buildPlatform === 'win32'
+const svg = join(root, 'resources', 'icon.svg')
+const icon = join(workFolder, `${bundleName}.${mac ? 'icns' : windows ? 'ico' : 'png'}`)
+if (mac) createIcns(svg, icon, workFolder)
+else if (windows) createIco(svg, icon)
+else createPng(svg, icon, 512)
 
 // Packager warns that there is no ".icon" next to it: the newer Icon Composer format, not used.
 await packager({
@@ -77,7 +80,7 @@ await packager({
   appVersion: version,
   appCategoryType: 'public.app-category.developer-tools',
   electronVersion: manifest.devDependencies.electron,
-  platform: buildPlatform as 'darwin' | 'linux',
+  platform: buildPlatform as 'darwin' | 'linux' | 'win32',
   arch: buildArch as 'arm64' | 'x64',
   icon,
   // A program cannot be started from inside of the archive: node-pty starts its helper, and
@@ -114,7 +117,8 @@ await flipFuses(mac ? builtApp : executableOf(builtApp), {
 // API key too, Apple's notarization); without it, an ad-hoc signature that holds on this Mac only.
 const apple = mac ? appleSettings(process.env) : null
 if (!mac) {
-  // Nothing to sign on Linux; the AppImage is made from this folder (make-appimage.mts).
+  // Nothing to sign: the AppImage (make-appimage.mts) and the Windows installer, which stays
+  // unsigned for now (make-setup.mts, IDE-121), are made from this folder.
 } else if (apple) {
   await signBundle(builtApp, apple)
   notarize(builtApp, apple)

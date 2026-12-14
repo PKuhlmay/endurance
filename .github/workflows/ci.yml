@@ -63,6 +63,51 @@ jobs:
         if: ${{ runner.os == 'Linux' }}
         run: pnpm release
 
+  # Windows so far only gets the build (IDE-121): the installer to try out, and a start of the
+  # installed app. Lint, types and tests join the matrices above once they pass there (IDE-122).
+  windows:
+    name: Windows installer
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-windows
+          path: dist/*.exe
+          if-no-files-found: error
+      # A wrong integrity hash of app.asar or a module that is missing from the package only shows
+      # when the app itself starts, so it is installed silently and run once.
+      - name: Install and start the app
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath (Get-Item dist\*-setup.exe).FullName -ArgumentList '/S'
+          $installed = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Endurance.exe |
+            Select-Object -First 1
+          if (-not $installed) { throw 'The installer left no Endurance.exe behind' }
+          $env:ENDURANCE_USER_DATA = "$env:RUNNER_TEMP\endurance-data"
+          $app = Start-Process -FilePath $installed.FullName -PassThru
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) { throw "Endurance ended with code $($app.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $image.Save("$env:GITHUB_WORKSPACE\windows-start.png")
+          Stop-Process -Id $app.Id -Force
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-start-screenshot
+          path: windows-start.png
+          retention-days: 14
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest

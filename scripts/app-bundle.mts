@@ -29,7 +29,18 @@ export const resourcesOf = (app: string): string =>
 
 /** The binary that starts the app, also the one that runs the language servers as Node. */
 export const executableOf = (app: string): string =>
-  buildPlatform === 'darwin' ? join(app, 'Contents', 'MacOS', bundleName) : join(app, bundleName)
+  buildPlatform === 'darwin'
+    ? join(app, 'Contents', 'MacOS', bundleName)
+    : join(app, buildPlatform === 'win32' ? `${bundleName}.exe` : bundleName)
+
+/**
+ * The environment for running the packaged or the downloaded Electron as plain Node, with as
+ * little else as the system needs: Windows starts nothing without its own variables.
+ */
+export const nodeEnvironment = (): NodeJS.ProcessEnv =>
+  buildPlatform === 'win32'
+    ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+    : { ELECTRON_RUN_AS_NODE: '1', PATH: '/usr/bin:/bin' }
 
 /** The identifier in the Info.plist of a bundle, or null if there is none to read. */
 export function readBundleId(bundle: string): string | null {

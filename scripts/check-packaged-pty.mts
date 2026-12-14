@@ -18,21 +18,28 @@ if (!found.startsWith(join(resources, 'app.asar'))) {
 }
 
 const { spawn } = fromMain('node-pty') as typeof NodePty
-// zsh without any startup file on a Mac; elsewhere the plain shell, which every system has.
+// zsh without any startup file on a Mac; elsewhere the plain shell, which every system has. On
+// Windows that is cmd, which cannot tell whether it is on a terminal, and needs the system's
+// variables; the arithmetic there is `set /a`.
 const command = 'test -t 1 && echo "on-a-terminal-$((6*7))"'
-const [program, args] =
-  process.platform === 'darwin' ? ['/bin/zsh', ['-f', '-c', command]] : ['/bin/sh', ['-c', command]]
+const windows = process.platform === 'win32'
+const [program, args] = windows
+  ? [process.env['ComSpec'] ?? 'C:\\Windows\\System32\\cmd.exe', ['/d', '/c', 'set /a 1234*3']]
+  : process.platform === 'darwin'
+    ? ['/bin/zsh', ['-f', '-c', command]]
+    : ['/bin/sh', ['-c', command]]
+const expected = windows ? '3702' : 'on-a-terminal-42'
 const shell = spawn(program as string, args as string[], {
   name: 'xterm-256color',
-  cwd: '/',
-  env: { PATH: '/usr/bin:/bin' },
+  cwd: windows ? resources : '/',
+  env: windows ? process.env : { PATH: '/usr/bin:/bin' },
   cols: 80,
   rows: 24,
 })
 let output = ''
 shell.onData((data) => (output += data))
 shell.onExit(({ exitCode }) => {
-  if (exitCode !== 0 || !output.includes('on-a-terminal-42')) {
+  if (exitCode !== 0 || !output.includes(expected)) {
     fail(`The shell ended with code ${exitCode} and printed: ${JSON.stringify(output)}`)
   }
   console.log('A shell starts from the packaged node-pty.')

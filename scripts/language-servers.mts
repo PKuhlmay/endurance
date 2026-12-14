@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { resourcesOf } from './app-bundle.mts'
+import { nodeEnvironment, resourcesOf } from './app-bundle.mts'
 
 /** What the main process names. Their own dependencies come along (`installPlan`). */
 export const languageServerPackages = [
@@ -133,7 +133,7 @@ export function verifyPackagedLanguageServers(bundle: string, executable: string
     ['@vue/language-server', 'bin/vue-language-server.js'],
   ] as const) {
     const output = execFileSync(executable, [join(modules, name, script), '--version'], {
-      env: { ELECTRON_RUN_AS_NODE: '1', PATH: '/usr/bin:/bin' },
+      env: nodeEnvironment(),
       timeout: 30_000,
     }).toString()
     const expected = manifestOf(join(modules, name)).version
@@ -143,7 +143,7 @@ export function verifyPackagedLanguageServers(bundle: string, executable: string
   }
   const somesass = join(modules, 'some-sass-language-server')
   const somesassOutput = execFileSync(executable, [join(somesass, 'bin/some-sass-language-server'), '--version'], {
-    env: { ELECTRON_RUN_AS_NODE: '1', PATH: '/usr/bin:/bin' },
+    env: nodeEnvironment(),
     timeout: 30_000,
   }).toString()
   if (!somesassOutput.includes(manifestOf(somesass).version)) {
@@ -152,7 +152,7 @@ export function verifyPackagedLanguageServers(bundle: string, executable: string
   // `pyright-langserver` has no `--version`; the command line tool of the same package has.
   const pyright = join(modules, 'pyright')
   const pyrightOutput = execFileSync(executable, [join(pyright, 'index.js'), '--version'], {
-    env: { ELECTRON_RUN_AS_NODE: '1', PATH: '/usr/bin:/bin' },
+    env: nodeEnvironment(),
     timeout: 30_000,
   }).toString()
   if (!pyrightOutput.includes(manifestOf(pyright).version)) {
