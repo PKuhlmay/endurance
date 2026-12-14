@@ -10,6 +10,20 @@ the version from `CHANGELOG.md` as the release notes. Nothing is published
 until someone looks at the draft and presses "Publish release". The checks of the code itself are
 the job of `ci.yml`.
 
+For the updater of installed apps (IDE-188) the draft has four more files: the zip of the Mac app
+(`Endurance_<version>_macOS-arm64.zip`, the signed and notarized app, which is what Squirrel.Mac
+installs) and the three feed files `latest-mac.yml`, `latest.yml` and `latest-linux.yml`. Each
+names its installer by the exact asset name, with checksum and size, and is made by the same build
+step as the installer (`scripts/update-feed.mts`). **Publishing the draft is what makes the update
+visible:** installed apps read the release that GitHub marks as the latest (`/releases/latest`),
+which a draft and a pre-release are not. They show the text of the release as "Was ist neu".
+Do not publish a release without the feed files, and do not rename or replace a file after the
+fact: the checksum in the feed has to fit it.
+
+The updater only works from a version that contains it, which is 1.8.0 and later. Whoever has
+1.7.0 or older installs 1.8.0 once by hand; from then on the app finds the following versions
+itself.
+
 ## Making a release
 
 1. Set `version` in `package.json` and add a section `## <version> - <date>` to `CHANGELOG.md`,

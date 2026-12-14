@@ -7,7 +7,7 @@ sandboxed web page.
 ## Domains
 
 Each domain (`projects`, `start`, `files`, `editor`, `search`, `state`, `terminal`, `claude`,
-`git`, `jira`, `language`) has its own files, so that parallel tickets stay out of each other's way. `app` (facts about the
+`git`, `jira`, `language`, `update`) has its own files, so that parallel tickets stay out of each other's way. `app` (facts about the
 running application) is the smallest complete example.
 
 | Place | Content | `app` example |
@@ -621,8 +621,9 @@ also if nobody has interacted with the page yet, which matters for restored tabs
 
 **Menu.** `main/editor/menu.ts` is the application menu: ⌘W is "Tab schließen" and sends
 `editor:close-tab`, ⇧⌘W closes the window. "Neu laden" goes through the app (see "Terminal").
-The other menus are Electron's standard ones. Another domain that needs a menu item adds it
-there.
+The Mac's application menu is written out (the items of Electron's `appMenu` role, plus the two
+for updates, see "Updates"). The other menus are Electron's standard ones. Another domain that
+needs a menu item adds it there.
 
 **⌘W belongs to the tabs with the focus.** On `editor:close-tab`, the editor store first sends
 the DOM event `closeTabEvent` (`renderer/src/close-tab.ts`) from the focused element. An area
@@ -796,6 +797,63 @@ no chart library; the item is disabled until the first sample.
   In a hidden test run the page counts as visible (see "Tests"), so the E2E test sees numbers.
   Reloading the page leaves the main process watching until the new page says so; it stops at
   `will-quit`.
+
+### Updates (`update`, IDE-188)
+
+The installed app looks for a new version of itself in the GitHub releases of
+`PKuhlmay/endurance` and installs it, modelled on the updater of the Siderea apps. The flow
+lives in the main process (`main/update/`); the page only shows a dialog.
+
+- **Rules** (`main/update/rules.ts`, pure): version order including pre-releases, `isCheckDue`
+  (a day; a last check in the future counts as due, the clock was moved back), `checkOutcome`
+  (an automatic check stays quiet about the skipped version and older ones, a manual one shows
+  it), `installBlock`, and `releaseNotesText` (the feed hands over GitHub's HTML; the dialog gets
+  plain text). **Flow** (`controller.ts`): `createUpdater(deps)` gets electron-updater, the clock,
+  the settings and the question before a restart as `UpdaterDeps`, so it is a unit test. The real
+  calls are in `updater.ts` (electron-updater) and `index.ts` (`registerUpdateIpc`).
+- **When it checks:** 5 s after the start, at most once in 24 h, switchable ("Automatisch nach
+  Updates suchen", on by default). The attempt counts as the day's check, a failed automatic
+  check stays silent. "Nach Updates suchen…" checks at once and says the result in the same
+  dialog (compact, with "OK"): up to date, failed, or the offer.
+- **Never in tests or dev:** `enabled` is `app.isPackaged`, and the unpackaged app of `pnpm dev`
+  and of every test run never contacts GitHub; the menu item then says "Updates gibt es nur in
+  der installierten App." (a check that did not happen is not written to the settings).
+- **Settings:** `update.json` in the data folder (`{ auto, lastCheck, skipped }`,
+  `main/update/settings.ts`, written like `appearance.json`). There is no settings page; the menu
+  is the switch.
+- **Menu:** `applicationMenuTemplate` writes the Mac's application menu out (instead of
+  `role: 'appMenu'`, with the same standard items) and puts the two items after "Über …". On
+  Windows and Linux they are in a new menu "Hilfe". The menu is built again when the switch is
+  toggled, like for the blame item.
+- **Dialog** (`components/app/UpdateDialog.vue`, `stores/update.ts`): a native `<dialog>` shown
+  modally: "Endurance {version} ist verfügbar", the version that runs, the notes as plain text,
+  "Diese Version überspringen" / "Später" / "Installieren und neu starten", progress while
+  downloading. Escape means "Später", but not while the update is on its way. The main process
+  pushes the state (`update:changed`, `null` closes); a page loaded later asks `update:get-state`.
+- **Where it cannot replace itself** (a Linux app that is not an AppImage, i.e. has no
+  `APPIMAGE`), "Installieren" is disabled with a tooltip and the dialog has "Download-Seite
+  öffnen" (`update:open-release-page`, `shell.openExternal` in the main process). The check
+  itself still works there (`forceDevUpdateConfig`, otherwise electron-updater answers "nothing
+  new").
+- **Restart safety:** the download comes first, then, while jobs or Claude sessions run, the
+  same kind of question as for quitting (`closeQuestion({ what: 'update' })`,
+  `confirmRestartForUpdate` in `main/terminal`). "Abbrechen" keeps the downloaded update and the
+  dialog offers it again. After "Neu starten" the window's close guard does not ask a second
+  time (`restartingForUpdate`), so `quitAndInstall` is not held up by it. The question about
+  unsaved text still comes (`will-prevent-unload`); if the user keeps the page then, the restart
+  did not happen: the dialog shows "Der Neustart wurde abgebrochen." and the install button
+  stays disabled (electron-updater ignores a second `quitAndInstall`).
+- **electron-updater:** `setFeedURL({ provider: 'github', … })` in code, so no `app-update.yml`;
+  `autoDownload`, `autoInstallOnAppQuit`, `allowPrerelease` off; no differential download, no
+  web installer. It reads the release that GitHub marks as the latest (`/releases/latest`), so a
+  draft or a pre-release is not seen until it is published, and fetches `latest-mac.yml`,
+  `latest.yml` or `latest-linux.yml` from it. The feed files are written by
+  `scripts/update-feed.mts` (see "Packaging" and `docs/release.md`).
+- **Not covered by a test:** an update that is really downloaded and installed. The updater only
+  works from a version that contains it; a 1.7.0 app has to be replaced once by hand. A copy
+  built on this Mac (`pnpm install:app`) is packaged too, so it checks as well, but it is signed
+  ad hoc: Squirrel.Mac only installs an update that is signed by the same identity as the running
+  app, so the install fails there with the error of the system, shown in the dialog.
 
 ### State
 
@@ -3132,14 +3190,20 @@ A sandboxed preload script has to be a single CommonJS file. So `package.json` m
 
 `pnpm build` runs electron-vite (into `out/`) and then `scripts/package-app.mts`, which makes
 `dist/Endurance-darwin-arm64/Endurance.app` with `@electron/packager`: arm64 only, signed ad
-hoc, no notarization, no updates. `pnpm test:e2e` stops after electron-vite and tests the
+hoc, no notarization (the release build is different, see "Release" below; an installed app
+updates itself, see "Updates"). `pnpm test:e2e` stops after electron-vite and tests the
 unpackaged app. The scripts are TypeScript that Node runs as it is, so they only use syntax that
 can be erased and import each other with the `.mts` extension.
 
-- **Content:** `out/`, `node_modules/node-pty`, the language servers with all they load, and a
+- **Content:** `out/`, `node_modules/node-pty`, `node_modules/electron-updater` with all it
+  loads, the language servers with all they load, and a
   small `package.json`, in `app.asar`. The UI's packages are bundled by Vite. electron-vite leaves
-  everything in `dependencies` external in main and preload code, and there only node-pty is
-  imported from them. **Any further package that main or preload import has to be added to the
+  everything in `dependencies` external in main and preload code, and there only node-pty and
+  electron-updater are imported from them. electron-updater goes in with the servers
+  (`updaterPackages` in `scripts/updater-package.mts`, laid out by `scripts/language-servers.mts`),
+  and `pnpm build` checks it like them: the packaged binary runs as Node and requires the
+  updaters of all three systems and the GitHub provider (`verifyPackagedUpdater`), so a missing
+  dependency stops the build instead of the first update check. **Any further package that main or preload import has to be added to the
   package by hand** (`package-app.mts`); nothing in the build notices if it is missing, and the
   installed app then fails at start. Packages that main only starts as programs (the servers)
   are not imported; they are in `dependencies` and copied by `scripts/language-servers.mts`.
@@ -3209,6 +3273,16 @@ can be erased and import each other with the `.mts` extension.
   notarized and stapled together with the image (`scripts/apple-signing.mts`). Without an identity
   it is ad hoc signed and Gatekeeper on another Mac refuses it. 1.0.0 is the first one (tag
   `v1.0.0`).
+- **Update files (IDE-188):** installed apps update from the release itself, so each installer
+  script also leaves what electron-updater reads (`scripts/update-feed.mts`, written by us because
+  electron-builder only writes it when it publishes). On a Mac `make-installer.mts` zips the app
+  of `pnpm build` (`ditto -c -k --sequesterRsrc --keepParent`: the signed and notarized app, not
+  signed again), checks the app in the zip like the one in the image, and writes `latest-mac.yml`
+  for `Endurance_<version>_macOS-arm64.zip` (Squirrel.Mac wants a zip, not an image). Windows
+  gets `latest.yml` for the setup program, Linux `latest-linux.yml` for the AppImage
+  (`latest-linux-arm64.yml` on arm64). Each has `version`, `files` (`url` is the exact name of
+  the asset, `sha512` as base64, `size`), `path`, `sha512` and `releaseDate`; a name with a space
+  is refused, because GitHub would rename the asset.
 
 Not checked by any of this: that a shell starts in the app that was installed to
 `/Applications` and opened from Finder.

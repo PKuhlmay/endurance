@@ -65,8 +65,12 @@ On Linux (experimental) `pnpm release` makes `dist/Endurance_<version>_Linux-<ar
 instead. `pnpm install` compiles node-pty there, which needs a C++ compiler and Python; the app
 expects zsh or bash as the login shell. There is no `pnpm install:app` on Linux.
 
-There is no auto-update. To update, get the new source, quit Endurance (⌘Q) and run the same
-commands again. Projects, tabs and settings are kept.
+An installed Endurance (1.8.0 and later) looks for a new version on GitHub at the start, at most
+once a day, and offers to install it ("Endurance" menu on a Mac, "Hilfe" elsewhere:
+"Nach Updates suchen…" and "Automatisch nach Updates suchen"). Earlier versions update by
+getting the new source, quitting Endurance (⌘Q) and running the same commands again, and so does
+a copy you build yourself: it is signed for your Mac only, which an update from a release does not
+replace. Projects, tabs and settings are kept.
 
 `pnpm install:app` refuses while Endurance is running, and it only ever replaces an app with
 Endurance's own bundle identifier (`de.kuhlmay.endurance`; builds from before the first release had
