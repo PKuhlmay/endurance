@@ -3,6 +3,18 @@
 One section per version; the text of a version is what the release notes on GitHub show
 (`scripts/changelog-section.sh`). English first, then German.
 
+## 1.8.0 - 2026-12-14
+
+### English
+
+- Endurance looks for new versions: at the start, at most once a day (switch it off with "Check for Updates Automatically" in the Endurance menu, on Windows and Linux under "Help"), or at once with "Check for Updates…". A new version shows its release notes; "Install and Restart" downloads it, installs it and starts Endurance again, after asking if something still runs in a terminal or a Claude session. "Skip This Version" keeps automatic checks quiet about it.
+- This works from 1.8.0 on: update from 1.7.0 or older once by hand. The Mac app and the Windows installer update themselves, on Linux the AppImage does; the releases carry a zip of the Mac app and the update files `latest-mac.yml`, `latest.yml` and `latest-linux.yml` for this.
+
+### Deutsch
+
+- Endurance sucht nach neuen Versionen: beim Start, höchstens einmal am Tag (abschaltbar mit „Automatisch nach Updates suchen“ im Endurance-Menü, unter Windows und Linux unter „Hilfe“), oder sofort mit „Nach Updates suchen…“. Eine neue Version zeigt ihre Versionshinweise; „Installieren und neu starten“ lädt sie, installiert sie und startet Endurance neu, nachdem es gefragt hat, falls in einem Terminal oder einer Claude-Sitzung noch etwas läuft. „Diese Version überspringen“ lässt die automatische Suche zu ihr schweigen.
+- Das geht ab 1.8.0: von 1.7.0 oder älter einmal von Hand aktualisieren. Die Mac-App und der Windows-Installer aktualisieren sich selbst, unter Linux das AppImage; dafür liegen den Releases ein Zip der Mac-App und die Update-Dateien `latest-mac.yml`, `latest.yml` und `latest-linux.yml` bei.
+
 ## 1.7.0 - 2026-12-14
 
 ### English
