@@ -1,7 +1,8 @@
 name: Release
 
-# A tag v<version> builds the disk image for macOS (signed and notarized) and the AppImage for
-# Linux, and leaves both and their SHA-256 checksums in a draft release. Publishing the draft is done by hand. Setup and steps: docs/release.md.
+# A tag v<version> builds the disk image for macOS (signed and notarized), the AppImage for Linux
+# and the installer for Windows (not signed), and leaves them and their SHA-256 checksums in a
+# draft release. Publishing the draft is done by hand. Setup and steps: docs/release.md.
 on:
   push:
     tags: ['v*']
@@ -78,8 +79,7 @@ jobs:
       fail-fast: false
       matrix:
         # The older Ubuntu on purpose: the AppImage then also runs on systems with an older glibc.
-        # The Windows stage adds a line and uploads its files the same way.
-        os: [macos-15, ubuntu-22.04]
+        os: [macos-15, ubuntu-22.04, windows-2025]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -128,8 +128,8 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: pnpm release
 
-      - name: Build the AppImage
-        if: ${{ runner.os == 'Linux' }}
+      - name: Build the AppImage or the Windows installer
+        if: ${{ runner.os != 'macOS' }}
         run: pnpm release
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -138,6 +138,7 @@ jobs:
           path: |
             dist/*.dmg
             dist/*.AppImage
+            dist/*.exe
           if-no-files-found: error
 
       - name: Remove the keychain and the key

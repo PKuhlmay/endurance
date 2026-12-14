@@ -2,8 +2,9 @@
 
 Pushing a tag `v<version>` runs `.github/workflows/release.yml`: on a macOS runner it builds the
 app, signs it with a Developer ID certificate and notarizes the app and the disk image; on an
-Ubuntu runner it builds the AppImage, which is not signed. It leaves
-`Endurance_<version>_macOS-arm64.dmg`, `Endurance_<version>_Linux-x64.AppImage` and
+Ubuntu runner it builds the AppImage and on a Windows runner the installer, neither of them
+signed. It leaves `Endurance_<version>_macOS-arm64.dmg`, `Endurance_<version>_Linux-x64.AppImage`,
+`Endurance_<version>_Windows-x64-setup.exe` and
 `SHA256SUMS.txt` in a **draft** release, with the text of
 the version from `CHANGELOG.md` as the release notes. Nothing is published
 until someone looks at the draft and presses "Publish release". The checks of the code itself are
