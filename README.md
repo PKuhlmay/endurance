@@ -27,7 +27,8 @@ understands the code, Claude Code with several sessions per project, a terminal 
 
 On **macOS with Apple Silicon**, and, experimentally, on **Linux** (x64; built and tested on
 Ubuntu 24.04 in CI, with the E2E suite on a virtual screen, but not yet used on a real desktop)
-and on **Windows** (x64; built in CI, where only the main steps are tested so far).
+and on **Windows** (x64; built and tested in CI: lint, types, the unit tests and most E2E specs.
+The specs that Windows does not run yet, and why, are listed in `tests/e2e/windows-gaps.ts`).
 The interface is in German; an English one is planned as well.
 
 ## Install
