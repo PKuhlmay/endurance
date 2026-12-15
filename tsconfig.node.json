@@ -16,6 +16,7 @@
     "scripts/**/*.mts",
     "electron.vite.config.ts",
     "vitest.config.mts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "tests/e2e/windows-gaps.ts"
   ]
 }
