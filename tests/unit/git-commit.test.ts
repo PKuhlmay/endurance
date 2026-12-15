@@ -820,10 +820,13 @@ describe('commit: a submodule', () => {
 })
 
 describe('commit: more files than a command line holds', () => {
+  // Windows holds 32 thousand characters in a command line, a Mac far more: 700 names of this
+  // kind are already past it, and git there takes over a minute for 3000 files.
+  const count = onWindows ? 700 : 3000
   it('commits thousands of files', async () => {
     mkdirSync(at('many'))
     const names: string[] = []
-    for (let index = 0; index < 3000; index++) {
+    for (let index = 0; index < count; index++) {
       const name = `many/file-with-a-rather-long-name-to-fill-the-line-${index}.txt`
       writeFileSync(at(name), `${index}\n`)
       names.push(name)
@@ -832,9 +835,8 @@ describe('commit: more files than a command line holds', () => {
     const result = await commit(names)
     expect(result.ok).toBe(true)
     expect(git('rev-list', '--count', 'HEAD')).toBe('2')
-    expect(git('show', '--stat', '--format=', 'HEAD').split('\n').at(-1)).toContain('3000 files changed')
+    expect(git('show', '--stat', '--format=', 'HEAD').split('\n').at(-1)).toContain(`${count} files changed`)
     expect(porcelain()).toEqual(['?? other.txt'])
     rmSync(at('many'), { recursive: true })
-    // git on Windows needs far longer than 5 seconds for 3000 files.
   }, 60_000)
 })
