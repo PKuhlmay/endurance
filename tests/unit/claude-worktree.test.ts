@@ -1054,7 +1054,8 @@ describe('closing the session of a copy', () => {
 
     await app.close(id)
 
-    expect(saved).toContain(root)
+    // The state file is JSON, which writes a backslash of a Windows path twice.
+    expect(saved).toContain(JSON.stringify(root).slice(1, -1))
     expect(saved).not.toContain(id)
   })
 

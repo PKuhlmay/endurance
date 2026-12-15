@@ -835,5 +835,6 @@ describe('commit: more files than a command line holds', () => {
     expect(git('show', '--stat', '--format=', 'HEAD').split('\n').at(-1)).toContain('3000 files changed')
     expect(porcelain()).toEqual(['?? other.txt'])
     rmSync(at('many'), { recursive: true })
-  })
+    // git on Windows needs far longer than 5 seconds for 3000 files.
+  }, 60_000)
 })

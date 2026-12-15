@@ -142,7 +142,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04]
+        os: [macos-15, ubuntu-24.04, windows-2025]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -158,6 +158,9 @@ jobs:
       - name: Install ripgrep (macOS)
         if: ${{ runner.os == 'macOS' }}
         run: brew install ripgrep
+      - name: Install ripgrep (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        run: choco install ripgrep -y --no-progress
       - name: Install ripgrep, zsh and a virtual screen (Linux)
         if: ${{ runner.os == 'Linux' }}
         run: sudo apt-get update && sudo apt-get install -y ripgrep zsh xvfb
@@ -173,6 +176,7 @@ jobs:
       # the workflow steps. /usr/local/bin is on it, so pnpm and node go there, where a developer's
       # shell has them from a profile; the package-scripts specs run `pnpm` in the app's terminal.
       - name: Put pnpm and node on the PATH of a login shell
+        if: ${{ runner.os != 'Windows' }}
         run: |
           sudo mkdir -p /usr/local/bin
           sudo ln -sf "$(command -v pnpm)" /usr/local/bin/pnpm
@@ -184,6 +188,8 @@ jobs:
         env:
           # Only set by a manual start; the filter is split into words on purpose.
           E2E_FILTER: ${{ inputs.e2e_filter }}
+        # Git for Windows brings bash, so one script serves all three systems.
+        shell: bash
         run: |
           # Linux has no screen on the runner; xvfb-run gives the app a virtual one.
           screen=""
