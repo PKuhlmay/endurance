@@ -1,9 +1,19 @@
 import { defineConfig } from '@playwright/test'
+import { ignoredOnWindows, skippedOnWindows } from './tests/e2e/windows-gaps'
 
 const inCi = Boolean(process.env.CI)
+const onWindows = process.platform === 'win32'
+
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  // The specs that Windows does not run yet (IDE-122); the list says why.
+  testIgnore: onWindows ? Object.keys(ignoredOnWindows).map((name) => `**/${name}.spec.ts`) : [],
+  grepInvert:
+    onWindows && Object.keys(skippedOnWindows).length > 0
+      ? new RegExp(Object.keys(skippedOnWindows).map(escape).join('|'))
+      : undefined,
   // Every test starts its own Electron app; one at a time keeps window focus predictable.
   workers: 1,
   timeout: 60_000,

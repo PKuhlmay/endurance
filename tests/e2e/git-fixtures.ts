@@ -3,7 +3,7 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { expect, test as base, type Endurance } from './harness'
 
 /** No test may depend on how git is set up on this Mac. */
@@ -103,11 +103,13 @@ export const folderRow = (page: Page, dir: string): Locator =>
   changeList(page).locator(`li[data-dir="${dir}"]`)
 export const folderCheckbox = (page: Page, dir: string): Locator =>
   folderRow(page, dir).locator('input[type=checkbox]')
+/** A path below the project as the app spells it in `data-path`: with the separator of the system. */
+export const nativePath = (path: string): string => path.split('/').join(sep)
 /** The checkbox of a row, by the file's path below the project. */
 export const checkbox = (page: Page, path: string): Locator =>
-  changeList(page).locator(`li[data-path$="/${path}"] input[type=checkbox]`)
+  changeList(page).locator(`li[data-path$="${sep}${nativePath(path)}"] input[type=checkbox]`)
 export const changeRow = (page: Page, path: string): Locator =>
-  changeList(page).locator(`li[data-path$="/${path}"]`)
+  changeList(page).locator(`li[data-path$="${sep}${nativePath(path)}"]`)
 export const allCheckbox = (page: Page): Locator =>
   changes(page).getByRole('checkbox', { name: 'Alle Änderungen auswählen' })
 
