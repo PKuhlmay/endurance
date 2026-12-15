@@ -188,6 +188,10 @@ jobs:
         env:
           # Only set by a manual start; the filter is split into words on purpose.
           E2E_FILTER: ${{ inputs.e2e_filter }}
+          # The temporary folders of the specs must not be under the home folder, which the app
+          # writes as "~". On Windows the default one is, so they go to the runner's own.
+          TEMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
+          TMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
         # Git for Windows brings bash, so one script serves all three systems.
         shell: bash
         run: |

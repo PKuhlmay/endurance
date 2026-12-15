@@ -3,7 +3,7 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { expect, test as base, type Endurance } from './harness'
 
 /** No test may depend on how git is set up on this Mac. */
@@ -61,7 +61,7 @@ export async function openFolders(endurance: Endurance, ...folders: string[]): P
     .or(page.getByRole('button', { name: 'Weiteres Projekt öffnen' }))
     .click()
   for (const folder of folders) {
-    const name = folder.slice(folder.lastIndexOf('/') + 1)
+    const name = basename(folder)
     await expect(page.getByRole('tab', { name, exact: true })).toBeVisible()
   }
 }
