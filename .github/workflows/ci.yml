@@ -28,8 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Windows stage adds one more.
-        os: [macos-15, ubuntu-24.04]
+        os: [macos-15, ubuntu-24.04, windows-2025]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The version of pnpm comes from "packageManager" in package.json.
@@ -52,6 +51,9 @@ jobs:
       - name: Install ripgrep and zsh (Linux)
         if: ${{ runner.os == 'Linux' }}
         run: sudo apt-get update && sudo apt-get install -y ripgrep zsh
+      - name: Install ripgrep (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        run: choco install ripgrep -y --no-progress
       # Also downloads the Electron binary and prepares node-pty (postinstall); on Linux it
       # compiles node-pty, with the compiler the runner has.
       - run: pnpm install --frozen-lockfile
