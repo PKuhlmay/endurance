@@ -6,6 +6,7 @@ import { maxScannedFolders } from '../../src/main/git/status'
 import type { GitRepositoryStatus } from '../../src/shared/git'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
+import { onWindows } from './mac-only'
 
 let sandbox: Sandbox
 let app: GitApp
@@ -55,7 +56,9 @@ const notUntracked = { ok: false, reason: 'not-untracked', detail: null }
 describe('the untracked paths of the status', () => {
   it('lists files, and folders that hold nothing tracked as one entry', async () => {
     const { untracked } = await repositoryStatus()
-    expect(untracked.map((path) => path.slice(root.length + 1)).sort()).toEqual([
+    expect(
+      untracked.map((path) => path.slice(root.length + 1).replaceAll('\\', '/')).sort(),
+    ).toEqual([
       'dist',
       'secret.env',
       'tracked/new.txt',
@@ -134,7 +137,7 @@ describe('adding to .gitignore', () => {
     expect(gitignore()).toBe('/secret.env\n!/secret.env\n')
   })
 
-  it('masks characters that mean something, so that git ignores exactly that file', async () => {
+  it.skipIf(onWindows)('masks characters that mean something, so that git ignores exactly that file (not on Windows: names with * and a trailing space cannot be created)', async () => {
     sandbox.write(join(root, '#hash.txt'), 'x\n')
     sandbox.write(join(root, '!bang.txt'), 'x\n')
     sandbox.write(join(root, 'star[1]*.txt'), 'x\n')
@@ -155,7 +158,7 @@ describe('adding to .gitignore', () => {
     expect(isIgnored('trailing')).toBe(false)
   })
 
-  it('refuses a name with a line break, which a line cannot say', async () => {
+  it.skipIf(onWindows)('refuses a name with a line break, which a line cannot say (not on Windows: such a file name cannot be created)', async () => {
     sandbox.write(join(root, 'two\nlines.txt'), 'x\n')
     expect(await add('two\nlines.txt')).toEqual({
       ok: false,

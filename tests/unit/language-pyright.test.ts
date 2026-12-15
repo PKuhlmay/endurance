@@ -11,6 +11,7 @@ import { createWatchedFilesForwarder } from '../../src/main/language/scss'
 import { resolveServerPaths } from '../../src/main/language/servers'
 import { greeterPy, mainPy, writePythonProject } from '../python-project'
 import { LanguageClient, applyEdits, uriOf, type Position, type Range, type TextEdit } from './language-client'
+import { onWindows } from './mac-only'
 
 const paths = resolveServerPaths(resolve(__dirname, '../..'))
 
@@ -64,7 +65,7 @@ afterEach(async () => {
 })
 
 describe('the virtual environment', () => {
-  it('is where pyright finds the installed packages: an import of one resolves', async () => {
+  it.skipIf(onWindows)('is where pyright finds the installed packages: an import of one resolves (not on Windows: the helper makes a POSIX venv, .venv/bin/python)', async () => {
     await startOn(true)
 
     client.open(main(), 'python', mainPy)
@@ -83,7 +84,7 @@ describe('the virtual environment', () => {
   }, 120_000)
 })
 
-describe('what pyright answers', () => {
+describe.skipIf(onWindows)('what pyright answers (not on Windows: the helper makes a POSIX venv, .venv/bin/python)', () => {
   beforeEach(async () => {
     await startOn(true)
     client.open(main(), 'python', mainPy)
@@ -183,7 +184,7 @@ describe('what pyright answers', () => {
   }, 120_000)
 })
 
-describe('a change on disk, as the app forwards it', () => {
+describe.skipIf(onWindows)('a change on disk, as the app forwards it (not on Windows: the helper makes a POSIX venv, .venv/bin/python)', () => {
   const hoverAt = async (): Promise<string> => {
     const hover = await client.ask<Hover | null>('textDocument/hover', {
       textDocument: { uri: uriOf(main()) },

@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
 import { registerProjectsIpc, type ChooseFolders } from '../../src/main/projects'
@@ -20,7 +20,7 @@ import { onMac } from './mac-only'
 let base: string
 
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-projects-')))
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-projects-')))
 })
 afterEach(() => rmSync(base, { recursive: true, force: true }))
 
@@ -99,7 +99,9 @@ describe('project registry', () => {
   })
 
   it('names the whole disk after its path', async () => {
-    expect(await registry.open('/')).toMatchObject({ root: '/', name: '/' })
+    // "/" alone means the drive of the working folder on Windows ("D:\"), which is the name then.
+    const top = resolve('/')
+    expect(await registry.open('/')).toMatchObject({ root: top, name: top })
   })
 
   it.each([

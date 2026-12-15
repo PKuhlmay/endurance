@@ -58,7 +58,13 @@ async function realLocation(path: string): Promise<string | null> {
   const parent = dirname(path)
   if (parent === path) return null
   const location = await realLocation(parent)
-  return location === null ? null : join(location, basename(path))
+  if (location === null) return null
+  // Windows says "missing", not "not a directory", for a path below a file.
+  const notAFolder =
+    !(await isAbsent(parent)) &&
+    !(await stat(location).then((found) => found.isDirectory(), () => false))
+  if (notAFolder) return null
+  return join(location, basename(path))
 }
 
 /** Whether the real location is the folder itself, or anything below it. */

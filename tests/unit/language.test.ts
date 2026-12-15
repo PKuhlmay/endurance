@@ -33,13 +33,15 @@ import {
   type LanguageMessage,
   type LanguageServerStatus,
 } from '../../src/shared/language'
+import { onWindows } from './mac-only'
 
 const fakeServer = resolve(__dirname, 'fake-language-server.mts')
 const settings = { vtsls: { typescript: { globalTsdk: '/ts/lib' } }, typescript: { tsserver: 'x' } }
 
 let box: string
 beforeEach(() => {
-  box = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-language-')))
+  // The long name: the project registry resolves 8.3 short names (RUNNER~1) on Windows.
+  box = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-language-')))
 })
 afterEach(() => rmSync(box, { recursive: true, force: true }))
 
@@ -98,11 +100,13 @@ describe('document mirror', () => {
 
   it('spells a URI as the UI did, whatever the server made of it', () => {
     const mirror = new DocumentMirror()
-    mirror.didOpen('file:///p/a@b+c.ts', '')
+    // A file URI on Windows has a drive.
+    const drive = onWindows ? 'C:/' : ''
+    mirror.didOpen(`file:///${drive}p/a@b+c.ts`, '')
 
-    expect(mirror.uiUri('file:///p/a%40b%2Bc.ts')).toBe('file:///p/a@b+c.ts')
+    expect(mirror.uiUri(`file:///${drive}p/a%40b%2Bc.ts`)).toBe(`file:///${drive}p/a@b+c.ts`)
     expect(mirror.uiUri('file:///elsewhere.ts')).toBe('file:///elsewhere.ts')
-    expect(canonicalUri('file:///p/a%40b.ts')).toBe(canonicalUri('file:///p/a@b.ts'))
+    expect(canonicalUri(`file:///${drive}p/a%40b.ts`)).toBe(canonicalUri(`file:///${drive}p/a@b.ts`))
   })
 })
 
@@ -313,15 +317,17 @@ describe('a server in the main process', () => {
   it('names the file in a diagnostic as the page did', async () => {
     harness = makeHarness()
     await harness.manager.start('p1', 'typescript')
+    // A file URI on Windows has a drive.
+    const uri = onWindows ? 'file:///C:/p/a@b.ts' : 'file:///p/a@b.ts'
 
     harness.ui({
       method: 'textDocument/didOpen',
-      params: { textDocument: { uri: 'file:///p/a@b.ts', languageId: 'typescript', version: 0, text: '' } },
+      params: { textDocument: { uri, languageId: 'typescript', version: 0, text: '' } },
     })
 
     await vi.waitFor(() => {
       const published = rpcs(harness).find((rpc) => rpc.method === 'textDocument/publishDiagnostics')
-      expect(published?.params).toEqual({ uri: 'file:///p/a@b.ts', diagnostics: [] })
+      expect(published?.params).toEqual({ uri, diagnostics: [] })
     }, wait)
   })
 

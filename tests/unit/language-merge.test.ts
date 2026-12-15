@@ -9,8 +9,13 @@ import {
   mergeReferences,
   mergeRename,
 } from '../../src/main/language/merge'
+import { onWindows } from './mac-only'
 
-const at = (line: number, character: number): { line: number; character: number } => ({ line, character })
+// A file URI on Windows has a drive, and the spelling of the app escapes the `@` that Node leaves.
+const drive = onWindows ? 'C:/' : ''
+const atSign = onWindows ? '%40' : '@'
+
+const at =(line: number, character: number): { line: number; character: number } => ({ line, character })
 const range = (a: [number, number], b: [number, number]): object => ({
   start: at(...a),
   end: at(...b),
@@ -86,11 +91,14 @@ describe('definition', () => {
 
   it('keeps links as links, once, and spells the file as Node does', () => {
     const merged = mergeLocations([
-      [link('file:///p/a%40b.ts', [3, 1])],
-      [link('file:///p/a@b.ts', [3, 1]), link('file:///p/c.vue', [0, 0])],
+      [link(`file:///${drive}p/a%40b.ts`, [3, 1])],
+      [link(`file:///${drive}p/a@b.ts`, [3, 1]), link(`file:///${drive}p/c.vue`, [0, 0])],
     ])
 
-    expect(merged).toEqual([link('file:///p/a@b.ts', [3, 1]), link('file:///p/c.vue', [0, 0])])
+    expect(merged).toEqual([
+      link(`file:///${drive}p/a${atSign}b.ts`, [3, 1]),
+      link(`file:///${drive}p/c.vue`, [0, 0]),
+    ])
   })
 
   it('turns everything into locations of the name once one answer is a location', () => {
@@ -112,14 +120,19 @@ describe('rename', () => {
 
   it('puts the edits of both servers together, once each, in `changes`', () => {
     const merged = mergeRename([
-      { changes: { 'file:///p/a%40.ts': [edit('x')] } },
+      { changes: { [`file:///${drive}p/a%40.ts`]: [edit('x')] } },
       {
-        documentChanges: [{ textDocument: { uri: 'file:///p/a@.ts' }, edits: [edit('x'), edit('y')] }],
-        changes: { 'file:///p/b.vue': [edit('z')] },
+        documentChanges: [{ textDocument: { uri: `file:///${drive}p/a@.ts` }, edits: [edit('x'), edit('y')] }],
+        changes: { [`file:///${drive}p/b.vue`]: [edit('z')] },
       },
     ])
 
-    expect(merged).toEqual({ changes: { 'file:///p/a@.ts': [edit('x'), edit('y')], 'file:///p/b.vue': [edit('z')] } })
+    expect(merged).toEqual({
+      changes: {
+        [`file:///${drive}p/a${atSign}.ts`]: [edit('x'), edit('y')],
+        [`file:///${drive}p/b.vue`]: [edit('z')],
+      },
+    })
   })
 
   it('has nothing to change if neither server renames', () => {
@@ -159,10 +172,12 @@ describe('hover, references, the rest', () => {
   it('lists a usage once, however the servers spell the file', () => {
     const place = (uri: string): object => ({ uri, range: range([1, 1], [1, 2]) })
 
-    expect(mergeReferences([[place('file:///a%40.ts')], [place('file:///a@.ts'), place('file:///b.ts')]])).toEqual([
-      place('file:///a@.ts'),
-      place('file:///b.ts'),
-    ])
+    expect(
+      mergeReferences([
+        [place(`file:///${drive}a%40.ts`)],
+        [place(`file:///${drive}a@.ts`), place(`file:///${drive}b.ts`)],
+      ]),
+    ).toEqual([place(`file:///${drive}a${atSign}.ts`), place(`file:///${drive}b.ts`)])
     expect(mergeReferences([null, []])).toBeNull()
   })
 

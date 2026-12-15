@@ -13,6 +13,7 @@ import {
   type PtySession,
   type PtySpec,
 } from '../../src/main/terminal/pty-service'
+import { onWindows } from './mac-only'
 
 let folder: string
 let service: PtyService
@@ -96,7 +97,9 @@ async function pidFrom(terminal: Run, name: string): Promise<number> {
   return pid
 }
 
-describe('PTY service', { timeout: 30_000 }, () => {
+// Everything here starts zsh or sh and /usr/bin/yes, and ends them with process groups and signals.
+const describePosix = describe.skipIf(onWindows)
+describePosix('PTY service (not on Windows: needs zsh, sh, process groups and signals)', { timeout: 30_000 }, () => {
   it('runs a program in its folder and reports output and exit code', async () => {
     createService()
     const terminal = run('/bin/sh', ['-c', 'pwd; test -t 0 && echo on-a-terminal; exit 3'])

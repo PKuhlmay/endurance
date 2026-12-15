@@ -15,6 +15,7 @@ import {
   utf8Locale,
   withLocale,
 } from '../../src/main/environment/shell-env'
+import { onWindows } from './mac-only'
 
 const allLocales = (): boolean => true
 const germanOnly = (locale: string): boolean => locale === 'de_DE.UTF-8'
@@ -232,7 +233,11 @@ describe('resolving through a login shell', { timeout: 20_000 }, () => {
     }
   }
 
-  it('picks up what the login and the interactive profile export', async () => {
+  // These run zsh with .zprofile and .zshrc, as the Mac does; Windows reads the registry instead.
+  const zshIt = it.skipIf(onWindows)
+  const noWindows = ' (not on Windows: runs zsh)'
+
+  zshIt(`picks up what the login and the interactive profile export${noWindows}`, async () => {
     profile('.zprofile', "export PATH=/from/zprofile:$PATH\necho 'welcome'")
     profile('.zshrc', "export PATH=/from/zshrc:$PATH\nprint -n 'prompt junk'")
 
@@ -247,7 +252,7 @@ describe('resolving through a login shell', { timeout: 20_000 }, () => {
     expect(result.env.SHLVL).toBeUndefined()
   })
 
-  it('keeps what the profile sets on purpose, also under a Claude session as launcher', async () => {
+  zshIt(`keeps what the profile sets on purpose, also under a Claude session as launcher${noWindows}`, async () => {
     profile('.zshrc', 'export CLAUDE_CONFIG_DIR=/mine\nexport GIT_EDITOR=vim')
     const { baseEnv } = options()
     const launcher = {
@@ -267,7 +272,7 @@ describe('resolving through a login shell', { timeout: 20_000 }, () => {
     ])
   })
 
-  it('gives up on a hanging profile, falls back and kills the shell', async () => {
+  zshIt(`gives up on a hanging profile, falls back and kills the shell${noWindows}`, async () => {
     const pidFile = join(home, 'pid')
     profile('.zshrc', `echo $$ > '${pidFile}'\nsleep 30`)
     const started = Date.now()
@@ -283,7 +288,7 @@ describe('resolving through a login shell', { timeout: 20_000 }, () => {
     await expect.poll(() => isRunning(pid)).toBe(false)
   })
 
-  it('is not held up by a background process that keeps the output open', async () => {
+  zshIt(`is not held up by a background process that keeps the output open${noWindows}`, async () => {
     profile('.zshrc', 'export FROM_PROFILE=yes\n(sleep 6 &)')
     const started = Date.now()
 
@@ -301,7 +306,7 @@ describe('resolving through a login shell', { timeout: 20_000 }, () => {
     expect(result.env.PATH).toContain('/usr/bin')
   })
 
-  it('falls back when the shell ends without printing an environment', async () => {
+  zshIt(`falls back when the shell ends without printing an environment${noWindows}`, async () => {
     profile('.zshrc', 'exit 3')
 
     const result = await resolveUserEnvironment(options())
@@ -310,7 +315,7 @@ describe('resolving through a login shell', { timeout: 20_000 }, () => {
     expect(result.source).toBe('fallback')
   })
 
-  it('stops at once when aborted', async () => {
+  zshIt(`stops at once when aborted${noWindows}`, async () => {
     profile('.zshrc', 'sleep 30')
     const abort = new AbortController()
     setTimeout(() => abort.abort(), 300)

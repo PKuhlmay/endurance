@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { isSamePage, pageUrl } from '../../src/main/window/page-url'
 import { hardenWebContents, secureWebPreferences } from '../../src/main/window/security'
 import { isHiddenTestRun, unseenWindow } from '../../src/main/window/test-run'
+import { onWindows } from './mac-only'
 
-const file = '/Users/someone/My Apps/Prüf [1]/index.html'
-const fileUrl = 'file:///Users/someone/My%20Apps/Pr%C3%BCf%20%5B1%5D/index.html'
+// A file on Windows has a drive.
+const file = onWindows ? 'C:\\Users\\someone\\My Apps\\Prüf [1]\\index.html' : '/Users/someone/My Apps/Prüf [1]/index.html'
+const fileUrl = `file:///${onWindows ? 'C:/' : ''}Users/someone/My%20Apps/Pr%C3%BCf%20%5B1%5D/index.html`
 const devUrl = 'http://localhost:5173'
 
 describe('page URL', () => {

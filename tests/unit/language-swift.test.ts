@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createLanguageManager,
@@ -29,6 +30,7 @@ import {
   type LanguageMessage,
   type LanguageServerStatus,
 } from '../../src/shared/language'
+import { onWindows } from './mac-only'
 
 type LocateProgram = NonNullable<ManagerOptions['locate']>
 
@@ -168,7 +170,7 @@ describe('the forwarder of file changes to the Swift server', () => {
   const forwarder = () =>
     createSwiftFilesForwarder({
       isActive: () => active,
-      projectRoot: (projectId) => (projectId === 'p' ? '/p/demo' : undefined),
+      projectRoot: (projectId) => (projectId === 'p' ? demo : undefined),
       send: (projectId, changes) => sent.push({ projectId, changes }),
       look: (path) => {
         const age = ages.get(path)
@@ -176,7 +178,10 @@ describe('the forwarder of file changes to the Swift server', () => {
       },
       now: () => now,
     })
-  const uri = (path: string): string => `file://${path}`
+  // A project that does not exist; on Windows a path needs a drive.
+  const demo = onWindows ? 'C:\\p\\demo' : '/p/demo'
+  const path = (name: string): string => join(demo, name)
+  const uri = (name: string): string => pathToFileURL(path(name)).href
 
   beforeEach(() => {
     vi.useFakeTimers()
@@ -187,8 +192,8 @@ describe('the forwarder of file changes to the Swift server', () => {
   afterEach(() => vi.useRealTimers())
 
   it('says created for a file that was just made, changed for an old one, deleted for one that is gone', async () => {
-    ages.set('/p/demo/Sources/New.swift', 300)
-    ages.set('/p/demo/Sources/Old.swift', 3_600_000)
+    ages.set(path('Sources/New.swift'), 300)
+    ages.set(path('Sources/Old.swift'), 3_600_000)
     const events = forwarder()
 
     events.onPath('p', 'Sources/New.swift')
@@ -198,14 +203,14 @@ describe('the forwarder of file changes to the Swift server', () => {
 
     expect(sent).toHaveLength(1)
     expect(sent[0]?.changes).toEqual([
-      { uri: uri('/p/demo/Sources/New.swift'), type: 1 },
-      { uri: uri('/p/demo/Sources/Old.swift'), type: 2 },
-      { uri: uri('/p/demo/Sources/Gone.swift'), type: 3 },
+      { uri: uri('Sources/New.swift'), type: 1 },
+      { uri: uri('Sources/Old.swift'), type: 2 },
+      { uri: uri('Sources/Gone.swift'), type: 3 },
     ])
   })
 
   it('sends one message for a burst, once it is quiet, with each path once', async () => {
-    ages.set('/p/demo/a.swift', 3_600_000)
+    ages.set(path('a.swift'), 3_600_000)
     const events = forwarder()
 
     events.onPath('p', 'a.swift')

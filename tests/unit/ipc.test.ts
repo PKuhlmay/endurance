@@ -106,8 +106,12 @@ describe('one-way messages', () => {
   })
 })
 
+// A file URI on Windows has a drive.
+const drive = process.platform === 'win32' ? 'C:/' : ''
+const pageUrl = `file:///${drive}Applications/Endurance.app/renderer/index.html`
+
 describe('trusted sender', () => {
-  const page = 'file:///Applications/Endurance.app/renderer/index.html'
+  const page = pageUrl
   const contents = {} as WebContents
   const frame = { url: page, parent: null }
 
@@ -129,7 +133,7 @@ describe('trusted sender', () => {
 })
 
 describe('events from the main process', () => {
-  const page = 'file:///Applications/Endurance.app/renderer/index.html'
+  const page = pageUrl
 
   function setup(url: string | null, destroyed = false) {
     const send = vi.fn()

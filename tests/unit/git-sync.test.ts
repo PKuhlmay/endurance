@@ -14,6 +14,7 @@ import type { GitStatus } from '../../src/shared/git'
 import { gitSyncChannels, type FetchOutcome, type SyncResult } from '../../src/shared/git-sync'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
+import { onWindows } from './mac-only'
 
 vi.mock('electron', () => ({ dialog: {} }))
 
@@ -501,7 +502,7 @@ describe('the quiet fetch', () => {
       expect(ran('hook')).toBe(true)
     })
 
-    it('the program that a local remote starts', async () => {
+    it.skipIf(onWindows)('the program that a local remote starts (not on Windows: a shebang script as program)', async () => {
       git('config', 'remote.origin.uploadpack', evil('uploadpack'))
       remoteCommit('b.txt', 'b: remote\n')
 
@@ -513,7 +514,7 @@ describe('the quiet fetch', () => {
       expect(ran('uploadpack')).toBe(true)
     })
 
-    it('the ssh command of the repository, and tells ssh never to ask', async () => {
+    it.skipIf(onWindows)('the ssh command of the repository, and tells ssh never to ask (not on Windows: a shebang script as ssh)', async () => {
       const log = join(sandbox.base, 'ssh.log')
       sandbox.env.GIT_SSH_COMMAND = script('fake-ssh', `echo "$@" >> '${log}'; exit 255`)
       git('remote', 'set-url', 'origin', 'ssh://git@example.invalid/repo.git')
@@ -529,7 +530,7 @@ describe('the quiet fetch', () => {
       expect(ran('ssh')).toBe(true)
     })
 
-    it('the credential helper of the repository, but not the ones of the user', async () => {
+    it.skipIf(onWindows)('the credential helper of the repository, but not the ones of the user (not on Windows: quoted POSIX paths in the git config)', async () => {
       const config = join(sandbox.base, 'user-gitconfig')
       writeFileSync(
         config,
@@ -568,7 +569,7 @@ describe('the quiet fetch', () => {
       expect(ran('repository-url')).toBe(true)
     })
 
-    it('what a submodule has in its configuration', async () => {
+    it.skipIf(onWindows)('what a submodule has in its configuration (not on Windows: a shebang script as program)', async () => {
       const library = sandbox.repository('library', { 'lib.txt': 'lib\n' })
       git('-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'lib')
       git('commit', '--quiet', '--message=add submodule')

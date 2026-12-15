@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileChangeType, type ForwarderOptions } from './scss'
 
 type Json = Record<string, unknown>
@@ -84,8 +84,9 @@ function fromEditorSettings(projectRoot: string, home: string): string | null {
     if (typeof value !== 'string' || !/[\\/]/.test(value) && !value.startsWith('~')) continue
     const expanded = value
       .replaceAll('${workspaceFolder}', projectRoot)
-      .replace(/^~(?=\/|$)/, home)
-    const path = isAbsolute(expanded) ? expanded : resolve(projectRoot, expanded)
+      .replace(/^~(?=[\\/]|$)/, home)
+    // `resolve` also settles the separators: on Windows a setting mixes "/" with "\".
+    const path = resolve(projectRoot, expanded)
     if (isFile(path)) return path
   }
   return null
@@ -93,9 +94,14 @@ function fromEditorSettings(projectRoot: string, home: string): string | null {
 
 /** The interpreter of the first folder of the project that is a virtual environment. */
 function fromEnvironmentFolder(projectRoot: string): string | null {
+  // An environment made on Windows has `Scripts/python.exe`, not `bin/python`.
+  const executables =
+    process.platform === 'win32'
+      ? [join('Scripts', 'python.exe'), join('bin', 'python'), join('bin', 'python3')]
+      : [join('bin', 'python'), join('bin', 'python3')]
   for (const folder of environmentFolders) {
-    for (const name of ['python', 'python3']) {
-      const path = join(projectRoot, folder, 'bin', name)
+    for (const executable of executables) {
+      const path = join(projectRoot, folder, executable)
       if (existsSync(path)) return path
     }
   }

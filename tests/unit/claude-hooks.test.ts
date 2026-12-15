@@ -24,14 +24,17 @@ import {
   buildHookSettings,
   subscribedHookEvents,
 } from '../../src/main/claude/status/hook-settings'
+import { onWindows } from './mac-only'
 
 let box: string
 let receiver: HookReceiver
 const opened: (HookReceiver | Server)[] = []
 
 beforeEach(() => {
-  // As awkward as a home folder can be: spaces, quotes and what a shell would expand.
-  box = join(mkdtempSync(join(tmpdir(), 'endurance-hooks-')), `it's "my" $HOME \`x\` folder`)
+  // As awkward as a home folder can be: spaces, quotes and what a shell would expand. Windows
+  // allows no double quote in a name.
+  const awkward = onWindows ? `it's my $HOME \`x\` folder` : `it's "my" $HOME \`x\` folder`
+  box = join(mkdtempSync(join(tmpdir(), 'endurance-hooks-')), awkward)
   mkdirSync(box)
   receiver = createHookReceiver()
   opened.push(receiver)
@@ -158,7 +161,8 @@ describe('the settings that claude is given', () => {
   })
 })
 
-describe('the hook command', () => {
+// The command is one for a POSIX shell; on Windows the hook starts curl.exe directly (IDE-120).
+describe.skipIf(onWindows)('the hook command (not on Windows: needs /bin/sh and its curl)', () => {
   it('posts what it gets, says nothing and succeeds, whatever the path looks like', async () => {
     const { url, payloads } = await endpoint()
     const payload = { hook_event_name: 'Stop', text: 'Grüße; $(false) `x` \'"' }
@@ -361,7 +365,7 @@ describe('the hooks of a session', () => {
     return { curl, url: /url = "(.*)"/.exec(readFileSync(curl, 'utf8'))?.[1] ?? '' }
   }
 
-  it('are two files that only the user can read, in folders of the same kind', async () => {
+  it.skipIf(onWindows)('are two files that only the user can read, in folders of the same kind (not on Windows: permission bits, /bin/sh)', async () => {
     const { folder, hooks } = service()
     const payloads: unknown[] = []
 

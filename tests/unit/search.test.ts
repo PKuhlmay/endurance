@@ -22,6 +22,7 @@ import { isCloseOf } from '../../src/renderer/src/modal'
 import { documentOf } from '../../src/renderer/src/editor/document'
 import { prepare, rankFiles } from '../../src/renderer/src/search/fuzzy'
 import type { Project } from '../../src/shared/projects'
+import { onWindows } from './mac-only'
 import {
   searchChannels,
   type ContentResult,
@@ -42,7 +43,7 @@ let box: Sandbox
 const disposers: (() => void)[] = []
 
 beforeEach(async () => {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-search-')))
+  const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-search-')))
   const root = join(base, 'project')
   mkdirSync(root)
   const registry = createProjectRegistry()
@@ -178,7 +179,7 @@ describe('the list of files for quick open', () => {
     expect(done(await searching(undefined, { files: 8 }).list()).truncated).toBeNull()
   })
 
-  it('says that not everything could be read', async () => {
+  it.skipIf(onWindows)('says that not everything could be read (not on Windows: chmod 0 does not lock a folder)', async () => {
     box.put('a')
     box.put('locked/b')
     const locked = join(box.project.root, 'locked')
@@ -347,7 +348,7 @@ describe('the content search', () => {
   })
 })
 
-describe('running ripgrep', () => {
+describe.skipIf(onWindows)('running ripgrep (not on Windows: a fake rg that is a shell script, and signals to its process)', () => {
   let log: string
 
   /** An `rg` that notes its process and arguments, prints `output` and then never ends. */

@@ -17,7 +17,7 @@ import {
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
@@ -36,11 +36,12 @@ import {
   type NewProjectResult,
   type StartApi,
 } from '../../src/shared/start'
+import { onWindows } from './mac-only'
 
 let base: string
 
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-clone-')))
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-clone-')))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -324,7 +325,10 @@ describe('cloning', () => {
     expect(outcome).toEqual({
       status: 'failed',
       message: 'Klonen fehlgeschlagen.',
-      detail: `fatal: repository '${missing}' does not exist`,
+      // git for Windows words it differently, and says more.
+      detail: onWindows
+        ? expect.stringContaining(missing)
+        : `fatal: repository '${missing}' does not exist`,
     })
     expect(readdirSync(parent)).toEqual([])
   })
@@ -337,7 +341,7 @@ describe('cloning', () => {
     expect(readdirSync(target)).toEqual([])
   })
 
-  it('does not show its temporary folder in a message', async () => {
+  it.skipIf(onWindows)('does not show its temporary folder in a message (not on Windows: a fake git that is a shell script)', async () => {
     const env = fakeGit(`echo "Cloning into '$last'..." >&2
 echo "error: cannot write $last/file" >&2
 exit 128`)
@@ -347,7 +351,7 @@ exit 128`)
     expect(outcome).toMatchObject({ detail: `error: cannot write ${target}/file` })
   })
 
-  it('keeps what appeared at the target while git was running', async () => {
+  it.skipIf(onWindows)('keeps what appeared at the target while git was running (not on Windows: a fake git that is a shell script)', async () => {
     const env = fakeGit(`mkdir "$FAKE/../clones/app"; echo keep > "$FAKE/../clones/app/mine.txt"
 echo cloned > "$last/readme.txt"`)
 
@@ -379,7 +383,7 @@ echo cloned > "$last/readme.txt"`)
     expect(readdirSync(parent)).toEqual([])
   })
 
-  it('gives git the address after "--", and an environment that cannot ask', async () => {
+  it.skipIf(onWindows)('gives git the address after "--", and an environment that cannot ask (not on Windows: a fake git that is a shell script)', async () => {
     const env: Record<string, string> = {
       ...fakeGit(`env > "$FAKE/env"; printf '%s\\n' "$@" > "$FAKE/args"; exit 1`),
       GIT_ASKPASS: '/usr/bin/true',
@@ -428,7 +432,7 @@ echo cloned > "$last/readme.txt"`)
     })
   })
 
-  describe('from a server that wants a password', () => {
+  describe.skipIf(onWindows)('from a server that wants a password (not on Windows: an askpass program that is a shell script)', () => {
     let server: Server
 
     beforeEach(async () => {
@@ -466,21 +470,23 @@ echo cloned > "$last/readme.txt"`)
     })
   })
 
-  it.each([
-    "Schwerwiegend: Authentifizierung fehlgeschlagen für 'https://example.com/app.git/'",
-    'git@example.com: Permission denied (publickey).',
-  ])('explains a failed login: "%s"', async (message) => {
-    const env = fakeGit(`cat "$FAKE/message" >&2; exit 128`)
-    file(join(env.FAKE ?? '', 'message'), `${message}\n`)
+  describe.skipIf(onWindows)('explains a failed login (not on Windows: a fake git that is a shell script)', () => {
+    it.each([
+      "Schwerwiegend: Authentifizierung fehlgeschlagen für 'https://example.com/app.git/'",
+      'git@example.com: Permission denied (publickey).',
+    ])('"%s"', async (message) => {
+      const env = fakeGit(`cat "$FAKE/message" >&2; exit 128`)
+      file(join(env.FAKE ?? '', 'message'), `${message}\n`)
 
-    expect(await clone('https://example.com/app.git', { env }).done).toEqual({
-      status: 'failed',
-      message: expect.stringContaining('Die Anmeldung ist nicht möglich'),
-      detail: message,
+      expect(await clone('https://example.com/app.git', { env }).done).toEqual({
+        status: 'failed',
+        message: expect.stringContaining('Die Anmeldung ist nicht möglich'),
+        detail: message,
+      })
     })
   })
 
-  it('explains an unknown SSH host', async () => {
+  it.skipIf(onWindows)('explains an unknown SSH host (not on Windows: a fake git that is a shell script)', async () => {
     const env = fakeGit(`echo "Host key verification failed." >&2
 echo "fatal: Could not read from remote repository." >&2
 exit 128`)
@@ -492,7 +498,7 @@ exit 128`)
     })
   })
 
-  it('stops git and its helpers on cancel, and removes what was cloned so far', async () => {
+  it.skipIf(onWindows)('stops git and its helpers on cancel, and removes what was cloned so far (not on Windows: a fake git that is a shell script, process groups)', async () => {
     const env = fakeGit(hangingClone)
     const job = clone('/some/repository', { env })
     const helper = await helperPid(env)
@@ -506,7 +512,7 @@ exit 128`)
     expect(readdirSync(parent)).toEqual([])
   })
 
-  it('kills a git that does not stop when asked to', async () => {
+  it.skipIf(onWindows)('kills a git that does not stop when asked to (not on Windows: a fake git that is a shell script, process groups)', async () => {
     const env = fakeGit(`trap '' TERM\n${hangingClone}`)
     const job = clone('/some/repository', { env, killAfterMs: 200 })
     const helper = await helperPid(env)
@@ -530,7 +536,7 @@ exit 128`)
     expect(readdirSync(parent)).toEqual([])
   })
 
-  it('cleans up at once when the app quits', async () => {
+  it.skipIf(onWindows)('cleans up at once when the app quits (not on Windows: a fake git that is a shell script, process groups)', async () => {
     const env = fakeGit(hangingClone)
     mkdirSync(target)
     const job = clone('/some/repository', { env })
@@ -554,7 +560,8 @@ describe('new project', () => {
 
     expect(outcome).toEqual({ status: 'created' })
     expect(readdirSync(target)).toEqual(['.git'])
-    expect(git(target, 'rev-parse', '--show-toplevel')).toBe(target)
+    // git prints "C:/..." on Windows.
+    expect(normalize(git(target, 'rev-parse', '--show-toplevel'))).toBe(target)
   })
 
   it('may use a folder that is there and empty', async () => {
@@ -600,23 +607,25 @@ describe('new project', () => {
     expect(existsSync(join(base, 'no'))).toBe(false)
   })
 
-  it.each([
-    ['its own folder', false],
-    ['only what git made in a folder that was there', true],
-  ])('removes %s when git fails', async (_case, exists) => {
-    const env = fakeGit(`mkdir "$last/.git"; echo "fatal: no space" >&2; exit 128`)
-    const target = join(base, 'new-app')
-    if (exists) mkdirSync(target)
+  describe.skipIf(onWindows)('when git fails (not on Windows: a fake git that is a shell script)', () => {
+    it.each([
+      ['its own folder', false],
+      ['only what git made in a folder that was there', true],
+    ])('removes %s', async (_case, exists) => {
+      const env = fakeGit(`mkdir "$last/.git"; echo "fatal: no space" >&2; exit 128`)
+      const target = join(base, 'new-app')
+      if (exists) mkdirSync(target)
 
-    const outcome = await createRepository(target, env)
+      const outcome = await createRepository(target, env)
 
-    expect(outcome).toEqual({
-      status: 'failed',
-      message: 'git init ist fehlgeschlagen.',
-      detail: 'fatal: no space',
+      expect(outcome).toEqual({
+        status: 'failed',
+        message: 'git init ist fehlgeschlagen.',
+        detail: 'fatal: no space',
+      })
+      expect(existsSync(target)).toBe(exists)
+      if (exists) expect(readdirSync(target)).toEqual([])
     })
-    expect(existsSync(target)).toBe(exists)
-    if (exists) expect(readdirSync(target)).toEqual([])
   })
 
   it('says so when there is no git', async () => {
@@ -698,7 +707,7 @@ describe('start domain: clone and new project', () => {
   })
 
   it('shows the chosen folder, and nothing when the dialog is cancelled', async () => {
-    expect(await choose()).toBe('~/clones')
+    expect(await choose()).toBe(join('~', 'clones'))
 
     chooseCloneParent.mockResolvedValue(null)
 
@@ -713,7 +722,8 @@ describe('start domain: clone and new project', () => {
     const root = join(parent, 'app')
     expect(result).toMatchObject({ status: 'opened', project: { root, name: 'app' } })
     expect(projects.list().map((project) => project.root)).toEqual([root])
-    expect(readFileSync(recentFile(), 'utf8')).toContain(root)
+    // The file is JSON, where a backslash is written twice.
+    expect(readFileSync(recentFile(), 'utf8')).toContain(JSON.stringify(root).slice(1, -1))
   })
 
   it('sends the progress to the UI', async () => {
@@ -767,7 +777,7 @@ describe('start domain: clone and new project', () => {
     expect(projects.list()).toEqual([])
   })
 
-  it('runs one clone at a time, until it is cancelled', async () => {
+  it.skipIf(onWindows)('runs one clone at a time, until it is cancelled (not on Windows: a fake git that is a shell script, process groups)', async () => {
     env = fakeGit(hangingClone)
     await choose()
     const first = clone('/some/repository')
@@ -803,7 +813,7 @@ describe('start domain: clone and new project', () => {
     expect(readdirSync(parent)).toEqual([])
   })
 
-  it('stops a running clone and cleans up when it is disposed of', async () => {
+  it.skipIf(onWindows)('stops a running clone and cleans up when it is disposed of (not on Windows: a fake git that is a shell script, process groups)', async () => {
     env = fakeGit(hangingClone)
     await choose()
     const result = clone('/some/repository')
@@ -822,7 +832,7 @@ describe('start domain: clone and new project', () => {
     const root = join(base, 'new-app')
     expect(result).toMatchObject({ status: 'opened', project: { root, name: 'new-app' } })
     expect(readdirSync(root)).toEqual(['.git'])
-    expect(readFileSync(recentFile(), 'utf8')).toContain(root)
+    expect(readFileSync(recentFile(), 'utf8')).toContain(JSON.stringify(root).slice(1, -1))
   })
 
   it('creates nothing when the dialog is cancelled', async () => {

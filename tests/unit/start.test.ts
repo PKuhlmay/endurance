@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
 import { createProjectRegistry, type ProjectRegistry } from '../../src/main/projects/registry'
@@ -30,7 +30,7 @@ import { startChannels, type RecentProject, type StartApi } from '../../src/shar
 let base: string
 
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-start-')))
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-start-')))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -72,44 +72,47 @@ describe('recent projects file', () => {
       .entries()
       .map((entry) => entry.root)
 
+  /** "/p/<name>", which on Windows gets the drive that makes it an absolute path. */
+  const p = (name: string): string => resolve('/p', name)
+
   it('is empty without a file', () => {
     const recent = createRecentProjects(file())
 
     expect(recent.entries()).toEqual([])
-    recent.add('/p/weather', 1000)
-    expect(recent.entries()).toEqual([{ root: '/p/weather', openedAt: 1000 }])
+    recent.add(p('weather'), 1000)
+    expect(recent.entries()).toEqual([{ root: p('weather'), openedAt: 1000 }])
   })
 
   it('keeps the list across runs, the latest first and each folder once', () => {
     const recent = createRecentProjects(file())
-    recent.add('/p/weather', 1000)
-    recent.add('/p/cash', 2000)
-    recent.add('/p/weather', 3000)
+    recent.add(p('weather'), 1000)
+    recent.add(p('cash'), 2000)
+    recent.add(p('weather'), 3000)
 
     expect(createRecentProjects(file()).entries()).toEqual([
-      { root: '/p/weather', openedAt: 3000 },
-      { root: '/p/cash', openedAt: 2000 },
+      { root: p('weather'), openedAt: 3000 },
+      { root: p('cash'), openedAt: 2000 },
     ])
   })
 
   it('forgets a removed folder, also in the next run', () => {
     const recent = createRecentProjects(file())
-    recent.add('/p/weather', 1000)
-    recent.add('/p/cash', 2000)
+    recent.add(p('weather'), 1000)
+    recent.add(p('cash'), 2000)
 
-    recent.remove('/p/cash')
-    recent.remove('/p/unknown')
+    recent.remove(p('cash'))
+    recent.remove(p('unknown'))
 
-    expect(roots()).toEqual(['/p/weather'])
+    expect(roots()).toEqual([p('weather')])
   })
 
   it(`keeps at most ${maxRecentProjects} projects`, () => {
     const recent = createRecentProjects(file())
-    for (let index = 0; index <= maxRecentProjects; index++) recent.add(`/p/${index}`, index)
+    for (let index = 0; index <= maxRecentProjects; index++) recent.add(p(`${index}`), index)
 
     expect(roots()).toHaveLength(maxRecentProjects)
-    expect(roots()[0]).toBe(`/p/${maxRecentProjects}`)
-    expect(roots()).not.toContain('/p/0')
+    expect(roots()[0]).toBe(p(`${maxRecentProjects}`))
+    expect(roots()).not.toContain(p('0'))
   })
 
   it.each([
@@ -124,8 +127,8 @@ describe('recent projects file', () => {
     const recent = createRecentProjects(file())
 
     expect(recent.entries()).toEqual([])
-    recent.add('/p/cash', 1000)
-    expect(roots()).toEqual(['/p/cash'])
+    recent.add(p('cash'), 1000)
+    expect(roots()).toEqual([p('cash')])
   })
 
   it('skips entries that are not usable and keeps the rest', () => {
@@ -138,29 +141,30 @@ describe('recent projects file', () => {
       { root: '/p/trailing/', openedAt: 1 },
       { root: '/p/no-time' },
       { root: '/p/bad-time', openedAt: 'yesterday' },
-      { root: '/p/weather', openedAt: 2000, extra: true },
-      { root: '/p/cash', openedAt: 3000 },
-      { root: '/p/weather', openedAt: 1000 },
+      { root: p('weather'), openedAt: 2000, extra: true },
+      { root: p('cash'), openedAt: 3000 },
+      { root: p('weather'), openedAt: 1000 },
     ]
     writeFileSync(file(), JSON.stringify({ version: 1, projects }))
 
     expect(createRecentProjects(file()).entries()).toEqual([
-      { root: '/p/cash', openedAt: 3000 },
-      { root: '/p/weather', openedAt: 2000 },
+      { root: p('cash'), openedAt: 3000 },
+      { root: p('weather'), openedAt: 2000 },
     ])
   })
 
   it('replaces the file as a whole instead of writing into it', () => {
     const recent = createRecentProjects(file())
-    recent.add('/p/weather', 1000)
+    recent.add(p('weather'), 1000)
     const before = readFileSync(file(), 'utf8')
     // A second name for the same file: writing in place would change it too.
     const witness = join(base, 'witness.json')
     linkSync(file(), witness)
 
-    recent.add('/p/cash', 2000)
+    recent.add(p('cash'), 2000)
 
-    expect(readFileSync(file(), 'utf8')).toContain('/p/cash')
+    // The file is JSON, where a backslash is written twice.
+    expect(readFileSync(file(), 'utf8')).toContain(JSON.stringify(p('cash')).slice(1, -1))
     expect(readFileSync(witness, 'utf8')).toBe(before)
     expect(readdirSync(join(base, 'data'))).toEqual(['recent-projects.json'])
   })
@@ -170,9 +174,9 @@ describe('recent projects file', () => {
     mkdirSync(file(), { recursive: true })
     const recent = createRecentProjects(file())
 
-    recent.add('/p/weather', 1000)
+    recent.add(p('weather'), 1000)
 
-    expect(recent.entries()).toEqual([{ root: '/p/weather', openedAt: 1000 }])
+    expect(recent.entries()).toEqual([{ root: p('weather'), openedAt: 1000 }])
     expect(console.error).toHaveBeenCalled()
     expect(readdirSync(join(base, 'data'))).toEqual(['recent-projects.json'])
   })
@@ -290,7 +294,7 @@ describe('start domain in the main process', () => {
 
     expect(await list()).toEqual([
       { root: outside, name: 'cash', displayPath: outside, openedAt: 2, exists: true },
-      { root: weather, name: 'weather', displayPath: '~/dev/weather', openedAt: 1, exists: true },
+      { root: weather, name: 'weather', displayPath: join('~', 'dev', 'weather'), openedAt: 1, exists: true },
     ])
   })
 

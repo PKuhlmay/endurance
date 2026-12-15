@@ -9,6 +9,7 @@ import {
 import { createOutputPipe, type FlowLimits } from '../../src/main/terminal/output'
 import { shellProgram, terminalEnvironment } from '../../src/main/terminal/programs'
 import { closeQuestion, proceedResponse } from '../../src/main/terminal/questions'
+import { onWindows } from './mac-only'
 
 const row = (pid: number, over: Partial<ProcessRow> = {}): ProcessRow => ({
   pid,
@@ -112,7 +113,7 @@ describe('the process list', () => {
     expect(foregroundJob([], 100)).toBeNull()
   })
 
-  it('reads the processes of this Mac', () => {
+  it.skipIf(onWindows)('reads the processes of this Mac (not on Windows: it runs /bin/ps)', () => {
     const own = systemProcesses.list().find(({ pid }) => pid === process.pid)
 
     expect(own?.ppid).toBe(process.ppid)

@@ -9,6 +9,7 @@ import { runGitCommand, type GitRunResult } from '../../src/main/git/run'
 import { gitChannels } from '../../src/shared/git'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
+import { onWindows } from './mac-only'
 
 let sandbox: Sandbox
 let app: GitApp
@@ -78,7 +79,7 @@ describe('running git', () => {
     expect(failed.stderr).toContain('fatal')
   })
 
-  it('gives git no input, and a process group without a terminal', async () => {
+  it.skipIf(onWindows)('gives git no input, and a process group without a terminal (not on Windows: no process groups, ps or /dev/tty)', async () => {
     const script = 'alias.x=!cat; ps -o pgid= -p $$; (: < /dev/tty) 2>/dev/null || echo no-tty'
     const groupOf = (pid: number): string =>
       execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }).trim()
@@ -97,7 +98,7 @@ describe('running git', () => {
     expect(result).toMatchObject({ code: null, failure: 'too-large', stdout: '' })
   })
 
-  it('ends git and what it started when cancelled', async () => {
+  it.skipIf(onWindows)('ends git and what it started when cancelled (not on Windows: needs a signal to a process group)', async () => {
     const abort = new AbortController()
     const slow = sleeper('cancelled')
     const result = run(slow.args, { signal: abort.signal })
@@ -109,7 +110,7 @@ describe('running git', () => {
     await expect.poll(() => isAlive(pid)).toBe(false)
   })
 
-  it('kills what ignores the request to end', async () => {
+  it.skipIf(onWindows)('kills what ignores the request to end (not on Windows: needs a signal to a process group)', async () => {
     const slow = sleeper('stubborn', "trap '' TERM; ")
     const result = run(slow.args, { timeoutMs: 1000, killAfterMs: 200 })
     const pid = await slow.pid()
@@ -290,7 +291,14 @@ describe('operations that change a repository', () => {
       return (await operation.git(['-c', script, 'x'], { input: 'in\n' })).stdout
     })
 
-    expect(outcome).toEqual({ status: 'done', value: `${root}\nin\n0,true,unset\n` })
+    // On Windows the shell of git prints "/c/Users/..", the folder of the repository spelled as MSYS does.
+    const [folder = '', ...rest] = (outcome.status === 'done' ? String(outcome.value) : '').split('\n')
+    const native = onWindows
+      ? folder.replace(/^\/([a-z])\//, (_, drive: string) => `${drive.toUpperCase()}:/`).replaceAll('/', '\\')
+      : folder
+    expect(outcome.status).toBe('done')
+    expect(native).toBe(root)
+    expect(rest).toEqual(['in', '0,true,unset', ''])
   })
 
   it('cancels what runs and what waits when the project closes', async () => {

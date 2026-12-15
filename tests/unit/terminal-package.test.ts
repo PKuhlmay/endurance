@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { copyNodePty, makeSpawnHelperExecutable } from '../../scripts/node-pty.mts'
-import { onMac } from './mac-only'
+import { onMac, onWindows } from './mac-only'
 
 let box: string
 beforeEach(() => {
@@ -36,7 +36,7 @@ const filesIn = (folder: string): string[] =>
     : []
 
 describe('node-pty', () => {
-  it('gets an executable spawn-helper, which its published files lack', () => {
+  it.skipIf(onWindows)('gets an executable spawn-helper, which its published files lack (not on Windows: no permission bits)', () => {
     write(box, 'prebuilds/darwin-arm64/spawn-helper')
     write(box, 'prebuilds/darwin-x64/spawn-helper')
 
@@ -46,7 +46,7 @@ describe('node-pty', () => {
     expect(mode(join(box, 'prebuilds/darwin-x64/spawn-helper'))).toBe(0o755)
   })
 
-  it('has an executable spawn-helper in this checkout, after pnpm install', () => {
+  it.skipIf(onWindows)('has an executable spawn-helper in this checkout, after pnpm install (not on Windows: no spawn-helper, no permission bits)', () => {
     const helper = resolve(
       __dirname,
       '../../node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper',

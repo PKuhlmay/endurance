@@ -1,8 +1,8 @@
 // The main-process side of the Claude sessions. No claude runs here: the terminal host is a fake
 // that records what it was asked to start.
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findClaude } from '../../src/main/claude/program'
 import type { HookService } from '../../src/main/claude/status/hook-service'
@@ -20,6 +20,8 @@ import {
 } from '../../src/shared/claude'
 import { programStatusLimit, type ClaudeStatusChange } from '../../src/shared/claude-status'
 import type { Project } from '../../src/shared/projects'
+import { claudeFile, pathOf, writeFakeClaude } from './fake-claude'
+import { onWindows } from './mac-only'
 
 const first = '11111111-1111-4111-8111-111111111111'
 const second = '22222222-2222-4222-8222-222222222222'
@@ -69,22 +71,18 @@ const environmentWith = (PATH: string): UserEnvironment => ({
 
 /** A file called `claude` in a folder of its own below the box. */
 function install(folder: string, mode = 0o755): string {
-  const bin = join(box, folder)
-  mkdirSync(bin, { recursive: true })
-  const file = join(bin, 'claude')
-  writeFileSync(file, '#!/bin/sh\n')
-  chmodSync(file, mode)
-  return file
+  return writeFakeClaude(join(box, folder), mode)
 }
 
 beforeEach(async () => {
-  box = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-claude-')))
+  // `.native` also expands the short names of Windows (RUNNER~1), as the registry does.
+  box = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-claude-')))
   registry = createProjectRegistry()
   for (const name of ['weather', 'cash']) mkdirSync(join(box, name))
   weather = await registry.open(join(box, 'weather'))
   cash = await registry.open(join(box, 'cash'))
   install('bin')
-  userPath = `${join(box, 'bin')}:/usr/bin`
+  userPath = pathOf(join(box, 'bin'), join(box, 'usr-bin'))
   refreshedPath = userPath
   refreshes = 0
   started = []
@@ -210,13 +208,14 @@ describe('what the page can ask for', () => {
 
 describe('finding claude', () => {
   it('takes the first folder of PATH that has it as a program', async () => {
-    mkdirSync(join(box, 'folder', 'claude'), { recursive: true })
-    install('plain', 0o644)
+    mkdirSync(join(box, 'folder', claudeFile), { recursive: true })
+    // Windows has no permission bit that makes a file no program.
+    if (!onWindows) install('plain', 0o644)
     const found = install('good')
     install('later')
     const path = ['missing', 'folder', 'plain', 'good', 'later'].map((each) => join(box, each))
 
-    await expect(findClaude(path.join(':'))).resolves.toBe(found)
+    await expect(findClaude(pathOf(...path))).resolves.toBe(found)
   })
 
   it('never looks in a folder that depends on where one is', async () => {
@@ -224,9 +223,9 @@ describe('finding claude', () => {
     const before = process.cwd()
     process.chdir(box)
     try {
-      await expect(findClaude('relative:.:')).resolves.toBeNull()
+      await expect(findClaude(`relative${delimiter}.${delimiter}`)).resolves.toBeNull()
       process.chdir(join(box, 'relative'))
-      await expect(findClaude('.::')).resolves.toBeNull()
+      await expect(findClaude(`.${delimiter}${delimiter}`)).resolves.toBeNull()
       await expect(findClaude(join(box, 'relative'))).resolves.not.toBeNull()
     } finally {
       process.chdir(before)
@@ -299,7 +298,7 @@ describe('starting a session', () => {
     expect(started[0]?.request).toEqual({ projectId: weather.id, id: first, size })
     const program = started[0]?.program
     expect(program).toMatchObject({
-      file: join(box, 'bin', 'claude'),
+      file: join(box, 'bin', claudeFile),
       args: ['--session-id', session.id, '--settings', '/hooks/0.json'],
       cwd: weather.root,
     })

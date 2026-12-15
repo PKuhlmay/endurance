@@ -43,6 +43,7 @@ import { useProjectsStore } from '../../src/renderer/src/stores/projects'
 import { maxOpenBytes, type EditorApi, type FileText, type WatchedFile } from '../../src/shared/editor'
 import type { FileResult } from '../../src/shared/files'
 import type { Project } from '../../src/shared/projects'
+import { onWindows } from './mac-only'
 
 const electron = vi.hoisted(() => ({ showMessageBoxSync: vi.fn() }))
 vi.mock('electron', () => ({ dialog: { showMessageBoxSync: electron.showMessageBoxSync } }))
@@ -250,7 +251,7 @@ interface Sandbox {
 }
 
 async function createSandbox(): Promise<Sandbox> {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-editor-')))
+  const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-editor-')))
   const root = join(base, 'project')
   const outside = join(base, 'outside')
   mkdirSync(root)
@@ -315,11 +316,12 @@ describe('files on disk', () => {
     box.put('large', Buffer.alloc(maxOpenBytes + 1, 'a'))
     box.put('just-fits', Buffer.alloc(maxOpenBytes, 'a'))
     mkdirSync(box.path('folder'))
-    // Opening a pipe for reading would normally wait for a writer, forever.
-    execFileSync('/usr/bin/mkfifo', [box.path('pipe')])
+    // Opening a pipe for reading would normally wait for a writer, forever. Windows has no pipes
+    // in the file system.
+    if (!onWindows) execFileSync('/usr/bin/mkfifo', [box.path('pipe')])
 
     const reasons: Record<string, unknown> = {}
-    for (const name of ['binary', 'latin1', 'large', 'folder', 'pipe']) {
+    for (const name of ['binary', 'latin1', 'large', 'folder', ...(onWindows ? [] : ['pipe'])]) {
       const file = await read(name)
       reasons[name] = file.kind === 'refused' ? file.reason : file.kind
     }
@@ -329,7 +331,7 @@ describe('files on disk', () => {
       latin1: 'not-utf8',
       large: 'too-large',
       folder: 'not-a-file',
-      pipe: 'not-a-file',
+      ...(onWindows ? {} : { pipe: 'not-a-file' }),
     })
     expect((await read('just-fits')).kind).toBe('text')
     expect((await read('nothing-here')).kind).toBe('missing')
@@ -361,7 +363,8 @@ describe('files on disk', () => {
     )
 
     expect(box.read('run.sh')).toEqual(bytes('\uFEFFecho 1\r\necho 2\r\n'))
-    expect(statSync(box.path('run.sh')).mode & 0o7777).toBe(0o754)
+    // Windows has no permission bits.
+    if (!onWindows) expect(statSync(box.path('run.sh')).mode & 0o7777).toBe(0o754)
     expect(result).toEqual({ kind: 'saved', version: await versionOf('run.sh') })
     expect(box.entries()).toEqual(['run.sh'])
   })
@@ -383,7 +386,7 @@ describe('files on disk', () => {
 
     expect(result.kind).toBe('saved')
     expect(lstatSync(box.path('link.ts')).isSymbolicLink()).toBe(true)
-    expect(readlinkSync(box.path('link.ts'))).toBe('real/target.ts')
+    expect(readlinkSync(box.path('link.ts')).replaceAll('\\', '/')).toBe('real/target.ts')
     expect(box.read('real/target.ts').toString()).toBe('new')
   })
 
@@ -444,7 +447,7 @@ describe('files on disk', () => {
     expect(box.read('a').toString()).toBe('keep')
   })
 
-  it('reports a save that the file system rejects, and keeps the old file', async () => {
+  it.skipIf(onWindows)('reports a save that the file system rejects, and keeps the old file (not on Windows: chmod does not lock a folder)', async () => {
     box.put('sub/a', 'keep')
     const expected = await versionOf('sub/a')
     chmodSync(box.path('sub'), 0o555)
@@ -459,7 +462,7 @@ describe('files on disk', () => {
     }
   })
 
-  it('never replaces a folder or a file it cannot read', async () => {
+  it.skipIf(onWindows)('never replaces a folder or a file it cannot read (not on Windows: chmod 000 does not hide a file)', async () => {
     mkdirSync(box.path('folder'))
     box.put('locked', 'keep')
     chmodSync(box.path('locked'), 0o000)
@@ -1464,13 +1467,16 @@ describe('editor store with files', () => {
       return store().followRename(id(), box.path(from), to, act)
     }
     const tabs = (): string[] =>
-      (store().stateOf(id())?.openPaths ?? []).map((path) => path.slice(box.path('').length + 1))
+      (store().stateOf(id())?.openPaths ?? []).map((path) =>
+        path.slice(box.path('').length + 1).replaceAll('\\', '/'),
+      )
     const buffered = (name: string): FileBuffer => {
       const found = store().bufferOf(id(), box.path(name))
       if (!found) throw new Error(`no buffer for ${name}`)
       return found
     }
-    const watchedNames = (): string[] => watched.map(({ path }) => path.slice(box.path('').length + 1))
+    const watchedNames = (): string[] =>
+      watched.map(({ path }) => path.slice(box.path('').length + 1).replaceAll('\\', '/'))
     const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
 
     it('moves the tab with unsaved text, cursor and history, and saves to the new path', async () => {

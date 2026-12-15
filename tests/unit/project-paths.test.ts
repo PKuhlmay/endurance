@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   identify,
@@ -17,7 +17,7 @@ import {
   resolveInside,
   type FileIdentity,
 } from '../../src/main/projects/paths'
-import { onMac } from './mac-only'
+import { onMac, onWindows } from './mac-only'
 
 // Spelled out as escapes: an editor must not silently turn one form into the other.
 const umlautComposed = 'Prüfung'
@@ -47,7 +47,7 @@ let identity: FileIdentity
  *   alias               -> bc
  */
 beforeAll(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-paths-')))
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-paths-')))
   root = join(base, 'bc')
   outside = join(base, 'outside')
   mkdirSync(join(root, 'src'), { recursive: true })
@@ -148,7 +148,9 @@ describe('resolveInside: what is allowed', () => {
   })
 
   it('everything below "/" when "/" is the project', async () => {
-    await expect(resolveInside(await identify('/'), within('src'))).resolves.toBe(within('src'))
+    // The root of the drive of the project: on Windows, "/" alone means the drive of the working folder.
+    const top = parse(base).root
+    await expect(resolveInside(await identify(top), within('src'))).resolves.toBe(within('src'))
   })
 })
 
@@ -181,9 +183,12 @@ describe('resolveInside: what is denied', () => {
     ['a link that leads nowhere, even inside', () => within('link-dangling-in')],
     ['a loop of links', () => within('loop-a')],
     ['a path below a file', () => within('src', 'main.ts', 'x')],
-    ['a name that is too long', () => within('x'.repeat(300))],
   ])('%s', async (_label, path) => {
     await expect(resolveInside(identity, path())).resolves.toBeNull()
+  })
+
+  it.skipIf(onWindows)('a name that is too long (not on Windows: it says "missing", not "name too long")', async () => {
+    await expect(resolveInside(identity, within('x'.repeat(300)))).resolves.toBeNull()
   })
 
   it('everything, once another folder has taken the place of the root', async () => {

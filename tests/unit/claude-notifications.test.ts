@@ -1,7 +1,7 @@
 // The macOS notification of a session that waits where the user does not see it. No notification
 // is shown here: notifications, window and bridge are fakes.
 import type { BrowserWindow } from 'electron'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
@@ -27,6 +27,7 @@ import {
   type ClaudeSessionLocation,
   type CreatedClaudeSession,
 } from '../../src/shared/claude'
+import { writeFakeClaude } from './fake-claude'
 
 // xterm.js needs a real page. The end-to-end tests cover the real display.
 vi.mock('../../src/renderer/src/terminal/xterm-display', () => ({
@@ -512,7 +513,7 @@ describe('the name of a session', () => {
     )
     // No claude is needed to set up a record: the PATH has a program of that name.
     const bin = mkdtempSync(join(tmpdir(), 'endurance-notify-'))
-    writeFileSync(join(bin, 'claude'), '', { mode: 0o755 })
+    writeFakeClaude(bin)
     path = bin
     try {
       const created = (await run.get(claudeChannels.create)?.('weather-id')) as CreatedClaudeSession

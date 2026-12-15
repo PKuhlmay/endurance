@@ -6,6 +6,7 @@ import { isInNodeModules, pathOfUri } from '../../src/renderer/src/editor/lsp/pa
 import { planRename } from '../../src/renderer/src/editor/lsp/rename-plan'
 import type { Range, TextEdit } from '../../src/renderer/src/editor/lsp/types'
 import { fileUri } from '../../src/renderer/src/editor/language'
+import { onWindows } from './mac-only'
 
 const root = '/p/my app @1/ü+[x]'
 const range = (line: number, from: number, to: number): Range => ({
@@ -23,8 +24,10 @@ describe('paths of URIs', () => {
     const path = '/p/my app @1/ü+[x]/src/a b#c?d%e.ts'
 
     expect(pathOfUri(fileUri(path))).toBe(path)
-    // Node leaves `@`, `+` and brackets as they are; vtsls and our own spelling do not.
-    expect(pathOfUri(pathToFileURL(path).href)).toBe(path)
+    // Node leaves `@`, `+` and brackets as they are; vtsls and our own spelling do not. On
+    // Windows Node needs a drive, or it adds the one of the working directory.
+    const nodePath = onWindows ? 'C:\\p\\my app @1\\ü+[x]\\src\\a b#c?d%e.ts' : path
+    expect(pathOfUri(pathToFileURL(nodePath).href)).toBe(nodePath)
     expect(pathOfUri('file:///p/my%20app%20@1/%C3%BC%2B%5Bx%5D/src/a%20b%23c%3Fd%25e.ts')).toBe(path)
   })
 

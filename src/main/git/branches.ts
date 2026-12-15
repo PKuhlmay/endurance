@@ -4,6 +4,7 @@
  * forces, discards or stashes. The repository's hooks run, as they do in a terminal.
  */
 import { gitBranchesChannels } from '../../shared/git-branches'
+import { nativePath } from '../../shared/paths'
 import type {
   BranchChangeResult,
   BranchListing,
@@ -113,7 +114,8 @@ async function readListing(repository: Repository): Promise<BranchListing> {
       local.push({
         name,
         current: isCurrent,
-        elsewhere: worktree !== '' && !isCurrent ? worktree : null,
+        // git prints the folder with "/" on Windows.
+        elsewhere: worktree !== '' && !isCurrent ? nativePath(worktree) : null,
       })
     } else if (ref.startsWith(remotePrefix) && symref === '') {
       const rest = ref.slice(remotePrefix.length)

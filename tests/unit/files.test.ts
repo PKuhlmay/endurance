@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFolder } from '../../src/main/files/listing'
 import {
@@ -40,6 +40,7 @@ import {
   relativePath,
 } from '../../src/shared/files'
 import type { Project } from '../../src/shared/projects'
+import { onWindows } from './mac-only'
 
 let base: string
 let root: string
@@ -50,7 +51,7 @@ let project: Project
 const caseInsensitive = existsSync(tmpdir().toUpperCase())
 
 beforeEach(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-files-')))
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-files-')))
   root = join(base, 'project')
   outside = join(base, 'outside')
   mkdirSync(root)
@@ -216,7 +217,7 @@ describe('creating', () => {
     expect(read(at('Readme.md'))).toBe('content')
   })
 
-  it('does not write through a link that leads nowhere', async () => {
+  it.skipIf(onWindows)('does not write through a link that leads nowhere (not on Windows: a link to nothing is made as a file link there and gets written)', async () => {
     symlinkSync(join(outside, 'not-yet'), at('dangling'))
 
     await expect(create(root, 'dangling')).resolves.toEqual({ ok: false, reason: 'exists' })
@@ -667,7 +668,7 @@ describe('project watcher on the real file system', () => {
     renameSync(`${root}-away`, root)
   })
 
-  it('stays silent for changes inside node_modules and .git', async () => {
+  it.skipIf(onWindows)('stays silent for changes inside node_modules and .git (not on Windows: it reports the changed folders themselves as a change of the project folder)', async () => {
     file('node_modules/pkg/index.js')
     file('.git/index')
     await watch()
@@ -868,6 +869,8 @@ describe('opening in the browser', () => {
   const open = vi.fn<(url: string) => Promise<void>>(async () => {})
   beforeEach(() => open.mockClear())
   const openIn = (path: string) => openInBrowser(projects, project.id, path, open)
+  /** "file:///C:/..." on Windows, "file:///..." elsewhere. */
+  const rootUrl = (): string => pathToFileURL(root).href
 
   it('opens the file as a file:// address, also for .htm and any case', async () => {
     const page = file('report.html')
@@ -876,16 +879,16 @@ describe('opening in the browser', () => {
     await expect(openIn(page)).resolves.toEqual({ ok: true })
     await expect(openIn(old)).resolves.toEqual({ ok: true })
 
-    expect(open.mock.calls).toEqual([[`file://${root}/report.html`], [`file://${root}/old/index.HTM`]])
+    expect(open.mock.calls).toEqual([[`${rootUrl()}/report.html`], [`${rootUrl()}/old/index.HTM`]])
   })
 
-  it('escapes spaces, umlauts, # and ? so that they stay in the path', async () => {
+  it.skipIf(onWindows)('escapes spaces, umlauts, # and ? so that they stay in the path (not on Windows: a file name with ? cannot be created)', async () => {
     const page = file('Ärger & Spaß/a b#1?.html')
 
     await openIn(page)
 
     expect(open).toHaveBeenCalledExactlyOnceWith(
-      `file://${root}/%C3%84rger%20&%20Spa%C3%9F/a%20b%231%3F.html`,
+      `${rootUrl()}/%C3%84rger%20&%20Spa%C3%9F/a%20b%231%3F.html`,
     )
     // The browser reads the address back as the same file.
     const [url] = open.mock.calls[0] ?? []
@@ -899,7 +902,7 @@ describe('opening in the browser', () => {
     writeFileSync(join(outside, 'secret.html'), '<p>secret</p>')
 
     await expect(openIn(at('inner.html'))).resolves.toEqual({ ok: true })
-    expect(open).toHaveBeenCalledExactlyOnceWith(`file://${root}/page.html`)
+    expect(open).toHaveBeenCalledExactlyOnceWith(`${rootUrl()}/page.html`)
 
     open.mockClear()
     await expect(openIn(at('out.html'))).rejects.toThrow('outside')

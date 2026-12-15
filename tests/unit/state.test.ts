@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcRegistrar } from '../../src/main/ipc/handle'
 import { createProjectRegistry } from '../../src/main/projects/registry'
@@ -35,11 +35,12 @@ import {
 } from '../../src/main/state/window'
 import type { Project } from '../../src/shared/projects'
 import { stateChannels, stateLimits, type ProjectSession } from '../../src/shared/state'
+import { onWindows } from './mac-only'
 
 let base: string
 
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-state-')))
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-state-')))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -68,16 +69,19 @@ function put(content: string): void {
   writeFileSync(stateFile(), content)
 }
 
+/** "/p/<name>", which on Windows gets the drive that makes it an absolute path. */
+const p = (name: string): string => resolve('/p', name)
+
 const full: SavedState = {
   restoreOnStart: false,
   window: { x: 40, y: 60, width: 1100, height: 700, maximized: true, fullScreen: false },
   panes: { left: 300, right: 400, bottom: 200 },
   bottomShown: { terminal: true, gitLog: false },
-  activeProject: '/p/cash',
+  activeProject: p('cash'),
   projects: [
-    { root: '/p/weather', files: [], activeFile: null },
+    { root: p('weather'), files: [], activeFile: null },
     {
-      root: '/p/cash',
+      root: p('cash'),
       files: [
         { path: 'src/a.ts', cursor: { line: 3, column: 5 }, scroll: { line: 2, offset: 7.5 } },
         { path: 'b.ts', cursor: null, scroll: null },
@@ -182,7 +186,7 @@ describe('state file', () => {
     ])
   })
 
-  it('moves a file aside that it may not even read', () => {
+  it.skipIf(onWindows)('moves a file aside that it may not even read (not on Windows: chmod 000 does not hide a file)', () => {
     put('secret')
     chmodSync(stateFile(), 0o000)
 
@@ -196,7 +200,7 @@ describe('state file', () => {
     expect(readFileSync(copy, 'utf8')).toBe('secret')
   })
 
-  it('writes nothing in this run if it cannot keep a copy', () => {
+  it.skipIf(onWindows)('writes nothing in this run if it cannot keep a copy (not on Windows: chmod does not lock a folder)', () => {
     put('broken')
     chmodSync(dataFolder(), 0o500)
     try {
@@ -227,7 +231,7 @@ describe('state file', () => {
         { root: 'relative', files: [] },
         { root: '/p/../etc', files: [] },
         {
-          root: '/p/weather',
+          root: p('weather'),
           files: [
             good,
             'text',
@@ -243,8 +247,8 @@ describe('state file', () => {
           ],
           activeFile: '../outside.ts',
         },
-        { root: '/p/weather', files: [] },
-        { root: '/p/cash', files: 'none' },
+        { root: p('weather'), files: [] },
+        { root: p('cash'), files: 'none' },
       ],
     })
     put(content)
@@ -255,11 +259,11 @@ describe('state file', () => {
       ...emptyState(),
       projects: [
         {
-          root: '/p/weather',
+          root: p('weather'),
           files: [good, { path: 'b.ts', cursor: null, scroll: null }],
           activeFile: null,
         },
-        { root: '/p/cash', files: [], activeFile: null },
+        { root: p('cash'), files: [], activeFile: null },
       ],
     })
     const copy = join(dataFolder(), 'state.partly-invalid-2026-12-01T10-20-30-400Z.json')
@@ -272,7 +276,7 @@ describe('state file', () => {
       JSON.stringify({
         version: 1,
         // A later ticket adds its own data without a new version.
-        projects: [{ root: '/p/weather', files: [{ path: 'a.ts' }], claude: { sessions: [] } }],
+        projects: [{ root: p('weather'), files: [{ path: 'a.ts' }], claude: { sessions: [] } }],
         extra: true,
       }),
     )
@@ -283,7 +287,7 @@ describe('state file', () => {
       ...emptyState(),
       projects: [
         {
-          root: '/p/weather',
+          root: p('weather'),
           files: [{ path: 'a.ts', cursor: null, scroll: null }],
           activeFile: null,
         },
@@ -298,9 +302,9 @@ describe('state file', () => {
       JSON.stringify({
         version: 1,
         projects: [
-          { root: '/p/weather', files: [], parked: true },
-          { root: '/p/cash', files: [] },
-          { root: '/p/photos', files: [], parked: 'yes' },
+          { root: p('weather'), files: [], parked: true },
+          { root: p('cash'), files: [] },
+          { root: p('photos'), files: [], parked: 'yes' },
         ],
       }),
     )
@@ -308,9 +312,9 @@ describe('state file', () => {
     const file = openStateFile(stateFile())
 
     expect(file.initial.projects.map(({ root, parked }) => [root, parked])).toEqual([
-      ['/p/weather', true],
-      ['/p/cash', undefined],
-      ['/p/photos', undefined],
+      [p('weather'), true],
+      [p('cash'), undefined],
+      [p('photos'), undefined],
     ])
   })
 })

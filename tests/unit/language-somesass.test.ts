@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { canonicalUri } from '../../src/main/language/documents'
 import { createLanguageManager, type LanguageManager } from '../../src/main/language/manager'
 import { createWatchedFilesForwarder } from '../../src/main/language/scss'
 import { launchSpec, resolveServerPaths } from '../../src/main/language/servers'
@@ -82,7 +83,8 @@ const pids: number[] = []
 let nextId = 1
 
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-somesass-')))
+  // The long name: the server answers with real paths, not with 8.3 short names (RUNNER~1).
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-somesass-')))
   for (const [name, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, name)), { recursive: true })
     writeFileSync(join(root, name), content)
@@ -169,7 +171,8 @@ async function definitionAt(uri: string, position: Position): Promise<Location[]
     textDocument: { uri },
     position,
   })) as Location | Location[] | null
-  return found === null ? [] : [found].flat()
+  // The server writes a Windows drive as "c%3A"; the answers are compared as the app spells it.
+  return found === null ? [] : [found].flat().map((place) => ({ ...place, uri: canonicalUri(place.uri) }))
 }
 
 /** What the server offers at a place, by label. */
@@ -212,8 +215,8 @@ describe('some-sass-language-server', { timeout: 60_000 }, () => {
   it('finds a variable, a mixin and a function across @use, @forward and the ~/ alias', async () => {
     await startServer()
     const uri = open('app/components/Foo.scss', 'scss')
-    const assets = uriOf('app/assets/scss/_vars.scss')
-    const other = uriOf('app/other/_vars.scss')
+    const assets = canonicalUri(uriOf('app/assets/scss/_vars.scss'))
+    const other = canonicalUri(uriOf('app/other/_vars.scss'))
 
     // Lines are those of the declarations, counted from 0. The index scan runs on
     // `initialized`, so the first answers may come before it is done.
@@ -233,7 +236,7 @@ describe('some-sass-language-server', { timeout: 60_000 }, () => {
     await startServer()
     const aliased = open('app/components/Baz.scss', 'scss')
     const indented = open('app/components/Bar.sass', 'sass')
-    const other = uriOf('app/other/_vars.scss')
+    const other = canonicalUri(uriOf('app/other/_vars.scss'))
 
     await vi.waitFor(
       async () => expect((await definitionAt(aliased, { line: 3, character: 14 }))[0]?.uri).toBe(other),

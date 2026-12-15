@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   findInterpreter,
@@ -14,6 +15,7 @@ import {
 } from '../../src/main/language/python'
 import { createWatchedFilesForwarder, type WatchedFileChange } from '../../src/main/language/scss'
 import { settingFor } from '../../src/main/language/servers'
+import { onWindows } from './mac-only'
 
 let box: string
 let project: string
@@ -163,7 +165,9 @@ describe('which changes matter to the Python server', () => {
 })
 
 describe('the forwarder of file changes, set up for Python', () => {
-  const uri = (path: string): string => `file://${path}`
+  // A project that does not exist; on Windows a path needs a drive.
+  const root = onWindows ? 'C:\\p\\demo' : '/p/demo'
+  const uri = (name: string): string => pathToFileURL(join(root, name)).href
   let sent: WatchedFileChange[][]
   let open: Set<string>
 
@@ -178,23 +182,23 @@ describe('the forwarder of file changes, set up for Python', () => {
     createWatchedFilesForwarder({
       ...pythonWatchOptions,
       isActive: () => true,
-      projectRoot: () => '/p/demo',
+      projectRoot: () => root,
       isOpen: (_projectId, each) => open.has(each),
       send: (_projectId, changes) => sent.push(changes),
-      isFile: (path) => Promise.resolve(files.includes(path)),
+      isFile: (path) => Promise.resolve(files.map((name) => join(root, name)).includes(path)),
     })
 
   it('says "created" for a file that is there, which is what makes pyright read it again', async () => {
-    forwarder(['/p/demo/a.py']).onPath('p', 'a.py')
+    forwarder(['a.py']).onPath('p', 'a.py')
     await vi.advanceTimersByTimeAsync(200)
 
     // For a changed file as for a new one: "changed" alone leaves a new module unresolved.
-    expect(sent).toEqual([[{ uri: uri('/p/demo/a.py'), type: 1 }]])
+    expect(sent).toEqual([[{ uri: uri('a.py'), type: 1 }]])
   })
 
   it('says "deleted" for a file that is gone, and "changed" for one that the editor has open', async () => {
-    open.add(uri('/p/demo/open.py'))
-    const events = forwarder(['/p/demo/open.py'])
+    open.add(uri('open.py'))
+    const events = forwarder(['open.py'])
     events.onPath('p', 'gone.py')
     events.onPath('p', 'open.py')
     events.onPath('p', 'a.scss')
@@ -202,8 +206,8 @@ describe('the forwarder of file changes, set up for Python', () => {
 
     expect(sent).toEqual([
       [
-        { uri: uri('/p/demo/gone.py'), type: 3 },
-        { uri: uri('/p/demo/open.py'), type: 2 },
+        { uri: uri('gone.py'), type: 3 },
+        { uri: uri('open.py'), type: 2 },
       ],
     ])
   })

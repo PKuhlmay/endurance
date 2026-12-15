@@ -9,7 +9,6 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
-  chmodSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -39,6 +38,8 @@ import type { ClaudeStatusChange } from '../../src/shared/claude-status'
 import type { Project } from '../../src/shared/projects'
 import { stateLimits } from '../../src/shared/state'
 import type { TerminalApi, TerminalExit } from '../../src/shared/terminal'
+import { writeFakeClaude } from './fake-claude'
+import { onWindows } from './mac-only'
 
 const displays = vi.hoisted(() => [] as unknown[])
 
@@ -73,7 +74,8 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve,
 let box: string
 
 beforeEach(() => {
-  box = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-resume-')))
+  // `.native` also expands the short names of Windows (RUNNER~1), as the registry does.
+  box = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-resume-')))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -151,8 +153,7 @@ async function run() {
   /** Terminals that have been closed while their program was still to start. */
   const closed = new Set<string>()
   const bin = folder('bin')
-  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n')
-  chmodSync(join(bin, 'claude'), 0o755)
+  writeFakeClaude(bin)
   const user: UserEnvironment = {
     env: { PATH: bin },
     shell: '/bin/zsh',
@@ -595,11 +596,7 @@ describe('the sessions in state.json are not trusted', () => {
 })
 
 describe('a session whose folder is gone', () => {
-  it.each<[string, (path: string) => void]>([
-    ['is gone', () => {}],
-    ['is a file now', (path) => writeFileSync(path, '')],
-    ['is a link to another folder now', (path) => symlinkSync(folder('elsewhere'), path)],
-  ])('starts nothing if the folder %s, and says so', async (_case, replace) => {
+  async function startsNothingIf(replace: (path: string) => void): Promise<void> {
     const weather = folder('projects', 'weather')
     folder('worktrees')
     const worktree = join(box, 'worktrees', 'feature')
@@ -616,7 +613,17 @@ describe('a session whose folder is gone', () => {
     await expect(app.problem(id('1'))).resolves.toEqual({ kind: 'folder-gone', folder: worktree })
     app.quit()
     expect(savedSessions(weather)).toMatchObject([{ folder: worktree }])
-  })
+  }
+
+  it.each<[string, (path: string) => void]>([
+    ['is gone', () => {}],
+    ['is a file now', (path) => writeFileSync(path, '')],
+  ])('starts nothing if the folder %s, and says so', (_case, replace) => startsNothingIf(replace))
+
+  it.skipIf(onWindows)(
+    'starts nothing if the folder is a link to another folder now, and says so (not on Windows: a symbolic link needs a privilege)',
+    () => startsNothingIf((path) => symlinkSync(folder('elsewhere'), path)),
+  )
 
   async function gone() {
     const weather = folder('projects', 'weather')

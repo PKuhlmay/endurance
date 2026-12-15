@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { canonicalUri } from '../../src/main/language/documents'
 import { createLanguageManager, type LanguageManager } from '../../src/main/language/manager'
 import { launchSpec, resolveServerPaths } from '../../src/main/language/servers'
 import { codeFeatures } from '../../src/renderer/src/editor/lsp/features'
@@ -142,6 +143,11 @@ afterAll(async () => {
 })
 
 const uriOf = (name: string): string => pathToFileURL(join(root, name)).href
+/**
+ * One spelling for what vtsls and Node spell differently on Windows (`c%3A` and `C:`, `~` and
+ * `%7E` in a short folder name), so that URIs can be compared.
+ */
+const same = canonicalUri
 const at = (name: string, line: number, character: number) => ({
   textDocument: { uri: uriOf(name) },
   position: { line, character },
@@ -221,13 +227,13 @@ describe('definition', () => {
 
     expect(answer).toHaveLength(1)
     expect(answer[0]).toMatchObject({
-      targetUri: uriOf('src/counter.ts'),
       targetRange: { start: { line: 9, character: 0 }, end: { line: 11, character: 1 } },
       targetSelectionRange: { start: { line: 9, character: 16 }, end: { line: 9, character: 26 } },
     })
-    expect(targetsOf(answer)).toEqual([
+    expect(same(answer[0]?.targetUri ?? '')).toBe(same(uriOf('src/counter.ts')))
+    expect(targetsOf(answer).map(({ uri, range }) => ({ uri: same(uri), range }))).toEqual([
       {
-        uri: uriOf('src/counter.ts'),
+        uri: same(uriOf('src/counter.ts')),
         range: { start: { line: 9, character: 16 }, end: { line: 9, character: 26 } },
       },
     ])
@@ -247,14 +253,14 @@ describe('definition of an auto-import', () => {
       }),
     )
 
-    expect(plain.map((target) => target.uri)).toContain(uriOf('generated/imports.d.ts'))
+    expect(plain.map((target) => same(target.uri))).toContain(same(uriOf('generated/imports.d.ts')))
   })
 
   it('answers the source file only', async () => {
     const position = at('src/page.ts', 0, find('src/page.ts', 'useAutoCounter').character + 2).position
     const targets = await definitionTargets(ask, uriOf('src/page.ts'), position)
 
-    expect(targets.map((target) => target.uri)).toEqual([uriOf('src/counter.ts')])
+    expect(targets.map((target) => same(target.uri))).toEqual([same(uriOf('src/counter.ts'))])
   })
 
   it('stays in the declaration when there is no source to go to', async () => {
@@ -270,7 +276,7 @@ describe('definition of an auto-import', () => {
     const position = at('src/main.ts', 2, find('src/main.ts', 'useCounter()').character + 2).position
     const targets = await definitionTargets(ask, uriOf('src/main.ts'), position)
 
-    expect(targets.map((target) => target.uri)).toEqual([uriOf('src/counter.ts')])
+    expect(targets.map((target) => same(target.uri))).toEqual([same(uriOf('src/counter.ts'))])
   })
 })
 

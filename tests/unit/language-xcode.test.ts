@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LanguageSetupError, watchState } from '../../src/main/language/prepare'
 import { findSwiftProject, prepareSwift, swiftLaunchSpec, type RunTool } from '../../src/main/language/swift'
@@ -27,6 +27,7 @@ import {
   pickScheme,
   prepareXcodeProject,
 } from '../../src/main/language/xcode'
+import { onWindows } from './mac-only'
 
 let box: string
 beforeEach(() => {
@@ -96,14 +97,14 @@ describe('which kind of Swift project a folder is', () => {
 })
 
 describe('finding xcode-build-server', () => {
-  it('is the first executable of that name on the PATH of the user', () => {
+  it.skipIf(onWindows)('is the first executable of that name on the PATH of the user (not on Windows: no executable bit)', () => {
     const first = put('first/xcode-build-server', '#!/bin/sh\n')
     const second = put('second/xcode-build-server', '#!/bin/sh\n')
     chmodSync(first, 0o755)
     chmodSync(second, 0o755)
     put('third/xcode-build-server', '#!/bin/sh\n') // not executable
 
-    const path = [join(box, 'none'), join(box, 'third'), join(box, 'first'), join(box, 'second')].join(':')
+    const path = [join(box, 'none'), join(box, 'third'), join(box, 'first'), join(box, 'second')].join(delimiter)
 
     expect(findOnPath('xcode-build-server', { PATH: path })).toBe(first)
   })
@@ -185,7 +186,8 @@ describe('keeping buildServer.json out of git', () => {
   const git = (cwd: string, ...args: string[]): string =>
     execFileSync('/usr/bin/git', args, { cwd, encoding: 'utf8', env })
 
-  it('adds the file to .git/info/exclude of the repository, with its place below the top', async () => {
+  // Not on Windows: the app runs the git of macOS, /usr/bin/git.
+  it.skipIf(onWindows)('adds the file to .git/info/exclude of the repository, with its place below the top (not on Windows: /usr/bin/git)', async () => {
     git(box, 'init', '--quiet')
     mkdirSync(join(box, 'ios'))
 
@@ -196,7 +198,7 @@ describe('keeping buildServer.json out of git', () => {
     expect(git(box, 'status', '--porcelain', '-uall')).not.toContain('buildServer.json')
   })
 
-  it('writes the file name alone for a project at the top, and keeps the lines that were there', async () => {
+  it.skipIf(onWindows)('writes the file name alone for a project at the top, and keeps the lines that were there (not on Windows: /usr/bin/git)', async () => {
     git(box, 'init', '--quiet')
     writeFileSync(join(box, '.git', 'info', 'exclude'), '*.local')
 
@@ -205,7 +207,7 @@ describe('keeping buildServer.json out of git', () => {
     expect(readFileSync(join(box, '.git', 'info', 'exclude'), 'utf8')).toBe('*.local\n/buildServer.json\n')
   })
 
-  it('adds nothing twice, and nothing for a file that the repository ignores already', async () => {
+  it.skipIf(onWindows)('adds nothing twice, and nothing for a file that the repository ignores already (not on Windows: /usr/bin/git)', async () => {
     git(box, 'init', '--quiet')
     await excludeFromGit(box, env, run)
     await expect(excludeFromGit(box, env, run)).resolves.toBe(false)
@@ -221,7 +223,7 @@ describe('keeping buildServer.json out of git', () => {
     await expect(excludeFromGit(box, env, run)).resolves.toBe(false)
   })
 
-  it('does not touch the .gitignore of the project', async () => {
+  it.skipIf(onWindows)('does not touch the .gitignore of the project (not on Windows: /usr/bin/git)', async () => {
     git(box, 'init', '--quiet')
     writeFileSync(join(box, '.gitignore'), 'build/\n')
 
@@ -376,7 +378,7 @@ describe('preparing an Xcode project', () => {
     expect((failure as LanguageSetupError).notice).toContain('buildServer.json')
   })
 
-  it('keeps a generated buildServer.json out of git when the project is in a repository', async () => {
+  it.skipIf(onWindows)('keeps a generated buildServer.json out of git when the project is in a repository (not on Windows: /usr/bin/git)', async () => {
     const toolEnv = withTool()
     execFileSync('/usr/bin/git', ['init', '--quiet'], { cwd: box })
     const gitRun: RunTool = (file, args, e, options) =>

@@ -7,6 +7,7 @@ import { findSourcekitLsp, findSwiftProject, prepareSwift } from '../../src/main
 import { findOnPath } from '../../src/main/platform'
 import { fileManagerName, secretStoreName, secretStoreWord, systemName } from '../../src/renderer/src/platform'
 import { memoryFootnote } from '../../src/renderer/src/usage/format'
+import { onWindows } from './mac-only'
 
 describe('the words for the places of the system', () => {
   it('names the program that shows folders', () => {
@@ -67,10 +68,12 @@ describe('Swift without Xcode', () => {
   it('takes sourcekit-lsp from the PATH, and says so if it is missing', async () => {
     const bin = join(box, 'bin')
     mkdirSync(bin)
-    const tool = join(bin, 'sourcekit-lsp')
+    // On Windows the tool is a .exe and the PATH is split at ';' (the platform decides both).
+    const platform = onWindows ? 'win32' : 'linux'
+    const tool = join(bin, onWindows ? 'sourcekit-lsp.exe' : 'sourcekit-lsp')
     writeFileSync(tool, '#!/bin/sh\n', { mode: 0o755 })
-    await expect(findSourcekitLsp({ PATH: bin }, undefined, 'linux')).resolves.toBe(tool)
-    await expect(findSourcekitLsp({ PATH: join(box, 'none') }, undefined, 'linux')).rejects.toThrow(
+    await expect(findSourcekitLsp({ PATH: bin }, undefined, platform)).resolves.toBe(tool)
+    await expect(findSourcekitLsp({ PATH: join(box, 'none') }, undefined, platform)).rejects.toThrow(
       'sourcekit-lsp not found in the PATH',
     )
   })

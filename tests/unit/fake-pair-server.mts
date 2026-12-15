@@ -125,7 +125,9 @@ function handle(message: Rpc): void {
       if (role === 'vue' && process.env.FAKE_VUE_RENAME_FAILS === '1') {
         send({ id, error: { code: -32603, message: 'the Vue server cannot rename' } })
       } else {
-        answer({ changes: { 'file:///a%40b.ts': [{ range: zero, newText: role }] } })
+        // On Windows a file has a drive, which VS Code's servers write as "c%3A".
+        const drive = process.platform === 'win32' ? 'c%3A/' : ''
+        answer({ changes: { [`file:///${drive}a%40b.ts`]: [{ range: zero, newText: role }] } })
       }
       return
     case 'textDocument/hover':

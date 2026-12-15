@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 import { nodeEnvironment, resourcesOf } from './app-bundle.mts'
 
 /** What the main process names. Their own dependencies come along (`installPlan`). */
@@ -80,12 +80,13 @@ export function installPlan(root: string, names: readonly string[]): Placement[]
     for (const name of Object.keys(manifestOf(owner.folder).dependencies ?? {})) {
       const needed = asked.get(name) ?? find(name, owner.folder)
       const folders = [own, ...around]
-      const nearest = folders.find((folder) => placed.has(join(folder, name)))
-      const there = nearest === undefined ? undefined : placed.get(join(nearest, name))
+      // The targets are written with "/" on every system, so they are joined that way too.
+      const nearest = folders.find((folder) => placed.has(posix.join(folder, name)))
+      const there = nearest === undefined ? undefined : placed.get(posix.join(nearest, name))
       if (there?.version === needed.version) continue
       // Nothing in the way: the top level. Otherwise the wrong version is, so nest below.
       if (there === undefined) place(needed, name, [''])
-      else place(needed, join(own, name), folders)
+      else place(needed, posix.join(own, name), folders)
     }
   }
   return [...placed.values()]

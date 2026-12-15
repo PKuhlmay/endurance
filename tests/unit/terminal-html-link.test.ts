@@ -8,17 +8,19 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
 import { openHtmlFile, registerHtmlLinkIpc } from '../../src/main/terminal/html-link'
 import { terminalChannels } from '../../src/shared/terminal'
+import { onWindows } from './mac-only'
 
 let base: string
 const open = vi.fn<(url: string) => Promise<void>>(async () => {})
 
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-html-link-')))
+  // `.native`: on Windows the temp folder has a short 8.3 name that only the native call expands.
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-html-link-')))
   open.mockClear()
 })
 afterEach(() => rmSync(base, { recursive: true, force: true }))
@@ -38,19 +40,20 @@ describe('opening an HTML file from the terminal', () => {
     await expect(openHtmlFile(page, open)).resolves.toEqual({ ok: true })
     await expect(openHtmlFile(old, open)).resolves.toEqual({ ok: true })
 
+    const folder = pathToFileURL(base).href
     expect(open.mock.calls).toEqual([
-      [`file://${base}/other-repo/report.html`],
-      [`file://${base}/old/INDEX.HTM`],
+      [`${folder}/other-repo/report.html`],
+      [`${folder}/old/INDEX.HTM`],
     ])
   })
 
-  it('escapes umlauts, # and ? so that they stay in the path', async () => {
+  it.skipIf(onWindows)('escapes umlauts, # and ? so that they stay in the path (not on Windows: no ? in a file name)', async () => {
     const page = file('Ärger/Größe#1?.html')
 
     await openHtmlFile(page, open)
 
     expect(open).toHaveBeenCalledExactlyOnceWith(
-      `file://${base}/%C3%84rger/Gr%C3%B6%C3%9Fe%231%3F.html`,
+      `${pathToFileURL(base).href}/%C3%84rger/Gr%C3%B6%C3%9Fe%231%3F.html`,
     )
     const [url] = open.mock.calls[0] ?? []
     expect(fileURLToPath(url ?? '')).toBe(page)
@@ -62,7 +65,7 @@ describe('opening an HTML file from the terminal', () => {
 
     await expect(openHtmlFile(at('inner.html'), open)).resolves.toEqual({ ok: true })
 
-    expect(open).toHaveBeenCalledExactlyOnceWith(`file://${page}`)
+    expect(open).toHaveBeenCalledExactlyOnceWith(pathToFileURL(page).href)
   })
 
   it('opens nothing that is not a page, also when a link makes it look like one', async () => {
@@ -156,6 +159,6 @@ describe('the channel', () => {
     expect(channel?.guards[0]?.(42)).toBe(false)
     expect(channel?.guards[0]?.(undefined)).toBe(false)
     await expect(channel?.handler(page)).resolves.toEqual({ ok: true })
-    expect(open).toHaveBeenCalledExactlyOnceWith(`file://${page}`)
+    expect(open).toHaveBeenCalledExactlyOnceWith(pathToFileURL(page).href)
   })
 })

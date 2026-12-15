@@ -29,7 +29,9 @@ export interface Sandbox {
 }
 
 export function createSandbox(): Sandbox {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-git-')))
+  // `.native` also expands the 8.3 short names of a Windows temp folder (C:\Users\RUNNER~1), which
+  // git prints in their long form.
+  const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-git-')))
   const home = join(base, 'home')
   mkdirSync(home)
   const env: Record<string, string> = {

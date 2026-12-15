@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { canonicalUri } from '../../src/main/language/documents'
 import { resolveServerPaths } from '../../src/main/language/servers'
 import { appVue, counterDisplayVue, useCounterTs, writeVueProject } from '../vue-project'
 import { LanguageClient, applyEdits, uriOf, type Position, type Range, type TextEdit } from './language-client'
@@ -280,7 +281,7 @@ describe('requests in a .vue file', () => {
 
         // The first target is the one the editor goes to. It is the name, not the declaration.
         const [first] = links
-        expect(first?.targetUri).toBe(uriOf(jump.file()))
+        expect(canonicalUri(first?.targetUri ?? '')).toBe(canonicalUri(uriOf(jump.file())))
         expect(first?.targetSelectionRange.start).toEqual({ line: jump.line, character: jump.character })
         const text = texts()[jump.file()] ?? ''
         expect(text.split('\n')[first?.targetSelectionRange.start.line ?? 0]).toBe(jump.text)
@@ -303,10 +304,12 @@ describe('requests in a .vue file', () => {
         [uriOf(counter())]: useCounterTs,
       }
       // A request about a .ts file is vtsls's alone and goes through as it is. It escapes more
-      // characters than Node does, and the editor decodes the URI, so the test compares paths.
+      // characters than Node does (on Windows it also writes the drive as "c%3A" or "c:"), and the
+      // editor decodes the URI, so the test compares paths.
+      const spelled = new Map(Object.keys(sources).map((uri) => [canonicalUri(uri), uri]))
       return Object.fromEntries(
         Object.entries(edit.changes).map(([uri, edits]) => {
-          const same = uriOf(fileURLToPath(uri))
+          const same = spelled.get(canonicalUri(uri)) ?? uriOf(fileURLToPath(canonicalUri(uri)))
           return [same, applyEdits(sources[same] ?? '', edits)]
         }),
       )

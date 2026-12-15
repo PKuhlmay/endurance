@@ -54,7 +54,8 @@ const isEntryName = (folder: string, name: string): boolean =>
   name !== '..' &&
   !name.includes('/') &&
   !name.includes('\0') &&
-  (!isWindowsPath(folder) || isWindowsName(name))
+  // Windows says "missing" for a name that is too long, so it is refused here (255 characters).
+  (!isWindowsPath(folder) || (isWindowsName(name) && name.length <= 255))
 
 export function failureOf(error: unknown): FileResult {
   if (hasCode(error, 'EEXIST', 'ENOTEMPTY', 'EISDIR')) return failed('exists')

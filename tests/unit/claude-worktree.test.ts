@@ -17,7 +17,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerClaudeHandlers } from '../../src/main/claude/service'
 import type { UserEnvironment } from '../../src/main/environment'
@@ -41,6 +41,8 @@ import {
   type ResumeProblem,
 } from '../../src/shared/claude'
 import type { Project } from '../../src/shared/projects'
+import { pathOf, writeFakeClaude } from './fake-claude'
+import { onWindows } from './mac-only'
 
 const size = { cols: 80, rows: 24 }
 const settle = (ms = 30): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -48,13 +50,14 @@ const settle = (ms = 30): Promise<void> => new Promise((resolve) => setTimeout(r
 let box: string
 
 beforeEach(() => {
-  box = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-copy-')))
+  // `.native` also expands the short names of Windows (RUNNER~1), as Git and the registry do.
+  box = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-copy-')))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  // A test may have taken the right to write away.
-  execFileSync('/bin/chmod', ['-R', 'u+w', box])
+  // A test may have taken the right to write away. Windows has no such permission to give back.
+  if (!onWindows) execFileSync('/bin/chmod', ['-R', 'u+w', box])
   rmSync(box, { recursive: true, force: true })
 })
 
@@ -67,7 +70,7 @@ function folder(...parts: string[]): string {
 /** Nothing of the user's Git: no configuration, no repository, no questions. */
 function gitEnv(): Record<string, string> {
   return {
-    PATH: `${join(box, 'bin')}:${process.env.PATH ?? ''}`,
+    PATH: pathOf(join(box, 'bin'), process.env.PATH ?? ''),
     HOME: folder('home'),
     // Homebrew's git is translated, and picks the system language even without LANG.
     LC_ALL: 'C',
@@ -106,7 +109,8 @@ const worktrees = (root: string): string[] =>
   git(root, 'worktree', 'list', '--porcelain')
     .split('\n')
     .filter((line) => line.startsWith('worktree '))
-    .map((line) => line.slice('worktree '.length))
+    // Git prints C:/Users/..., the paths of the tests have backslashes on Windows.
+    .map((line) => normalize(line.slice('worktree '.length)))
 
 const copyFolder = (root: string, name: string): string => join(`${root}-kopien`, name)
 
@@ -128,8 +132,7 @@ async function run() {
   const notices: CopyNotice[] = []
   const started: Started[] = []
   const bin = folder('bin')
-  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n')
-  chmodSync(join(bin, 'claude'), 0o755)
+  writeFakeClaude(bin)
   const user: UserEnvironment = {
     env: gitEnv(),
     shell: '/bin/zsh',
@@ -434,29 +437,35 @@ describe('a session in a copy of its own', () => {
     return [app, messageOf(result)]
   }
 
-  it.each(['folder', 'empty folder', 'file', 'link'])(
-    'leaves a %s that is in its place alone',
-    async (kind) => {
-      const root = repository()
-      const target = copyFolder(root, 'charts')
-      mkdirSync(`${root}-kopien`)
-      const elsewhere = folder('elsewhere')
-      if (kind === 'file') writeFileSync(target, 'mine')
-      else if (kind === 'link') symlinkSync(elsewhere, target)
-      else mkdirSync(target)
-      if (kind === 'folder') writeFileSync(join(target, 'notes.txt'), 'mine')
+  async function leavesAlone(kind: string): Promise<void> {
+    const root = repository()
+    const target = copyFolder(root, 'charts')
+    mkdirSync(`${root}-kopien`)
+    const elsewhere = folder('elsewhere')
+    if (kind === 'file') writeFileSync(target, 'mine')
+    else if (kind === 'link') symlinkSync(elsewhere, target)
+    else mkdirSync(target)
+    if (kind === 'folder') writeFileSync(join(target, 'notes.txt'), 'mine')
 
-      const [, message] = await refused(root)
+    const [, message] = await refused(root)
 
-      expect(message).toContain(target)
-      expect(existsSync(target)).toBe(true)
-      if (kind === 'folder') expect(readFileSync(join(target, 'notes.txt'), 'utf8')).toBe('mine')
-      if (kind === 'file') expect(readFileSync(target, 'utf8')).toBe('mine')
-      if (kind === 'empty folder') expect(readdirSync(target)).toEqual([])
-      expect(readdirSync(elsewhere)).toEqual([])
-      expect(branches(root)).toEqual(['main'])
-      expect(worktrees(root)).toEqual([root])
-    },
+    expect(message).toContain(target)
+    expect(existsSync(target)).toBe(true)
+    if (kind === 'folder') expect(readFileSync(join(target, 'notes.txt'), 'utf8')).toBe('mine')
+    if (kind === 'file') expect(readFileSync(target, 'utf8')).toBe('mine')
+    if (kind === 'empty folder') expect(readdirSync(target)).toEqual([])
+    expect(readdirSync(elsewhere)).toEqual([])
+    expect(branches(root)).toEqual(['main'])
+    expect(worktrees(root)).toEqual([root])
+  }
+
+  it.each(['folder', 'empty folder', 'file'])('leaves a %s that is in its place alone', (kind) =>
+    leavesAlone(kind),
+  )
+
+  it.skipIf(onWindows)(
+    'leaves a link that is in its place alone (not on Windows: a symbolic link needs a privilege)',
+    () => leavesAlone('link'),
   )
 
   it.each(['claude/charts', 'claude/Charts', 'claude', 'claude/charts/old'])(
@@ -490,7 +499,7 @@ describe('a session in a copy of its own', () => {
     expect(existsSync(`${root}-kopien`) ? readdirSync(`${root}-kopien`) : []).toEqual([])
   })
 
-  it('does not go through a link where the copies belong', async () => {
+  it.skipIf(onWindows)('does not go through a link where the copies belong (not on Windows: a symbolic link needs a privilege)', async () => {
     const root = repository()
     const elsewhere = folder('elsewhere')
     symlinkSync(elsewhere, `${root}-kopien`)
@@ -556,7 +565,7 @@ describe('a session in a copy of its own', () => {
     expect(existsSync(`${root}-kopien`)).toBe(false)
   })
 
-  it('says if the folder beside the project cannot be written to', async () => {
+  it.skipIf(onWindows)('says if the folder beside the project cannot be written to (not on Windows: no permission bits to take away)', async () => {
     const root = repository()
     chmodSync(join(box, 'dev'), 0o555)
 
@@ -605,7 +614,8 @@ describe('a session in a copy of its own', () => {
   it('is taken back if the project closes while the copy is made', async () => {
     const root = repository()
     const flag = join(box, 'checking-out')
-    filtered(root, `sh -c ': > "${flag}"; sleep 0.5; cat'`)
+    // Git runs the filter by `sh`, which wants no backslashes (Windows).
+    filtered(root, `sh -c ': > "${flag.replaceAll('\\', '/')}"; sleep 0.5; cat'`)
     const app = await run()
     const project = await app.open(root)
 

@@ -24,6 +24,7 @@ import {
 import { worktreeRows } from '../../src/renderer/src/git/worktree-list'
 import type { Worktree } from '../../src/shared/git-worktrees'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
+import { onWindows } from './mac-only'
 
 function worktree(folder: string, patch: Partial<Worktree> = {}): Worktree {
   return {
@@ -245,7 +246,7 @@ describe('measuring with du', () => {
     return !alive(pid)
   }
 
-  it('gives up on a folder that takes too long, and leaves no process', async () => {
+  it.skipIf(onWindows)('gives up on a folder that takes too long, and leaves no process (not on Windows: a fake du script; Windows measures in-process)', async () => {
     const { env, pidFile } = slowDu()
     const result = await measureFolder(sandbox.folder('slow'), {
       env,
@@ -256,7 +257,7 @@ describe('measuring with du', () => {
     expect(await gone(await pidOf(pidFile))).toBe(true)
   })
 
-  it('ends the process when the measurement is aborted', async () => {
+  it.skipIf(onWindows)('ends the process when the measurement is aborted (not on Windows: a fake du script; Windows measures in-process)', async () => {
     const { env, pidFile } = slowDu()
     const controller = new AbortController()
     const pending = measureFolder(sandbox.folder('slow'), { env, signal: controller.signal })
@@ -388,7 +389,7 @@ describe('the sizes of a repository, in real git', () => {
     expect(typeof done.sizes[root]).toBe('number')
   })
 
-  it('stops measuring when the project closes, and leaves no du behind', async () => {
+  it.skipIf(onWindows)('stops measuring when the project closes, and leaves no du behind (not on Windows: a fake du script; Windows measures in-process)', async () => {
     const bin = sandbox.folder('bin')
     const pidFile = join(bin, 'pid')
     mkdirSync(bin, { recursive: true })

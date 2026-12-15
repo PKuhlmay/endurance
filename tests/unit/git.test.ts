@@ -20,6 +20,7 @@ import {
 } from '../../src/shared/git'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
+import { onWindows } from './mac-only'
 
 const records = (...lines: string[]): string => lines.map((line) => `${line}\0`).join('')
 const oid = 'a'.repeat(40)
@@ -112,7 +113,7 @@ describe('the status of a project', () => {
   /** Each change as "kind path", with paths below the project. */
   async function listed(project: Project): Promise<string[]> {
     const status = await repositoryStatus(project)
-    const below = (path: string): string => path.slice(project.root.length + 1)
+    const below = (path: string): string => path.slice(project.root.length + 1).replaceAll('\\', '/')
     return status.changes.map(
       (change: GitChange) =>
         `${change.kind} ${below(change.path)}` +
@@ -160,7 +161,7 @@ describe('the status of a project', () => {
 
     const status = await repositoryStatus(project)
 
-    const below = (path: string): string => path.slice(project.root.length + 1)
+    const below = (path: string): string => path.slice(project.root.length + 1).replaceAll('\\', '/')
     // "out" holds nothing but ignored files: git lists the folder, and so do we, once.
     expect(status.ignored.map(below)).toEqual(['.env', 'node_modules', 'out'])
     // Ignored paths are no changes; a new file that is not ignored still is.
@@ -251,7 +252,7 @@ describe('the status of a project', () => {
     expect(await listed(await app.open(root))).toEqual(['deleted brief.txt'])
   })
 
-  it('only lists what is below the project folder, also for a subfolder of a repository', async () => {
+  it.skipIf(onWindows)('only lists what is below the project folder, also for a subfolder of a repository (not on Windows: a file name with [ and * cannot be created)', async () => {
     const root = sandbox.repository('r', { ...base, 'src-other/d.txt': 'd\n' })
     sandbox.write(join(root, 'a.txt'), 'changed\n')
     sandbox.write(join(root, 'src-other/d.txt'), 'changed\n')
@@ -365,7 +366,7 @@ describe('the status of a project', () => {
     expect(readFileSync(join(root, '.git/index')).equals(index)).toBe(true)
   })
 
-  it('runs no program that the config of the repository names', async () => {
+  it.skipIf(onWindows)('runs no program that the config of the repository names (not on Windows: shebang script, quoted POSIX paths in the git config)', async () => {
     const root = sandbox.repository('r', base)
     const marker = join(sandbox.base, 'ran')
     const script = sandbox.write(

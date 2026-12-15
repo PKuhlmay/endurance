@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServerPaths } from '../../src/main/language/servers'
 import { LanguageClient, uriOf } from './language-client'
+import { onWindows } from './mac-only'
 
 const fakeServer = resolve(__dirname, 'fake-pair-server.mts')
 const paths: ServerPaths = {
@@ -160,10 +161,11 @@ describe('requests for a .vue file', () => {
 
     const edit = await client.ask('textDocument/rename', params)
 
-    // The servers spell the file their own way; the hub spells it as Node does.
+    // The servers spell the file their own way; the hub spells it as Node does (on Windows: as
+    // the app does, with the drive in capitals and every `@` escaped).
     expect(edit).toEqual({
       changes: {
-        'file:///a@b.ts': [
+        [onWindows ? 'file:///C:/a%40b.ts' : 'file:///a@b.ts']: [
           { range: { start: zero, end: zero }, newText: 'typescript' },
           { range: { start: zero, end: zero }, newText: 'vue' },
         ],

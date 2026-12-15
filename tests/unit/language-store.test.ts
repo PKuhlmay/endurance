@@ -14,6 +14,7 @@ import {
   type LanguageServerStatus,
 } from '../../src/shared/language'
 import type { Project } from '../../src/shared/projects'
+import { onWindows } from './mac-only'
 
 const app: Project = { id: 'id-app', root: '/p/my app @1', name: 'my app @1' }
 
@@ -78,7 +79,9 @@ const sent = (): { id?: number; method?: string; params?: Record<string, unknown
 
 describe('file names', () => {
   it('are told to the server as URIs that stand for the same path', () => {
-    for (const path of ['/p/a.ts', '/p/my app @1/ü+[x]/a b#c?d%e.ts', "/p/it's (1).ts"]) {
+    // Node reads a file URI on Windows only with a drive, and gives back a path with backslashes.
+    const paths = ['/p/a.ts', '/p/my app @1/ü+[x]/a b#c?d%e.ts', "/p/it's (1).ts"]
+    for (const path of onWindows ? paths.map((each) => `C:${each.replaceAll('/', '\\')}`) : paths) {
       expect(fileURLToPath(fileUri(path)), path).toBe(path)
     }
     expect(fileUri('/p/my app @1/a.ts')).toBe('file:///p/my%20app%20%401/a.ts')

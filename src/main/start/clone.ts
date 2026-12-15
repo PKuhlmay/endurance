@@ -1,10 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, renameSync, rmSync } from 'node:fs'
+import { mkdirSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { CloneProgress, StartFailure } from '../../shared/start'
 import type { Env } from '../environment/shell-env'
-import { hasProcessGroups, signalTree } from '../platform'
+import { currentPlatform, hasProcessGroups, signalTree } from '../platform'
 import { gitProtocols } from './checks'
 import { gitEnvironment } from './git'
 import { errorText, failure, inspectTarget, occupied } from './target'
@@ -198,6 +198,15 @@ export function startClone({
     }
 
     try {
+      // Windows does not replace an empty folder by renaming onto it. Taking the folder away
+      // first keeps the guarantee: one that is not empty fails here with ENOTEMPTY.
+      if (currentPlatform() === 'win32') {
+        try {
+          rmdirSync(target)
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        }
+      }
       renameSync(staging, target)
       hasStaging = false
     } catch (error) {

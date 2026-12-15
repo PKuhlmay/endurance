@@ -19,6 +19,7 @@ import {
 } from '../../src/shared/git-diff'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
+import { onWindows } from './mac-only'
 
 describe('comparing both sides of a change', () => {
   let sandbox: Sandbox
@@ -186,16 +187,24 @@ describe('comparing both sides of a change', () => {
       expect(await working(project, 'src')).toEqual({ kind: 'unchanged', onDisk: false })
     })
 
-    it('tells apart what only differs in line endings, byte order mark or file mode', async () => {
+    it.skipIf(onWindows)('tells a file mode apart (not on Windows: no permission bits)', async () => {
+      const root = sandbox.repository('r', { 'run.sh': 'echo\n' })
+      chmodSync(join(root, 'run.sh'), 0o755)
+      const project = await app.open(root)
+
+      expect(await working(project, 'run.sh')).toEqual(
+        compared('echo\n', 'echo\n', [{ kind: 'mode', executable: true }]),
+      )
+    })
+
+    it('tells apart what only differs in line endings or byte order mark', async () => {
       const root = sandbox.repository('r', {
         'eol.txt': 'a\nb\n',
         'bom.txt': 'a\n',
-        'run.sh': 'echo\n',
         'both.txt': 'a\nb\n',
       })
       sandbox.write(join(root, 'eol.txt'), 'a\r\nb\r\n')
       sandbox.write(join(root, 'bom.txt'), '﻿a\n')
-      chmodSync(join(root, 'run.sh'), 0o755)
       sandbox.write(join(root, 'both.txt'), 'a\r\nc\r\n')
       const project = await app.open(root)
       const endings = { kind: 'line-endings', before: 'lf', after: 'crlf' }
@@ -203,9 +212,6 @@ describe('comparing both sides of a change', () => {
       expect(await working(project, 'eol.txt')).toEqual(compared('a\nb\n', 'a\nb\n', [endings]))
       expect(await working(project, 'bom.txt')).toEqual(
         compared('a\n', 'a\n', [{ kind: 'byte-order-mark', added: true }]),
-      )
-      expect(await working(project, 'run.sh')).toEqual(
-        compared('echo\n', 'echo\n', [{ kind: 'mode', executable: true }]),
       )
       expect(await working(project, 'both.txt')).toEqual(compared('a\nb\n', 'a\nc\n', [endings]))
     })
@@ -269,7 +275,7 @@ describe('comparing both sides of a change', () => {
       expect(await working(project, 'new-ok.txt')).toMatchObject({ kind: 'compared' })
     }, 20_000)
 
-    it('compares a link by where it points, and never follows it', async () => {
+    it.skipIf(onWindows)('compares a link by where it points, and never follows it (not on Windows: a link target is spelled with backslashes there)', async () => {
       const outside = sandbox.write(join(sandbox.base, 'outside.txt'), 'private\n')
       const root = sandbox.repository('r', sample)
       symlinkSync(outside, join(root, 'link'))

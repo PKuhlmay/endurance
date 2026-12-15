@@ -141,7 +141,7 @@ export async function findSourcekitLsp(
 ): Promise<string> {
   // Only a Mac has Xcode. Elsewhere the Swift toolchain puts sourcekit-lsp on the PATH.
   if (platform !== 'darwin') {
-    const found = findOnPath('sourcekit-lsp', env.PATH)
+    const found = findOnPath('sourcekit-lsp', env.PATH, undefined, platform)
     if (found === null) throw new Error('sourcekit-lsp not found in the PATH (it comes with the Swift toolchain)')
     return found
   }

@@ -18,6 +18,7 @@ import { gitCommitChannels } from '../../src/shared/git-commit'
 import type { GitStatus } from '../../src/shared/git'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
+import { onWindows } from './mac-only'
 
 vi.mock('electron', () => ({ dialog: {} }))
 
@@ -48,7 +49,8 @@ const at = (path: string, folder = root): string => join(folder, path)
 const write = (path: string, content: string, folder = root): string =>
   sandbox.write(at(path, folder), content)
 const git = (...args: string[]): string => sandbox.git(root, ...args)
-const rel = (path: string, of: Project = project): string => path.slice(of.root.length + 1)
+const rel = (path: string, of: Project = project): string =>
+  path.slice(of.root.length + 1).replaceAll('\\', '/')
 
 async function repositoryStatus(of: Project = project) {
   const status: GitStatus = await app.status(of)
@@ -228,7 +230,7 @@ describe('commit: only the checked files', () => {
     expect(porcelain()).toEqual([' M sub/c.txt'])
   })
 
-  it('commits a file mode and a link', async () => {
+  it.skipIf(onWindows)('commits a file mode and a link (not on Windows: no permission bits, no links without privilege)', async () => {
     chmodSync(at('a.txt'), 0o755)
     symlinkSync('a.txt', at('link'))
     await commit(['a.txt', 'link'])
@@ -236,7 +238,7 @@ describe('commit: only the checked files', () => {
     expect(porcelain()).toEqual([])
   })
 
-  it('takes names that are not patterns, with spaces, dashes and umlauts', async () => {
+  it.skipIf(onWindows)('takes names that are not patterns, with spaces, dashes and umlauts (not on Windows: names with * and : cannot be created)', async () => {
     const names = ['a b.txt', '-dash.txt', 'weird[1]*.txt', 'ümlaut.txt', "quo'te.txt", ':(top)x.txt']
     for (const name of names) write(name, `${name}\n`)
     write('weird1.txt', 'must stay out\n')

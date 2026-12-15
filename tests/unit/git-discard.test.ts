@@ -18,7 +18,7 @@ import type { DiscardQuestion } from '../../src/main/git/discard'
 import { gitChannels } from '../../src/shared/git'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
-import { onMac } from './mac-only'
+import { onMac, onWindows } from './mac-only'
 
 vi.mock('electron', () => ({ dialog: {} }))
 
@@ -286,7 +286,7 @@ describe('discarding a changed file', () => {
     expect(app.trashed).toEqual([])
   })
 
-  it('takes names literally, never as patterns', async () => {
+  it.skipIf(onWindows)('takes names literally, never as patterns (not on Windows: names with * ? [ : cannot be created)', async () => {
     const odd = ['*.txt', '?.txt', '[ab].txt', ':(glob)**', ':!a.txt', '-rf']
     for (const name of odd) write(name, 'committed\n')
     sandbox.git(root, 'add', '--all')
@@ -302,7 +302,7 @@ describe('discarding a changed file', () => {
     expect([read('a.txt'), read('b.txt')]).toEqual(['edited\n', 'edited\n'])
   })
 
-  it('takes a new file with such a name literally too', async () => {
+  it.skipIf(onWindows)('takes a new file with such a name literally too (not on Windows: a name with * cannot be created)', async () => {
     write('*', 'new\n')
     write('keep.txt', 'also new\n')
     sandbox.git(root, 'add', '--all')
@@ -681,7 +681,7 @@ describe('what discarding refuses', () => {
     })
   })
 
-  it('does not depend on the program bits: a restored script can still run', async () => {
+  it.skipIf(onWindows)('does not depend on the program bits: a restored script can still run (not on Windows: no permission bits)', async () => {
     write('run.sh', '#!/bin/sh\n')
     chmodSync(at('run.sh'), 0o755)
     sandbox.git(root, 'add', 'run.sh')
