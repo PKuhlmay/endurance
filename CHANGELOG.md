@@ -3,6 +3,18 @@
 One section per version; the text of a version is what the release notes on GitHub show
 (`scripts/changelog-section.sh`). English first, then German.
 
+## 1.8.1 - 2026-12-16
+
+### English
+
+- Windows is now checked in CI like macOS and Linux: lint, types and the unit tests, and most of the end-to-end specs, run there on every change. The specs Windows does not run yet, with the reason for each, are listed in `tests/e2e/windows-gaps.ts`.
+- Windows fixes: Python environments are found in `Scripts\python.exe` and `~\` works in the Python interpreter setting, the branch list shows the folders of worktrees with Windows paths, cloning into an existing empty folder works, and file names longer than 255 characters are refused.
+
+### Deutsch
+
+- Windows wird in der CI jetzt wie macOS und Linux geprüft: Lint, Typen und die Unit-Tests sowie die meisten End-to-End-Specs laufen dort bei jeder Änderung. Die Specs, die Windows noch nicht ausführt, stehen mit Begründung in `tests/e2e/windows-gaps.ts`.
+- Korrekturen unter Windows: Python-Umgebungen werden in `Scripts\python.exe` gefunden und `~\` funktioniert in der Einstellung des Python-Interpreters, die Branch-Liste zeigt die Ordner von Worktrees mit Windows-Pfaden, Klonen in einen vorhandenen leeren Ordner klappt, und Dateinamen über 255 Zeichen werden abgelehnt.
+
 ## 1.8.0 - 2026-12-14
 
 ### English
