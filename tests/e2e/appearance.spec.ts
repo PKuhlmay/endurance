@@ -12,11 +12,19 @@ import { answerQuestions, clickMenu, expect, launchApp, proceed, test } from './
  */
 
 /** What a custom property of the page is set to right now. */
+/**
+ * A colour token as six hex digits, however the stylesheet writes it: the minified build shortens
+ * `#ffffff` to `#fff` (IDE-186).
+ */
 const token = (page: Page, name: string): Promise<string> =>
-  page.evaluate(
-    (property) => getComputedStyle(document.documentElement).getPropertyValue(property).trim(),
-    name,
-  )
+  page.evaluate((property) => {
+    const probe = document.createElement('span')
+    probe.style.color = getComputedStyle(document.documentElement).getPropertyValue(property).trim()
+    document.body.append(probe)
+    const channels = getComputedStyle(probe).color.match(/\d+/g) ?? []
+    probe.remove()
+    return `#${channels.slice(0, 3).map((each) => Number(each).toString(16).padStart(2, '0')).join('')}`
+  }, name)
 
 const pageBackground = (page: Page): Promise<string> =>
   page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)

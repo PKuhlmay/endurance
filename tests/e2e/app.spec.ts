@@ -6,7 +6,8 @@ test('shows the app info that the main process sends over the bridge', async ({ 
   await endurance.openProjects('demo')
 
   await expect(page.getByTestId('app-info')).toHaveText(`Endurance IDE · Version ${version}`)
-  await expect(page).toHaveTitle('Endurance')
+  // The project in front names the window (IDE-175).
+  await expect(page).toHaveTitle('demo — Endurance')
   expect(app.windows()).toHaveLength(1)
   expect(errors).toEqual([])
 })
