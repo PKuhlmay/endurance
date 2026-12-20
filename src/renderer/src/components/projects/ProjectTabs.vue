@@ -469,9 +469,10 @@ function openMenu(event: MouseEvent, project: Project): void {
 
 <style>
 /* While a tab is dragged: the title bar is no place to move the window, which would take the
-   pointer away from the page; and the pointer shows that something is held. */
+   pointer away from the page; and the pointer shows that something is held. Important, because
+   the rule that makes the bar a handle on a Mac is the more specific one (WorkbenchLayout). */
 html[data-project-tab-drag] .title-bar {
-  -webkit-app-region: no-drag;
+  -webkit-app-region: no-drag !important;
 }
 
 html[data-project-tab-drag],

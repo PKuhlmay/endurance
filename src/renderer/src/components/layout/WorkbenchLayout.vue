@@ -334,6 +334,10 @@ const px = (size: number): string => `${size}px`
 
 .status-start {
   flex: 1 1 0;
+  /* Room at both ends for the padding that buttons take back by a negative margin, which the
+     edge would cut off otherwise. */
+  margin: 0 calc(-1 * var(--space-15));
+  padding: 0 var(--space-15);
   overflow: hidden;
 }
 

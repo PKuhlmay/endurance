@@ -107,8 +107,9 @@ function retry(): void {
       />
     </div>
 
-    <!-- Always there, so that a screen reader has the region before the text comes (IDE-172). -->
-    <div role="alert" data-testid="git-changes-error">
+    <!-- Always there, so that a screen reader has the region before the text comes (IDE-172). No
+         `role`: an alert that is empty would count as a message, see LiveRegions.vue. -->
+    <div aria-live="assertive" aria-atomic="true" data-testid="git-changes-error">
       <div v-if="state?.error" class="failure">
         <p>{{ state.error }}</p>
         <button type="button" :aria-label="t('git.dismiss')" @click="dismissError">×</button>

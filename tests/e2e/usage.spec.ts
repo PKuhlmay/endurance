@@ -18,10 +18,10 @@ test('shows the memory and CPU of the whole app at the right end of the status b
   expect(megabytes).toBeGreaterThan(50)
   expect(megabytes).toBeLessThan(8 * 1024)
 
-  // It is the last item of the bar.
+  // It is the last item of the bar, in the right one of its two groups.
   const last = await page
     .getByTestId('area-status-bar')
-    .evaluate((bar) => bar.lastElementChild?.getAttribute('data-testid'))
+    .evaluate((bar) => bar.lastElementChild?.lastElementChild?.getAttribute('data-testid'))
   expect(last).toBe('usage')
 
   // The shell of the project's terminal is a child process: it must be in the count.

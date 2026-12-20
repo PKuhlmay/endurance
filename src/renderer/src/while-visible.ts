@@ -43,6 +43,7 @@ type Task = () => unknown
 const tasks = new Set<Task>()
 let target: Window | null = null
 let lastRun = Number.NEGATIVE_INFINITY
+let later: ReturnType<typeof setTimeout> | undefined
 
 /** Runs the tasks one after the other, so that git is not asked four things at once. */
 async function run(): Promise<void> {
@@ -67,12 +68,28 @@ async function run(): Promise<void> {
   }
 }
 
-/** The listener for both events: a promise must not come back from it. */
-const onReturn = (): void => void run()
+const onFocus = (): void => void run()
+
+/**
+ * What changed while the window was hidden has been put off until now. Within the gap, the run
+ * is made up for when the gap is over: nothing else would ask for it.
+ */
+function onVisibility(): void {
+  const wait = lastRun + focusGapMs - Date.now()
+  if (wait <= 0) void run()
+  else if (!isPageHidden()) later ??= setTimeout(runLater, wait)
+}
+
+function runLater(): void {
+  later = undefined
+  void run()
+}
 
 function detach(): void {
-  target?.removeEventListener('focus', onReturn)
-  target?.removeEventListener('visibilitychange', onReturn)
+  clearTimeout(later)
+  later = undefined
+  target?.removeEventListener('focus', onFocus)
+  target?.removeEventListener('visibilitychange', onVisibility)
   target = null
 }
 
@@ -88,8 +105,8 @@ export function refreshOnFocus(task: Task): () => void {
     tasks.clear()
     target = window
     lastRun = Number.NEGATIVE_INFINITY
-    target.addEventListener('focus', onReturn)
-    target.addEventListener('visibilitychange', onReturn)
+    target.addEventListener('focus', onFocus)
+    target.addEventListener('visibilitychange', onVisibility)
   }
   tasks.add(task)
   return () => {

@@ -161,6 +161,26 @@ describe('catching up when the window comes back (IDE-181)', () => {
     stop()
   })
 
+  it('makes up for a short time out of sight once the gap is over', async () => {
+    const page = stubPage()
+    const task = vi.fn()
+    const stop = refreshOnFocus(task)
+
+    page.focus()
+    await vi.advanceTimersByTimeAsync(10)
+    // What changed in between was put off until the window is shown, so it must not be lost.
+    page.setHidden(true)
+    page.setHidden(false)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(task).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(focusGapMs)
+    expect(task).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(5 * focusGapMs)
+    expect(task).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
   it('goes on with the next task when one never answers, and lets go of the window when the last stops', async () => {
     const page = stubPage()
     const later = vi.fn()
