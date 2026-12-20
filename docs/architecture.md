@@ -666,7 +666,15 @@ comes back after a restart.
 markdown-it 15 (GitHub's flavor: tables, strikethrough, task lists, linkified addresses,
 heading ids) and DOMPurify 3, and the preview puts the nodes into the page as they are, never
 serialized again. Raw HTML is sanitized (no scripts, event attributes, iframes, forms, styles;
-ids and names get the prefix `user-content-`). A YAML head becomes a muted block. What a link
+ids and names get the prefix `user-content-`). Nothing in it may load a URL (IDE-137): `video`,
+`audio`, `track`, `picture`, `map`/`area`, SVG `image`/`use`/`feImage`, `dialog` and the
+popover attributes are forbidden, and `finish()` then removes every URL attribute (`src`,
+`srcset`, `poster`, `href`, `xlink:href`, `background`, `action`, `data`, `ping`) and every
+value with `url(` from all elements except the one that `a` (`href`) and `img` (`src`) keep for
+their classification; the preview's own `data-` markers and all classes but `language-*`,
+`task-list-item` and `front-matter` are removed too. An external link carries its real
+destination as `title`. A test with the elements of the audit probe
+(`audit-probe.invalid`) checks the requests of the window. A YAML head becomes a muted block. What a link
 does is decided at render time (`classifyLink`) and stored in `data-link`/`data-target`: http
 and https open in the default browser (`editor.openExternal`, main process, `main/editor/link.ts`,
 http(s) only), a relative path inside the project opens in Endurance, `#anchor` scrolls the

@@ -429,6 +429,64 @@ test('cleans raw HTML: no scripts, no event attributes, no iframes', async ({ en
   expect(errors.filter((error) => !error.startsWith('Executing inline event handler'))).toEqual([])
 })
 
+declare global {
+  // In the main process of the app under test.
+  var requestedUrls: string[]
+}
+
+test('raw HTML makes the preview request nothing from outside the project (IDE-137)', async ({
+  endurance,
+}) => {
+  const { app, page, tempDir, errors } = endurance
+  const outside = join(tempDir, 'outside')
+  const picture = put(outside, 'secret.png', png(8, 8))
+  // What every request of the window is, seen from the main process: the preview is the only
+  // thing that could cause one to these two places.
+  await app.evaluate(({ session }) => {
+    globalThis.requestedUrls = []
+    const note = (details: { url: string }): void => {
+      globalThis.requestedUrls.push(details.url)
+    }
+    session.defaultSession.webRequest.onBeforeRequest(
+      { urls: ['<all_urls>'] },
+      (details, callback) => {
+        note(details)
+        callback({})
+      },
+    )
+  })
+  await projectWith(endurance, {
+    'README.md': [
+      '# Probe',
+      '',
+      `<video id="v1" poster="${picture}" width="40" height="40"></video>`,
+      '<video id="v2" poster="//audit-probe.invalid/share/x.png"></video>',
+      `<audio id="a1" src="${picture}"></audio>`,
+      `<svg width="20" height="20"><image id="s1" href="${picture}" width="20" height="20"/></svg>`,
+      `<img id="i1" src="${picture}">`,
+      '<map name="m"><area id="ar" href="https://example.com/x" shape="rect" coords="0,0,9,9"></map>',
+      '<dialog open id="d1">dialog text</dialog>',
+      '<div popover id="p1">pop</div>',
+      '',
+      '[docs](https://example.com/docs)',
+      '',
+    ].join('\n'),
+  })
+
+  await openPreview(page, 'README.md')
+  await expect(article(page).getByRole('heading', { name: 'Probe' })).toBeVisible()
+  await page.waitForTimeout(1500)
+
+  const requested = await app.evaluate(() => globalThis.requestedUrls)
+  expect(requested.filter((url) => /outside|audit-probe/.test(url))).toEqual([])
+  await expect(preview(page).locator('video, audio, image, area, dialog, [popover]')).toHaveCount(0)
+  await expect(article(page).getByRole('link', { name: 'docs' })).toHaveAttribute(
+    'title',
+    'https://example.com/docs',
+  )
+  expect(errors).toEqual([])
+})
+
 test('the switch has names for assistive technology, is reached by keyboard, and the text can be selected', async ({
   endurance,
 }) => {

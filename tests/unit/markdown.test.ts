@@ -262,3 +262,91 @@ describe('images', () => {
     expect(box.querySelector('img')?.dataset.localSrc).toBe('/work/demo/docs/guide/local.png')
   })
 })
+
+describe('what raw HTML may make the preview load (IDE-137)', () => {
+  /** A reserved name: a request to it would never leave the machine, and it names no real host. */
+  const probe = '//audit-probe.invalid/share/x.png'
+  const loading = [
+    `<video id="v1" poster="${probe}" src="${probe}" width="40" height="40"></video>`,
+    `<video><source src="${probe}"><track src="${probe}"></video>`,
+    `<audio id="a1" src="/outside/secret.png"></audio>`,
+    `<svg width="20" height="20"><image href="/outside/secret.png" width="20" height="20"/></svg>`,
+    `<svg><image xlink:href="${probe}"/></svg>`,
+    `<svg><use href="${probe}#a"/></svg>`,
+    `<svg><filter id="f"><feImage href="${probe}"/></filter></svg>`,
+    `<svg><a xlink:href="${probe}"><text>x</text></a></svg>`,
+    `<svg><rect fill="url(${probe}#a)" filter="url(${probe}#b)" width="4" height="4"/></svg>`,
+    `<picture><source srcset="${probe}"><img srcset="${probe} 2x" src="a.png" alt="a"></picture>`,
+    `<map name="m"><area id="ar" href="https://example.com/x" shape="rect" coords="0,0,9,9"></map>`,
+    `<table background="${probe}"><tr><td background="${probe}">cell</td></tr></table>`,
+    `<div style="background: url(${probe})">styled</div>`,
+    `<input type="image" src="${probe}">`,
+    `<object data="${probe}"></object><embed src="${probe}">`,
+    `<div ping="${probe}" poster="${probe}" data="${probe}" background="${probe}">attrs</div>`,
+  ].join('\n\n')
+
+  /** Every attribute of a node and its descendants that names the probe or a path outside. */
+  function loadingAttributes(box: HTMLElement): string[] {
+    const found: string[] = []
+    for (const element of box.querySelectorAll('*')) {
+      for (const attribute of element.attributes) {
+        if (/audit-probe|outside|url\(/i.test(attribute.value)) {
+          found.push(`${element.localName}[${attribute.name}]`)
+        }
+      }
+    }
+    return found
+  }
+
+  it('takes out every element and attribute that can load a URL', () => {
+    const box = render(loading)
+
+    expect(loadingAttributes(box)).toEqual([])
+    expect(box.innerHTML).not.toMatch(
+      /<(video|audio|track|picture|map|area|image|use|feimage|object|embed|source)\b|poster=|xlink:href|srcset=|background=|ping=|style=/i,
+    )
+  })
+
+  it('takes out popovers and dialogs, which can show a box over the page', () => {
+    const box = render(
+      [
+        '<dialog open id="d1">dialog text</dialog>',
+        '<div popover id="p1">pop</div>',
+        '<p><span popovertarget="p1" popovertargetaction="show">x</span></p>',
+        '<details open><summary>more</summary>kept</details>',
+      ].join('\n\n'),
+    )
+
+    expect(box.querySelector('dialog')).toBeNull()
+    expect(box.innerHTML).not.toMatch(/popover/i)
+    expect(box.querySelector('details')?.textContent).toContain('kept')
+  })
+
+  it('shows where an external link leads, whatever the author wrote as its title', () => {
+    const link = render('[docs](https://example.com/docs "Harmless")').querySelector('a')
+
+    expect(link?.title).toBe('https://example.com/docs')
+  })
+
+  it('does not trust the markers of the preview that a document brings along', () => {
+    const box = render(
+      '<img src="data:image/png;base64,iVBORw0KGgo=" data-local-src="/work/demo/other.png" alt="x">\n\n' +
+        '<a href="#top" data-link="external" data-target="https://example.com/">anchor</a>\n',
+    )
+
+    expect(box.querySelector('img')?.hasAttribute('data-local-src')).toBe(false)
+    const link = box.querySelector('a')
+    expect(link?.dataset.link).toBe('anchor')
+    expect(link?.dataset.target).toBe('top')
+  })
+
+  it('keeps only the classes that the preview itself makes', () => {
+    const box = render(
+      '<p class="tab selected language-x task-list-item">a</p>\n\n```ts\nx\n```\n\n- [ ] task\n',
+    )
+
+    expect(box.querySelector('p')?.className).toBe('language-x task-list-item')
+    expect(box.querySelector('code')?.className).toBe('language-ts')
+    expect(box.querySelector('li')?.className).toBe('task-list-item')
+  })
+})

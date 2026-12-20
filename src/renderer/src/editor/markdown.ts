@@ -174,15 +174,92 @@ const purifier: Config & { RETURN_DOM_FRAGMENT: true } = {
   // The ids and names a document brings get a prefix, so that none of them can be taken for
   // something of the page (`user-content-`, as on GitHub).
   SANITIZE_NAMED_PROPS: true,
-  FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea', 'source', 'link', 'meta'],
-  FORBID_ATTR: ['style', 'srcset', 'target', 'formaction'],
+  // Everything that fetches a file of its own (IDE-137: media, SVG images and references, image
+  // maps) or that opens a box over the page (dialog, popover) stays out. What is left that can
+  // name a URL is `a` and `img`, and `finish` classifies those.
+  FORBID_TAGS: [
+    'style',
+    'form',
+    'button',
+    'select',
+    'textarea',
+    'source',
+    'link',
+    'meta',
+    'video',
+    'audio',
+    'track',
+    'picture',
+    'map',
+    'area',
+    'dialog',
+    'image',
+    'use',
+    'feimage',
+    'foreignobject',
+  ],
+  FORBID_ATTR: [
+    'style',
+    'srcset',
+    'target',
+    'formaction',
+    'poster',
+    'background',
+    'ping',
+    'popover',
+    'popovertarget',
+    'popovertargetaction',
+  ],
 }
+
+/** Attributes that name something to load or to go to; only the classified `a` and `img` keep one. */
+const urlAttributes = new Set([
+  'src',
+  'srcset',
+  'poster',
+  'href',
+  'xlink:href',
+  'background',
+  'action',
+  'formaction',
+  'data',
+  'ping',
+])
+
+/** The attributes by which `finish` marks what the preview acts on; a document may not bring them. */
+const previewMarkers = ['data-link', 'data-target', 'data-local-src']
+
+/** The classes that the preview itself makes (code blocks, task items); a document brings no others. */
+const ownClass = /^(?:language-[\w+#.-]+|task-list-item|front-matter)$/
+
+/** The one attribute that a classified element keeps. */
+const keptUrlAttribute: Record<string, string> = { a: 'href', img: 'src' }
 
 /** How the page names the id that a link to "#id" means. */
 export const anchorPrefix = 'user-content-'
 
 /** Marks what the preview has to act on, and takes out what it must not show. */
 function finish(fragment: DocumentFragment, context: MarkdownContext): void {
+  // Whatever could load a URL, except where the classification below decides about it, and
+  // whatever could pass for the preview's own markers or for a part of the app.
+  for (const element of fragment.querySelectorAll('*')) {
+    const kept = keptUrlAttribute[element.localName]
+    for (const { name, value } of [...element.attributes]) {
+      const lower = name.toLowerCase()
+      if (
+        previewMarkers.includes(lower) ||
+        (urlAttributes.has(lower) && lower !== kept) ||
+        /url\s*\(/i.test(value)
+      ) {
+        element.removeAttribute(name)
+      }
+    }
+    if (element.classList.length > 0) {
+      const own = [...element.classList].filter((name) => ownClass.test(name))
+      if (own.length > 0) element.setAttribute('class', own.join(' '))
+      else element.removeAttribute('class')
+    }
+  }
   for (const input of fragment.querySelectorAll('input')) {
     if (input.type === 'checkbox') input.disabled = true
     else input.remove()
@@ -191,7 +268,11 @@ function finish(fragment: DocumentFragment, context: MarkdownContext): void {
     const target = classifyLink(link.getAttribute('href') ?? '', context)
     if (target.kind === 'none') link.removeAttribute('href')
     link.dataset.link = target.kind
-    if (target.kind === 'external') link.dataset.target = target.url
+    // The real destination is what the tooltip shows, whatever the text or the title says.
+    if (target.kind === 'external') {
+      link.dataset.target = target.url
+      link.title = target.url
+    }
     if (target.kind === 'file') link.dataset.target = target.path
     if (target.kind === 'anchor') link.dataset.target = target.id
   }
