@@ -1037,7 +1037,11 @@ project. Read only.
   trusted: a site that `parseSite` does not accept and a project key that `parseProjectKey` does
   not make of itself are not used, and the token is encrypted together with its site, so that
   a changed site in the file does not decrypt it for another host. A token stored before that
-  (the blob is the bare token) still works and is tied to its site on the first read. An
+  (the blob is the bare token) still works and is tied to its site on the first read. The
+  decrypted account is kept for as long as it is the account in the file (a sign-in or sign-out
+  makes a new one); only a good answer is kept, a locked keychain is asked again (IDE-187). The
+  groups of one query round (parents, done children of epics) go out side by side, and the
+  window asks for the statuses together with the tickets. An
   account that cannot be used (such a site, a changed site, a token that cannot be decrypted)
   makes `status` say `{ signedIn: false, again }`: the window shows "Die gespeicherte Anmeldung
   gilt nicht mehr …" above the sign-in, which starts from the e-mail (and the site if it was
@@ -1571,6 +1575,10 @@ and shows a message in the pane.
   user's `PATH`; a relative entry would let a project folder decide what runs. Aliases do not
   count. If there is none, `create` reads the profile again (`refreshUserEnvironment`) and
   looks once more, so "Erneut versuchen" also finds an installation that added a `PATH` entry.
+  Not more often than every 10 s (IDE-187): a login shell is up to two seconds, and a user who
+  tries again at once has installed nothing. What the service notes per session besides its
+  record (`session-tracking.ts`: the use watch, the end of the latest claude, "came up",
+  "replaced") goes with the session, when it is closed or its project is.
 - Arguments: `--session-id <id>` or `--resume <id>`, and `--settings <file>` (the hooks, see
   "Status"). The environment is the user's, as for every terminal; what a parent Claude session put into the
   launch environment is gone (see "User environment").
@@ -3862,6 +3870,8 @@ const { env, shell, source, failure } = await getUserEnvironment()
   the cleaned launch environment plus `~/.local/bin`, Homebrew and `/usr/local/bin` in `PATH`.
   `failure` says why. The result is kept. Only `refreshUserEnvironment()` runs the shell
   again (so far when claude is not found); a fallback never replaces what the shell gave.
+  `main/index.ts` asks for it at module load, so that the shell starts when the app is ready,
+  before the page is served and the window opened (IDE-187).
 - `TERM`, `COLORTERM` and `TERM_PROGRAM` are not set. Whoever starts a terminal adds them.
 
 **Windows (IDE-118)** has no login shell. `environment/windows.ts` reads the machine's and the
