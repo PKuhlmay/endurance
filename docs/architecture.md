@@ -3330,6 +3330,16 @@ open. Measured with the real sourcekit-lsp of Xcode 27.2 and a marker program (I
 - A file that appears in the root after the start is not read by the running server (it is
   not told, `buildServer.json` is not forwarded as a file change); one that appears in a
   folder below is read when a file of that folder is opened.
+- **A file that is already open is not looked at again.** Measured afterwards (IDE-132, the same
+  server and a marker program): a Swift file `Sub/x.swift` is open; then `Sub/buildServer.json`
+  is written, and the server is sent `workspace/didChangeWatchedFiles` for it (created), or
+  `didChange` and `didChangeWatchedFiles` for the open file, or both, and then a `hover`, with
+  9 seconds to run in. The marker program did not run in any of the four cases (also not for a
+  file in the project root); the same file written *before* the start ran at once (the control of
+  the probe). So no check is needed for a file that is open: the check before `didOpen` covers
+  every way in that was found, and `createSwiftFilesForwarder` does not have to look again. This
+  holds for this version of the server; a newer one that rescans open files after a file event
+  would be caught by the next open of any file below that folder, not by the file that is open.
 - `--default-workspace-type swiftPM` stops the root file only, not the implicit workspaces, so
   it is no way out. `--bypass-workspace-trust` shows that the server has a trust of its own for
   workspace-scoped *configuration*; the app does not pass it, and nothing here depends on it.
