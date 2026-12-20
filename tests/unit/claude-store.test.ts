@@ -100,7 +100,7 @@ describe('OSC 7501 in the terminal of a session', () => {
   it('cuts a report that is longer than the main process takes', () => {
     const { reports, osc } = extended()
 
-    osc(7501, `state=blocked:msg=${'A'.repeat(100_000)}`)
+    void osc(7501, `state=blocked:msg=${'A'.repeat(100_000)}`)
 
     expect(reports.map((data) => [data.length, data.slice(0, 13)])).toEqual([
       [programStatusLimit, 'state=blocked'],
@@ -495,7 +495,7 @@ describe('claude store', () => {
     const { terminal, osc } = parserOf()
 
     display(1).options.extend?.({ terminal, send: () => {} })
-    osc(7501, 'state=working')
+    void osc(7501, 'state=working')
 
     expect(bridge.reportProgramStatus).toHaveBeenCalledExactlyOnceWith(two, 'state=working')
     expect(one).not.toBe(two)

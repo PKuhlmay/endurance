@@ -1500,7 +1500,7 @@ describe('claude store: sessions from before', () => {
     end('two', 1)
     await settle()
     let answer = (): void => {}
-    bridge.restart.mockImplementationOnce(() => new Promise<void>((done) => (answer = done)))
+    bridge.restart.mockReturnValueOnce(new Promise<void>((done) => (answer = done)))
     bridge.start.mockClear()
 
     const restarting = store().restart('a', 'two', 'resume')
@@ -1574,7 +1574,7 @@ describe('claude store: sessions from before', () => {
     it('starts nothing for one that is closed meanwhile', async () => {
       await loaded()
       let answer = (): void => {}
-      bridge.restart.mockImplementationOnce(() => new Promise<void>((done) => (answer = done)))
+      bridge.restart.mockReturnValueOnce(new Promise<void>((done) => (answer = done)))
       bridge.start.mockClear()
 
       await refused()

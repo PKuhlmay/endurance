@@ -30,15 +30,6 @@ export default defineConfig(
     },
   },
   {
-    // Places that break these rules today, in files that other changes are working on; each is a
-    // one-line fix (`void`, or a `.catch`). Remove this block when they are fixed.
-    files: ['tests/unit/claude-resume.test.ts', 'tests/unit/claude-store.test.ts'],
-    rules: {
-      '@typescript-eslint/no-floating-promises': 'off',
-      '@typescript-eslint/no-misused-promises': 'off',
-    },
-  },
-  {
     files: ['**/*.vue'],
     languageOptions: {
       parser: vueParser,
