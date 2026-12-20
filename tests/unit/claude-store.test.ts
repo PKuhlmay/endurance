@@ -430,6 +430,18 @@ describe('claude store', () => {
       expect(store().stateOf('a')?.copyNotice).toBe('Die Kopie bleibt.')
       expect(store().stateOf('b')?.copyNotice).toBeNull()
     })
+
+    // IDE-195: the page takes it away through the store, not by writing into its state.
+    it('takes the note away on request, for that project only', () => {
+      store()
+      notify({ projectId: 'a', message: 'Die Kopie bleibt.' })
+      notify({ projectId: 'b', message: 'Die andere bleibt.' })
+
+      store().dismissCopyNotice('a')
+
+      expect(store().stateOf('a')?.copyNotice).toBeNull()
+      expect(store().stateOf('b')?.copyNotice).toBe('Die andere bleibt.')
+    })
   })
 
   it('says that a session could not be set up', async () => {

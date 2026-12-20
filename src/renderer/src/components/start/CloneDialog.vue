@@ -146,6 +146,8 @@ function onClose(): void {
         autocomplete="off"
         spellcheck="false"
         :readonly="start.cloning"
+        :aria-invalid="failure !== null"
+        :aria-describedby="failure ? 'clone-failure' : undefined"
         autofocus
       />
 
@@ -192,7 +194,7 @@ function onClose(): void {
         />
         <progress v-else :aria-label="t('start.clone.progress')" />
       </template>
-      <FailureMessage v-if="failure" class="clone-failure" :failure="failure" />
+      <FailureMessage v-if="failure" id="clone-failure" class="clone-failure" :failure="failure" />
       <div v-if="askingAbort" class="abort-question" data-testid="clone-abort-question">
         <p>{{ t('start.clone.abortQuestion') }}</p>
         <button

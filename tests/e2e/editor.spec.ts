@@ -447,6 +447,8 @@ test('never overwrites a change from outside: the user chooses', async ({ endura
   await notice(page).getByRole('button', { name: 'Meine Fassung speichern' }).click()
   await expect.poll(() => readFileSync(path, 'utf8')).toBe('mine base\n')
   await expect(notice(page)).toHaveCount(0)
+  // IDE-195: the button that had the focus is gone; the focus is in the text, not on the page.
+  await expect(code(page, 'a.ts')).toBeFocused()
 
   // The other way round. Saving at once, before the watcher can have noticed anything.
   await code(page, 'a.ts').focus()

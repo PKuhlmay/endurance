@@ -511,6 +511,9 @@ test("shows git's message when a clone fails, and keeps what was filled in", asy
   await expect(cloneError(page)).toContainText(missing)
   await expect(field(page, 'Adresse')).toHaveValue(missing)
   expect(readdirSync(parent)).toEqual([])
+  // IDE-195: the field that the error is about is tied to it.
+  await expect(field(page, 'Adresse')).toHaveAttribute('aria-invalid', 'true')
+  await expect(field(page, 'Adresse')).toHaveAccessibleDescription(/Klonen fehlgeschlagen\./)
 
   // The folder name follows the address, until the user changes it.
   await field(page, 'Adresse').fill(bare)

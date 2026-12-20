@@ -541,6 +541,19 @@ focus goes in each (the terminal's input, the editor's `.cm-content`, else the f
 Tab reaches). A new area goes into `areaOrder`. The way out of a terminal is named in the
 accessible description of its input; there is no keyboard overview yet (IDE-170).
 
+### Announcements and a lost focus (IDE-171, IDE-172)
+
+`a11y/announcer.ts` says a text to a screen reader: `announce(text, 'polite' | 'assertive')`.
+The two live regions (`a11y/LiveRegions.vue`, mounted once in `App.vue`) exist from the start,
+since a region that appears with its text is often not read; they carry no `role`, because the
+existing tests count `role="alert"`. A native modal `<dialog>` makes the rest of the page inert,
+and an inert region is not in the accessibility tree, so `announce` moves the regions into the
+open modal dialog (`liveHost`). `a11y/hits.ts` (`announceHits`) says how many hits a search has
+once typing has paused (start list, quick open). `a11y/focus.ts` (`keepFocus(target)`) puts the
+focus on a fallback after the element that had it has gone (a removed notice, a closed tab); a
+button that is busy is `aria-disabled`, not `disabled`, which would drop its focus to the page.
+Not verified with VoiceOver, NVDA or JAWS.
+
 ### Screen readers in the terminals (IDE-166)
 
 xterm.js draws on a canvas, which a screen reader cannot read. `screenReaderMode` makes it keep

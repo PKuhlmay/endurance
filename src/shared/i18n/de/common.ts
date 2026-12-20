@@ -1,6 +1,9 @@
 /** German texts of the area "common". Keys start with "common.". */
 export const common = {
   'common.close': 'Schließen',
+  // Said to a screen reader after a search has settled (IDE-172)
+  'common.hits': { one: '{count} Treffer', other: '{count} Treffer' },
+  'common.noHits': 'Keine Treffer',
   'common.cancel': 'Abbrechen',
   'common.folderDialogFailed': 'Der Ordner-Dialog konnte nicht geöffnet werden.',
   // The names of modifier keys on a keyboard that has no ⌘, see `shortcutLabel`.

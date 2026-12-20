@@ -244,6 +244,8 @@ function refresh(): void {
           type="text"
           :placeholder="t('jira.signIn.sitePlaceholder')"
           autocomplete="off"
+          :aria-invalid="jira.signInError !== null"
+          :aria-describedby="jira.signInError ? 'jira-sign-in-error' : undefined"
         />
       </label>
       <label>
@@ -253,14 +255,25 @@ function refresh(): void {
           type="email"
           :placeholder="t('jira.signIn.emailPlaceholder')"
           autocomplete="off"
+          :aria-invalid="jira.signInError !== null"
+          :aria-describedby="jira.signInError ? 'jira-sign-in-error' : undefined"
         />
       </label>
       <label>
         {{ t('jira.signIn.token') }}
-        <input ref="tokenField" v-model="token" type="password" autocomplete="off" />
+        <input
+          ref="tokenField"
+          v-model="token"
+          type="password"
+          autocomplete="off"
+          :aria-invalid="jira.signInError !== null"
+          :aria-describedby="jira.signInError ? 'jira-sign-in-error' : undefined"
+        />
       </label>
 
-      <p v-if="jira.signInError" role="alert" class="problem">{{ show(jira.signInError) }}</p>
+      <p v-if="jira.signInError" id="jira-sign-in-error" role="alert" class="problem">
+        {{ show(jira.signInError) }}
+      </p>
       <button type="submit" class="primary wide" :aria-disabled="jira.signingIn">
         {{ t('jira.signIn.submit') }}
       </button>
@@ -342,11 +355,15 @@ function refresh(): void {
             type="text"
             :placeholder="t('jira.window.projectKeyPlaceholder')"
             autocomplete="off"
+            :aria-invalid="jira.keyError !== null"
+            :aria-describedby="jira.keyError ? 'jira-key-error' : undefined"
           />
         </label>
         <button type="submit">{{ t('jira.window.apply') }}</button>
       </form>
-      <p v-if="jira.keyError" role="alert" class="problem">{{ jira.keyError }}</p>
+      <p v-if="jira.keyError" id="jira-key-error" role="alert" class="problem">
+        {{ jira.keyError }}
+      </p>
 
       <p v-if="jira.list.kind === 'loading'" role="status" class="note">
         {{ t('jira.window.loadingTickets') }}

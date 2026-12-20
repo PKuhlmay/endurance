@@ -3,9 +3,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { copiesFolderOf } from '../../../../shared/claude'
 import { isAtOrBelowPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
+import { keepFocus } from '../../a11y/focus'
 import { closeTabEvent } from '../../close-tab'
 import { show, t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
+import { focusTarget } from '../layout/area-focus'
 import TerminalView from '../terminal/TerminalView.vue'
 import NewSessionChoice from './NewSessionChoice.vue'
 import ResumeNotice from './ResumeNotice.vue'
@@ -54,6 +56,12 @@ const branchText = (branch: string | null): string =>
   branch === null ? t('claude.branch.none') : t('claude.branch.on', { branch })
 
 const create = (): Promise<void> => claude.createSession(props.project.id)
+
+/** The note goes, and so does the button that had the focus: it moves on to the session. */
+function dismissCopyNotice(): void {
+  claude.dismissCopyNotice(props.project.id)
+  keepFocus(() => focusTarget('claude'))
+}
 
 // --- A session in a copy of its own ---------------------------------------------------------
 
@@ -147,7 +155,7 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
     <p v-else-if="state?.error" class="notice notice--error" role="alert">{{ show(state.error) }}</p>
     <div v-if="state?.copyNotice" class="notice notice--copy" role="status" data-testid="copy-notice">
       <p>{{ show(state.copyNotice) }}</p>
-      <button type="button" class="action" @click="state.copyNotice = null">
+      <button type="button" class="action" @click="dismissCopyNotice">
         {{ t('claude.pane.understood') }}
       </button>
     </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { keepFocus } from '../../a11y/focus'
+import { announceHits } from '../../a11y/hits'
 import { useProjectsStore } from '../../stores/projects'
 import { useStartStore } from '../../stores/start'
 import { useStateStore } from '../../stores/state'
@@ -55,6 +56,13 @@ onMounted(() => {
   searchField.value?.focus()
   void start.load()
 })
+
+// What a screen reader hears of a search: the number of hits, once typing pauses (IDE-172).
+watch(
+  () => [search.value.trim(), matches.value.length] as const,
+  ([text, count]) => announceHits(text === '' ? null : count),
+)
+onBeforeUnmount(() => announceHits(null))
 
 /** Opens the given projects; without any, the selection. */
 async function open(roots: string[] = []): Promise<void> {

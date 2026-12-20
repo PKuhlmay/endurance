@@ -442,6 +442,11 @@ export const useClaudeStore = defineStore('claude', () => {
 
   return {
     stateOf,
+    /** Takes the note about a session that is gone away from the column of the project. */
+    dismissCopyNotice(projectId: string): void {
+      const view = stateOf(projectId)
+      if (view) view.copyNotice = null
+    },
     displayOf: (id: string): TerminalDisplay | undefined => connections.get(id)?.display,
     createSession,
     createCopySession,

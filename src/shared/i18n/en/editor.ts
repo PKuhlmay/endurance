@@ -71,6 +71,7 @@ export const editor: Translated<typeof german> = {
   'editor.notice.takeDiskHint':
     'Replaces the text in the editor with the file. ⌘Z brings your text back.',
   'editor.notice.saveFailed': 'Saving failed. {reason}',
+  'editor.notice.retrySave': 'Try again',
 
   // The question before a tab with unsaved text closes
   'editor.prompt.saveTitle': 'Save changes to “{name}”?',

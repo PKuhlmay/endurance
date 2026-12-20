@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { baseName, childPath, folderPart } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import { maxQueryLength } from '../../../../shared/search'
+import { announceHits } from '../../a11y/hits'
 import { isCloseOf, isModalOpen, isOutside } from '../../modal'
 import { t } from '../../i18n'
 import { rankFiles } from '../../search/fuzzy'
@@ -46,6 +47,12 @@ const message = computed(() => {
   if (list.value.status === 'loading') return t('search.quickOpen.loading')
   return query.value.trim() === '' ? t('search.quickOpen.noFiles') : t('search.quickOpen.noMatch')
 })
+// What a screen reader hears of the list: how many files match, once typing pauses (IDE-172).
+watch(
+  () => [query.value.trim(), ranked.value.total, list.value?.status] as const,
+  ([text, total, status]) => announceHits(text === '' || status === 'loading' ? null : total),
+)
+onBeforeUnmount(() => announceHits(null))
 const notices = computed(() => {
   const found: string[] = []
   const { total, paths } = ranked.value

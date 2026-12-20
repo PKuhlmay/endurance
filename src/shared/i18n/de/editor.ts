@@ -68,6 +68,7 @@ export const editor = {
   'editor.notice.takeDiskHint':
     'Ersetzt den Text im Editor durch die Datei. ⌘Z holt deinen Text zurück.',
   'editor.notice.saveFailed': 'Speichern fehlgeschlagen. {reason}',
+  'editor.notice.retrySave': 'Erneut versuchen',
 
   // The question before a tab with unsaved text closes
   'editor.prompt.saveTitle': 'Änderungen an „{name}“ speichern?',

@@ -5,6 +5,8 @@ import { useEditorStore, type FileBuffer } from '../../stores/editor'
 import { t } from '../../i18n'
 import { refusalMessage, saveFailureMessage } from './messages'
 import { shortcutLabel } from '../../platform'
+import { keepFocus } from '../../a11y/focus'
+import { focusTarget } from '../layout/area-focus'
 
 /** What the user has to know or decide about the file of a buffer. */
 const props = defineProps<{ buffer: FileBuffer }>()
@@ -42,6 +44,20 @@ async function decide(decision: typeof editor.keepMine): Promise<void> {
     await decision(props.buffer.projectId, props.buffer.path)
   } finally {
     busy.value = false
+    // The notice goes with the decision, and the button that had the focus with it (IDE-195).
+    keepFocus(() => focusTarget('editor'))
+  }
+}
+
+/** "Erneut versuchen" after a save that failed; the notice goes if it works. */
+async function retrySave(): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await editor.save(props.buffer.projectId, props.buffer.path)
+  } finally {
+    busy.value = false
+    keepFocus(() => focusTarget('editor'))
   }
 }
 const keepMine = (): Promise<void> => decide(editor.keepMine)
@@ -52,13 +68,18 @@ const takeDisk = (): Promise<void> => decide(editor.takeDisk)
   <div v-if="message" class="notice" role="alert" data-testid="disk-notice">
     <p>{{ message }}</p>
     <div class="actions">
-      <button v-if="issue?.kind === 'deleted'" type="button" :disabled="busy" @click="keepMine">
+      <button
+        v-if="issue?.kind === 'deleted'"
+        type="button"
+        :aria-disabled="busy"
+        @click="keepMine"
+      >
         {{ t('editor.notice.recreate') }}
       </button>
       <button
         v-if="canOverwrite"
         type="button"
-        :disabled="busy"
+        :aria-disabled="busy"
         :title="t('editor.notice.keepMineHint')"
         @click="keepMine"
       >
@@ -67,7 +88,7 @@ const takeDisk = (): Promise<void> => decide(editor.takeDisk)
       <button
         v-if="issue?.kind === 'changed'"
         type="button"
-        :disabled="busy"
+        :aria-disabled="busy"
         :title="shortcutLabel(t('editor.notice.takeDiskHint'))"
         @click="takeDisk"
       >
@@ -77,6 +98,11 @@ const takeDisk = (): Promise<void> => decide(editor.takeDisk)
   </div>
   <div v-if="buffer.saveFailure" class="notice notice--error" role="alert">
     <p>{{ t('editor.notice.saveFailed', { reason: saveFailureMessage(buffer.saveFailure) }) }}</p>
+    <div class="actions">
+      <button type="button" :aria-disabled="busy" @click="retrySave">
+        {{ t('editor.notice.retrySave') }}
+      </button>
+    </div>
   </div>
 </template>
 

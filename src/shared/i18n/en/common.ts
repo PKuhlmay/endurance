@@ -4,6 +4,8 @@ import type { common as german } from '../de/common'
 /** English texts of the area "common". The same keys as the German file. */
 export const common: Translated<typeof german> = {
   'common.close': 'Close',
+  'common.hits': { one: '{count} result', other: '{count} results' },
+  'common.noHits': 'No results',
   'common.cancel': 'Cancel',
   'common.folderDialogFailed': 'The folder dialog could not be opened.',
   // The names of modifier keys on a keyboard that has no ⌘, see `shortcutLabel`.
