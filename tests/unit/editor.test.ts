@@ -782,6 +782,29 @@ describe('watching files, looking only where it pays (IDE-181)', () => {
     watcher.focus(null)
   })
 
+  it('does not normalize the name of every open file for every event of a build (IDE-187)', async () => {
+    const names = Array.from({ length: 20 }, (_, index) => `file-${index}`)
+    for (const name of names) box.put(name, '1')
+    const { watcher, reported, watch } = start(true, ...names)
+    watch()
+    await wait(200)
+    reported.length = 0
+
+    const normalize = vi.spyOn(String.prototype, 'normalize')
+    for (let event = 0; event < 1000; event++) watcher.changed(box.project.id, `dist/chunk-${event}.js`)
+    const calls = normalize.mock.calls.length
+    normalize.mockRestore()
+
+    // One for the name of the event; the names of the files are worked out when they are looked at.
+    expect(calls).toBeLessThanOrEqual(1000)
+    // And an event for one of the files is still taken for it.
+    writeFileSync(box.path('file-3'), '22')
+    watcher.changed(box.project.id, 'file-3')
+    await wait(250)
+    expect(reported).toEqual([box.path('file-3')])
+    watcher.focus(null)
+  })
+
   it('looks at every round where there is no file watcher, as before', async () => {
     box.put('a', '1')
     const { watcher, reported, looks, watch } = start(false, 'a')

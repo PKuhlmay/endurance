@@ -62,6 +62,9 @@ interface Entry {
   remote: boolean
   /** The root's own name: an event that names it concerns every file. */
   rootName?: string
+  /** `relative` and `rootName` as events compare them: the same name in composed form. */
+  relativeKey?: string
+  rootKey?: string
   /** An event or a change of view asks for a look at once. */
   due: boolean
   lookedAt: number
@@ -149,6 +152,10 @@ export function createFileWatcher(
     entry.relative = root !== undefined && location !== undefined ? (relativePath(root, location) ?? undefined) : undefined
     entry.remote = root !== undefined && isRemoteRoot(root)
     entry.rootName = root === undefined ? undefined : basename(root)
+    // Normalized here, once: `changed` runs for every event of the file watcher, thousands during
+    // a build, and compares with each open file (IDE-187).
+    entry.relativeKey = entry.relative?.normalize('NFC')
+    entry.rootKey = entry.rootName?.normalize('NFC')
     if (signature === entry.reported) {
       entry.unsettled = 0
     } else if (
@@ -254,10 +261,10 @@ export function createFileWatcher(
       let concerned = false
       for (const entry of entries.values()) {
         if (entry.file.projectId !== projectId || !inView(entry)) continue
-        const mine = entry.relative?.normalize('NFC')
+        const mine = entry.relativeKey
         if (
           name === undefined ||
-          name === entry.rootName?.normalize('NFC') ||
+          name === entry.rootKey ||
           (mine !== undefined && (mine === name || mine.startsWith(`${name}/`)))
         ) {
           entry.due = true
