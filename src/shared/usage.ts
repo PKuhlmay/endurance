@@ -2,6 +2,8 @@
 export const usageChannels = {
   /** UI to main: whether the window is in view and wants numbers. */
   watch: 'usage:watch',
+  /** UI to main: whether the popover with the details is open. */
+  detail: 'usage:detail',
   /** Main to UI: the latest sample. */
   changed: 'usage:changed',
 } as const
@@ -52,5 +54,10 @@ export interface AppUsage {
 export interface UsageApi {
   /** Tells the main process whether to sample. Sampling stops while it is `false`. */
   watch(active: boolean): void
+  /**
+   * Tells the main process that the popover is open. Only then are the memory footprints read
+   * often and the samples taken every two seconds (IDE-181).
+   */
+  detail(open: boolean): void
   onChanged(listener: (usage: AppUsage) => void): () => void
 }

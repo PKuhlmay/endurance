@@ -1,16 +1,19 @@
 import { editorChannels, type FileText, type WatchedFile } from '../../shared/editor'
 import { stateLimits } from '../../shared/state'
 import type { RegisterDomain } from '../domain'
+import { isProjectWatched, onDidChangePath } from '../files/path-events'
 import { readProjectFile, writeProjectFile } from './disk'
 import { readProjectImage } from './image'
 import { openWebAddress } from './link'
 import { registerUnsaved, type UnsavedRegistry } from './unsaved'
 import { createFileWatcher } from './watcher'
 
+/** A round over the files that need a look every time: those the file watcher does not cover. */
 const watchIntervalMs = 300
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 const isVersion = (value: unknown): value is string | null => value === null || isString(value)
+const isProjectOrNull = isVersion
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
@@ -41,12 +44,13 @@ const isWatchedFiles = (value: unknown): value is WatchedFile[] =>
 /** Reading, writing and watching the files of the editor. */
 export const registerEditorIpc = (context: Parameters<RegisterDomain>[0]): UnsavedRegistry => {
   const { ipc, projects, send } = context
-  const watcher = createFileWatcher(
-    projects,
-    (file) => send(editorChannels.changed, file),
-    watchIntervalMs,
-  )
+  const watcher = createFileWatcher(projects, (file) => send(editorChannels.changed, file), {
+    intervalMs: watchIntervalMs,
+    isWatched: isProjectWatched,
+  })
   projects.onDidClose(({ id }) => watcher.forget(id))
+  // The events of the file watcher of a project say which open files to look at (IDE-181).
+  onDidChangePath((projectId, relative) => watcher.changed(projectId, relative))
 
   ipc.handle(editorChannels.read, [isString, isString], (projectId, path) =>
     readProjectFile(projects, projectId, path),
@@ -67,5 +71,6 @@ export const registerEditorIpc = (context: Parameters<RegisterDomain>[0]): Unsav
   )
   ipc.handle(editorChannels.openExternal, [isString], (url) => openWebAddress(url))
   ipc.handle(editorChannels.watch, [isWatchedFiles], (files) => watcher.watch(files))
+  ipc.on(editorChannels.focus, [isProjectOrNull], (projectId) => watcher.focus(projectId))
   return registerUnsaved(context)
 }

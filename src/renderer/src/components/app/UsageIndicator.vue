@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useUsageStore } from '../../stores/usage'
 import { usageLabel, usageTooltip } from '../../usage/format'
 import UsagePopover from './UsagePopover.vue'
@@ -15,6 +15,7 @@ onBeforeUnmount(() => store.stop())
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const open = ref(false)
 const right = ref(0)
+watch(open, (isOpen) => store.showDetail(isOpen))
 
 const label = computed(() => (store.usage ? usageLabel(store.usage.total) : ''))
 const tooltip = computed(() => (store.usage ? usageTooltip(store.usage) : ''))

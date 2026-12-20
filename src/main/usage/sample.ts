@@ -22,8 +22,10 @@ export interface UsageSources {
 
 export interface TreeSamplerOptions {
   rootPid: number
-  /** How long a footprint is used before it is read again. */
+  /** How long a footprint is used before it is read again, while the popover is open. */
   footprintEveryMs: number
+  /** The same while it is closed; `footprintEveryMs` if not given (IDE-181). */
+  idleFootprintEveryMs?: number
   now?: () => number
 }
 
@@ -31,22 +33,27 @@ export interface TreeSamplerOptions {
  * Reads the process table for every sample, and the footprints only now and then: `footprint`
  * costs about 15 ms of CPU per process, `ps` reads the whole table at once. In between, the last
  * footprint of a process stands, and a process that came later counts with its resident size
- * until the next reading. A reading that fails leaves the old footprints in place.
+ * until the next reading. A reading that fails leaves the old footprints in place. With the
+ * popover closed (`detailed` false) the status bar shows one number and the footprints are read
+ * less often; opening it reads them again at once if they are older than the shorter time.
  */
 export function createTreeSampler(
   sources: UsageSources,
   options: TreeSamplerOptions,
-): () => Promise<AppUsage | null> {
+): (detailed?: boolean) => Promise<AppUsage | null> {
   const now = options.now ?? Date.now
   let footprints = new Map<number, number>()
   let readAt = Number.NEGATIVE_INFINITY
 
-  return async () => {
+  return async (detailed = true) => {
     const table = await sources.readTable()
     if (table === null) return null
     const tree = treeOf(table.rows, options.rootPid, table.readerPid)
+    const readEveryMs = detailed
+      ? options.footprintEveryMs
+      : (options.idleFootprintEveryMs ?? options.footprintEveryMs)
 
-    if (tree.length > 0 && now() - readAt >= options.footprintEveryMs) {
+    if (tree.length > 0 && now() - readAt >= readEveryMs) {
       readAt = now()
       const fresh = await sources.readFootprints(tree.map((row) => row.pid))
       if (fresh !== null) footprints = fresh

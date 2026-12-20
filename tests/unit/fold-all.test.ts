@@ -105,6 +105,8 @@ beforeEach(() => {
   }
   vi.stubGlobal('window', {
     endurance: { files: bridge, projects: { close: async () => {} } },
+    addEventListener: () => {},
+    removeEventListener: () => {},
   })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   useProjectsStore().show([app])

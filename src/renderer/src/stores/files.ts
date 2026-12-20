@@ -1,5 +1,14 @@
 import { defineStore } from 'pinia'
-import { computed, markRaw, onScopeDispose, reactive, ref, shallowReactive, type Ref } from 'vue'
+import {
+  computed,
+  markRaw,
+  onScopeDispose,
+  reactive,
+  ref,
+  shallowReactive,
+  watch,
+  type Ref,
+} from 'vue'
 import {
   childPath,
   isAtOrBelowPath,
@@ -18,7 +27,9 @@ import { isExpandable, maxOpenFolders, type ExpandPolicy } from '../files/expand
 import { t } from '../i18n'
 import { useEditorStore, type TabInTheWay } from './editor'
 import { createProjectStates } from './project-state'
+import { useProjectsStore } from './projects'
 import { fileManagerName } from '../platform'
+import { isPageHidden, refreshOnFocus } from '../while-visible'
 
 /** One visible line of the tree. */
 export interface TreeRow {
@@ -365,14 +376,38 @@ export const useFilesStore = defineStore('files', () => {
     checkEdit(tree)
   }
 
+  const projects = useProjectsStore()
+  /**
+   * The folders that changed while nobody could see their tree: the project is behind another,
+   * or the window is hidden. A build in a background project reports in bursts, and listing
+   * and redrawing a tree that is not shown for each one costs time for nothing (IDE-181). They
+   * are listed when the project comes to the front or the window is shown again.
+   */
+  const stale = new WeakMap<Tree, Set<string>>()
+
   window.endurance.files.onChanged(({ projectId, folders }) => {
     const tree = treeOf(projectId)
     if (!tree) return
+    const shown = folders.filter((folder) => isShown(tree, folder))
+    if (projectId === projects.activeId && !isPageHidden()) return void loadAll(tree, shown)
+    const kept = stale.get(tree) ?? new Set<string>()
+    for (const folder of shown) kept.add(folder)
+    stale.set(tree, kept)
+  })
+
+  function catchUp(): void {
+    const tree = projects.activeId === null ? undefined : treeOf(projects.activeId)
+    const kept = tree && stale.get(tree)
+    if (!tree || !kept || isPageHidden()) return
+    stale.delete(tree)
     void loadAll(
       tree,
-      folders.filter((folder) => isShown(tree, folder)),
+      [...kept].filter((folder) => isShown(tree, folder)),
     )
-  })
+  }
+  watch(() => projects.activeId, catchUp)
+  const stopFocus = refreshOnFocus(catchUp)
+  onScopeDispose(stopFocus)
 
   async function expandIn(tree: Tree, folder: string): Promise<void> {
     if (folder === tree.project.root || tree.expanded.has(folder)) return

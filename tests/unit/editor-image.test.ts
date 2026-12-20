@@ -237,6 +237,7 @@ describe('a picture in the editor store', () => {
       openExternal: vi.fn(),
       write: vi.fn(),
       watch: async () => {},
+      focus: () => {},
       onChanged: (listener) => {
         changed = listener
         return () => {}

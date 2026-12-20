@@ -30,8 +30,14 @@ export const useUsageStore = defineStore('usage', () => {
     unsubscribe()
     unsubscribe = null
     document.removeEventListener('visibilitychange', follow)
+    window.endurance.usage.detail(false)
     window.endurance.usage.watch(false)
   }
 
-  return { usage, history, start, stop }
+  /** The popover with the details opens or closes: only open does it need the costly readings. */
+  function showDetail(open: boolean): void {
+    window.endurance.usage.detail(open)
+  }
+
+  return { usage, history, start, stop, showDetail }
 })

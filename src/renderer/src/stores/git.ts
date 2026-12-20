@@ -13,6 +13,7 @@ import { message } from '../../../shared/i18n'
 import { nameOf } from '../git/change-text'
 import { show, t } from '../i18n'
 import { createProjectStates } from './project-state'
+import { refreshOnFocus } from '../while-visible'
 import { useProjectsStore } from './projects'
 
 export interface GitProjectState {
@@ -200,13 +201,12 @@ export const useGitStore = defineStore('git', () => {
   )
 
   // In case a change has gone unnoticed.
-  const onFocus = (): void => {
-    if (projects.activeId !== null) void refresh(projects.activeId)
-  }
-  window.addEventListener('focus', onFocus)
+  const stopFocus = refreshOnFocus(() =>
+    projects.activeId !== null ? refresh(projects.activeId) : undefined,
+  )
   onScopeDispose(() => {
     stop()
-    window.removeEventListener('focus', onFocus)
+    stopFocus()
   })
 
   const changesOf = (projectId: string): GitChange[] => {

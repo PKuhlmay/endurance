@@ -9,6 +9,7 @@ export const editorBridge: EditorApi = {
   readImage: (projectId, path) => ipcRenderer.invoke(editorChannels.readImage, projectId, path),
   openExternal: (url) => ipcRenderer.invoke(editorChannels.openExternal, url),
   watch: (files) => ipcRenderer.invoke(editorChannels.watch, files),
+  focus: (projectId) => ipcRenderer.send(editorChannels.focus, projectId),
   onChanged: (listener) => subscribe<WatchedFile>(editorChannels.changed, listener),
   onCloseTab: (listener) => subscribe<null>(editorChannels.closeTab, () => listener()),
   reportUnsaved: (list) => ipcRenderer.send(editorChannels.reportUnsaved, list),

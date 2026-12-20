@@ -44,6 +44,7 @@ beforeEach(() => {
     openExternal: vi.fn(),
     write: vi.fn(),
     watch: vi.fn(async () => {}),
+    focus: vi.fn(),
     onChanged: (listener) => {
       changed = listener
       return () => {}

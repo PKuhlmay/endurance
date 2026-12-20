@@ -116,6 +116,49 @@ describe('usage domain, service', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('samples every five seconds while the popover is closed, and every two with it open (IDE-181)', async () => {
+    const take = vi.fn<(detailed: boolean) => Promise<AppUsage>>(async () => sample)
+    const service = createUsageService({
+      sample: take,
+      publish: vi.fn(),
+      intervalMs: 2000,
+      idleIntervalMs: 5000,
+    })
+
+    service.watch(true)
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(take.mock.calls).toEqual([[false], [false], [false]])
+
+    // Opening it samples at once, with the details, and goes on at the quick pace.
+    service.detail(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(take).toHaveBeenCalledTimes(4)
+    expect(take).toHaveBeenLastCalledWith(true)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(take).toHaveBeenCalledTimes(6)
+
+    service.detail(false)
+    take.mockClear()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(take).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(1)
+    service.dispose()
+  })
+
+  it('does not sample for an open popover while nobody is watching', async () => {
+    const take = vi.fn(async () => sample)
+    const service = createUsageService({ sample: take, publish: vi.fn(), intervalMs: 2000 })
+
+    service.detail(true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(take).not.toHaveBeenCalled()
+
+    service.watch(true)
+    expect(take).toHaveBeenCalledWith(true)
+    service.dispose()
+  })
+
   it('runs one timer however often it is told to watch', async () => {
     const take = vi.fn(async () => sample)
     const service = createUsageService({ sample: take, publish: vi.fn(), intervalMs: 2000 })
@@ -232,6 +275,7 @@ describe('usage domain, store', () => {
 
   function stub(hidden = false) {
     const watch = vi.fn()
+    const detail = vi.fn()
     const unsubscribe = vi.fn()
     let push: (usage: AppUsage) => void = () => {}
     let visibility: () => void = () => {}
@@ -244,6 +288,7 @@ describe('usage domain, store', () => {
       endurance: {
         usage: {
           watch,
+          detail,
           onChanged: (listener: (usage: AppUsage) => void) => {
             push = listener
             return unsubscribe
@@ -254,6 +299,7 @@ describe('usage domain, store', () => {
     vi.stubGlobal('document', doc)
     return {
       watch,
+      detail,
       unsubscribe,
       doc,
       push: (value: AppUsage) => push(value),
@@ -275,6 +321,21 @@ describe('usage domain, store', () => {
 
     bridge.push(sample)
     expect(store.usage).toEqual(sample)
+  })
+
+  it('tells the main process when the popover with the details is open (IDE-181)', () => {
+    const bridge = stub()
+    const store = useUsageStore()
+    store.start()
+
+    store.showDetail(true)
+    expect(bridge.detail).toHaveBeenLastCalledWith(true)
+    store.showDetail(false)
+    expect(bridge.detail).toHaveBeenLastCalledWith(false)
+
+    store.showDetail(true)
+    store.stop()
+    expect(bridge.detail).toHaveBeenLastCalledWith(false)
   })
 
   it('keeps the samples of the last ten minutes, stamped with the time they arrived', () => {

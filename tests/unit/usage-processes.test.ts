@@ -194,6 +194,36 @@ describe('usage domain, sampler', () => {
     expect(sources.readFootprints).toHaveBeenCalledTimes(2)
   })
 
+  it('reads the footprints only once a minute while the popover is closed, and at once when it opens (IDE-181)', async () => {
+    let time = 0
+    const sources = {
+      readTable: vi.fn(async () => ({ rows, readerPid: 400 })),
+      readFootprints: vi.fn(async (pids: readonly number[]) => read(...pids)),
+    }
+    const sample = createTreeSampler(sources, {
+      rootPid: 100,
+      footprintEveryMs: 10_000,
+      idleFootprintEveryMs: 60_000,
+      now: () => time,
+    })
+
+    await sample(false)
+    for (time = 5000; time < 60_000; time += 5000) await sample(false)
+    expect(sources.readFootprints).toHaveBeenCalledTimes(1)
+    expect(sources.readTable).toHaveBeenCalledTimes(12)
+
+    // Open: the last reading is older than ten seconds.
+    time = 60_000
+    await sample(true)
+    expect(sources.readFootprints).toHaveBeenCalledTimes(2)
+    time = 65_000
+    await sample(true)
+    expect(sources.readFootprints).toHaveBeenCalledTimes(2)
+    time = 70_000
+    await sample(true)
+    expect(sources.readFootprints).toHaveBeenCalledTimes(3)
+  })
+
   it('stays on the resident size when footprint fails, and keeps what it had when it fails later', async () => {
     let fail = true
     const { sample, at } = setup((pids) => (fail ? null : read(...pids)))

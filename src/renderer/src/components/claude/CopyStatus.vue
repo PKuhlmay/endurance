@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
 import { useProjectsStore } from '../../stores/projects'
+import { everyWhileVisible, refreshOnFocus } from '../../while-visible'
 
 /**
  * In the status bar: in which copy the editor and the terminal of the project in front are,
@@ -48,14 +49,15 @@ function refresh(): void {
   if (projects.activeId !== null) void claude.refreshCopies(projects.activeId)
 }
 
-let timer: ReturnType<typeof setInterval> | undefined
+let stopTimer: (() => void) | undefined
+let stopFocus: (() => void) | undefined
 onMounted(() => {
-  timer = setInterval(refresh, refreshMs)
-  window.addEventListener('focus', refresh)
+  stopTimer = everyWhileVisible(refresh, refreshMs)
+  stopFocus = refreshOnFocus(refresh)
 })
 onBeforeUnmount(() => {
-  clearInterval(timer)
-  window.removeEventListener('focus', refresh)
+  stopTimer?.()
+  stopFocus?.()
 })
 </script>
 

@@ -3,6 +3,8 @@ export const editorChannels = {
   read: 'editor:read',
   write: 'editor:write',
   watch: 'editor:watch',
+  /** UI to main: the project whose files are looked at, or null while the window is hidden. */
+  focus: 'editor:focus',
   /** Event: a watched file may be different on disk now. */
   changed: 'editor:changed',
   /** Event: the user asked to close the active file tab (⌘W). */
@@ -116,6 +118,12 @@ export interface EditorApi {
   openExternal(url: string): Promise<boolean>
   /** The files to watch from now on. Replaces the list given before. */
   watch(files: WatchedFile[]): Promise<void>
+  /**
+   * Which project's files are looked at: the one in front, or null while the window is hidden.
+   * The files of a project that comes into view are looked at at once, so that a change that
+   * went unseen meanwhile is reported (IDE-181).
+   */
+  focus(projectId: string | null): void
   /**
    * A watched file may have changed; read it to find out. Also sent once soon after a file
    * was added to the list, so that no change before that gets lost.

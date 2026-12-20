@@ -39,6 +39,7 @@ import { useGitBranchesStore } from '../../stores/git-branches'
 import { useGitWorktreeSizesStore } from '../../stores/git-worktree-sizes'
 import { useGitWorktreesStore, type ActionNote } from '../../stores/git-worktrees'
 import { useProjectsStore } from '../../stores/projects'
+import { everyWhileVisible, refreshOnFocus } from '../../while-visible'
 import NewSessionChoice from '../claude/NewSessionChoice.vue'
 import ContextMenu from '../files/ContextMenu.vue'
 import FloatingWindow from '../layout/FloatingWindow.vue'
@@ -340,8 +341,7 @@ function measureAgain(): void {
   if (projectId.value && snapshot.value?.measuring !== true) void sizeStore.measure(projectId.value)
 }
 
-let listTimer: ReturnType<typeof setInterval> | undefined
-let countTimer: ReturnType<typeof setInterval> | undefined
+const stopTimers: (() => void)[] = []
 
 watch(projectId, () => {
   listing.value = null
@@ -432,22 +432,20 @@ function onSearchKeydown(event: KeyboardEvent): void {
   }
 }
 
-let clockTimer: ReturnType<typeof setInterval> | undefined
-
 onMounted(() => {
   void refreshAll()
   // Old or no sizes: measure now, in the background.
   if (projectId.value) void sizeStore.open(projectId.value)
-  listTimer = setInterval(refreshQuietly, refreshMs)
-  countTimer = setInterval(countChanges, countMs)
-  clockTimer = setInterval(() => (now.value = Date.now()), clockMs)
-  window.addEventListener('focus', refreshQuietly)
+  // Not while the window is hidden; the focus catches up (IDE-181).
+  stopTimers.push(
+    everyWhileVisible(refreshQuietly, refreshMs),
+    everyWhileVisible(countChanges, countMs),
+    everyWhileVisible(() => (now.value = Date.now()), clockMs),
+    refreshOnFocus(refreshQuietly),
+  )
 })
 onBeforeUnmount(() => {
-  clearInterval(listTimer)
-  clearInterval(countTimer)
-  clearInterval(clockTimer)
-  window.removeEventListener('focus', refreshQuietly)
+  for (const stop of stopTimers) stop()
 })
 
 // The focus goes into the window, onto the first row, as soon as there is one. Not if the user

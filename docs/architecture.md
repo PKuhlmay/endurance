@@ -668,7 +668,12 @@ Only `stores/files.ts` calls the bridge.
   and is reported every 500 ms for as long as it runs (IDE-149). Outside macOS a second watch on
   the folder above notices the project folder coming and going; if the second watch cannot be
   made, the first is closed again. When a watcher fails, the next one takes over the folders
-  that were shown and has them listed again.
+  that were shown and has them listed again. `watchRecursively` is shared by root: the git
+  status watcher (`git/watcher.ts`) asks for the same folder and gets the same stream and the
+  same events (IDE-181); the stream ends with the last one who let go, and a failure goes to all.
+  In the renderer, a report for a project behind the front, or while the window is hidden, is
+  only noted (`stale` in `stores/files.ts`); those folders are listed when the project comes to
+  the front or the window is shown again.
 - **Writing:** `create` and `rename` never overwrite; a change of case works. Files are renamed
   by hard link and unlink, which cannot replace anything. For folders and links, the free name
   is checked right before `rename`. `trash` asks with a native dialog in the main process,
@@ -772,8 +777,27 @@ order mark and the end of the file byte for byte; binary files, other encodings 
 5 MB are refused.
 
 **Changes from outside.** The editor watches its open files itself, by asking for their state
-every 300 ms (`main/editor/watcher.ts`). Nobody has to tell it about changes. The event only
-says "look again"; the store reads the file and compares versions. Reads and writes of one file
+(`main/editor/watcher.ts`); nobody has to tell it about changes. What it asks and how often
+depends on who can see the answer (IDE-181). Only the files of the project in front are looked
+at (the store sends `editor:focus` with the active project, and `null` while the page is
+hidden); a project that comes to the front, or a window that is shown again, has all its files
+looked at at once. A file whose real place is in the project folder is looked at when the file
+tree's watcher reports a change there (`onDidChangePath`, within about 50 ms) and otherwise once
+a second as a safety net: an event can be lost, and a network drive (a root under `/Volumes`,
+`/mnt`, `/media`, `/net` or a UNC path) sends none. Every round (300 ms) looks at a file that the
+watcher does not cover: the project's watcher is not running (`isProjectWatched`: it failed or
+has not started), the root may be remote, or the file is gone or cannot be reached, so that its
+return is noticed. On a network drive that is not recognized by its path, a change is noticed
+within a second, not 0.3 s. A hidden window keeps no timer here. The event only
+says "look again"; the store reads the file and compares versions.
+
+**Recurring work in the renderer** goes through `renderer/src/while-visible.ts` (IDE-181):
+`everyWhileVisible(task, ms)` has no timer while the page is hidden, and `refreshOnFocus(task)`
+catches up when the window gets the focus or is shown again, for all tasks together, one after
+the other, at most once per second. The copy status, the worktrees button and window, the
+fetch of the sync store, the git status and the file tree's stale folders use them. Not covered:
+what the main process starts itself (the Xcode build state, 1.5 s, per Xcode project, because
+sessions build while the window is hidden) and everything that running Claude sessions need. Reads and writes of one file
 run one after the other, which is why the editor's own saves never count as outside changes. A
 reading that fails on the way (the answer is lost, not "refused") decides nothing: the buffer
 stays as it is, so typed text stays savable, and the file is read again after 0.3, 1 and 3 s. A
@@ -1053,12 +1077,15 @@ no chart library; the item is disabled until the first sample.
   reason. A child that has left the tree (a daemon, a program started with `nohup … &` whose
   shell ended) is not counted. The first minutes of a run show a start-up peak (GPU memory,
   CPU) that stays in the window's maximum.
-- **Cost:** one timer, every 2 s, and only while the page is visible: the store sends
+- **Cost:** one timer, and only while the page is visible: the store sends
   `watch(!document.hidden)` on start and on every `visibilitychange`, so a minimized window
-  costs nothing. A sample that is still running is not joined by another, and the timer is
-  `unref`ed. `ps` over the whole table is about 40 ms. `footprint` costs about 15 ms of CPU per
-  process (50 ms for one, 90 ms for a fresh tree of five, 630 ms for 60 processes), so it runs
-  only every 10 s (`createTreeSampler`, `footprintEveryMs`) and the last values stand in between.
+  costs nothing. With the popover closed the status bar needs one number: a sample every 5 s,
+  and the footprints once a minute. The popover tells the main process when it is open
+  (`usage:detail`); then it is every 2 s and every 10 s, and opening it samples at once
+  (`idleIntervalMs`, `idleFootprintEveryMs`, IDE-181). A sample that is still running is not
+  joined by another, and the timer is `unref`ed. `ps` over the whole table is about 40 ms.
+  `footprint` costs about 15 ms of CPU per process (50 ms for one, 90 ms for a fresh tree of
+  five, 630 ms for 60 processes), so the last values stand in between.
   In a hidden test run the page counts as visible (see "Tests"), so the E2E test sees numbers.
   Reloading the page leaves the main process watching until the new page says so; it stops at
   `will-quit`.

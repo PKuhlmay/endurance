@@ -15,6 +15,7 @@ import { t } from '../../i18n'
 import { useGitLogStore, type GitLogProjectState } from '../../stores/git-log'
 import { buildGraph } from '../../git/log-graph'
 import { rowHeights } from '../../row-heights'
+import { everyWhileVisible } from '../../while-visible'
 import RefLabels from './RefLabels.vue'
 
 /**
@@ -34,10 +35,10 @@ const log = useGitLogStore()
 
 /** What "now" is for the times in the rows; it moves on while the list stays open. */
 const now = ref(Date.now())
-const clock = setInterval(() => {
+const stopClock = everyWhileVisible(() => {
   now.value = Date.now()
 }, 30_000)
-onBeforeUnmount(() => clearInterval(clock))
+onBeforeUnmount(stopClock)
 
 /** Matches the height of `.row` (`--row-height`, see row-heights.ts). */
 const rowHeight = rowHeights.list

@@ -43,6 +43,8 @@ beforeEach(() => {
   }
   vi.stubGlobal('window', {
     endurance: { files: bridge, projects: { close: async () => {} } },
+    addEventListener: () => {},
+    removeEventListener: () => {},
   })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   useProjectsStore().show([app, other])
@@ -244,6 +246,32 @@ describe('files store: changes from outside', () => {
     expect(listed()).toEqual([])
     report([app.root])
     expect(listed()).toEqual([app.root])
+  })
+
+  it('lists what changed behind the front only when its project comes to the front (IDE-181)', async () => {
+    const files = useFilesStore()
+    files.stateOf(other.id)
+    await tree()
+    await settled()
+    bridge.list.mockClear()
+
+    disk.set('/p/other', [doc('readme.md'), doc('new.md')])
+    report(['/p/other'], other.id)
+    report(['/p/other'], other.id)
+    await settled()
+    expect(listed(), 'a project behind is not listed').toEqual([])
+    expect(drawn(files.stateOf(other.id) as FilesState)).toEqual(['readme.md'])
+
+    useProjectsStore().activate(other.id)
+    await settled()
+    expect(listed(), 'once, when it comes to the front').toEqual(['/p/other'])
+    expect(drawn(files.stateOf(other.id) as FilesState)).toEqual(['readme.md', 'new.md'])
+
+    bridge.list.mockClear()
+    useProjectsStore().activate(app.id)
+    useProjectsStore().activate(other.id)
+    await settled()
+    expect(listed(), 'nothing is left over').toEqual([])
   })
 
   it('drops a folder that was deleted, whichever report comes first', async () => {

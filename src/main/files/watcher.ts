@@ -30,7 +30,7 @@ export const treeName = (name: string | null, platform: Platform): string | null
  * Elsewhere the watch belongs to the folder that was there and not to its path, so a second
  * watch on the folder above notices when the root goes or comes back (IDE-116).
  */
-export const watchRecursively: WatchTree = (root, onEvent, onError) => {
+const openRecursively: WatchTree = (root, onEvent, onError) => {
   const open = (): TreeWatch => {
     const watcher = watch(root, { recursive: true }, (_event, filename) =>
       onEvent(treeName(filename, currentPlatform())),
@@ -66,6 +66,71 @@ export const watchRecursively: WatchTree = (root, onEvent, onError) => {
     close() {
       above.close()
       tree?.close()
+    },
+  }
+}
+
+interface Subscriber {
+  onEvent: (filename: string | null) => void
+  onError: (error: Error) => void
+}
+
+interface Shared {
+  tree: TreeWatch
+  subscribers: Set<Subscriber>
+}
+
+/** The recursive watch of each root that is in use. */
+const shared = new Map<string, Shared>()
+
+/**
+ * `openRecursively`, one per root however many ask: the file tree and the git status of a
+ * project both watch its folder, and every watch costs a stream (macOS) or a watch for each
+ * folder below the root, `node_modules` included (Linux, IDE-181). The events go to all who
+ * asked. A watch that fails is dropped for all of them, and the next one asked for starts anew.
+ */
+export const watchRecursively: WatchTree = (root, onEvent, onError) => {
+  const subscriber: Subscriber = { onEvent, onError }
+  let entry = shared.get(root)
+  if (!entry) {
+    const subscribers = new Set<Subscriber>()
+    const created: Shared = {
+      subscribers,
+      tree: openRecursively(
+        root,
+        (filename) => {
+          // One that throws must not keep the others from the event.
+          for (const each of [...subscribers]) {
+            try {
+              each.onEvent(filename)
+            } catch (error) {
+              console.error(error)
+            }
+          }
+        },
+        (error) => {
+          if (shared.get(root) === created) shared.delete(root)
+          created.tree.close()
+          for (const each of [...subscribers]) {
+            try {
+              each.onError(error)
+            } catch (cause) {
+              console.error(cause)
+            }
+          }
+        },
+      ),
+    }
+    shared.set(root, created)
+    entry = created
+  }
+  const mine = entry
+  mine.subscribers.add(subscriber)
+  return {
+    close() {
+      if (!mine.subscribers.delete(subscriber) || mine.subscribers.size > 0) return
+      if (shared.get(root) === mine) shared.delete(root)
+      mine.tree.close()
     },
   }
 }

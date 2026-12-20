@@ -110,6 +110,7 @@ describe('the choice between text and rendered view, in the store', () => {
       openExternal: vi.fn(),
       write: vi.fn(),
       watch: async () => {},
+      focus: () => {},
       onChanged: () => () => {},
       onCloseTab: () => () => {},
       reportUnsaved: () => {},

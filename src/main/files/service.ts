@@ -10,6 +10,7 @@ import {
 import type { MainContext } from '../domain'
 import { isAbsent } from '../projects/paths'
 import { readFolder } from './listing'
+import { setProjectWatched } from './path-events'
 import {
   copyEntryPath,
   createEntry,
@@ -54,6 +55,7 @@ export function registerFileHandlers(
   function stop(projectId: string): void {
     watchers.get(projectId)?.close()
     watchers.delete(projectId)
+    setProjectWatched(projectId, false)
   }
   projects.onDidClose((project) => {
     stop(project.id)
@@ -82,6 +84,7 @@ export function registerFileHandlers(
         (relative) => onPath?.(projectId, relative),
       )
       watchers.set(projectId, watcher)
+      setProjectWatched(projectId, true)
       const known = inherited.get(projectId) ?? []
       inherited.delete(projectId)
       for (const [folder, location] of known) watcher.add(folder, location)

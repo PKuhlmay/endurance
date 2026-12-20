@@ -23,6 +23,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decodeText, encodeText } from '../../src/main/editor/codec'
 import { readProjectFile, writeProjectFile } from '../../src/main/editor/disk'
@@ -712,6 +713,162 @@ describe('watching files', () => {
   })
 })
 
+describe('watching files, looking only where it pays (IDE-181)', () => {
+  let box: Sandbox
+  beforeEach(async () => {
+    box = await createSandbox()
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    box.dispose()
+  })
+
+  const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+  /** Real timers, but short ones: a round every 20 ms, the safety look every 400 ms. */
+  function start(isWatched: boolean, ...names: string[]) {
+    const reported: string[] = []
+    const looks = vi.spyOn(box.registry, 'resolvePath')
+    const watcher = createFileWatcher(box.registry, ({ path }) => reported.push(path), {
+      intervalMs: 20,
+      safetyMs: 400,
+      isWatched: () => isWatched,
+    })
+    const files = names.map((name) => ({ projectId: box.project.id, path: box.path(name) }))
+    return { watcher, reported, looks, files, watch: () => watcher.watch(files) }
+  }
+
+  it('looks at a file the file watcher covers only now and then, and at once when it reports a change', async () => {
+    box.put('a', '1')
+    const { watcher, reported, looks, watch } = start(true, 'a')
+    watch()
+    await wait(200)
+    expect(reported, 'first sight').toEqual([box.path('a')])
+    reported.length = 0
+
+    looks.mockClear()
+    await wait(300)
+    // Without events: nothing before the safety look at 400 ms.
+    expect(looks.mock.calls.length, 'looks without an event').toBeLessThanOrEqual(1)
+
+    writeFileSync(box.path('a'), '22')
+    watcher.changed(box.project.id, 'unrelated.txt')
+    await wait(120)
+    expect(reported, 'an event for another path').toEqual([])
+    watcher.changed(box.project.id, 'a')
+    await wait(250)
+    expect(reported, 'an event for the file').toEqual([box.path('a')])
+    watcher.focus(null)
+  })
+
+  it('takes an event for a folder above the file, and one without a path, for the file', async () => {
+    box.put('sub/a', '1')
+    const { watcher, reported, watch } = start(true, 'sub/a')
+    watch()
+    await wait(200)
+    reported.length = 0
+
+    renameSync(box.path('sub'), box.path('moved'))
+    watcher.changed(box.project.id, 'sub')
+    await wait(250)
+    expect(reported).toEqual([box.path('sub/a')])
+
+    reported.length = 0
+    mkdirSync(box.path('sub'))
+    writeFileSync(box.path('sub/a'), 'back')
+    watcher.changed(box.project.id, null)
+    await wait(250)
+    expect(reported).toEqual([box.path('sub/a')])
+    watcher.focus(null)
+  })
+
+  it('looks at every round where there is no file watcher, as before', async () => {
+    box.put('a', '1')
+    const { watcher, reported, looks, watch } = start(false, 'a')
+    watch()
+    await wait(200)
+    reported.length = 0
+    looks.mockClear()
+
+    writeFileSync(box.path('a'), '22')
+    await wait(250)
+
+    expect(reported, 'noticed without any event').toEqual([box.path('a')])
+    expect(looks.mock.calls.length, 'looks every round').toBeGreaterThan(5)
+    watcher.focus(null)
+  })
+
+  it('keeps looking at a file that is gone, so that its return is noticed', async () => {
+    box.put('a', '1')
+    const { watcher, reported, looks, watch } = start(true, 'a')
+    watch()
+    await wait(200)
+    rmSync(box.path('a'))
+    watcher.changed(box.project.id, 'a')
+    await wait(250)
+    expect(reported, 'the deletion').toEqual([box.path('a'), box.path('a')])
+    reported.length = 0
+    looks.mockClear()
+    await wait(250)
+    expect(looks.mock.calls.length, 'looks every round while it is gone').toBeGreaterThan(5)
+
+    writeFileSync(box.path('a'), 'back')
+    await wait(250)
+
+    expect(reported, 'back without an event').toEqual([box.path('a')])
+    watcher.focus(null)
+  })
+
+  it('looks at nothing while no project is in view, and catches up when one is', async () => {
+    box.put('a', '1')
+    const { watcher, reported, looks, watch } = start(false, 'a')
+    watch()
+    await wait(200)
+    reported.length = 0
+
+    watcher.focus(null)
+    await wait(60)
+    looks.mockClear()
+    writeFileSync(box.path('a'), '22')
+    await wait(300)
+    expect(looks, 'no look while hidden').not.toHaveBeenCalled()
+    expect(reported).toEqual([])
+
+    watcher.focus(box.project.id)
+    await wait(250)
+    expect(reported, 'reported at once when shown').toEqual([box.path('a')])
+    watcher.focus(null)
+  })
+
+  it('looks only at the files of the project in view', async () => {
+    box.put('a', '1')
+    const second = await box.registry.open(box.outside)
+    writeFileSync(join(box.outside, 'b'), '1')
+    const { watcher, reported, looks } = start(false)
+    watcher.watch([
+      { projectId: box.project.id, path: box.path('a') },
+      { projectId: second.id, path: join(box.outside, 'b') },
+    ])
+    await wait(200)
+    reported.length = 0
+
+    watcher.focus(second.id)
+    await wait(60)
+    looks.mockClear()
+    writeFileSync(box.path('a'), '22')
+    writeFileSync(join(box.outside, 'b'), '22')
+    await wait(250)
+
+    expect(reported).toEqual([join(box.outside, 'b')])
+    expect(looks.mock.calls.every(([projectId]) => projectId === second.id)).toBe(true)
+
+    watcher.focus(box.project.id)
+    await wait(250)
+    expect(reported).toEqual([join(box.outside, 'b'), box.path('a')])
+    watcher.focus(null)
+  })
+})
+
 describe('the IPC of the editor', () => {
   function register() {
     const channels = new Map<string, { guards: ((value: unknown) => boolean)[] }>()
@@ -740,6 +897,7 @@ describe('the IPC of the editor', () => {
     const content = { text: 'a', eol: 'lf', bom: false }
 
     expect([...channels.keys()].sort()).toEqual([
+      'editor:focus',
       'editor:open-external',
       'editor:read',
       'editor:read-image',
@@ -757,6 +915,9 @@ describe('the IPC of the editor', () => {
     expect(accepts('editor:saved-all', '7', true)).toBe(false)
     expect(accepts('editor:read', 'id', '/p')).toBe(true)
     expect(accepts('editor:read', 'id', 7)).toBe(false)
+    expect(accepts('editor:focus', 'id')).toBe(true)
+    expect(accepts('editor:focus', null)).toBe(true)
+    expect(accepts('editor:focus', 7)).toBe(false)
     expect(accepts('editor:read-image', 'id', '/p/a.png')).toBe(true)
     expect(accepts('editor:read-image', 'id', 7)).toBe(false)
     expect(accepts('editor:read-image', 'id')).toBe(false)
@@ -972,6 +1133,8 @@ describe('editor store with files', () => {
   let watched: WatchedFile[]
   let unload: ((event: BeforeUnloadEvent) => void) | undefined
   let bridge: EditorApi
+  let page: { querySelector: () => null; hidden: boolean }
+  let visibility: () => void
 
   beforeEach(async () => {
     box = await createSandbox()
@@ -988,6 +1151,7 @@ describe('editor store with files', () => {
       watch: vi.fn(async (files: WatchedFile[]) => {
         watched = files
       }),
+      focus: vi.fn(),
       onChanged: (listener) => {
         changed = listener
         return () => {}
@@ -1007,15 +1171,18 @@ describe('editor store with files', () => {
     }
     confirmClose = vi.fn(async () => 'cancel' as const)
     setActivePinia(createPinia())
-    vi.stubGlobal('document', { querySelector: () => null })
+    page = { querySelector: () => null, hidden: false }
+    visibility = () => {}
+    vi.stubGlobal('document', page)
     vi.stubGlobal('window', {
       endurance: {
         editor: bridge,
         projects: { close: async () => {} },
         terminal: { confirmCloseProject: confirmClose },
       },
-      addEventListener: (_name: string, listener: typeof unload) => {
-        unload = listener
+      addEventListener: (name: string, listener: typeof unload) => {
+        if (name === 'beforeunload') unload = listener
+        if (name === 'visibilitychange') visibility = listener as unknown as () => void
       },
       removeEventListener: () => {},
     })
@@ -1850,6 +2017,26 @@ describe('editor store with files', () => {
 
     type(buffer, 'x', 0)
     expect(unloadBlocked(), 'deleted outside, typed into').toBe(true)
+  })
+
+  it('tells the main process which project is in front, and none while the window is hidden (IDE-181)', async () => {
+    const second = await box.registry.open(box.outside)
+    useProjectsStore().show([box.project, second])
+    useProjectsStore().activate(box.project.id)
+    await nextTick()
+    expect(bridge.focus).toHaveBeenLastCalledWith(box.project.id)
+
+    useProjectsStore().activate(second.id)
+    await nextTick()
+    expect(bridge.focus).toHaveBeenLastCalledWith(second.id)
+
+    page.hidden = true
+    visibility()
+    expect(bridge.focus).toHaveBeenLastCalledWith(null)
+
+    page.hidden = false
+    visibility()
+    expect(bridge.focus).toHaveBeenLastCalledWith(second.id)
   })
 
   describe('shown at a place, for quick open and the search', () => {

@@ -7,7 +7,7 @@ import {
 } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { defineStore } from 'pinia'
-import { onScopeDispose, reactive, ref, shallowReactive, shallowRef } from 'vue'
+import { onScopeDispose, reactive, ref, shallowReactive, shallowRef, watch } from 'vue'
 import type {
   DiskFile,
   FileText,
@@ -39,6 +39,7 @@ import {
 } from '../editor/document'
 import { isModalOpen } from '../modal'
 import { createProjectStates } from './project-state'
+import { isPageHidden } from '../while-visible'
 import { useProjectsStore } from './projects'
 
 export interface EditorState {
@@ -1151,7 +1152,16 @@ export const useEditorStore = defineStore('editor', () => {
     window.addEventListener('beforeunload', guardUnload)
     // After a reload of the page, the main process still has the list from before.
     syncWatches()
+    // Only the files of the project in front are looked at, and none while the window is
+    // hidden; coming back, the main process looks at them all at once (IDE-181).
+    const tellFocus = (): void =>
+      bridge.focus(isPageHidden() ? null : projects.activeId)
+    const stopFocus = watch(() => projects.activeId, tellFocus)
+    window.addEventListener('visibilitychange', tellFocus)
+    tellFocus()
     return () => {
+      stopFocus()
+      window.removeEventListener('visibilitychange', tellFocus)
       stopChanges()
       stopCloseTab()
       window.removeEventListener('beforeunload', guardUnload)

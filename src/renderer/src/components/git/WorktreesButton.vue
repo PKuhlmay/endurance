@@ -4,6 +4,7 @@ import { otherWorktrees } from '../../../../shared/git-worktrees'
 import { t } from '../../i18n'
 import { useGitWorktreesStore } from '../../stores/git-worktrees'
 import { useProjectsStore } from '../../stores/projects'
+import { everyWhileVisible, refreshOnFocus } from '../../while-visible'
 import WorktreesWindow from './WorktreesWindow.vue'
 
 /**
@@ -52,14 +53,15 @@ function refresh(): void {
   if (projects.activeId) void worktrees.refresh(projects.activeId)
 }
 
-let timer: ReturnType<typeof setInterval> | undefined
+let stopTimer: (() => void) | undefined
+let stopFocus: (() => void) | undefined
 onMounted(() => {
-  timer = setInterval(refresh, refreshMs)
-  window.addEventListener('focus', refresh)
+  stopTimer = everyWhileVisible(refresh, refreshMs)
+  stopFocus = refreshOnFocus(refresh)
 })
 onBeforeUnmount(() => {
-  clearInterval(timer)
-  window.removeEventListener('focus', refresh)
+  stopTimer?.()
+  stopFocus?.()
 })
 watch(() => projects.activeId, refresh, { immediate: true })
 </script>

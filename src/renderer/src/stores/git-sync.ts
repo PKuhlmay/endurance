@@ -7,6 +7,7 @@ import { t } from '../i18n'
 import { useGitStore } from './git'
 import { useGitCommitStore, type CommitFailure } from './git-commit'
 import { createProjectStates } from './project-state'
+import { everyWhileVisible, refreshOnFocus } from '../while-visible'
 import { useProjectsStore } from './projects'
 
 export interface GitSyncState {
@@ -236,12 +237,18 @@ export const useGitSyncStore = defineStore('git-sync', () => {
     },
     { immediate: true },
   )
-  const timer = setInterval(() => {
+  const fetchIfDue = (): void => {
     const id = fetchable.value
     // Not one that came to the front a moment ago and was fetched then.
     if (id !== null && isDue(id)) void fetchQuietly(id)
-  }, fetchIntervalMs)
-  onScopeDispose(() => clearInterval(timer))
+  }
+  // Not in a hidden window; when it is shown again, a fetch that has become due is made (IDE-181).
+  const stopTimer = everyWhileVisible(fetchIfDue, fetchIntervalMs)
+  const stopFocus = refreshOnFocus(fetchIfDue)
+  onScopeDispose(() => {
+    stopTimer()
+    stopFocus()
+  })
 
   return {
     stateOf,
