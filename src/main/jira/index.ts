@@ -2,6 +2,7 @@ import { app, safeStorage, shell } from 'electron'
 import { currentPlatform } from '../platform'
 import { tokenStoreProblem } from './token-store'
 import { join } from 'node:path'
+import { message, type LocalizedText } from '../../shared/i18n'
 import {
   defaultJiraView,
   jiraChannels,
@@ -26,11 +27,11 @@ const isString = (value: unknown): value is string => typeof value === 'string'
 const isUnknown = (value: unknown): value is unknown => value !== undefined
 const isStringOrNull =(value: unknown): value is string | null => value === null || isString(value)
 
-const messages: Record<RequestProblem, string> = {
-  unauthorized: 'Jira hat die Anmeldung abgelehnt. E-Mail oder Token stimmen nicht.',
-  'not-found': 'Das Jira-Projekt gibt es nicht, oder dieses Konto darf es nicht sehen.',
-  offline: 'Keine Verbindung zu Jira. Prüfe das Netzwerk und versuche es noch einmal.',
-  failed: 'Jira hat unerwartet geantwortet. Versuche es später noch einmal.',
+const messages: Record<RequestProblem, LocalizedText> = {
+  unauthorized: message('jira.main.unauthorized'),
+  'not-found': message('jira.main.notFound'),
+  offline: message('jira.main.offline'),
+  failed: message('jira.main.failed'),
 }
 
 const status = (account: JiraCredentials | null): JiraStatus =>
@@ -88,10 +89,10 @@ export const registerJiraIpc: RegisterDomain = ({ ipc, projects }) => {
       const email = emailText.trim()
       const token = tokenText.trim()
       if (site === null) {
-        return { ok: false, message: 'Die Adresse ist ungültig. Beispiel: firma.atlassian.net' }
+        return { ok: false, message: message('jira.main.siteInvalid') }
       }
-      if (!email.includes('@')) return { ok: false, message: 'Bitte die E-Mail-Adresse eintragen.' }
-      if (token === '') return { ok: false, message: 'Bitte den API-Token eintragen.' }
+      if (!email.includes('@')) return { ok: false, message: message('jira.main.emailMissing') }
+      if (token === '') return { ok: false, message: message('jira.main.tokenMissing') }
       const platform = currentPlatform()
       const storeProblem = testRun
         ? null
@@ -111,7 +112,7 @@ export const registerJiraIpc: RegisterDomain = ({ ipc, projects }) => {
           ok: false,
           message:
             problem === 'not-found'
-              ? `Unter ${site} gibt es kein Jira. Prüfe die Adresse.`
+              ? message('jira.main.siteNoJira', { site })
               : messages[problem],
         }
       }
@@ -144,7 +145,7 @@ export const registerJiraIpc: RegisterDomain = ({ ipc, projects }) => {
   ipc.handle(jiraChannels.issues, [isString], async (projectId): Promise<JiraIssuesResult> => {
     const account = store().account()
     if (account === null) {
-      return { ok: false, problem: 'not-signed-in', message: 'Du bist nicht bei Jira angemeldet.' }
+      return { ok: false, problem: 'not-signed-in', message: message('jira.main.notSignedIn') }
     }
     const root = rootOf(projectId)
     const key = root === null ? null : store().keyOf(root)
@@ -152,7 +153,7 @@ export const registerJiraIpc: RegisterDomain = ({ ipc, projects }) => {
       return {
         ok: false,
         problem: 'no-project-key',
-        message: 'Für dieses Projekt ist noch kein Jira-Projekt festgelegt.',
+        message: message('jira.main.noProjectKey'),
       }
     }
     try {
@@ -164,7 +165,7 @@ export const registerJiraIpc: RegisterDomain = ({ ipc, projects }) => {
         problem,
         message:
           problem === 'not-found'
-            ? `Das Jira-Projekt „${key}“ gibt es nicht, oder dieses Konto darf es nicht sehen.`
+            ? message('jira.main.notFoundKey', { key })
             : messages[problem],
       }
     }

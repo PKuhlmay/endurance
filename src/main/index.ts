@@ -1,10 +1,13 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme } from 'electron'
 import { join } from 'node:path'
+import { appChannels } from '../shared/app'
 import { editorChannels } from '../shared/editor'
 import { gitBlameChannels, isBlameMenuState, type BlameMenuState } from '../shared/git-blame'
+import { resolveLocale, type LanguageChoice } from '../shared/i18n/choice'
 import { applicationMenuTemplate } from './editor/menu'
 import { askBeforeDiscarding } from './editor/unload'
 import { cancelUserEnvironment, getUserEnvironment } from './environment'
+import { mainLocale, setMainLocale } from './i18n'
 import { createIpcRegistrar } from './ipc/handle'
 import { currentPlatform } from './platform'
 import { createEventSender } from './ipc/send'
@@ -15,6 +18,7 @@ import { openSavedWindow, openSession } from './state'
 import { cancelRestartForUpdate, reloadWindow } from './terminal'
 import { useDataFolder } from './user-data'
 import { readAppearance, saveAppearance, windowBackground, type Appearance } from './window/appearance'
+import { readLanguageChoice, saveLanguageChoice, systemLanguagesOf } from './window/language-choice'
 import { createMainWindow } from './window/main-window'
 import { isSamePage, pageUrl } from './window/page-url'
 import { hardenWebContents } from './window/security'
@@ -48,6 +52,17 @@ nativeTheme.themeSource = appearance
 nativeTheme.on('updated', () => {
   mainWindow?.setBackgroundColor(windowBackground(nativeTheme.shouldUseDarkColors))
 })
+
+// The language: what the menu chose, else the system's. A test run is German, so that the texts
+// the tests look for do not depend on the system the machine is set to. The menu, the dialogs and
+// the UI follow `mainLocale()`; it is set when the app is ready, which is when Electron knows the
+// system's languages.
+const languageFile = join(app.getPath('userData'), 'language.json')
+let languageChoice: LanguageChoice = readLanguageChoice(languageFile) ?? (hiddenTestRun ? 'de' : 'system')
+
+function applyLanguage(): void {
+  setMainLocale(resolveLocale(languageChoice, systemLanguagesOf(app)))
+}
 
 const send = createEventSender(() => mainWindow?.webContents ?? null, page)
 
@@ -100,6 +115,17 @@ function buildMenu(): void {
             buildMenu()
           },
         },
+        {
+          current: languageChoice,
+          choose: (choice) => {
+            languageChoice = choice
+            saveLanguageChoice(languageFile, choice)
+            applyLanguage()
+            // The menu was written in the old language; the UI hears it as an event.
+            buildMenu()
+            send(appChannels.localeChanged, mainLocale())
+          },
+        },
       ),
     ),
   )
@@ -116,6 +142,7 @@ ipc.handle(
 )
 
 void app.whenReady().then(() => {
+  applyLanguage()
   buildMenu()
   mainWindow = openSavedWindow(session, hiddenTestRun, (placement) =>
     createMainWindow(preload, page, hiddenTestRun, placement),

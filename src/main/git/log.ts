@@ -20,10 +20,11 @@ import {
   type LogResult,
   type LogUpstream,
 } from '../../shared/git-log'
+import { message as ownText } from '../../shared/i18n'
 import type { GitContext, RegisterGitPart } from './context'
 import { parseRefs } from './log-refs'
 import { projectPath, readGit, type Repository } from './repository'
-import { errorDetail } from './run'
+import { DetailError, errorDetail } from './run'
 
 /** A subject or a name longer than this is cut off. */
 const maxSubjectLength = 500
@@ -32,8 +33,8 @@ const maxNameLength = 200
 const maxUnpushedBytes = 8 * 1024 * 1024
 const maxFilesBytes = 32 * 1024 * 1024
 
-/** The message is what the user gets to read. */
-class Failed extends Error {}
+/** The detail is what the user gets to read. */
+class Failed extends DetailError {}
 
 /** Cuts a text off without splitting a character that is made of two code units. */
 function cut(text: string, length: number): string {
@@ -153,7 +154,7 @@ async function readPage(git: GitContext, request: LogRequest): Promise<LogResult
     if (head === null) {
       // A branch without a commit: HEAD cannot be resolved. A commit that was named is gone.
       if (request.head === null && branch !== null) return { kind: 'empty', branch }
-      throw new Failed('Dieser Commit ist nicht mehr da.')
+      throw new Failed(ownText('git.main.commitGone'))
     }
     const { upstream, commit: upstreamCommit } = await upstreamOf(repository, branch)
 
@@ -190,7 +191,7 @@ async function readPage(git: GitContext, request: LogRequest): Promise<LogResult
     }
     return result
   } catch (error) {
-    if (error instanceof Failed) return { kind: 'failed', detail: error.message }
+    if (error instanceof Failed) return { kind: 'failed', detail: error.detail }
     throw error
   }
 }
@@ -265,8 +266,8 @@ async function readCommit(git: GitContext, request: CommitRequest): Promise<Comm
       found.kind === 'error'
         ? found.detail
         : found.kind === 'git-missing'
-          ? 'git wurde nicht gefunden.'
-          : 'Kein Git-Repository.'
+          ? ownText('git.status.gitMissing')
+          : ownText('git.status.noRepository')
     return { kind: 'failed', detail }
   }
   const { repository } = found
@@ -311,12 +312,12 @@ async function readCommit(git: GitContext, request: CommitRequest): Promise<Comm
       { maxOutputBytes: maxFilesBytes },
     )
     if (tree.failure === 'too-large') {
-      throw new Failed('Dieser Commit hat zu viele Änderungen, um sie aufzulisten.')
+      throw new Failed(ownText('git.main.commitTooBig'))
     }
     if (tree.code !== 0) throw new Failed(errorDetail(tree))
     return { ...detail, ...parseFiles(repository, tree.stdout) }
   } catch (error) {
-    if (error instanceof Failed) return { kind: 'failed', detail: error.message }
+    if (error instanceof Failed) return { kind: 'failed', detail: error.detail }
     throw error
   }
 }

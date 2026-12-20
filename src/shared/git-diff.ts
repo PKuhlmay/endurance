@@ -1,5 +1,6 @@
 /** The side-by-side view of a change (IDE-33). Channel names are `git:diff-<name>`. */
 import type { LineEnding } from './editor'
+import type { LocalizedText } from './i18n'
 
 export const gitDiffChannels = {
   read: 'git:diff-read',
@@ -75,8 +76,8 @@ export type DiffResult =
    */
   | { kind: 'unchanged'; onDisk: boolean }
   | { kind: 'refused'; reason: DiffRefusal; notes: DiffNote[]; onDisk: boolean }
-  /** `detail` is what git said, or a German sentence. */
-  | { kind: 'failed'; detail: string; onDisk: boolean }
+  /** `detail` is what git said, or a text of our own. */
+  | { kind: 'failed'; detail: LocalizedText; onDisk: boolean }
 
 export interface GitDiffApi {
   /** Reads both sides of a change. It only looks: nothing is written. */

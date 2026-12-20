@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { resolve } from '../../src/shared/i18n'
 import {
   checkFailureText,
   checkIntervalMs,
@@ -150,17 +151,17 @@ describe('what can install an update by itself', () => {
 
   it('says why not, and points to the page of the releases', () => {
     expect(installBlock(true)).toBeNull()
-    expect(installBlock(false)).toMatch(/kann sich nicht selbst aktualisieren/)
+    expect(resolve('de', installBlock(false) ?? '')).toMatch(/kann sich nicht selbst aktualisieren/)
     expect(releasesUrl).toBe('https://github.com/PKuhlmay/endurance/releases')
   })
 })
 
 describe('checkFailureText', () => {
   it('names the failure and keeps the message of the error', () => {
-    expect(checkFailureText(new Error('net::ERR_INTERNET_DISCONNECTED'))).toBe(
+    expect(resolve('de', checkFailureText(new Error('net::ERR_INTERNET_DISCONNECTED')))).toBe(
       'Suche nach Updates fehlgeschlagen: net::ERR_INTERNET_DISCONNECTED',
     )
-    expect(checkFailureText('offline')).toBe('Suche nach Updates fehlgeschlagen: offline')
+    expect(resolve('de', checkFailureText('offline'))).toBe('Suche nach Updates fehlgeschlagen: offline')
   })
 })
 

@@ -1,4 +1,5 @@
 /** Interface of the "language" domain: language servers per project, reached through the bridge. */
+import type { LocalizedText } from './i18n'
 import { baseName } from './paths'
 
 export const languageChannels = {
@@ -54,11 +55,11 @@ export interface LanguageServerStatus {
   /** With `restarting` and `failed`: what happened, for the log. */
   reason: string | null
   /**
-   * A sentence for the user (German) that the status bar shows while the server runs but is
-   * limited ("Kein Build gefunden …") or after it failed for a cause the user can fix
+   * A sentence for the user that the status bar shows while the server runs but is limited
+   * ("Kein Build gefunden …") or after it failed for a cause the user can fix
    * ("xcode-build-server fehlt …"). Null if there is nothing to say.
    */
-  notice: string | null
+  notice: LocalizedText | null
 }
 
 export interface LanguageMessage {

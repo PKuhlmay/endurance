@@ -8,7 +8,7 @@ import type { GitIgnoreResult } from '../../../shared/git-ignore'
 import { childPath, relativePath } from '../../../shared/paths'
 import { nameOf } from '../git/change-text'
 import { isIgnoredPath } from '../git/ignored'
-import { t } from '../i18n'
+import { show, t } from '../i18n'
 import { useEditorStore } from './editor'
 import { useGitStore } from './git'
 import { useGitMarkersStore } from './git-markers'
@@ -27,7 +27,7 @@ function refusal(result: Refused, name: string): string {
     case 'unusable-name':
       return t('git.ignore.unusableName', { name })
     case 'failed': {
-      const detail = result.detail ? `\n${result.detail}` : ''
+      const detail = result.detail ? `\n${show(result.detail)}` : ''
       return `${t('git.ignore.failed')}${detail}`
     }
   }

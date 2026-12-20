@@ -17,6 +17,7 @@ import {
   maxDiffLines,
   type DiffResult,
 } from '../../src/shared/git-diff'
+import { resolve as writeOut } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
 import { onWindows } from './mac-only'
@@ -33,8 +34,11 @@ describe('comparing both sides of a change', () => {
     sandbox.dispose()
   })
 
-  const read = (request: unknown): Promise<DiffResult> =>
-    app.invoke(gitDiffChannels.read, request) as Promise<DiffResult>
+  /** The result as the German UI shows it: the text of a failure written out in words. */
+  const read = async (request: unknown): Promise<DiffResult> => {
+    const result = (await app.invoke(gitDiffChannels.read, request)) as DiffResult
+    return result.kind === 'failed' ? { ...result, detail: writeOut('de', result.detail) } : result
+  }
 
   /** The file on disk against the last commit. Paths are below the project. */
   const working = (project: Project, path: string, original: string | null = null) =>

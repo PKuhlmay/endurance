@@ -6,6 +6,7 @@
 import { appendFile, lstat, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import { gitIgnoreChannels, type GitIgnoreResult } from '../../shared/git-ignore'
+import { message } from '../../shared/i18n'
 import { nativePath, relativePath } from '../../shared/paths'
 import { hasCode } from '../files/errors'
 import type { GitContext, RegisterGitPart } from './context'
@@ -95,7 +96,7 @@ export async function addToGitignore(
     try {
       // A link would lead the line somewhere else, and a folder cannot be written.
       if (!(await lstat(file)).isFile()) {
-        return { ok: false, reason: 'failed', detail: 'Die .gitignore ist keine normale Datei.' }
+        return { ok: false, reason: 'failed', detail: message('git.main.gitignoreNotFile') }
       }
       existing = await readFile(file, 'utf8')
     } catch (error) {

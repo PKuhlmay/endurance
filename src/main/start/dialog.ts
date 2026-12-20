@@ -1,4 +1,5 @@
 import { dialog, type BrowserWindow } from 'electron'
+import { t } from '../i18n'
 
 /*
  * The native dialogs of the start screen. What the user confirms here decides where something
@@ -8,8 +9,8 @@ import { dialog, type BrowserWindow } from 'electron'
 export async function chooseCloneParent(window: BrowserWindow | null): Promise<string | null> {
   if (window === null) return null
   const { canceled, filePaths } = await dialog.showOpenDialog(window, {
-    message: 'Zielordner zum Klonen wählen. Das Projekt wird darin als neuer Ordner angelegt.',
-    buttonLabel: 'Auswählen',
+    message: t('start.main.dialog.cloneMessage'),
+    buttonLabel: t('start.main.dialog.cloneButton'),
     properties: ['openDirectory', 'createDirectory'],
   })
   return canceled ? null : (filePaths[0] ?? null)
@@ -19,10 +20,10 @@ export async function chooseCloneParent(window: BrowserWindow | null): Promise<s
 export async function chooseNewProjectFolder(window: BrowserWindow | null): Promise<string | null> {
   if (window === null) return null
   const { canceled, filePath } = await dialog.showSaveDialog(window, {
-    title: 'Neues Projekt anlegen',
-    message: 'Name und Ort des neuen Projekts wählen',
-    nameFieldLabel: 'Projektname:',
-    buttonLabel: 'Anlegen',
+    title: t('start.main.dialog.newTitle'),
+    message: t('start.main.dialog.newMessage'),
+    nameFieldLabel: t('start.main.dialog.newNameLabel'),
+    buttonLabel: t('start.main.dialog.newButton'),
     properties: ['createDirectory'],
     showsTagField: false,
   })

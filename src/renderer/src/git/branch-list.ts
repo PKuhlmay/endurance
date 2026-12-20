@@ -4,7 +4,8 @@ import {
   type BranchChangeResult,
   type BranchListing,
 } from '../../../shared/git-branches'
-import { t } from '../i18n'
+import { message, type LocalizedText } from '../../../shared/i18n'
+import { show } from '../i18n'
 import { nameOf } from './change-text'
 
 /** What the picker can switch to. */
@@ -67,20 +68,24 @@ export function filterBranches(
 
 type Failure = Extract<BranchChangeResult, { ok: false }>
 
-/** Says why a switch or a new branch did not work, for `target`. git's own words stay as they are. */
-export function failureText(failure: Failure, target: string): string {
+/**
+ * Says why a switch or a new branch did not work, for `target`. git's own words stay as they are.
+ * Only the sentence that wraps the detail of a switch that moved HEAD nevertheless is written
+ * here, with the detail in the language that is active then.
+ */
+export function failureText(failure: Failure, target: string): LocalizedText {
   switch (failure.reason) {
     case 'invalid':
       return failure.detail
     case 'gone':
-      return t('git.branch.gone', { target })
+      return message('git.branch.gone', { target })
     case 'elsewhere':
-      return t('git.branch.elsewhere', { target, folder: nameOf(failure.folder) })
+      return message('git.branch.elsewhere', { target, folder: nameOf(failure.folder) })
     case 'unavailable':
-      return t('git.branch.cancelled')
+      return message('git.branch.cancelled')
     case 'git':
       return failure.switched
-        ? t('git.branch.switchedButGit', { target, detail: failure.detail })
+        ? message('git.branch.switchedButGit', { target, detail: show(failure.detail) })
         : failure.detail
   }
 }

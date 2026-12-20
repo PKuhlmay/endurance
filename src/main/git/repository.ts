@@ -1,5 +1,6 @@
 /** Finding the repository of a project, and looking into it. */
 import { join } from 'node:path'
+import { message, type LocalizedText } from '../../shared/i18n'
 import { childPath, nativePath, relativePath } from '../../shared/paths'
 import type { Env } from '../environment/shell-env'
 import { identify, isSameFile } from '../projects/paths'
@@ -31,7 +32,7 @@ export type RepositoryLookup =
   | { kind: 'repository'; repository: Repository }
   | { kind: 'no-repository' }
   | { kind: 'git-missing' }
-  | { kind: 'error'; detail: string }
+  | { kind: 'error'; detail: LocalizedText }
 
 export interface LookupRequest {
   projectId: string
@@ -137,7 +138,7 @@ export async function findRepository({
   ]
   const mismatch: RepositoryLookup = {
     kind: 'error',
-    detail: 'Das Arbeitsverzeichnis des Repositorys passt nicht zum Projektordner.',
+    detail: message('git.main.folderMismatch'),
   }
   // Four lines. More would mean a line break in a path.
   if (lines.length !== 5) return mismatch

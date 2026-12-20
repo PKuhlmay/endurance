@@ -7,6 +7,7 @@ import type { Notification } from 'electron'
 import { claudeChannels, type ClaudeSessionLocation } from '../../shared/claude'
 import type { ClaudeStatusChange, ClaudeWaitingReason } from '../../shared/claude-status'
 import type { MainContext } from '../domain'
+import { t } from '../i18n'
 import type { ClaudeStatusSource } from './status/store'
 
 export interface NotificationContent {
@@ -45,11 +46,18 @@ export interface SessionNotificationOptions {
   activateApp: () => void
 }
 
-const reasons: Record<ClaudeWaitingReason, string> = {
-  permission: 'Erlaubnis',
-  question: 'Rückfrage',
-  plan: 'Plan prüfen',
-  auth: 'Anmeldung',
+/** The reason as the UI says it; written when a notification is made, in the active language. */
+function reasonText(reason: ClaudeWaitingReason): string {
+  switch (reason) {
+    case 'permission':
+      return t('claude.reason.permission')
+    case 'question':
+      return t('claude.reason.question')
+    case 'plan':
+      return t('claude.reason.plan')
+    case 'auth':
+      return t('claude.reason.auth')
+  }
 }
 
 // A project's id has 16 characters.
@@ -101,8 +109,8 @@ export function registerSessionNotifications(
     const project = projects.list().find((each) => each.id === projectId)
     if (title === undefined || !project || current.waitingReason === null) return
     const notification = create({
-      title: `${title} · ${project.name}`,
-      body: `Claude wartet auf dich (${reasons[current.waitingReason]})`,
+      title: t('claude.main.notification.title', { title, project: project.name }),
+      body: t('claude.main.notification.body', { reason: reasonText(current.waitingReason) }),
     })
     if (!notification) return
 

@@ -1,6 +1,7 @@
 /** The history (IDE-37). Channel names are `git:log-<name>`. */
 import type { GitChangeKind } from './git'
 import { isCommitId } from './git-diff'
+import type { LocalizedText } from './i18n'
 
 export const gitLogChannels = {
   read: 'git:log-read',
@@ -106,8 +107,8 @@ export type LogResult =
   | { kind: 'empty'; branch: string | null }
   | { kind: 'no-repository' }
   | { kind: 'git-missing' }
-  /** `detail` is what git said, or a German sentence. */
-  | { kind: 'failed'; detail: string }
+  /** `detail` is what git said, or a text of our own. */
+  | { kind: 'failed'; detail: LocalizedText }
 
 export interface CommitRequest {
   projectId: string
@@ -154,7 +155,7 @@ export type CommitResult =
   | CommitDetail
   /** There is no such commit (any more). */
   | { kind: 'missing' }
-  | { kind: 'failed'; detail: string }
+  | { kind: 'failed'; detail: LocalizedText }
 
 export const maxMessageLength = 20_000
 

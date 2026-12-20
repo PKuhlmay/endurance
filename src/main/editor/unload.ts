@@ -1,4 +1,5 @@
 import { dialog, type BrowserWindow } from 'electron'
+import { t } from '../i18n'
 
 /**
  * Closing the window, quitting and reloading all unload the page. While it holds unsaved text,
@@ -11,11 +12,9 @@ export function askBeforeDiscarding(window: BrowserWindow, onKept: () => void = 
     if (window.isMinimized()) window.restore()
     const choice = dialog.showMessageBoxSync(window, {
       type: 'warning',
-      message: 'Ungespeicherte Änderungen verwerfen?',
-      detail:
-        'Mindestens eine Datei ist nicht gespeichert. Beim Schließen, Beenden oder Neuladen ' +
-        'geht dieser Text verloren. Zum Speichern „Abbrechen“ wählen.',
-      buttons: ['Abbrechen', 'Verwerfen'],
+      message: t('editor.main.discardMessage'),
+      detail: t('editor.main.discardDetail'),
+      buttons: [t('editor.unsaved.cancel'), t('editor.unsaved.discard')],
       defaultId: 0,
       cancelId: 0,
     })

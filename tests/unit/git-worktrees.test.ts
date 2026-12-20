@@ -11,6 +11,7 @@ import {
   type WorktreeListing,
   type WorktreeReveal,
 } from '../../src/shared/git-worktrees'
+import { resolve as writeOut } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
 
@@ -190,7 +191,7 @@ describe('the worktrees of a repository, in real git', () => {
 
   it('marks the worktree the project is open in, also when that is a copy', async () => {
     const made = await createCopy(root, 'diagramme', sandbox.env)
-    if (made.status !== 'created') throw new Error(made.message)
+    if (made.status !== 'created') throw new Error(writeOut('de', made.message))
     const inCopy = await app.open(made.folder)
 
     const worktrees = await worktreesOf(inCopy)
@@ -238,10 +239,13 @@ describe('the worktrees of a repository, in real git', () => {
   })
 
   describe('opening and showing a worktree', () => {
-    const open = (folder: string, of: Project = project) =>
-      app.invoke(gitWorktreesChannels.open, of.id, folder) as Promise<OpenedWorktree>
-    const reveal = (folder: string, of: Project = project) =>
-      app.invoke(gitWorktreesChannels.reveal, of.id, folder) as Promise<WorktreeReveal>
+    /** The answer as the German UI shows it: the text of a failure written out in words. */
+    const inWords = <R extends OpenedWorktree | WorktreeReveal>(result: R): R =>
+      result.status === 'failed' ? { ...result, message: writeOut('de', result.message) } : result
+    const open = async (folder: string, of: Project = project) =>
+      inWords((await app.invoke(gitWorktreesChannels.open, of.id, folder)) as OpenedWorktree)
+    const reveal = async (folder: string, of: Project = project) =>
+      inWords((await app.invoke(gitWorktreesChannels.reveal, of.id, folder)) as WorktreeReveal)
 
     it('opens a worktree of the list as a project of its own', async () => {
       const copy = join(sandbox.base, 'copy')

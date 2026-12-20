@@ -10,6 +10,7 @@ import type { GitDiffApi } from './git-diff'
 import type { GitIgnoreApi } from './git-ignore'
 import type { GitLogApi } from './git-log'
 import type { GitMarkersApi } from './git-markers'
+import type { LocalizedText } from './i18n'
 import type { GitSyncApi } from './git-sync'
 import type { GitWorktreeSizesApi } from './git-worktree-sizes'
 import type { GitWorktreesApi } from './git-worktrees'
@@ -95,8 +96,8 @@ export type GitStatus =
   | GitRepositoryStatus
   | { kind: 'no-repository' }
   | { kind: 'git-missing' }
-  /** `detail` is what git said, or a German sentence. */
-  | { kind: 'error'; detail: string }
+  /** `detail` is what git said, or a text of our own. */
+  | { kind: 'error'; detail: LocalizedText }
 
 /** A conflict is solved elsewhere, and committing a nested repository would only add a link. */
 export const isCheckable = (change: GitChange): boolean =>
@@ -120,7 +121,7 @@ export type DiscardResult =
   | {
       ok: false
       reason: 'failed'
-      detail: string | null
+      detail: LocalizedText | null
       /** Whether the file already is in the Trash. */
       trashed: boolean
     }

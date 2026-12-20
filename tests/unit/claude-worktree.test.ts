@@ -40,9 +40,30 @@ import {
   type RemovedCopy,
   type ResumeProblem,
 } from '../../src/shared/claude'
+import { resolve as german, type LocalizedText } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 import { pathOf, writeFakeClaude } from './fake-claude'
 import { onWindows } from './mac-only'
+
+/** What a text of the main process says in German, as the UI writes it. */
+const said = (text: LocalizedText | null): string => (text === null ? '' : german('de', text))
+
+/**
+ * An answer of the main process with its texts written out in German, so that the tests state
+ * the sentences that the user reads.
+ */
+type Said<T> = T extends { status: 'failed' | 'refused'; message: LocalizedText }
+  ? { status: T['status']; message: string }
+  : T extends { status: 'removed'; notice: LocalizedText | null }
+    ? { status: 'removed'; notice: string | null }
+    : T
+
+function sayAll<T extends object>(answer: T): Said<T> {
+  const copy: Record<string, unknown> = { ...(answer as Record<string, unknown>) }
+  if ('message' in copy) copy.message = said(copy.message as LocalizedText)
+  if (copy.notice !== undefined && copy.notice !== null) copy.notice = said(copy.notice as LocalizedText)
+  return copy as Said<T>
+}
 
 const size = { cols: 80, rows: 24 }
 const settle = (ms = 30): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -129,7 +150,7 @@ async function run() {
   const stateFile = join(folder('data'), 'state.json')
   const session = createSessionStore(openStateFile(stateFile), registry)
   const calls: Registered = new Map()
-  const notices: CopyNotice[] = []
+  const notices: Said<CopyNotice>[] = []
   const started: Started[] = []
   const bin = folder('bin')
   writeFakeClaude(bin)
@@ -161,7 +182,10 @@ async function run() {
         on: () => {},
       } as unknown as IpcRegistrar,
       send: (channel, payload) => {
-        if (channel === claudeChannels.copyNotice) notices.push(payload as CopyNotice)
+        if (channel === claudeChannels.copyNotice) {
+          const notice = payload as CopyNotice
+          notices.push({ projectId: notice.projectId, message: said(notice.message) })
+        }
       },
       projects: registry,
     },
@@ -243,8 +267,8 @@ async function run() {
     open: (root: string): Promise<Project> => registry.open(root),
     list: (project: Project) => invoke<KeptClaudeSessions>(claudeChannels.list, project.id),
     copies: (project: Project) => invoke<ProjectCopies>(claudeChannels.copies, project.id),
-    createInCopy: (project: Project, name: string) =>
-      invoke<CreatedCopySession>(claudeChannels.createInCopy, project.id, name),
+    createInCopy: async (project: Project, name: string) =>
+      sayAll(await invoke<CreatedCopySession>(claudeChannels.createInCopy, project.id, name)),
     /** A session in a new copy. */
     async copySession(project: Project, name: string): Promise<string> {
       const result = await app.createInCopy(project, name)
@@ -262,9 +286,9 @@ async function run() {
       return last
     },
     close: (id: string) => invoke<boolean>(claudeChannels.close, id),
-    openCopy: (id: string) => invoke<OpenedCopy>(claudeChannels.openCopy, id),
-    removeCopy: (project: Project, name: string) =>
-      invoke<RemovedCopy>(claudeChannels.removeCopy, project.id, name),
+    openCopy: async (id: string) => sayAll(await invoke<OpenedCopy>(claudeChannels.openCopy, id)),
+    removeCopy: async (project: Project, name: string) =>
+      sayAll(await invoke<RemovedCopy>(claudeChannels.removeCopy, project.id, name)),
     problem: (id: string) => invoke<ResumeProblem | null>(claudeChannels.problem, id),
   }
   return app
@@ -272,7 +296,7 @@ async function run() {
 
 type App = Awaited<ReturnType<typeof run>>
 
-const messageOf = (result: CreatedCopySession | OpenedCopy): string =>
+const messageOf = (result: Said<CreatedCopySession> | Said<OpenedCopy>): string =>
   result.status === 'failed' ? result.message : `not failed: ${result.status}`
 
 /** One repository, open, with a session in a new copy called "charts". */
@@ -323,7 +347,9 @@ describe('the name of a copy', () => {
   ]
 
   it.each(unusable)('must not be %j', (name) => {
-    expect(copyNameProblem(name)).toEqual(expect.any(String))
+    expect(copyNameProblem(name)).toEqual(
+      expect.objectContaining({ key: expect.stringMatching(/^claude\.main\.name\./) }),
+    )
   })
 
   it('is checked by the main process, which then makes nothing', async () => {
@@ -333,7 +359,7 @@ describe('the name of a copy', () => {
 
     for (const name of unusable) {
       const result = await app.createInCopy(project, name)
-      expect(messageOf(result), JSON.stringify(name)).toBe(copyNameProblem(name))
+      expect(messageOf(result), JSON.stringify(name)).toBe(said(copyNameProblem(name)))
     }
 
     expect(existsSync(`${root}-kopien`)).toBe(false)

@@ -9,7 +9,7 @@ import type {
 } from '../../../shared/claude'
 import { initialClaudeStatus, type ClaudeStatus } from '../../../shared/claude-status'
 import { programStatusReporting } from '../claude/program-status'
-import { t } from '../i18n'
+import { message, type LocalizedText } from '../../../shared/i18n'
 import type { TerminalDisplay } from '../terminal/display'
 import { newLineKey } from '../terminal/keys'
 import { createProjectStates } from './project-state'
@@ -54,12 +54,12 @@ export interface ClaudeTabs {
   creating: boolean
   /** The last attempt found no claude. */
   notInstalled: boolean
-  /** The last failure, in German. */
-  error: string | null
+  /** The last failure; written with `show` where it is displayed. */
+  error: LocalizedText | null
   /** Which copies the project and its sessions are in, as last heard. */
   copies: ProjectCopies
-  /** What the user has to know about the copy of a closed session, in German. */
-  copyNotice: string | null
+  /** What the user has to know about the copy of a closed session. */
+  copyNotice: LocalizedText | null
 }
 
 export const useClaudeStore = defineStore('claude', () => {
@@ -206,7 +206,7 @@ export const useClaudeStore = defineStore('claude', () => {
       if (sessions.length > 0) await refreshCopies(projectId)
     } catch (cause) {
       console.error(cause)
-      view.error = t('claude.error.loadSessions')
+      view.error = message('claude.error.loadSessions')
     }
   }
 
@@ -220,9 +220,9 @@ export const useClaudeStore = defineStore('claude', () => {
   )
 
   // About a session that is gone, so it is shown in the column of its project.
-  bridge.onCopyNotice(({ projectId, message }) => {
+  bridge.onCopyNotice(({ projectId, message: notice }) => {
     const view = stateOf(projectId)
-    if (view) view.copyNotice = message
+    if (view) view.copyNotice = notice
   })
 
   // The user has clicked a notification. A modal dialog over the workbench stays, with what it
@@ -258,21 +258,21 @@ export const useClaudeStore = defineStore('claude', () => {
       show(view, projectId, result)
     } catch (cause) {
       console.error(cause)
-      view.error = t('claude.error.createSession')
+      view.error = message('claude.error.createSession')
     } finally {
       view.creating = false
     }
   }
 
   /**
-   * A new session in a copy of its own, called `name`. Resolves to why there is none, in
-   * German, or to null.
+   * A new session in a copy of its own, called `name`. Resolves to why there is none, or to
+   * null.
    */
-  async function createCopySession(projectId: string, name: string): Promise<string | null> {
+  async function createCopySession(projectId: string, name: string): Promise<LocalizedText | null> {
     const state = states.of(projectId)
     if (!state) return null
     const { view } = state
-    if (view.creating) return t('claude.error.alreadyCreating')
+    if (view.creating) return message('claude.error.alreadyCreating')
     view.creating = true
     view.error = null
     try {
@@ -283,7 +283,7 @@ export const useClaudeStore = defineStore('claude', () => {
       return null
     } catch (cause) {
       console.error(cause)
-      return t('claude.error.createSession')
+      return message('claude.error.createSession')
     } finally {
       view.creating = false
     }
@@ -300,7 +300,7 @@ export const useClaudeStore = defineStore('claude', () => {
       else view.error = result.message
     } catch (cause) {
       console.error(cause)
-      view.error = t('claude.error.openCopy')
+      view.error = message('claude.error.openCopy')
     }
   }
 
@@ -388,7 +388,7 @@ export const useClaudeStore = defineStore('claude', () => {
       console.error(cause)
       tab.problem = otherwise
       const view = stateOf(projectId)
-      if (view) view.error = t('claude.error.restart')
+      if (view) view.error = message('claude.error.restart')
       return false
     }
     // It may have been closed meanwhile.

@@ -8,8 +8,9 @@ import {
   type CommitType,
   type GitActivity,
 } from '../../../shared/git-commit'
+import type { LocalizedText } from '../../../shared/i18n'
 import { nameOf } from '../git/change-text'
-import { t } from '../i18n'
+import { show, t } from '../i18n'
 import { useGitStore } from './git'
 import { createProjectStates } from './project-state'
 
@@ -17,7 +18,7 @@ export interface CommitFailure {
   /** In German: what happened and what to do. */
   text: string
   /** What git and its hooks said, as it was. */
-  detail: string | null
+  detail: LocalizedText | null
 }
 
 export interface GitCommitState {
@@ -102,7 +103,7 @@ function noticeOf(result: Extract<CommitResult, { ok: true }>): string {
     lines.push(t('git.commit.addedByHooks', { list: listOf(result.addedByHooks) }))
   }
   if (result.indexProblem !== null) {
-    lines.push(t('git.commit.indexProblem', { problem: result.indexProblem }))
+    lines.push(t('git.commit.indexProblem', { problem: show(result.indexProblem) }))
   }
   return lines.join('\n')
 }

@@ -117,4 +117,9 @@ export const editor = {
   'editor.phrase.go': 'Los',
   'editor.phrase.controlCharacter': 'Steuerzeichen',
   'editor.phrase.selectionDeleted': 'Auswahl gelöscht',
+
+  // The native question when the page would unload with unsaved text (src/main/editor/unload.ts)
+  'editor.main.discardMessage': 'Ungespeicherte Änderungen verwerfen?',
+  'editor.main.discardDetail':
+    'Mindestens eine Datei ist nicht gespeichert. Beim Schließen, Beenden oder Neuladen geht dieser Text verloren. Zum Speichern „Abbrechen“ wählen.',
 } as const

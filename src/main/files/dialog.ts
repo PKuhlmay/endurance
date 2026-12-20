@@ -1,10 +1,16 @@
 import { dialog, type BrowserWindow } from 'electron'
+import { t } from '../i18n'
 import type { TrashCandidate } from './operations'
 
-const details: Record<TrashCandidate['kind'], string> = {
-  file: 'Die Datei lässt sich aus dem Papierkorb zurückholen.',
-  folder: 'Der Ordner wird mit seinem gesamten Inhalt in den Papierkorb gelegt.',
-  link: 'Entfernt wird nur die Verknüpfung, nicht ihr Ziel.',
+function detailOf(kind: TrashCandidate['kind']): string {
+  switch (kind) {
+    case 'file':
+      return t('files.main.trash.detail.file')
+    case 'folder':
+      return t('files.main.trash.detail.folder')
+    case 'link':
+      return t('files.main.trash.detail.link')
+  }
 }
 
 /**
@@ -18,9 +24,9 @@ export async function confirmTrash(
   if (window === null) return false
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
-    message: `„${name}“ in den Papierkorb legen?`,
-    detail: details[kind],
-    buttons: ['In den Papierkorb', 'Abbrechen'],
+    message: t('files.main.trash.title', { name }),
+    detail: detailOf(kind),
+    buttons: [t('files.main.trash.confirm'), t('common.cancel')],
     defaultId: 0,
     cancelId: 1,
   })

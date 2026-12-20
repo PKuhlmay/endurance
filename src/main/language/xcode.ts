@@ -10,6 +10,7 @@
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { delimiter, dirname, join, resolve } from 'node:path'
+import { message } from '../../shared/i18n'
 import { LanguageSetupError, type Prepared } from './prepare'
 import type { RunTool } from './swift'
 
@@ -25,9 +26,8 @@ type Env = Readonly<Record<string, string | undefined>>
 export const buildServerFile = 'buildServer.json'
 const buildServerTool = 'xcode-build-server'
 
-export const noBuildNotice = 'Kein Build gefunden: einmal in Xcode oder mit xcodebuild bauen'
-export const missingToolNotice =
-  'xcode-build-server fehlt: in einem Terminal "brew install xcode-build-server" ausführen, dann das Projekt neu öffnen'
+export const noBuildNotice = message('language.xcode.noBuild')
+export const missingToolNotice = message('language.xcode.missingTool')
 
 /** Listing schemes and writing the configuration may resolve packages, which can take a while. */
 const toolTimeoutMs = 60_000
@@ -136,7 +136,7 @@ async function listSchemes(project: XcodeProject, env: Env, run: RunTool): Promi
     const reason = error instanceof Error ? error.message : String(error)
     throw new LanguageSetupError(
       `xcodebuild -list failed in ${project.folder}: ${reason}`,
-      'xcodebuild kann die Schemes des Xcode-Projekts nicht lesen',
+      message('language.xcode.schemesUnreadable'),
     )
   }
   try {
@@ -148,7 +148,7 @@ async function listSchemes(project: XcodeProject, env: Env, run: RunTool): Promi
   } catch {
     throw new LanguageSetupError(
       `xcodebuild -list printed no JSON in ${project.folder}`,
-      'xcodebuild kann die Schemes des Xcode-Projekts nicht lesen',
+      message('language.xcode.schemesUnreadable'),
     )
   }
 }
@@ -185,7 +185,7 @@ export async function prepareXcodeProject(project: XcodeProject, env: Env, run: 
     if (scheme === null) {
       throw new LanguageSetupError(
         `${project.project} has no scheme`,
-        'Das Xcode-Projekt hat kein Scheme: in Xcode eines anlegen und teilen',
+        message('language.xcode.noScheme'),
       )
     }
     try {
@@ -198,13 +198,13 @@ export async function prepareXcodeProject(project: XcodeProject, env: Env, run: 
       const reason = error instanceof Error ? error.message : String(error)
       throw new LanguageSetupError(
         `${buildServerTool} config failed in ${project.folder}: ${reason}`,
-        'buildServer.json konnte nicht erzeugt werden: Gründe stehen im Log',
+        message('language.xcode.configFailed'),
       )
     }
     if (!exists(file)) {
       throw new LanguageSetupError(
         `${buildServerTool} config wrote no ${buildServerFile} in ${project.folder}`,
-        'buildServer.json konnte nicht erzeugt werden: Gründe stehen im Log',
+        message('language.xcode.configFailed'),
       )
     }
     await excludeFromGit(project.folder, env, run).catch(() => false)

@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { message, type LocalizedText } from '../../shared/i18n'
 import type { CloneProgress, StartFailure } from '../../shared/start'
 import type { Env } from '../environment/shell-env'
 import { currentPlatform, hasProcessGroups, programFile, signalTree, type Platform } from '../platform'
@@ -50,12 +51,13 @@ function cloneEnvironment(env: Readonly<Env>): Env {
   }
 }
 
-const phases: Partial<Record<string, string>> = {
-  'Counting objects': 'Der Server zählt Objekte',
-  'Compressing objects': 'Der Server komprimiert Objekte',
-  'Receiving objects': 'Objekte werden empfangen',
-  'Resolving deltas': 'Änderungen werden zusammengesetzt',
-  'Updating files': 'Dateien werden ausgecheckt',
+/** The steps that are known by name get a text of our own; any other is shown as git says it. */
+const phases: Partial<Record<string, LocalizedText>> = {
+  'Counting objects': message('start.main.phase.counting'),
+  'Compressing objects': message('start.main.phase.compressing'),
+  'Receiving objects': message('start.main.phase.receiving'),
+  'Resolving deltas': message('start.main.phase.resolving'),
+  'Updating files': message('start.main.phase.updating'),
 }
 
 /** A line of `git clone --progress`, such as "Receiving objects:  45% (450/1000)". */
@@ -69,21 +71,15 @@ export function parseProgress(line: string): CloneProgress | null {
 function failureFrom(messages: string): StartFailure {
   const detail = messages || null
   if (/Host key verification failed/i.test(messages)) {
-    return failure(
-      'Klonen fehlgeschlagen: Der Server ist noch nicht als vertrauenswürdig bestätigt. Verbinde dich einmal im Terminal mit ihm.',
-      detail,
-    )
+    return failure(message('start.main.cloneHostKey'), detail)
   }
   // git may be translated (Homebrew's is, but not all of its messages); ssh is not.
   const login =
     /terminal prompts disabled|Authentication failed|Authentifizierung fehlgeschlagen|could not read (Username|Password)|Permission denied \(/i
   if (login.test(messages)) {
-    return failure(
-      'Klonen fehlgeschlagen: Die Anmeldung ist nicht möglich. Endurance fragt nicht nach Passwörtern. Richte den Zugang einmal im Terminal ein (Schlüsselspeicher oder SSH-Agent).',
-      detail,
-    )
+    return failure(message('start.main.cloneLogin'), detail)
   }
-  return failure('Klonen fehlgeschlagen.', detail)
+  return failure(message('start.main.cloneFailed'), detail)
 }
 
 interface GitExit {
@@ -162,7 +158,7 @@ export function startClone({
 
   async function run(): Promise<CloneOutcome> {
     const git = programFile('git', env, platform)
-    if (git === null) return failure('git wurde nicht gefunden.')
+    if (git === null) return failure(message('start.main.gitMissing'))
     try {
       if ((await inspectTarget(target)) === 'occupied') return occupied(target)
       if (stopped) return { status: 'cancelled' }
@@ -170,7 +166,7 @@ export function startClone({
       mkdirSync(staging)
       hasStaging = true
     } catch (error) {
-      return failure('Im Zielordner konnte nichts angelegt werden.', errorText(error))
+      return failure(message('start.main.cloneNothingCreated'), errorText(error))
     }
 
     child = spawn(git, ['clone', '--progress', '--', address, staging], {
@@ -190,7 +186,7 @@ export function startClone({
       return { status: 'cancelled' }
     }
     if (exit.spawnError?.code === 'ENOENT') {
-      return failure('git wurde nicht gefunden.', exit.spawnError.message)
+      return failure(message('start.main.gitMissing'), exit.spawnError.message)
     }
     if (exit.code !== 0) {
       const messages = exit.messages
@@ -216,7 +212,7 @@ export function startClone({
     } catch (error) {
       const { code } = error as NodeJS.ErrnoException
       if (code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOTDIR') return occupied(target)
-      return failure('Der geklonte Ordner konnte nicht angelegt werden.', errorText(error))
+      return failure(message('start.main.cloneNotPlaced'), errorText(error))
     }
     return { status: 'cloned' }
   }

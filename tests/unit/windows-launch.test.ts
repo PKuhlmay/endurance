@@ -8,6 +8,7 @@ import { commandLine, findOnPath, programFile } from '../../src/main/platform'
 import { runRipgrep } from '../../src/main/search/ripgrep'
 import { startClone } from '../../src/main/start/clone'
 import { shellProgram } from '../../src/main/terminal/programs'
+import { resolve as writeOut } from '../../src/shared/i18n'
 import { onWindows } from './mac-only'
 
 let box: string
@@ -100,7 +101,10 @@ describe('a program that is started in a folder of the user', () => {
       platform: 'win32',
     })
 
-    await expect(done).resolves.toMatchObject({ message: 'git wurde nicht gefunden.' })
+    const outcome = await done
+    expect('message' in outcome ? writeOut('de', outcome.message) : null).toBe(
+      'git wurde nicht gefunden.',
+    )
     expect(readdirSync(box)).toEqual(['bin'])
   })
 })

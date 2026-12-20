@@ -2,6 +2,7 @@
  * The worktrees of a project's repository (IDE-92): all that Git lists, not only the copies that
  * Endurance has made. Channel names are `git:<concern>-<name>`.
  */
+import type { LocalizedText } from './i18n'
 import type { Project } from './projects'
 
 export const gitWorktreesChannels = {
@@ -38,8 +39,8 @@ export interface Worktree {
 export type WorktreeListing =
   | { kind: 'worktrees'; worktrees: Worktree[] }
   | { kind: 'no-repository' }
-  /** `detail` is what git said, or a German sentence. */
-  | { kind: 'error'; detail: string }
+  /** `detail` is what git said, or a text of our own. */
+  | { kind: 'error'; detail: LocalizedText }
 
 export interface GitWorktreesApi {
   /** All worktrees of the project's repository, the main one first. */
@@ -60,9 +61,9 @@ export interface GitWorktreesApi {
 
 export type OpenedWorktree =
   | { status: 'opened'; project: Project }
-  | { status: 'failed'; message: string }
+  | { status: 'failed'; message: LocalizedText }
 
-export type WorktreeReveal = { status: 'shown' } | { status: 'failed'; message: string }
+export type WorktreeReveal = { status: 'shown' } | { status: 'failed'; message: LocalizedText }
 
 /** How many worktrees there are besides the one that the project is open in. */
 export const otherWorktrees = (worktrees: readonly Worktree[]): number =>

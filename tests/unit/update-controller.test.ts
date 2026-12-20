@@ -6,6 +6,7 @@ import {
   type AvailableUpdate,
   type UpdaterDeps,
 } from '../../src/main/update/controller'
+import { resolve, type LocalizedText } from '../../src/shared/i18n'
 import type { UpdateDialog, UpdateOffer } from '../../src/shared/update'
 
 const now = 1_700_000_000_000
@@ -68,6 +69,13 @@ function setup(options: Options = {}) {
   }
   return { updater: createUpdater(deps), calls, flags }
 }
+
+/** A text of the dialog as the German sentence the user reads. */
+const german = (text: LocalizedText | null): string | null => (text === null ? null : resolve('de', text))
+
+/** The dialog with its texts written out in German, to compare it with what the user reads. */
+const inGerman = (state: UpdateDialog | null): unknown =>
+  state?.kind === 'notice' ? { ...state, text: german(state.text) } : state
 
 const offerOf = (state: UpdateDialog | null): UpdateOffer => {
   if (state?.kind !== 'offer') throw new Error(`No offer: ${JSON.stringify(state)}`)
@@ -157,7 +165,11 @@ describe('the check from the menu', () => {
     await updater.checkNow()
 
     expect(calls.checks).toBe(1)
-    expect(updater.state()).toEqual({ kind: 'notice', text: 'Endurance ist auf dem neuesten Stand', failed: false })
+    expect(inGerman(updater.state())).toEqual({
+      kind: 'notice',
+      text: 'Endurance ist auf dem neuesten Stand',
+      failed: false,
+    })
   })
 
   it('shows the skipped version again', async () => {
@@ -173,7 +185,7 @@ describe('the check from the menu', () => {
 
     await updater.checkNow()
 
-    expect(updater.state()).toEqual({
+    expect(inGerman(updater.state())).toEqual({
       kind: 'notice',
       text: 'Suche nach Updates fehlgeschlagen: offline',
       failed: true,
@@ -194,7 +206,7 @@ describe('the check from the menu', () => {
     await updater.checkNow()
 
     expect(calls.checks).toBe(0)
-    expect(updater.state()).toEqual({
+    expect(inGerman(updater.state())).toEqual({
       kind: 'notice',
       text: 'Updates gibt es nur in der installierten App.',
       failed: false,
@@ -298,10 +310,9 @@ describe('Installieren und neu starten', () => {
 
     await updater.install()
 
-    expect(offerOf(updater.state())).toMatchObject({
-      phase: 'ready',
-      error: 'Update konnte nicht installiert werden: disk full',
-    })
+    const shown = offerOf(updater.state())
+    expect(shown.phase).toBe('ready')
+    expect(german(shown.error)).toBe('Update konnte nicht installiert werden: disk full')
   })
 
   it('cannot be closed, skipped or started again while it works', async () => {
@@ -329,8 +340,8 @@ describe('Installieren und neu starten', () => {
 
     const shown = offerOf(updater.state())
     expect(shown.phase).toBe('ready')
-    expect(shown.error).toMatch(/Neustart wurde abgebrochen/)
-    expect(shown.blockReason).toMatch(/Das Update ist geladen/)
+    expect(german(shown.error)).toMatch(/Neustart wurde abgebrochen/)
+    expect(german(shown.blockReason)).toMatch(/Das Update ist geladen/)
   })
 })
 

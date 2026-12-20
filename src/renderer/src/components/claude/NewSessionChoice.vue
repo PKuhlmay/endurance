@@ -3,7 +3,8 @@ import { computed, onMounted, ref, useId, useTemplateRef } from 'vue'
 import { copiesFolderOf, copyBranchOf, copyNameLimit } from '../../../../shared/claude'
 import { separatorOf } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
-import { t } from '../../i18n'
+import type { LocalizedText } from '../../../../shared/i18n'
+import { show, t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
 
 /**
@@ -18,7 +19,7 @@ const claude = useClaudeStore()
 const titleId = useId()
 const field = useTemplateRef<HTMLInputElement>('field')
 const name = ref('')
-const error = ref<string | null>(null)
+const error = ref<LocalizedText | null>(null)
 const busy = ref(false)
 
 const shownName = computed(() => name.value.trim() || t('claude.copyForm.namePlaceholder'))
@@ -67,7 +68,7 @@ defineExpose({ cancel })
       />
     </label>
     <p class="hint">{{ t('claude.copyForm.hint', { folder, branch }) }}</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error" class="error" role="alert">{{ show(error) }}</p>
     <p v-if="busy" class="hint" role="status">{{ t('claude.copyForm.busy') }}</p>
     <div class="actions">
       <button type="submit" :aria-disabled="busy">{{ t('claude.copyForm.submit') }}</button>

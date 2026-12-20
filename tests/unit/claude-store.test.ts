@@ -10,6 +10,7 @@ import type {
   TerminalContext,
 } from '../../src/renderer/src/terminal/display'
 import { newLineKey } from '../../src/renderer/src/terminal/keys'
+import { resolve as german } from '../../src/shared/i18n'
 import type {
   ClaudeApi,
   CopyNotice,
@@ -375,9 +376,9 @@ describe('claude store', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
       bridge.createInCopy.mockRejectedValueOnce(new Error('no'))
 
-      await expect(store().createCopySession('a', 'charts')).resolves.toBe(
-        'Die Claude-Sitzung konnte nicht angelegt werden.',
-      )
+      const result = await store().createCopySession('a', 'charts')
+
+      expect(result && german('de', result)).toBe('Die Claude-Sitzung konnte nicht angelegt werden.')
     })
 
     it('asks where the sessions work, also after a new one', async () => {
@@ -436,10 +437,11 @@ describe('claude store', () => {
 
     await store().createSession('a')
 
-    expect(store().stateOf('a')).toMatchObject({
-      creating: false,
-      error: 'Die Claude-Sitzung konnte nicht angelegt werden.',
-    })
+    const view = store().stateOf('a')
+    expect(view).toMatchObject({ creating: false })
+    expect(view?.error && german('de', view.error)).toBe(
+      'Die Claude-Sitzung konnte nicht angelegt werden.',
+    )
     await open()
     expect(store().stateOf('a')?.error).toBeNull()
   })

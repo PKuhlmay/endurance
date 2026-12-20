@@ -9,6 +9,7 @@ import {
   type JiraStatus,
   type JiraView,
 } from '../../../shared/jira'
+import { message, type LocalizedText } from '../../../shared/i18n'
 import { buildJiraTree } from '../../../shared/jira-tree'
 import { t } from '../i18n'
 import { moveFilter as moveFilterInRow } from '../jira/filter-order'
@@ -18,8 +19,8 @@ export type JiraList =
   | { kind: 'idle' }
   | { kind: 'loading' }
   | { kind: 'ready'; issues: JiraIssue[]; doneChildren: Record<string, number> }
-  /** No key yet, or Jira said no: `message` is German and ready to show. */
-  | { kind: 'problem'; message: string; needsKey: boolean }
+  /** No key yet, or Jira said no: `message` is written with `show` where it is displayed. */
+  | { kind: 'problem'; message: LocalizedText; needsKey: boolean }
 
 /** The tickets of the Jira project of the project in front, read only. */
 export const useJiraStore = defineStore('jira', () => {
@@ -29,7 +30,7 @@ export const useJiraStore = defineStore('jira', () => {
   const list = ref<JiraList>({ kind: 'idle' })
   /** The project the tickets in a ready `list` belong to; null while there are none. */
   const listProjectId = ref<string | null>(null)
-  const signInError = ref<string | null>(null)
+  const signInError = ref<LocalizedText | null>(null)
   const keyError = ref<string | null>(null)
   /** What the window was resized to; kept while the app runs. */
   const windowSize = ref({ width: 560, height: 600 })
@@ -107,7 +108,7 @@ export const useJiraStore = defineStore('jira', () => {
     } catch (cause) {
       console.error(cause)
       if (mine === request) {
-        list.value = { kind: 'problem', message: t('jira.unreachable'), needsKey: false }
+        list.value = { kind: 'problem', message: message('jira.unreachable'), needsKey: false }
       }
     }
   }
@@ -135,7 +136,7 @@ export const useJiraStore = defineStore('jira', () => {
     } catch (cause) {
       console.error(cause)
       if (mine === request) {
-        list.value = { kind: 'problem', message: t('jira.unreachable'), needsKey: false }
+        list.value = { kind: 'problem', message: message('jira.unreachable'), needsKey: false }
       }
     } finally {
       if (mine === request) refreshing.value = false

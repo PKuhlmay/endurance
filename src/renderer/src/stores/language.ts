@@ -15,6 +15,7 @@ import {
   type LanguageServerId,
   type LanguageServerStatus,
 } from '../../../shared/language'
+import type { LocalizedText } from '../../../shared/i18n'
 import { fileUri } from '../editor/language'
 import { codeFeatures, highlightLanguage } from '../editor/lsp/features'
 import { sanitizeServerHtml } from '../editor/lsp/sanitize'
@@ -29,8 +30,8 @@ export interface ServerView {
   state: 'idle' | 'starting' | 'running' | 'restarting' | 'failed'
   /** Counts the clients that were connected; the editor connects its views again when it changes. */
   epoch: number
-  /** What the main process says to the user about this server (German), or null. */
-  notice: string | null
+  /** What the main process says to the user about this server, or null. Written with `show` where it appears. */
+  notice: LocalizedText | null
 }
 
 type ProjectServers = Record<LanguageServerId, ServerView>

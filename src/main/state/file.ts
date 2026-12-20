@@ -1,6 +1,7 @@
 import { constants, copyFileSync, existsSync, readFileSync, renameSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { cleanSessionTitle } from '../../shared/claude'
+import { message, type LocalizedText } from '../../shared/i18n'
 import {
   stateLimits,
   type CursorPosition,
@@ -86,8 +87,8 @@ export const emptyState = (): SavedState => ({
 export interface StateFile {
   /** What the file held at the start; the empty state if nothing was usable. */
   readonly initial: SavedState
-  /** What went wrong with the file, in German for the UI. */
-  readonly notice: string | null
+  /** What went wrong with the file. */
+  readonly notice: LocalizedText | null
   write(state: SavedState): void
 }
 
@@ -296,11 +297,22 @@ function parseState(text: string): Parsed {
 
 type CopyReason = 'unreadable' | 'newer' | 'partly-invalid'
 
-const problems: Record<CopyReason, string> = {
-  unreadable: 'Der gespeicherte Zustand war nicht lesbar.',
-  newer:
-    'Der gespeicherte Zustand stammt von einer neueren Version von Endurance und wurde nicht übernommen.',
-  'partly-invalid': 'Ein Teil des gespeicherten Zustands war unbrauchbar.',
+/** What is wrong with the file, and what became of the copy of it that is to be kept. */
+function problemText(reason: CopyReason, copy: string | null, file: string): LocalizedText {
+  switch (reason) {
+    case 'unreadable':
+      return copy !== null
+        ? message('state.main.unreadable.copy', { copy })
+        : message('state.main.unreadable.noCopy', { file })
+    case 'newer':
+      return copy !== null
+        ? message('state.main.newer.copy', { copy })
+        : message('state.main.newer.noCopy', { file })
+    case 'partly-invalid':
+      return copy !== null
+        ? message('state.main.partlyInvalid.copy', { copy })
+        : message('state.main.partlyInvalid.noCopy', { file })
+  }
 }
 
 /** A name that is not taken, next to the file: "state.<reason>-<time>.json". */
@@ -357,7 +369,7 @@ const serialize = (state: SavedState): string =>
 export function openStateFile(file: string, now: () => Date = () => new Date()): StateFile {
   const found = readState(file)
   const initial = found?.kind === 'state' ? found.state : emptyState()
-  let notice: string | null = null
+  let notice: LocalizedText | null = null
   let writable = true
 
   const reason: CopyReason | null =
@@ -371,10 +383,7 @@ export function openStateFile(file: string, now: () => Date = () => new Date()):
   if (reason !== null) {
     const copy = keepCopy(file, reason, now())
     writable = copy !== null
-    notice =
-      copy !== null
-        ? `${problems[reason]} Eine Kopie liegt unter ${copy}`
-        : `${problems[reason]} Eine Kopie ließ sich nicht anlegen. Damit die Datei erhalten bleibt, wird nichts gespeichert: ${file}`
+    notice = problemText(reason, copy, file)
   }
 
   /** What the file holds, as far as this run has written it. */

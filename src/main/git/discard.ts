@@ -7,12 +7,13 @@ import { lstat, readdir } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { isDiscardable, type DiscardResult } from '../../shared/git'
+import { message } from '../../shared/i18n'
 import { hasCode } from '../files/errors'
 import { isSameFile } from '../projects/paths'
 import type { GitContext } from './context'
 import type { GitOperation } from './operations'
 import { projectPath, readGit, type Repository } from './repository'
-import { errorDetail } from './run'
+import { DetailError, errorDetail } from './run'
 import { findChanges, type ChangeEntry, type StatusReading } from './status'
 
 export interface DiscardQuestion {
@@ -59,7 +60,7 @@ class Refused extends Error {
   }
 }
 
-class StepFailed extends Error {}
+class StepFailed extends DetailError {}
 
 /** In the spelling of the system: the Recycle Bin of Windows takes nothing else. */
 const top = (repository: Repository, path: string): string => join(repository.top, path)
@@ -316,14 +317,16 @@ export function createDiscard(
     let trashed = false
     for (const step of steps) {
       if (operation.signal.aborted) {
-        return { ok: false, reason: 'failed', detail: 'Der Vorgang wurde abgebrochen.', trashed }
+        return { ok: false, reason: 'failed', detail: message('git.main.discardCancelled'), trashed }
       }
       try {
         await runStep(operation, step)
         trashed ||= step.do === 'trash'
       } catch (error) {
         console.error(error)
-        const detail = error instanceof Error ? error.message : null
+        // A step that git failed says why itself; any other error is the system's own words.
+        const detail =
+          error instanceof StepFailed ? error.detail : error instanceof Error ? error.message : null
         return { ok: false, reason: 'failed', detail, trashed }
       }
     }
@@ -354,7 +357,7 @@ export function createDiscard(
     } catch (error) {
       if (error instanceof Refused) return { ok: false, reason: error.reason }
       if (error instanceof StepFailed) {
-        return { ok: false, reason: 'failed', detail: error.message, trashed: false }
+        return { ok: false, reason: 'failed', detail: error.detail, trashed: false }
       }
       throw error
     } finally {

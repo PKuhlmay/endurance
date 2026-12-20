@@ -4,7 +4,7 @@ import { copiesFolderOf } from '../../../../shared/claude'
 import { isAtOrBelowPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
 import { closeTabEvent } from '../../close-tab'
-import { t } from '../../i18n'
+import { show, t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
 import TerminalView from '../terminal/TerminalView.vue'
 import NewSessionChoice from './NewSessionChoice.vue'
@@ -144,9 +144,9 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
       <p>{{ t('claude.pane.notInstalled') }}</p>
       <button type="button" class="action" @click="create">{{ t('claude.pane.retry') }}</button>
     </div>
-    <p v-else-if="state?.error" class="notice notice--error" role="alert">{{ state.error }}</p>
+    <p v-else-if="state?.error" class="notice notice--error" role="alert">{{ show(state.error) }}</p>
     <div v-if="state?.copyNotice" class="notice notice--copy" role="status" data-testid="copy-notice">
-      <p>{{ state.copyNotice }}</p>
+      <p>{{ show(state.copyNotice) }}</p>
       <button type="button" class="action" @click="state.copyNotice = null">
         {{ t('claude.pane.understood') }}
       </button>

@@ -1,5 +1,6 @@
 /** The questions before something with a running job or Claude session goes away. */
 import type { MessageBoxOptions } from 'electron'
+import { t } from '../i18n'
 
 /** A running Claude session that is about to end. */
 export interface ClaudeAtRisk {
@@ -27,20 +28,36 @@ export type Closing =
 /** The answer "go ahead"; every other one keeps things as they are. */
 export const proceedResponse = 1
 
-const wording: Record<Closing['what'], { message: (name: string) => string; proceed: string }> = {
-  terminal: { message: () => 'Terminal schließen?', proceed: 'Schließen' },
-  session: { message: () => 'Claude-Sitzung schließen?', proceed: 'Schließen' },
-  project: { message: (name) => `„${name}“ schließen?`, proceed: 'Schließen' },
-  quit: { message: () => 'Endurance beenden?', proceed: 'Beenden' },
-  reload: { message: () => 'Fenster neu laden?', proceed: 'Neu laden' },
-  update: { message: () => 'Endurance für das Update neu starten?', proceed: 'Neu starten' },
+/** The question and the button that goes ahead, written when the dialog is built. */
+function wordingOf(closing: Closing): { message: string; proceed: string } {
+  switch (closing.what) {
+    case 'terminal':
+      return { message: t('terminal.main.question.terminal'), proceed: t('common.close') }
+    case 'session':
+      return { message: t('terminal.main.question.session'), proceed: t('common.close') }
+    case 'project':
+      return {
+        message: t('terminal.main.question.project', { name: closing.name }),
+        proceed: t('common.close'),
+      }
+    case 'quit':
+      return { message: t('terminal.main.question.quit'), proceed: t('terminal.main.proceed.quit') }
+    case 'reload':
+      return {
+        message: t('terminal.main.question.reload'),
+        proceed: t('terminal.main.proceed.reload'),
+      }
+    case 'update':
+      return {
+        message: t('terminal.main.question.update'),
+        proceed: t('terminal.main.proceed.restart'),
+      }
+  }
 }
 
 function describeJobs(jobs: readonly string[]): string {
-  const names = jobs.map((job) => `„${job}“`).join(', ')
-  return jobs.length === 1
-    ? `Im Terminal läuft noch ${names}. Der Prozess wird dabei beendet.`
-    : `In ${jobs.length} Terminals laufen noch Prozesse: ${names}. Sie werden dabei beendet.`
+  const names = jobs.map((job) => t('terminal.main.jobName', { job })).join(', ')
+  return t('terminal.main.jobs', { count: jobs.length, names })
 }
 
 /**
@@ -51,27 +68,29 @@ function describeSessions(closing: Closing, sessions: readonly ClaudeAtRisk[]): 
   const everywhere =
     closing.what === 'quit' || closing.what === 'reload' || closing.what === 'update'
   const names = sessions
-    .map(({ title, project }) => (everywhere ? `„${title}“ (${project})` : `„${title}“`))
+    .map(({ title, project }) =>
+      everywhere
+        ? t('terminal.main.sessionNameIn', { title, project })
+        : t('terminal.main.sessionName', { title }),
+    )
     .join(', ')
-  if (closing.what === 'session') return `${names} läuft noch. Claude wird dabei beendet.`
-  return sessions.length === 1
-    ? `Die Claude-Sitzung ${names} läuft noch. Sie wird dabei beendet.`
-    : `${sessions.length} Claude-Sitzungen laufen noch: ${names}. Sie werden dabei beendet.`
+  if (closing.what === 'session') return t('terminal.main.sessionRuns', { names })
+  return t('terminal.main.sessions', { count: sessions.length, names })
 }
 
 export const hasOpenWork = ({ jobs, claude }: OpenWork): boolean =>
   jobs.length > 0 || claude.length > 0
 
 export function closeQuestion(closing: Closing, { jobs, claude }: OpenWork): MessageBoxOptions {
-  const { message, proceed } = wording[closing.what]
+  const { message, proceed } = wordingOf(closing)
   return {
     type: 'warning',
-    message: message(closing.what === 'project' ? closing.name : ''),
+    message,
     detail: [
       ...(jobs.length > 0 ? [describeJobs(jobs)] : []),
       ...(claude.length > 0 ? [describeSessions(closing, claude)] : []),
     ].join('\n\n'),
-    buttons: ['Abbrechen', proceed],
+    buttons: [t('common.cancel'), proceed],
     defaultId: 0,
     cancelId: 0,
   }

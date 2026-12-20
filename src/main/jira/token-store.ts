@@ -1,7 +1,8 @@
+import { message, type LocalizedText } from '../../shared/i18n'
 import type { Platform } from '../platform'
 
 /**
- * Why the token cannot be kept, as a sentence for the user (German), or null if it can. The token
+ * Why the token cannot be kept, as a sentence for the user, or null if it can. The token
  * only goes to the disk encrypted. On Linux Electron falls back to `basic_text` if neither the
  * GNOME keyring nor KWallet is there: that is not encryption, and it says "available" all the same.
  */
@@ -9,14 +10,14 @@ export function tokenStoreProblem(
   platform: Platform,
   encryptionAvailable: boolean,
   linuxBackend: string | null,
-): string | null {
+): LocalizedText | null {
   if (platform === 'linux' && (linuxBackend === 'basic_text' || linuxBackend === 'unknown')) {
-    return 'Das System hat keinen Schlüsselspeicher (GNOME-Schlüsselbund oder KWallet); der Token würde unverschlüsselt liegen und wird deshalb nicht gespeichert.'
+    return message('jira.main.store.noKeyring')
   }
   if (!encryptionAvailable) {
-    return platform === 'darwin'
-      ? 'Der Schlüsselbund ist nicht verfügbar; der Token wird nicht gespeichert.'
-      : 'Der Schlüsselspeicher des Systems ist nicht verfügbar; der Token wird nicht gespeichert.'
+    return message(
+      platform === 'darwin' ? 'jira.main.store.noKeychainMac' : 'jira.main.store.noKeychain',
+    )
   }
   return null
 }

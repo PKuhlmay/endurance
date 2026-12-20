@@ -13,6 +13,7 @@ import {
   type ProjectCopies,
   type RestartMode,
 } from '../../shared/claude'
+import { message } from '../../shared/i18n'
 import type { StartedTerminal } from '../../shared/terminal'
 import type { MainContext } from '../domain'
 import type { SessionStore } from '../state/session'
@@ -256,8 +257,8 @@ export function registerClaudeHandlers(
     projects: () => projects.list(),
     sessions: () => records.list(),
     ended: async (sessionId) => void (await endings.get(sessionId)),
-    notify: (projectId, message) =>
-      send(claudeChannels.copyNotice, { projectId, message } satisfies CopyNotice),
+    notify: (projectId, text) =>
+      send(claudeChannels.copyNotice, { projectId, message: text } satisfies CopyNotice),
   })
 
   ipc.handle(claudeChannels.close, [isSessionId], async (sessionId) => {
@@ -331,7 +332,7 @@ export function registerClaudeHandlers(
     if (copy?.repository !== root) {
       return {
         status: 'failed',
-        message: `Unter ${record.folder} ist keine Kopie dieses Projekts (mehr), die Endurance angelegt hat.`,
+        message: message('claude.main.openCopy.gone', { folder: record.folder }),
       }
     }
     // Not with `open`, which would follow a link that has just taken the folder's place.

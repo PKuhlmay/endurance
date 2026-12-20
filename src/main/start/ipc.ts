@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { message } from '../../shared/i18n'
 import { tildePath } from '../../shared/paths'
 import { startChannels, type NewProjectResult, type RecentProject } from '../../shared/start'
 import type { MainContext } from '../domain'
@@ -98,10 +99,7 @@ export function registerStartHandlers(
       return { status: 'opened', project: await projects.open(folder) }
     } catch (error) {
       console.error(error)
-      return failure(
-        `Das Projekt wurde angelegt, konnte aber nicht geöffnet werden: ${folder}`,
-        errorText(error),
-      )
+      return failure(message('start.main.notOpened', { folder }), errorText(error))
     }
   }
 
@@ -119,12 +117,12 @@ export function registerStartHandlers(
   }
 
   async function clone(address: string, folderName: string): Promise<NewProjectResult> {
-    if (cloning !== null) return failure('Es wird gerade schon ein Projekt geklont.')
+    if (cloning !== null) return failure(message('start.main.cloneRunning'))
     const url = address.trim()
     const problem = cloneAddressProblem(url) ?? folderNameProblem(folderName)
     if (problem !== null) return failure(problem)
     const parent = cloneParent
-    if (parent === null) return failure('Bitte wähle zuerst einen Zielordner.')
+    if (parent === null) return failure(message('start.main.chooseFolderFirst'))
 
     const run: CloneRun = { cancelled: false, job: null }
     cloning = run

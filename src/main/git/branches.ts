@@ -4,6 +4,7 @@
  * forces, discards or stashes. The repository's hooks run, as they do in a terminal.
  */
 import { gitBranchesChannels } from '../../shared/git-branches'
+import { message, type LocalizedText } from '../../shared/i18n'
 import { nativePath } from '../../shared/paths'
 import type {
   BranchChangeResult,
@@ -22,12 +23,14 @@ const isString = (value: unknown): value is string => typeof value === 'string'
 const localPrefix = 'refs/heads/'
 const remotePrefix = 'refs/remotes/'
 
-const noRepository = (found: Exclude<RepositoryLookup, { kind: 'repository' }>): string => {
+const noRepository = (
+  found: Exclude<RepositoryLookup, { kind: 'repository' }>,
+): LocalizedText => {
   switch (found.kind) {
     case 'no-repository':
-      return 'Hier gibt es kein Git-Repository.'
+      return message('git.main.noRepository')
     case 'git-missing':
-      return 'git wurde nicht gefunden.'
+      return message('git.status.gitMissing')
     case 'error':
       return found.detail
   }
@@ -39,24 +42,22 @@ const hasControlCharacter = (text: string): boolean =>
   [...text].some((char) => char < ' ' || char === '\x7f')
 
 /**
- * Why `name` cannot be the name of a new branch, in German, or null. A name never begins with
+ * Why `name` cannot be the name of a new branch, or null. A name never begins with
  * "-", so that no name can become an option of git; git itself says what else is wrong with it.
  */
 export async function branchNameProblem(
   repository: Repository,
   name: string,
-): Promise<string | null> {
-  if (name === '') return 'Bitte gib einen Namen ein.'
-  if (name.startsWith('-')) return 'Zweignamen dürfen nicht mit „-“ beginnen.'
-  if (hasControlCharacter(name)) return 'Der Name enthält Zeichen, die nicht erlaubt sind.'
+): Promise<LocalizedText | null> {
+  if (name === '') return message('git.main.branch.empty')
+  if (name.startsWith('-')) return message('git.main.branch.dash')
+  if (hasControlCharacter(name)) return message('git.main.branch.control')
   // "@" means HEAD to git, and "refs/…" would make a branch that is easily taken for a ref.
-  if (name === '@' || name.startsWith('refs/')) return 'Dieser Name ist nicht möglich.'
+  if (name === '@' || name.startsWith('refs/')) return message('git.main.branch.impossible')
   const checked = await readGit(repository, ['check-ref-format', '--branch', name])
-  if (checked.failure !== null) return 'git konnte den Namen nicht prüfen.'
+  if (checked.failure !== null) return message('git.main.branch.unchecked')
   // `--branch` also expands "@{-1}" to the name of the branch before: that is no name.
-  if (checked.code !== 0 || checked.stdout !== `${name}\n`) {
-    return 'Das ist kein gültiger Zweigname. Nicht erlaubt sind unter anderem Leerzeichen, „..“, „~“, „^“, „:“, „?“, „*“, „[“, „\\“ und ein Punkt oder „.lock“ am Ende.'
-  }
+  if (checked.code !== 0 || checked.stdout !== `${name}\n`) return message('git.main.branch.invalid')
   return null
 }
 
@@ -93,7 +94,7 @@ async function readListing(repository: Repository): Promise<BranchListing> {
   for (const result of [refs, remotes]) {
     if (result.code !== 0) return { ok: false, detail: errorDetail(result) }
   }
-  if (current === undefined) return { ok: false, detail: 'HEAD konnte nicht gelesen werden.' }
+  if (current === undefined) return { ok: false, detail: message('git.main.headUnreadable') }
 
   // A remote's name may contain "/", so the longest one that fits is the remote.
   const remoteNames = remotes.stdout
@@ -142,7 +143,7 @@ const switching = [
   '--no-overwrite-ignore',
 ] as const
 
-const gitFailed = (detail: string): BranchChangeResult => ({
+const gitFailed = (detail: LocalizedText): BranchChangeResult => ({
   ok: false,
   reason: 'git',
   detail,

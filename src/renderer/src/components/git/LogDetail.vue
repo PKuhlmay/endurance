@@ -4,7 +4,7 @@ import { changeLetter, folderOf, nameOf, belowRoot } from '../../git/change-text
 import { fileWord, shortId, timeText } from '../../git/log-text'
 import { maxCommitFiles, type CommitFile, type LogRef } from '../../../../shared/git-log'
 import type { Project } from '../../../../shared/projects'
-import { t } from '../../i18n'
+import { show as showText, t } from '../../i18n'
 import { useGitDiffStore } from '../../stores/git-diff'
 import type { LogDetail } from '../../stores/git-log'
 import RefLabels from './RefLabels.vue'
@@ -130,7 +130,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       {{ t('git.logDetail.missing') }}
     </p>
     <p v-else-if="result.kind === 'failed'" class="hint failure" role="alert">
-      {{ t('git.logDetail.failed') }}<br />{{ result.detail }}
+      {{ t('git.logDetail.failed') }}<br />{{ showText(result.detail) }}
     </p>
     <template v-else>
       <!-- The whole message, which may be long: it scrolls, and the keyboard can scroll it. -->

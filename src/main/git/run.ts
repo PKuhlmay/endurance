@@ -1,5 +1,6 @@
 /** Runs git without a shell and without a terminal. */
 import { spawn } from 'node:child_process'
+import { message, type LocalizedText } from '../../shared/i18n'
 import type { Env } from '../environment/shell-env'
 import { hasProcessGroups, signalTree } from '../platform'
 
@@ -135,10 +136,17 @@ export function runGitCommand({
   })
 }
 
-/** What to show of a run that did not work. */
-export function errorDetail({ stderr, failure }: GitRunResult): string {
+/** An error that carries what the UI shows of it, so that a step can stop with `throw`. */
+export class DetailError extends Error {
+  constructor(readonly detail: LocalizedText) {
+    super(typeof detail === 'string' ? detail : detail.key)
+  }
+}
+
+/** What to show of a run that did not work: what git said, else a text of our own. */
+export function errorDetail({ stderr, failure }: GitRunResult): LocalizedText {
   const said = stderr.trim()
-  if (failure === 'timeout') return said || 'git hat nicht rechtzeitig geantwortet.'
-  if (failure === 'too-large') return 'git hat mehr ausgegeben, als Endurance verarbeitet.'
-  return said || 'git ist mit einem Fehler beendet worden.'
+  if (failure === 'timeout') return said || message('git.main.timeout')
+  if (failure === 'too-large') return message('git.main.tooLarge')
+  return said || message('git.main.exited')
 }

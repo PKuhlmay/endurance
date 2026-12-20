@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { allFilterId, type JiraFilter } from '../../../../shared/jira'
 import { countJiraTickets, jiraRows } from '../../../../shared/jira-tree'
-import { t } from '../../i18n'
+import { show, t } from '../../i18n'
 import { useJiraStore } from '../../stores/jira'
 import { useProjectsStore } from '../../stores/projects'
 import FloatingWindow from '../layout/FloatingWindow.vue'
@@ -162,7 +162,7 @@ function refresh(): void {
         <input v-model="token" type="password" autocomplete="off" />
       </label>
 
-      <p v-if="jira.signInError" role="alert" class="problem">{{ jira.signInError }}</p>
+      <p v-if="jira.signInError" role="alert" class="problem">{{ show(jira.signInError) }}</p>
       <button type="submit" class="primary wide">{{ t('jira.signIn.submit') }}</button>
 
       <details class="help">
@@ -210,7 +210,7 @@ function refresh(): void {
         {{ t('jira.window.loadingTickets') }}
       </p>
       <div v-else-if="jira.list.kind === 'problem'" class="stack">
-        <p role="alert" class="problem">{{ jira.list.message }}</p>
+        <p role="alert" class="problem">{{ show(jira.list.message) }}</p>
         <button v-if="!jira.list.needsKey" type="button" @click="retry">
           {{ t('jira.window.retry') }}
         </button>

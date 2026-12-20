@@ -35,6 +35,7 @@ import {
   type ResumeProblem,
 } from '../../src/shared/claude'
 import type { ClaudeStatusChange } from '../../src/shared/claude-status'
+import { resolve as german, type LocalizedText } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 import { stateLimits } from '../../src/shared/state'
 import type { TerminalApi, TerminalExit } from '../../src/shared/terminal'
@@ -69,6 +70,10 @@ const size = { cols: 80, rows: 24 }
 /** Ids as the UI makes them for terminals, and as claude reports them. */
 const id = (digit: string): string =>
   `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${digit.repeat(12)}`
+/** What a text of the main process says in German, as the UI writes it. */
+const said = (text: LocalizedText | null | undefined): string =>
+  text === null || text === undefined ? '' : german('de', text)
+
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
 
 let box: string
@@ -536,7 +541,7 @@ describe('the sessions in state.json are not trusted', () => {
       sessions: [{ id: id('1'), title: 'Sitzung 1' }],
       activeId: id('1'),
     })
-    expect(app.loaded.notices.join(' ')).toContain('unbrauchbar')
+    expect(app.loaded.notices.map(said).join(' ')).toContain('unbrauchbar')
     expect(readdirSync(join(box, 'data')).some((name) => name.includes('partly-invalid'))).toBe(
       true,
     )
@@ -1135,7 +1140,7 @@ describe('a conversation that certainly never got a prompt', () => {
   ])('is not read from state.json if it says %s', async (_case, value, complete) => {
     const { app, started } = await restored(value)
 
-    expect(app.loaded.notices.join(' ').includes('unbrauchbar')).toBe(!complete)
+    expect(app.loaded.notices.map(said).join(' ').includes('unbrauchbar')).toBe(!complete)
     // The session stays; only what could not be read is left out.
     expect(argsOf(started)).toEqual(['--resume', id('1')])
     ends(app, started, id('1'), 0, 1)
@@ -1393,7 +1398,7 @@ describe('claude store: sessions from before', () => {
 
     await loaded()
 
-    expect(store().stateOf('a')?.error).toBe(
+    expect(said(store().stateOf('a')?.error)).toBe(
       'Die Claude-Sitzungen vom letzten Mal konnten nicht geladen werden.',
     )
   })
@@ -1481,7 +1486,9 @@ describe('claude store: sessions from before', () => {
     await store().restart('a', 'two', 'resume')
 
     expect(tab('two').problem).toEqual({ kind: 'not-resumed' })
-    expect(store().stateOf('a')?.error).toBe('Die Claude-Sitzung konnte nicht neu gestartet werden.')
+    expect(said(store().stateOf('a')?.error)).toBe(
+      'Die Claude-Sitzung konnte nicht neu gestartet werden.',
+    )
     expect(bridge.start).not.toHaveBeenCalled()
   })
 
@@ -1556,7 +1563,7 @@ describe('claude store: sessions from before', () => {
       await refused()
 
       expect(tab('two').problem).toEqual({ kind: 'not-resumed' })
-      expect(store().stateOf('a')?.error).toBe(
+      expect(said(store().stateOf('a')?.error)).toBe(
         'Die Claude-Sitzung konnte nicht neu gestartet werden.',
       )
       expect(bridge.start).not.toHaveBeenCalled()

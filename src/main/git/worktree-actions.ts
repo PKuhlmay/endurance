@@ -6,6 +6,7 @@ import {
   type Worktree,
   type WorktreeReveal,
 } from '../../shared/git-worktrees'
+import { message, type LocalizedText } from '../../shared/i18n'
 import type { GitContext } from './context'
 import { readWorktrees } from './worktrees'
 
@@ -27,15 +28,13 @@ export function registerGitWorktreeActions(
   async function listed(
     projectId: string,
     folder: string,
-  ): Promise<{ worktree: Worktree } | { message: string }> {
+  ): Promise<{ worktree: Worktree } | { problem: LocalizedText }> {
     const found = await status.lookup(projectId)
-    if (found.kind !== 'repository') return { message: 'Das Projekt hat kein Git-Repository.' }
+    if (found.kind !== 'repository') return { problem: message('git.main.worktree.noRepository') }
     const read = await readWorktrees(found.repository)
     const worktree =
       read.kind === 'worktrees' ? read.worktrees.find((each) => each.folder === folder) : undefined
-    return worktree
-      ? { worktree }
-      : { message: 'Diese Kopie gehört nicht (mehr) zum Repository des Projekts.' }
+    return worktree ? { worktree } : { problem: message('git.main.worktree.notListed') }
   }
 
   ipc.handle(
@@ -43,13 +42,16 @@ export function registerGitWorktreeActions(
     [isString, isString],
     async (projectId, folder): Promise<OpenedWorktree> => {
       const found = await listed(projectId, folder)
-      if ('message' in found) return { status: 'failed', message: found.message }
+      if ('problem' in found) return { status: 'failed', message: found.problem }
       const { worktree } = found
       if (worktree.here) {
-        return { status: 'failed', message: 'In dieser Kopie ist das Projekt schon geöffnet.' }
+        return { status: 'failed', message: message('git.main.worktree.alreadyOpen') }
       }
       if (worktree.missing) {
-        return { status: 'failed', message: `Der Ordner ${worktree.folder} ist nicht mehr da.` }
+        return {
+          status: 'failed',
+          message: message('git.main.worktree.folderGone', { folder: worktree.folder }),
+        }
       }
       try {
         // As `openCopy` of the Claude domain does: not `open`, which would follow a link that
@@ -59,7 +61,10 @@ export function registerGitWorktreeActions(
         return { status: 'opened', project: await projects.openAllowed(real) }
       } catch (error) {
         console.error(error)
-        return { status: 'failed', message: `Der Ordner ${worktree.folder} ließ sich nicht öffnen.` }
+        return {
+          status: 'failed',
+          message: message('git.main.worktree.notOpened', { folder: worktree.folder }),
+        }
       }
     },
   )
@@ -69,9 +74,12 @@ export function registerGitWorktreeActions(
     [isString, isString],
     async (projectId, folder): Promise<WorktreeReveal> => {
       const found = await listed(projectId, folder)
-      if ('message' in found) return { status: 'failed', message: found.message }
+      if ('problem' in found) return { status: 'failed', message: found.problem }
       if (found.worktree.missing) {
-        return { status: 'failed', message: `Der Ordner ${found.worktree.folder} ist nicht mehr da.` }
+        return {
+          status: 'failed',
+          message: message('git.main.worktree.folderGone', { folder: found.worktree.folder }),
+        }
       }
       showInFinder(found.worktree.folder)
       return { status: 'shown' }

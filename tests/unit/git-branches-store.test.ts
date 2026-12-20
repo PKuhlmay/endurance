@@ -17,6 +17,7 @@ import {
   type GitBranchesApi,
 } from '../../src/shared/git-branches'
 import type { GitStatus } from '../../src/shared/git'
+import { resolve } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 
 const app: Project = { id: 'id-app', root: '/p/app', name: 'app' }
@@ -199,18 +200,18 @@ describe('the list as the picker shows it', () => {
   })
 
   it('says why something failed, in German, and git in its own words', () => {
-    expect(failureText({ ok: false, reason: 'gone' }, 'x')).toContain('„x“ gibt es nicht mehr')
+    const said = (...args: Parameters<typeof failureText>): string =>
+      resolve('de', failureText(...args))
+    expect(said({ ok: false, reason: 'gone' }, 'x')).toContain('„x“ gibt es nicht mehr')
     expect(
-      failureText({ ok: false, reason: 'elsewhere', folder: '/p/copies/fix-login' }, 'claude/x'),
+      said({ ok: false, reason: 'elsewhere', folder: '/p/copies/fix-login' }, 'claude/x'),
     ).toContain('fix-login')
-    expect(failureText({ ok: false, reason: 'invalid', detail: 'Kein Name.' }, 'x')).toBe(
-      'Kein Name.',
-    )
+    expect(said({ ok: false, reason: 'invalid', detail: 'Kein Name.' }, 'x')).toBe('Kein Name.')
     expect(
-      failureText({ ok: false, reason: 'git', detail: 'error: refused', switched: false }, 'x'),
+      said({ ok: false, reason: 'git', detail: 'error: refused', switched: false }, 'x'),
     ).toBe('error: refused')
     expect(
-      failureText({ ok: false, reason: 'git', detail: 'hook says no', switched: true }, 'x'),
+      said({ ok: false, reason: 'git', detail: 'hook says no', switched: true }, 'x'),
     ).toBe('Zu „x“ ist gewechselt, aber git meldet:\nhook says no')
   })
 })

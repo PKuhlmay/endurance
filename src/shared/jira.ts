@@ -1,3 +1,5 @@
+import type { LocalizedText } from './i18n'
+
 /** Interface of the "jira" domain: sign-in to Jira Cloud and the tickets of a project. Read only. */
 export const jiraChannels = {
   status: 'jira:status',
@@ -15,7 +17,7 @@ export const jiraChannels = {
 /** Who is signed in. The token never leaves the main process. */
 export type JiraStatus = { signedIn: false } | { signedIn: true; site: string; email: string }
 
-export type JiraSignInResult = { ok: true; status: JiraStatus } | { ok: false; message: string }
+export type JiraSignInResult = { ok: true; status: JiraStatus } | { ok: false; message: LocalizedText }
 
 /** What a ticket is, whatever the instance calls its issue types. */
 export type JiraKind = 'epic' | 'story' | 'task' | 'bug' | 'subtask'
@@ -57,7 +59,7 @@ export type JiraIssuesResult =
       /** How many done children each epic has; they are not listed, only counted. */
       doneChildren: Record<string, number>
     }
-  | { ok: false; problem: JiraProblem; message: string }
+  | { ok: false; problem: JiraProblem; message: LocalizedText }
 
 /**
  * A saved way to look at the tickets. An empty list means "all", whether the criterion

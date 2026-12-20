@@ -1,5 +1,6 @@
 /** Push, pull and the quiet fetch (IDE-35). Channel names are `git:<concern>-<name>`. */
 import type { GitActivity } from './git-commit'
+import type { LocalizedText } from './i18n'
 
 export const gitSyncChannels = {
   push: 'git:sync-push',
@@ -35,7 +36,7 @@ export type SyncResult =
       /** Push: something was sent. Pull: HEAD moved. */
       changed: boolean
       /** What git said, as plain text. */
-      detail: string | null
+      detail: LocalizedText | null
     }
   | {
       ok: false
@@ -52,7 +53,7 @@ export type SyncResult =
       reason: 'git'
       problem: SyncProblem
       /** What git said, as plain text and in English (see "Push and pull" in the architecture). */
-      detail: string | null
+      detail: LocalizedText | null
       /** What is going on in the repository after a conflict, otherwise null. */
       activity: GitActivity | null
     }

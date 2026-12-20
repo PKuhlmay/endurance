@@ -2,6 +2,7 @@
 // reports, when it can install one. Nothing of Electron in here, so that each rule is a unit test;
 // updater.ts connects them to electron-updater, controller.ts to the dialog. Modelled on the
 // updater of the Siderea apps.
+import { message, type LocalizedText } from '../../shared/i18n'
 
 /** The automatic check runs at most once in this time. */
 export const checkIntervalMs = 24 * 60 * 60 * 1000
@@ -105,23 +106,22 @@ export const updatesCanReplaceThemselves = (
 ): boolean => platform !== 'linux' || (env.APPIMAGE !== undefined && env.APPIMAGE !== '')
 
 /** Why "Installieren und neu starten" is not possible here (its tooltip), or null if it is. */
-export const installBlock = (supported: boolean): string | null =>
-  supported
-    ? null
-    : 'Diese Installation kann sich nicht selbst aktualisieren. Lade die neue Version von der Download-Seite herunter.'
+export const installBlock = (supported: boolean): LocalizedText | null =>
+  supported ? null : message('update.installBlocked')
 
+/** The message of an error comes from the system or the feed, so it is a value of our sentence. */
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-export const checkFailureText = (error: unknown): string =>
-  `Suche nach Updates fehlgeschlagen: ${errorMessage(error)}`
+export const checkFailureText = (error: unknown): LocalizedText =>
+  message('update.checkFailed', { reason: errorMessage(error) })
 
-export const installFailureText = (error: unknown): string =>
-  `Update konnte nicht installiert werden: ${errorMessage(error)}`
+export const installFailureText = (error: unknown): LocalizedText =>
+  message('update.installFailed', { reason: errorMessage(error) })
 
-export const upToDateText = 'Endurance ist auf dem neuesten Stand'
+export const upToDateText: LocalizedText = message('update.upToDate')
 
 /** What the menu item says in a build that is not installed: there is no feed to compare it with. */
-export const notInstalledText = 'Updates gibt es nur in der installierten App.'
+export const notInstalledText: LocalizedText = message('update.notInstalled')
 
 const entities: Readonly<Record<string, string>> = {
   amp: '&',

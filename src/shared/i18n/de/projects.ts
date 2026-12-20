@@ -17,4 +17,8 @@ export const projects = {
   'projects.menu.atEdge': 'Schon am Rand der Gruppe',
   'projects.menu.unpark': 'Wieder aufnehmen',
   'projects.menu.park': 'Parken',
+
+  // The native folder dialog
+  'projects.main.chooseFolder.message': 'Ordner als Projekt öffnen',
+  'projects.main.chooseFolder.button': 'Öffnen',
 } as const

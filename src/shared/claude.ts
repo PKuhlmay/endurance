@@ -5,6 +5,7 @@
  * the sessions see `claude-status.ts`.
  */
 import type { ClaudeStatusChange } from './claude-status'
+import { message, type LocalizedText, type MessageRef } from './i18n'
 import type { Project } from './projects'
 import type { StartedTerminal, TerminalSize } from './terminal'
 
@@ -38,18 +39,15 @@ export const claudeChannels = {
 export const copyNameLimit = 40
 
 /**
- * Why this cannot name a copy, in German, or null. What passes is one folder name, no option
- * of a command and, behind `claude/`, a valid Git branch.
+ * Why this cannot name a copy, or null. What passes is one folder name, no option of a command
+ * and, behind `claude/`, a valid Git branch.
  */
-export function copyNameProblem(name: string): string | null {
-  if (name === '') return 'Bitte gib der Kopie einen Namen.'
-  if (name.length > copyNameLimit) return `Der Name darf höchstens ${copyNameLimit} Zeichen lang sein.`
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) {
-    return (
-      'Der Name darf nur Buchstaben ohne Umlaute, Ziffern, „-“ und „_“ enthalten ' +
-      'und muss mit einem Buchstaben oder einer Ziffer beginnen.'
-    )
+export function copyNameProblem(name: string): MessageRef | null {
+  if (name === '') return message('claude.main.name.empty')
+  if (name.length > copyNameLimit) {
+    return message('claude.main.name.tooLong', { limit: String(copyNameLimit) })
   }
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) return message('claude.main.name.invalid')
   return null
 }
 
@@ -76,26 +74,26 @@ export interface ProjectCopies {
 
 export type CreatedCopySession =
   | CreatedClaudeSession
-  /** There is no copy and no session; the message, in German, says why. */
-  | { status: 'failed'; message: string }
+  /** There is no copy and no session; the message says why. */
+  | { status: 'failed'; message: LocalizedText }
 
 export type OpenedCopy =
   | { status: 'opened'; project: Project }
-  | { status: 'failed'; message: string }
+  | { status: 'failed'; message: LocalizedText }
 
 /** The answer to "remove this copy" from the window of worktrees. */
 export type RemovedCopy =
   /** It went to the Trash; `notice` is what is left for the user to know, such as git's words. */
-  | { status: 'removed'; notice: string | null }
+  | { status: 'removed'; notice: LocalizedText | null }
   /** The user answered the question with "Kopie behalten". */
   | { status: 'kept' }
   /** Nothing was done, and why. */
-  | { status: 'refused'; message: string }
+  | { status: 'refused'; message: LocalizedText }
 
-/** Something about the copy of a closed session that the user has to know, in German. */
+/** Something about the copy of a closed session that the user has to know. */
 export interface CopyNotice {
   projectId: string
-  message: string
+  message: LocalizedText
 }
 
 /** The longest name a session can have, in UTF-16 units. */

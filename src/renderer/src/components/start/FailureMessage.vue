@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { StartFailure } from '../../../../shared/start'
+import { show } from '../../i18n'
 
 /** Why a clone or a new project failed, with what git said. */
 defineProps<{ failure: StartFailure }>()
@@ -7,7 +8,7 @@ defineProps<{ failure: StartFailure }>()
 
 <template>
   <div class="failure" role="alert">
-    <p>{{ failure.message }}</p>
+    <p>{{ show(failure.message) }}</p>
     <pre v-if="failure.detail">{{ failure.detail }}</pre>
   </div>
 </template>

@@ -1,4 +1,5 @@
 import { dialog, type BrowserWindow } from 'electron'
+import { t } from '../i18n'
 
 /**
  * The native folder dialog. What the user picks here gets access, so the UI has no say in it:
@@ -7,8 +8,8 @@ import { dialog, type BrowserWindow } from 'electron'
 export async function chooseProjectFolders(window: BrowserWindow | null): Promise<string[]> {
   if (window === null) return []
   const { canceled, filePaths } = await dialog.showOpenDialog(window, {
-    message: 'Ordner als Projekt öffnen',
-    buttonLabel: 'Öffnen',
+    message: t('projects.main.chooseFolder.message'),
+    buttonLabel: t('projects.main.chooseFolder.button'),
     properties: ['openDirectory', 'multiSelections', 'createDirectory'],
   })
   return canceled ? [] : filePaths

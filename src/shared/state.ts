@@ -1,3 +1,5 @@
+import type { LocalizedText } from './i18n'
+
 /** Interface of the "state" domain: what is kept across restarts. */
 export const stateChannels = {
   load: 'state:load',
@@ -70,8 +72,8 @@ export interface Session {
 export interface LoadedSession extends Session {
   /** Whether the next start restores. */
   restoreOnStart: boolean
-  /** What could not be restored, in German for the UI. */
-  notices: string[]
+  /** What could not be restored. */
+  notices: LocalizedText[]
 }
 
 export interface StateApi {

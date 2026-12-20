@@ -17,7 +17,7 @@ import {
   type LogResult,
 } from '../../../shared/git-log'
 import type { LogInfo } from '../git/log-text'
-import { t } from '../i18n'
+import { message, type LocalizedText } from '../../../shared/i18n'
 import { createProjectStates } from './project-state'
 import { useGitStore, type GitProjectState } from './git'
 import { useLayoutStore } from './layout'
@@ -28,8 +28,8 @@ export type LogView =
   | { kind: 'loading' }
   | { kind: 'empty'; branch: string | null }
   | { kind: 'commits'; info: LogInfo; hasMore: boolean }
-  /** `detail` is what git said, or a German sentence. */
-  | { kind: 'failed'; detail: string }
+  /** `detail` is what git said, or a text of our own. */
+  | { kind: 'failed'; detail: LocalizedText }
 
 export interface LogDetail {
   /** The full id of the chosen commit. */
@@ -44,8 +44,8 @@ export interface GitLogProjectState {
   commits: readonly LogCommit[]
   /** More commits are being read. */
   loadingMore: boolean
-  /** Why the last attempt to read more failed, in German. */
-  moreError: string | null
+  /** Why the last attempt to read more failed. */
+  moreError: LocalizedText | null
   /** The chosen commit, which may be further down than what has been read. */
   detail: LogDetail | null
   /** Where the list was scrolled to. */
@@ -136,7 +136,7 @@ export const useGitLogStore = defineStore('git-log', () => {
       return await window.endurance.git.readLog(request)
     } catch (cause) {
       console.error(cause)
-      return { kind: 'failed', detail: t('git.log.unreadable') }
+      return { kind: 'failed', detail: message('git.log.unreadable') }
     }
   }
 
@@ -238,7 +238,7 @@ export const useGitLogStore = defineStore('git-log', () => {
       state.view = { ...view, hasMore: result.hasMore }
     } else {
       state.moreError =
-        result.kind === 'failed' ? result.detail : t('git.log.movedOn')
+        result.kind === 'failed' ? result.detail : message('git.log.movedOn')
       // A history that has moved on is read again from the top.
       if (result.kind !== 'failed') void refreshState(projectId, state)
     }
@@ -268,7 +268,7 @@ export const useGitLogStore = defineStore('git-log', () => {
       result = await window.endurance.git.readCommit({ projectId, commit })
     } catch (cause) {
       console.error(cause)
-      result = { kind: 'failed', detail: t('git.log.commitUnreadable') }
+      result = { kind: 'failed', detail: message('git.log.commitUnreadable') }
     }
     // Another commit may have been chosen in the meantime.
     if (states.of(projectId) === state && state.detail?.commit === commit) {

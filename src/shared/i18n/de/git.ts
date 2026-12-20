@@ -430,4 +430,60 @@ export const git = {
   'git.size.ageMinutes': 'vor {count} Min.',
   'git.size.ageHours': 'vor {count} Std.',
   'git.size.ageDays': 'vor {count} Tg.',
+
+  // --- Main process: what git did not say itself ---------------------------------------------
+  'git.main.noRepository': 'Hier gibt es kein Git-Repository.',
+  'git.main.timeout': 'git hat nicht rechtzeitig geantwortet.',
+  'git.main.tooLarge': 'git hat mehr ausgegeben, als Endurance verarbeitet.',
+  'git.main.exited': 'git ist mit einem Fehler beendet worden.',
+  'git.main.folderMismatch': 'Das Arbeitsverzeichnis des Repositorys passt nicht zum Projektordner.',
+  'git.main.projectUnreachable': 'Der Projektordner ist nicht erreichbar.',
+  'git.main.headUnreadable': 'HEAD konnte nicht gelesen werden.',
+  'git.main.discardCancelled': 'Der Vorgang wurde abgebrochen.',
+  'git.main.indexCancelled': 'Der Vorgang wurde abgebrochen, bevor der Index nachgezogen war.',
+  'git.main.indexNotReplaced': 'Der Index konnte nicht ersetzt werden.',
+  'git.main.gitignoreNotFile': 'Die .gitignore ist keine normale Datei.',
+  'git.main.commitMissing': 'Diesen Commit gibt es nicht.',
+  'git.main.commitGone': 'Dieser Commit ist nicht mehr da.',
+  'git.main.commitTooBig': 'Dieser Commit hat zu viele Änderungen, um sie aufzulisten.',
+  'git.main.parentMissing':
+    'Der Vorgänger dieses Commits fehlt in diesem Repository, etwa in einem flachen Klon.',
+
+  // The name of a new branch.
+  'git.main.branch.empty': 'Bitte gib einen Namen ein.',
+  'git.main.branch.dash': 'Zweignamen dürfen nicht mit „-“ beginnen.',
+  'git.main.branch.control': 'Der Name enthält Zeichen, die nicht erlaubt sind.',
+  'git.main.branch.impossible': 'Dieser Name ist nicht möglich.',
+  'git.main.branch.unchecked': 'git konnte den Namen nicht prüfen.',
+  'git.main.branch.invalid':
+    'Das ist kein gültiger Zweigname. Nicht erlaubt sind unter anderem Leerzeichen, „..“, „~“, „^“, „:“, „?“, „*“, „[“, „\\“ und ein Punkt oder „.lock“ am Ende.',
+
+  // The copies (worktrees) of a repository.
+  'git.main.worktree.noRepository': 'Das Projekt hat kein Git-Repository.',
+  'git.main.worktree.notListed': 'Diese Kopie gehört nicht (mehr) zum Repository des Projekts.',
+  'git.main.worktree.alreadyOpen': 'In dieser Kopie ist das Projekt schon geöffnet.',
+  'git.main.worktree.folderGone': 'Der Ordner {folder} ist nicht mehr da.',
+  'git.main.worktree.notOpened': 'Der Ordner {folder} ließ sich nicht öffnen.',
+
+  // The question before something is discarded (native dialog).
+  'git.main.discard.confirm': 'Verwerfen',
+  'git.main.discard.cancel': 'Abbrechen',
+  'git.main.discard.restore.title': 'Änderungen an „{name}“ verwerfen?',
+  'git.main.discard.restore.detail':
+    '{path}\n\nDie Datei wird auf den Stand des letzten Commits zurückgesetzt, auch was schon vorgemerkt ist. Das lässt sich nicht rückgängig machen.',
+  'git.main.discard.undelete.title': 'Löschen von „{name}“ verwerfen?',
+  'git.main.discard.undelete.detail':
+    '{path}\n\nDie Datei wird aus dem letzten Commit wiederhergestellt. Vorgemerkte Änderungen an ihr gehen verloren.',
+  'git.main.discard.replace.title': 'Änderungen an „{name}“ verwerfen?',
+  'git.main.discard.replace.detail':
+    '{path}\n\nDie Datei, die jetzt dort liegt, kommt in den Papierkorb. Dann wird der Stand des letzten Commits wiederhergestellt.',
+  'git.main.discard.trash.title': 'Neue Datei „{name}“ verwerfen?',
+  'git.main.discard.trash.detail':
+    '{path}\n\nDie Datei kommt in den Papierkorb und lässt sich von dort zurückholen.',
+  'git.main.discard.unstage.title': 'Vormerkung von „{name}“ verwerfen?',
+  'git.main.discard.unstage.detail':
+    '{path}\n\nDie Datei wurde vorgemerkt und danach gelöscht. Der vorgemerkte Inhalt wird verworfen. Das lässt sich nicht rückgängig machen.',
+  'git.main.discard.rename.title': 'Umbenennung zu „{name}“ verwerfen?',
+  'git.main.discard.rename.detail':
+    '{originalPath} → {path}\n\n„{originalPath}“ wird aus dem letzten Commit wiederhergestellt. Was unter dem neuen Namen liegt, kommt mit allen Änderungen in den Papierkorb.',
 } as const

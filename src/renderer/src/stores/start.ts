@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
+import { message, type LocalizedText } from '../../../shared/i18n'
 import type {
   CloneProgress,
   NewProjectResult,
@@ -64,7 +65,7 @@ export const useStartStore = defineStore('start', () => {
   /** A call for a clone or a new project; a rejected one becomes a failure. */
   async function ask(
     call: () => Promise<NewProjectResult>,
-    failureMessage: string,
+    failureMessage: LocalizedText,
   ): Promise<NewProjectResult> {
     try {
       return await call()
@@ -83,7 +84,7 @@ export const useStartStore = defineStore('start', () => {
     const stopProgress = window.endurance.start.onCloneProgress((step) => (progress.value = step))
     const result = await ask(
       () => window.endurance.start.clone(address, folderName),
-      t('start.error.clone'),
+      message('start.error.clone'),
     )
     stopProgress()
     progress.value = null
@@ -106,7 +107,7 @@ export const useStartStore = defineStore('start', () => {
     createError.value = null
     const result = await ask(
       () => window.endurance.start.createProject(),
-      t('start.error.create'),
+      message('start.error.create'),
     )
     if (result.status === 'failed') createError.value = result
     if (result.status !== 'opened') return false

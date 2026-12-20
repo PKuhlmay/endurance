@@ -6,9 +6,12 @@
 import type { MessageBoxOptions } from 'electron'
 import { join } from 'node:path'
 import { copiesFolderOf, copyNameProblem, type RemovedCopy } from '../../shared/claude'
+import { message, type LocalizedText } from '../../shared/i18n'
 import type { Project } from '../../shared/projects'
 import { isAtOrBelowPath } from '../../shared/files'
 import type { Env } from '../environment/shell-env'
+import { t } from '../i18n'
+import { keptText, reasonText, type KeepReason } from './keep-reasons'
 import type { ClaudeSessionRecord } from './records'
 import { checkCopy, readCopy, removeCopy, type Copy, type CopyCheck, type CopyLosses } from './worktree'
 
@@ -27,7 +30,7 @@ export interface CopyRemovalOptions extends CopyRemovalActions {
   sessions: () => ClaudeSessionRecord[]
   /** Resolves once the claude of the session has ended, which may still be saving. */
   ended: (sessionId: string) => Promise<void>
-  notify: (projectId: string, message: string) => void
+  notify: (projectId: string, message: LocalizedText) => void
   /** How long claude is waited for. */
   endTimeoutMs?: number
 }
@@ -39,19 +42,22 @@ type Removable = Extract<CopyCheck, { kind: 'removable' }>
 
 const listed = 5
 
-const lossTexts: [keyof CopyLosses, string][] = [
-  ['changed', 'Nicht committete Änderungen'],
-  ['untracked', 'Neue Dateien, die Git noch nicht kennt'],
-  ['ignored', 'Von Git ignoriert, zum Beispiel .env oder Notizen'],
-  ['unwatched', 'Von Git nicht beobachtet, Änderungen darin sind nicht sichtbar'],
-]
-
 function lossLines(losses: CopyLosses): string[] {
-  return lossTexts.flatMap(([kind, text]) => {
+  const kinds = ['changed', 'untracked', 'ignored', 'unwatched'] as const
+  return kinds.flatMap((kind) => {
     const paths = losses[kind]
     if (paths.length === 0) return []
-    const more = paths.length > listed ? ` und ${paths.length - listed} weitere` : ''
-    return [`${text} (${paths.length}): ${paths.slice(0, listed).join(', ')}${more}`]
+    const text = t(`claude.main.removal.loss.${kind}`)
+    const values = {
+      text,
+      count: String(paths.length),
+      paths: paths.slice(0, listed).join(', '),
+    }
+    return [
+      paths.length > listed
+        ? t('claude.main.removal.lossLineMore', { ...values, more: String(paths.length - listed) })
+        : t('claude.main.removal.lossLine', values),
+    ]
   })
 }
 
@@ -59,9 +65,8 @@ function branchLine({ branch, mergedInto }: Removable): string[] {
   if (branch === null) return []
   return [
     mergedInto === null
-      ? `Der Zweig ${branch} bleibt: Er hat Commits, die nicht im Zweig des Projektordners sind, ` +
-        'oder das lässt sich nicht sicher sagen.'
-      : `Der Zweig ${branch} wird gelöscht: Alle seine Commits sind in ${mergedInto}.`,
+      ? t('claude.main.removal.branchKept', { branch })
+      : t('claude.main.removal.branchDeleted', { branch, mergedInto }),
   ]
 }
 
@@ -69,20 +74,20 @@ export function removalQuestion(copy: Copy, check: Removable): MessageBoxOptions
   const losses = lossLines(check.losses)
   const content =
     losses.length === 0
-      ? ['In ihr ist nichts, was in keinem Commit steht.']
-      : ['Achtung, in ihr liegt, was in keinem Commit steht:', ...losses]
+      ? [t('claude.main.removal.nothingLost')]
+      : [t('claude.main.removal.somethingLost'), ...losses]
   return {
     type: 'warning',
-    message: `Kopie „${copy.name}“ auch entfernen?`,
+    message: t('claude.main.removal.title', { name: copy.name }),
     detail: [
       copy.folder,
       content.join('\n'),
       ...branchLine(check),
-      'Beim Entfernen kommt der Ordner in den Papierkorb.',
+      t('claude.main.removal.trashNote'),
     ].join('\n\n'),
     buttons: [
-      'Kopie behalten',
-      losses.length === 0 ? 'Kopie entfernen' : 'Mit diesen Dateien entfernen',
+      t('claude.main.removal.keep'),
+      losses.length === 0 ? t('claude.main.removal.remove') : t('claude.main.removal.removeWithFiles'),
     ],
     defaultId: 0,
     cancelId: 0,
@@ -103,13 +108,13 @@ export function createCopyRemoval({
   const busy = new Set<string>()
 
   /** Why somebody still needs the folder, or null. */
-  function userOf(folder: string): string | null {
+  function userOf(folder: string): KeepReason | null {
     // Also a folder below it: an editor there can hold unsaved text, a terminal can run.
     if (projects().some((project) => isAtOrBelowPath(project.root, folder))) {
-      return 'Sie ist noch als Projekt-Tab offen.'
+      return { kind: 'projectTab' }
     }
     const other = sessions().find((session) => isAtOrBelowPath(session.folder, folder))
-    return other ? `„${other.title}“ arbeitet noch darin.` : null
+    return other ? { kind: 'sessionUses', title: other.title } : null
   }
 
   async function endsInTime(sessionId: string): Promise<boolean> {
@@ -125,15 +130,12 @@ export function createCopyRemoval({
   }
 
   async function offer(session: ClaudeSessionRecord, copy: Copy): Promise<void> {
-    const keep = (reason: string): void =>
-      notify(
-        session.projectId,
-        `Die Kopie „${copy.name}“ bleibt: ${reason}\nSie liegt unter ${copy.folder}.`,
-      )
+    const keep = (reason: KeepReason): void =>
+      notify(session.projectId, keptText(reason, copy.name, copy.folder))
 
     const early = userOf(copy.folder)
     if (early !== null) return keep(early)
-    if (!(await endsInTime(session.id))) return keep('Claude hat sich noch nicht beendet.')
+    if (!(await endsInTime(session.id))) return keep({ kind: 'notEnded' })
 
     const outcome = await askAndRemove(copy)
     if (outcome.kind === 'kept') keep(outcome.reason)
@@ -144,8 +146,8 @@ export function createCopyRemoval({
 
   type Outcome =
     | { kind: 'declined' }
-    | { kind: 'kept'; reason: string }
-    | { kind: 'removed'; problem: string | null }
+    | { kind: 'kept'; reason: KeepReason }
+    | { kind: 'removed'; problem: LocalizedText | null }
 
   /**
    * The question and, on a yes, the removal: the checks, the dialog, and all checks again after
@@ -164,7 +166,7 @@ export function createCopyRemoval({
     const unchanged =
       now?.adminDir === copy.adminDir && JSON.stringify(again) === JSON.stringify(check)
     if (!now || !unchanged) {
-      return { kind: 'kept', reason: 'In ihr hat sich geändert, was die Frage beschrieben hat.' }
+      return { kind: 'kept', reason: { kind: 'changed' } }
     }
     // Once more: reading its state takes a while.
     const late = userOf(copy.folder)
@@ -195,23 +197,23 @@ export function createCopyRemoval({
         if (!copy || copy.repository !== repository) {
           return {
             status: 'refused',
-            message: `Zu diesem Projekt gibt es keine Kopie „${name}“, die Endurance angelegt hat.`,
+            message: message('claude.main.removeOnRequest.unknownCopy', { name }),
           }
         }
         if (busy.has(copy.folder)) {
-          return { status: 'refused', message: 'Zu dieser Kopie läuft schon eine Frage.' }
+          return { status: 'refused', message: message('claude.main.removeOnRequest.busy') }
         }
         claimed = copy.folder
         busy.add(claimed)
         const early = userOf(copy.folder)
-        if (early !== null) return { status: 'refused', message: early }
+        if (early !== null) return { status: 'refused', message: reasonText(early) }
         const outcome = await askAndRemove(copy)
         if (outcome.kind === 'declined') return { status: 'kept' }
-        if (outcome.kind === 'kept') return { status: 'refused', message: outcome.reason }
+        if (outcome.kind === 'kept') return { status: 'refused', message: reasonText(outcome.reason) }
         return { status: 'removed', notice: outcome.problem }
       } catch (error) {
         console.error(error)
-        return { status: 'refused', message: `Die Kopie „${name}“ bleibt.` }
+        return { status: 'refused', message: message('claude.main.copyStays', { name }) }
       } finally {
         if (claimed !== undefined) busy.delete(claimed)
       }
@@ -232,7 +234,7 @@ export function createCopyRemoval({
         await offer(session, copy)
       } catch (error) {
         console.error(error)
-        notify(session.projectId, `Die Kopie unter ${session.folder} bleibt.`)
+        notify(session.projectId, message('claude.main.copyAtStays', { folder: session.folder }))
       } finally {
         if (folder !== undefined) busy.delete(folder)
       }

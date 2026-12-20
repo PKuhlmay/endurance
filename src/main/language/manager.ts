@@ -4,6 +4,7 @@ import type {
   LanguageServerId,
   LanguageServerStatus,
 } from '../../shared/language'
+import type { LocalizedText } from '../../shared/i18n'
 import { ServerConnection, type ConnectionHandlers } from './connection'
 import { LanguageHub, type Endpoint } from './hub'
 import { LanguageSetupError, watchState, type Prepared, type StateWatch } from './prepare'
@@ -77,7 +78,7 @@ interface Entry {
   generation: number
   state: LanguageServerStatus['state']
   /** What the UI says while the server runs but cannot do everything (see `Prepared`). */
-  notice: string | null
+  notice: LocalizedText | null
   /** Looks for what makes the process start again (a finished build); ends with the entry. */
   watch: StateWatch | null
   /** The process that runs now; null while it waits to be started again, or after a failure. */
@@ -181,7 +182,7 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
    * What the process was started on has changed on disk (a build is done): ends it and starts a
    * new one, which reads the new state. Not a crash, so it is not counted as one.
    */
-  async function startAgain(entry: Entry, notice: string | null): Promise<void> {
+  async function startAgain(entry: Entry, notice: LocalizedText | null): Promise<void> {
     if (entry.dropped) return
     entry.notice = notice
     const old = entry.connection
@@ -224,7 +225,7 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
       if (before) await drop(before)
       // A server that cannot be started here (no Xcode, no Swift package) is not an error of the
       // app: the answer says `failed` and why, nothing is registered, and the next start tries again.
-      const failed = (reason: string, notice: string | null = null): LanguageServerStatus => {
+      const failed = (reason: string, notice: LocalizedText | null = null): LanguageServerStatus => {
         log(`[${server} ${projectId}] could not start: ${reason}`)
         return { projectId, server, state: 'failed', generation: before?.generation ?? 0, reason, notice }
       }

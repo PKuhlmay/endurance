@@ -14,6 +14,7 @@ import type {
   GitNestedUntracked,
   GitStatus,
 } from '../../shared/git'
+import { message } from '../../shared/i18n'
 import type { MainContext } from '../domain'
 import type { Env } from '../environment/shell-env'
 import type { TreeWatch, WatchTree } from '../files/watcher'
@@ -399,7 +400,7 @@ export function createStatusService(
       projectRoot = await projects.resolvePath(projectId, project.root)
     } catch (error) {
       if (signal.aborted) throw error
-      return { kind: 'error', detail: 'Der Projektordner ist nicht erreichbar.' }
+      return { kind: 'error', detail: message('git.main.projectUnreachable') }
     }
     const env = await environment()
     return findRepository({ projectId, uiRoot: project.root, projectRoot, env, signal })

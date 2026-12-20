@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LanguageSetupError, watchState } from '../../src/main/language/prepare'
+import { resolve } from '../../src/shared/i18n'
 import { findSwiftProject, prepareSwift, swiftLaunchSpec, type RunTool } from '../../src/main/language/swift'
 import {
   buildRootOf,
@@ -274,7 +275,7 @@ describe('preparing an Xcode project', () => {
 
     expect(failure).toBeInstanceOf(LanguageSetupError)
     expect((failure as LanguageSetupError).notice).toBe(missingToolNotice)
-    expect(missingToolNotice).toContain('brew install xcode-build-server')
+    expect(resolve('de', missingToolNotice)).toContain('brew install xcode-build-server')
     expect(calls).toEqual([])
   })
 
@@ -324,7 +325,9 @@ describe('preparing an Xcode project', () => {
     const prepared = await prepareXcodeProject(project(), env, run)
 
     expect(prepared.notice).toBe(noBuildNotice)
-    expect(noBuildNotice).toBe('Kein Build gefunden: einmal in Xcode oder mit xcodebuild bauen')
+    expect(resolve('de', noBuildNotice)).toBe(
+      'Kein Build gefunden: einmal in Xcode oder mit xcodebuild bauen',
+    )
     expect(prepared.watch?.initial).toBeNull()
     expect(prepared.watch?.noticeFor(null)).toBe(noBuildNotice)
 
@@ -359,7 +362,7 @@ describe('preparing an Xcode project', () => {
 
     expect(none).toBeInstanceOf(LanguageSetupError)
     expect((none as LanguageSetupError).message).toMatch(/no scheme/)
-    expect((none as LanguageSetupError).notice).toMatch(/Scheme/)
+    expect(resolve('de', (none as LanguageSetupError).notice)).toMatch(/Scheme/)
 
     listing = 'xcodebuild: error'
     const broken = await prepareXcodeProject(project(), toolEnv, run).catch((error: unknown) => error)
@@ -375,7 +378,7 @@ describe('preparing an Xcode project', () => {
 
     expect(failure).toBeInstanceOf(LanguageSetupError)
     expect((failure as LanguageSetupError).message).toContain('xbs: no python3')
-    expect((failure as LanguageSetupError).notice).toContain('buildServer.json')
+    expect(resolve('de', (failure as LanguageSetupError).notice)).toContain('buildServer.json')
   })
 
   it.skipIf(onWindows)('keeps a generated buildServer.json out of git when the project is in a repository (not on Windows: /usr/bin/git)', async () => {

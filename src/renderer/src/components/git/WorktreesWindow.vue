@@ -14,7 +14,8 @@ import type { Worktree } from '../../../../shared/git-worktrees'
 import { entriesOf, filterBranches, type BranchEntry } from '../../git/branch-list'
 import { nameOf } from '../../git/change-text'
 import { useBranchSwitch } from '../../git/use-branch-switch'
-import { t } from '../../i18n'
+import type { LocalizedText } from '../../../../shared/i18n'
+import { show, t } from '../../i18n'
 import {
   ageText,
   barFraction,
@@ -139,7 +140,7 @@ const actionsOf = (worktree: Worktree): WorktreeActionState =>
   worktreeActions(worktree, users.value)
 
 /** What the last action has to tell the user: why it did nothing, or what is left to know. */
-const actionMessage = ref<string | null>(null)
+const actionMessage = ref<LocalizedText | null>(null)
 
 async function act(kind: ActionKind, worktree: Worktree): Promise<void> {
   const asked = projectId.value
@@ -459,7 +460,7 @@ watch(
           {{ t('git.worktree.loading') }}
         </p>
         <p v-else-if="state.listing?.kind === 'error'" class="note failure" role="alert">
-          {{ state.listing.detail }}
+          {{ show(state.listing.detail) }}
         </p>
         <ul v-else class="rows" aria-labelledby="worktrees-heading" data-testid="worktree-list">
           <WorktreeRow
@@ -482,7 +483,7 @@ watch(
           />
         </ul>
         <p v-if="actionMessage" class="note failure" role="alert" data-testid="worktree-action-message">
-          {{ actionMessage }}
+          {{ show(actionMessage) }}
         </p>
 
         <div class="branches-head">
@@ -539,7 +540,7 @@ watch(
 
         <p v-if="busy" class="note" role="status">{{ t('git.branch.working') }}</p>
         <p v-if="failure" class="note failure" role="alert" data-testid="worktrees-failure">
-          {{ failure }}
+          {{ show(failure) }}
         </p>
       </div>
       <ContextMenu

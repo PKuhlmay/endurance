@@ -80,4 +80,26 @@ export const jira = {
   'jira.dialog.nameMissing': 'Bitte einen Namen eintragen.',
   'jira.dialog.cancel': 'Abbrechen',
   'jira.dialog.save': 'Speichern',
+
+  // --- Main process: sign-in and the list of tickets ----------------------------------------
+  'jira.main.unauthorized': 'Jira hat die Anmeldung abgelehnt. E-Mail oder Token stimmen nicht.',
+  'jira.main.notFound': 'Das Jira-Projekt gibt es nicht, oder dieses Konto darf es nicht sehen.',
+  'jira.main.notFoundKey':
+    'Das Jira-Projekt „{key}“ gibt es nicht, oder dieses Konto darf es nicht sehen.',
+  'jira.main.offline': 'Keine Verbindung zu Jira. Prüfe das Netzwerk und versuche es noch einmal.',
+  'jira.main.failed': 'Jira hat unerwartet geantwortet. Versuche es später noch einmal.',
+  'jira.main.siteInvalid': 'Die Adresse ist ungültig. Beispiel: firma.atlassian.net',
+  'jira.main.siteNoJira': 'Unter {site} gibt es kein Jira. Prüfe die Adresse.',
+  'jira.main.emailMissing': 'Bitte die E-Mail-Adresse eintragen.',
+  'jira.main.tokenMissing': 'Bitte den API-Token eintragen.',
+  'jira.main.notSignedIn': 'Du bist nicht bei Jira angemeldet.',
+  'jira.main.noProjectKey': 'Für dieses Projekt ist noch kein Jira-Projekt festgelegt.',
+
+  // Why the token cannot be kept.
+  'jira.main.store.noKeyring':
+    'Das System hat keinen Schlüsselspeicher (GNOME-Schlüsselbund oder KWallet); der Token würde unverschlüsselt liegen und wird deshalb nicht gespeichert.',
+  'jira.main.store.noKeychainMac':
+    'Der Schlüsselbund ist nicht verfügbar; der Token wird nicht gespeichert.',
+  'jira.main.store.noKeychain':
+    'Der Schlüsselspeicher des Systems ist nicht verfügbar; der Token wird nicht gespeichert.',
 } as const

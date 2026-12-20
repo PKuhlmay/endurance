@@ -26,6 +26,7 @@ import { findHtmlPaths } from '../../src/renderer/src/terminal/html-links'
 import { isHtmlPath } from '../../src/shared/files'
 import { ownSizes } from '../../src/shared/git-worktree-sizes'
 import type { Worktree } from '../../src/shared/git-worktrees'
+import { resolve as writeOut } from '../../src/shared/i18n'
 import { imageTypeOf } from '../../src/shared/images'
 import type { Project } from '../../src/shared/projects'
 
@@ -155,7 +156,8 @@ describe('the file tree and the start screen', () => {
         cloneAddressProblem(address, 'win32'),
       ),
     ).toEqual([null, null, null])
-    expect(cloneAddressProblem('repos\\a', 'win32')).toContain('C:\\')
+    const problem = cloneAddressProblem('repos\\a', 'win32')
+    expect(problem === null ? null : writeOut('de', problem)).toContain('C:\\')
   })
 
   it('suggests the last part of a Windows path as the folder to clone into', () => {

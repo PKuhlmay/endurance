@@ -3080,6 +3080,18 @@ rewrites a message that is already on screen. Texts that never leave the main pr
 native dialogs) are written with `t(...)` of the main process when they are built; a change of
 language builds them anew.
 
+**The language is a choice** (IDE-125), modelled like the appearance: `system`, or one of the
+`locales`. The menu "Darstellung" > "Sprache" sets it; the choice is saved as `language.json` in
+the data folder (`src/main/window/language-choice.ts`). `system` takes the first of
+`app.getPreferredSystemLanguages()` that the app has, English if none, and a test run is always
+German. `resolveLocale` in `src/shared/i18n/choice.ts` is the one place that decides; a language is
+written in its own name in the menu (`languageNames`) and is not a dictionary text. The main
+process sets its language when the app is ready (`setMainLocale`); on a choice it saves it, sets it,
+builds the menu anew and sends the event `app:locale-changed`. The UI asks for the language with
+`window.endurance.app.locale()` before the first render and follows `onLocaleChanged`
+(`src/renderer/src/locale-sync.ts`); it also sets `lang` of the page. A new `Locale` needs its
+entry in `languageNames` (the compiler asks for it).
+
 ## User environment
 
 An app started from Finder has a minimal `PATH` and no locale. Every `git`, `claude`, `rg`,

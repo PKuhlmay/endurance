@@ -7,6 +7,7 @@ import {
   type BranchChangeResult,
   type BranchListing,
 } from '../../src/shared/git-branches'
+import { resolve as writeOut } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
 
@@ -140,10 +141,10 @@ describe('the list of branches', () => {
   it('says so when the folder is no repository', async () => {
     const plain = await app.open(sandbox.folder('plain'))
 
-    await expect(list(plain)).resolves.toEqual({
-      ok: false,
-      detail: expect.stringContaining('Repository'),
-    })
+    const listing = await list(plain)
+
+    expect(listing.ok).toBe(false)
+    expect(listing.ok ? null : writeOut('de', listing.detail)).toContain('Repository')
   })
 })
 
@@ -444,7 +445,10 @@ describe('what a name has to be', () => {
   it('is checked by git itself, and never begins with "-"', async () => {
     const found = await app.git.status.lookup(project.id)
     if (found.kind !== 'repository') throw new Error('No repository')
-    const problem = (name: string) => branchNameProblem(found.repository, name)
+    const problem = async (name: string): Promise<string | null> => {
+      const reason = await branchNameProblem(found.repository, name)
+      return reason === null ? null : writeOut('de', reason)
+    }
 
     await expect(problem('feature/x')).resolves.toBeNull()
     await expect(problem('-x')).resolves.toEqual(expect.stringContaining('„-“'))

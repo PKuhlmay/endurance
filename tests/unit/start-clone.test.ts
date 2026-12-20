@@ -36,7 +36,24 @@ import {
   type NewProjectResult,
   type StartApi,
 } from '../../src/shared/start'
+import { resolve as writeOut, type LocalizedText } from '../../src/shared/i18n'
 import { onWindows } from './mac-only'
+
+/** The sentence a text reads in German, so that the assertions keep asserting the words. */
+const words = (text: LocalizedText | null): string | null =>
+  text === null ? null : writeOut('de', text)
+
+/** A result with the texts of its `message` and `phase` written out in German. */
+function inGerman(result: object): Record<string, unknown> {
+  const isText = (value: unknown): value is LocalizedText =>
+    typeof value === 'string' || (typeof value === 'object' && value !== null && 'key' in value)
+  return Object.fromEntries(
+    Object.entries(result).map(([key, value]) => [
+      key,
+      (key === 'message' || key === 'phase') && isText(value) ? writeOut('de', value) : value,
+    ]),
+  )
+}
 
 let base: string
 
@@ -164,7 +181,7 @@ describe('address to clone', () => {
     ['https://example.com/a\nb', 'Zeichen'],
     ['https://example.com/a\0b', 'Zeichen'],
   ])('refuses "%s"', (address, reason) => {
-    expect(cloneAddressProblem(address)).toContain(reason)
+    expect(words(cloneAddressProblem(address))).toContain(reason)
   })
 })
 
@@ -189,7 +206,7 @@ describe('name of a new folder', () => {
     'x'.repeat(256),
     'ü'.repeat(128),
   ])('refuses "%s"', (name) => {
-    expect(folderNameProblem(name)).toEqual(expect.any(String))
+    expect(words(folderNameProblem(name))).toEqual(expect.any(String))
   })
 
   it.each([
@@ -220,7 +237,7 @@ describe('progress of git', () => {
     ['Updating files:  20% (1/5)', 'Dateien werden ausgecheckt', 20],
     ['Something new:   7% (1/14)', 'Something new', 7],
   ])('reads "%s"', (line, phase, percent) => {
-    expect(parseProgress(line)).toEqual({ phase, percent })
+    expect(inGerman(parseProgress(line) ?? {})).toEqual({ phase, percent })
   })
 
   it.each([
@@ -280,7 +297,7 @@ describe('cloning', () => {
   it('reports progress in German', async () => {
     await clone(pathToFileURL(bareRepository()).href).done
 
-    expect(progress).toContainEqual({ phase: 'Objekte werden empfangen', percent: 100 })
+    expect(progress.map(inGerman)).toContainEqual({ phase: 'Objekte werden empfangen', percent: 100 })
   })
 
   it('may use a folder that is there and empty', async () => {
@@ -299,7 +316,7 @@ describe('cloning', () => {
 
     const outcome = await clone(bareRepository()).done
 
-    expect(outcome).toEqual({
+    expect(inGerman(outcome)).toEqual({
       status: 'failed',
       message: `Dort gibt es schon etwas mit diesem Namen, und es ist kein leerer Ordner: ${target}`,
       detail: null,
@@ -322,7 +339,7 @@ describe('cloning', () => {
 
     const outcome = await clone(missing).done
 
-    expect(outcome).toEqual({
+    expect(inGerman(outcome)).toEqual({
       status: 'failed',
       message: 'Klonen fehlgeschlagen.',
       // git for Windows words it differently, and says more.
@@ -368,7 +385,7 @@ echo cloned > "$last/readme.txt"`)
 
     const outcome = await clone(bareRepository()).done
 
-    expect(outcome).toMatchObject({
+    expect(inGerman(outcome)).toMatchObject({
       status: 'failed',
       message: 'Im Zielordner konnte nichts angelegt werden.',
       detail: expect.stringContaining('ENOENT'),
@@ -379,7 +396,7 @@ echo cloned > "$last/readme.txt"`)
   it('says so when there is no git', async () => {
     const outcome = await clone('/some/repository', { env: { PATH: folder('empty') } }).done
 
-    expect(outcome).toMatchObject({ status: 'failed', message: 'git wurde nicht gefunden.' })
+    expect(inGerman(outcome)).toMatchObject({ status: 'failed', message: 'git wurde nicht gefunden.' })
     expect(readdirSync(parent)).toEqual([])
   })
 
@@ -461,7 +478,7 @@ echo cloned > "$last/readme.txt"`)
       clearTimeout(giveUp)
 
       expect(existsSync(marker), 'nothing was asked').toBe(false)
-      expect(outcome).toMatchObject({
+      expect(inGerman(outcome)).toMatchObject({
         status: 'failed',
         message: expect.stringContaining('Anmeldung'),
         detail: expect.stringContaining('terminal prompts disabled'),
@@ -478,7 +495,8 @@ echo cloned > "$last/readme.txt"`)
       const env = fakeGit(`cat "$FAKE/message" >&2; exit 128`)
       file(join(env.FAKE ?? '', 'message'), `${message}\n`)
 
-      expect(await clone('https://example.com/app.git', { env }).done).toEqual({
+      const outcome = await clone('https://example.com/app.git', { env }).done
+      expect(inGerman(outcome)).toEqual({
         status: 'failed',
         message: expect.stringContaining('Die Anmeldung ist nicht möglich'),
         detail: message,
@@ -491,7 +509,8 @@ echo cloned > "$last/readme.txt"`)
 echo "fatal: Could not read from remote repository." >&2
 exit 128`)
 
-    expect(await clone('git@example.com:app.git', { env }).done).toEqual({
+    const outcome = await clone('git@example.com:app.git', { env }).done
+    expect(inGerman(outcome)).toEqual({
       status: 'failed',
       message: expect.stringContaining('noch nicht als vertrauenswürdig bestätigt'),
       detail: 'Host key verification failed.\nfatal: Could not read from remote repository.',
@@ -577,7 +596,7 @@ describe('new project', () => {
     const plain = file(join(base, 'plain'), 'keep')
 
     for (const target of [full, plain]) {
-      expect(await createRepository(target, gitEnv())).toEqual({
+      expect(inGerman(await createRepository(target, gitEnv()))).toEqual({
         status: 'failed',
         message: `Dort gibt es schon etwas mit diesem Namen, und es ist kein leerer Ordner: ${target}`,
         detail: null,
@@ -599,7 +618,7 @@ describe('new project', () => {
   it('creates no folders on the way', async () => {
     const outcome = await createRepository(join(base, 'no', 'such'), gitEnv())
 
-    expect(outcome).toMatchObject({
+    expect(inGerman(outcome)).toMatchObject({
       status: 'failed',
       message: 'Der Ordner konnte nicht angelegt werden.',
       detail: expect.stringContaining('ENOENT'),
@@ -618,7 +637,7 @@ describe('new project', () => {
 
       const outcome = await createRepository(target, env)
 
-      expect(outcome).toEqual({
+      expect(inGerman(outcome)).toEqual({
         status: 'failed',
         message: 'git init ist fehlgeschlagen.',
         detail: 'fatal: no space',
@@ -631,7 +650,7 @@ describe('new project', () => {
   it('says so when there is no git', async () => {
     const outcome = await createRepository(join(base, 'new-app'), { PATH: folder('empty') })
 
-    expect(outcome).toMatchObject({ status: 'failed', message: 'git wurde nicht gefunden.' })
+    expect(inGerman(outcome)).toMatchObject({ status: 'failed', message: 'git wurde nicht gefunden.' })
     expect(existsSync(join(base, 'new-app'))).toBe(false)
   })
 })
@@ -731,21 +750,20 @@ describe('start domain: clone and new project', () => {
 
     await clone(pathToFileURL(bareRepository()).href)
 
-    expect(sent).toContainEqual([
-      startChannels.cloneProgress,
-      { phase: 'Objekte werden empfangen', percent: 100 },
-    ])
+    expect(
+      sent.map(([channel, payload]) => [channel, typeof payload === 'object' && payload !== null ? inGerman(payload) : payload]),
+    ).toContainEqual([startChannels.cloneProgress, { phase: 'Objekte werden empfangen', percent: 100 }])
   })
 
   it('needs a folder that the user chose, anew after each clone', async () => {
     const bare = bareRepository()
     const noFolder = { status: 'failed', message: 'Bitte wähle zuerst einen Zielordner.' }
-    expect(await clone(bare)).toMatchObject(noFolder)
+    expect(inGerman(await clone(bare))).toMatchObject(noFolder)
 
     await choose()
     expect(await clone(bare)).toMatchObject({ status: 'opened' })
 
-    expect(await clone(bare, 'again')).toMatchObject(noFolder)
+    expect(inGerman(await clone(bare, 'again'))).toMatchObject(noFolder)
     expect(readdirSync(parent)).toEqual(['app'])
   })
 
@@ -771,7 +789,10 @@ describe('start domain: clone and new project', () => {
 
     const result = await clone(address, name)
 
-    expect(result).toMatchObject({ status: 'failed', message: expect.stringContaining(reason) })
+    expect(inGerman(result)).toMatchObject({
+      status: 'failed',
+      message: expect.stringContaining(reason),
+    })
     expect(existsSync(join(env.FAKE ?? '', 'ran'))).toBe(false)
     expect(readdirSync(parent)).toEqual([])
     expect(projects.list()).toEqual([])
@@ -786,7 +807,7 @@ describe('start domain: clone and new project', () => {
     const late = new Promise((resolve) => setTimeout(() => resolve('started as well'), 2000))
     const second = await Promise.race([clone('/some/repository', 'second'), late])
     if (second === 'started as well') domain.dispose()
-    expect(second).toMatchObject({
+    expect(typeof second === 'object' && second !== null ? inGerman(second) : second).toMatchObject({
       status: 'failed',
       message: 'Es wird gerade schon ein Projekt geklont.',
     })
@@ -919,7 +940,7 @@ describe('start store: clone and new project', () => {
     bridge.clone.mockRejectedValue(new Error('blocked'))
     const store = useStartStore()
 
-    expect(await store.clone('address', 'app')).toEqual({
+    expect(inGerman(await store.clone('address', 'app'))).toEqual({
       status: 'failed',
       message: 'Das Klonen ist fehlgeschlagen.',
       detail: null,
@@ -956,6 +977,6 @@ describe('start store: clone and new project', () => {
 
     await store.createProject()
 
-    expect(store.createError?.message).toBe('Das Projekt konnte nicht angelegt werden.')
+    expect(words(store.createError?.message ?? null)).toBe('Das Projekt konnte nicht angelegt werden.')
   })
 })

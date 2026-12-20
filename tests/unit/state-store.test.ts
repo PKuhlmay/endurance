@@ -6,6 +6,7 @@ import { useLayoutStore } from '../../src/renderer/src/stores/layout'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
 import { useStateStore } from '../../src/renderer/src/stores/state'
 import type { DiskFile, EditorApi } from '../../src/shared/editor'
+import { resolve } from '../../src/shared/i18n'
 import type { Project, ProjectsApi } from '../../src/shared/projects'
 import type { LoadedSession, Session, SessionFile, StateApi } from '../../src/shared/state'
 
@@ -220,6 +221,8 @@ describe('editor: tabs from the last run', () => {
 
 describe('state store', () => {
   const store = () => useStateStore()
+  /** What the notice says in German, as the UI writes it. */
+  const noticeText = (): string => store().notices.map((each) => resolve('de', each)).join(' ')
   const last = (): Session | undefined => reports.at(-1)
 
   const saved: LoadedSession = {
@@ -258,9 +261,9 @@ describe('state store', () => {
       activePath: path('b'),
     })
     expect(store().restoreOnStart).toBe(false)
-    expect(store().notice).toBe('Erstens. Zweitens.')
+    expect(noticeText()).toBe('Erstens. Zweitens.')
     store().dismissNotice()
-    expect(store().notice).toBeNull()
+    expect(store().notices).toEqual([])
   })
 
   it('restores the order of the project tabs and which ones are parked (IDE-127)', async () => {
@@ -387,7 +390,7 @@ describe('state store', () => {
 
     expect(store().ready).toBe(true)
     expect(useProjectsStore().projects).toHaveLength(3)
-    expect(store().notice).toBe('Der Zustand vom letzten Mal konnte nicht geladen werden.')
+    expect(noticeText()).toBe('Der Zustand vom letzten Mal konnte nicht geladen werden.')
     expect(reports).toEqual([])
   })
 
@@ -401,6 +404,6 @@ describe('state store', () => {
     stateBridge.setRestoreOnStart.mockRejectedValue(new Error('blocked'))
     await store().setRestoreOnStart(true)
     expect(store().restoreOnStart).toBe(false)
-    expect(store().notice).toBe('Die Einstellung konnte nicht gespeichert werden.')
+    expect(noticeText()).toBe('Die Einstellung konnte nicht gespeichert werden.')
   })
 })

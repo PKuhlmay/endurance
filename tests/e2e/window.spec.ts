@@ -97,7 +97,7 @@ test('the page reaches the system only through the typed bridge', async ({ endur
       'update',
       'usage',
     ],
-    app: ['platform', 'getInfo'],
+    app: ['platform', 'getInfo', 'locale', 'onLocaleChanged'],
   })
 })
 

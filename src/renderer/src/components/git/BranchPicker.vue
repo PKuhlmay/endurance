@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import type { Project } from '../../../../shared/projects'
 import { entriesOf, filterBranches, type BranchEntry } from '../../git/branch-list'
 import { nameOf } from '../../git/change-text'
-import { t } from '../../i18n'
+import { show, t } from '../../i18n'
 import { useBranchSwitch } from '../../git/use-branch-switch'
 import { isCloseOf } from '../../modal'
 import { useGitBranchesStore } from '../../stores/git-branches'
@@ -254,7 +254,7 @@ onBeforeUnmount(() => dialog.value?.close())
       </form>
 
       <p v-if="busy" class="message" role="status">{{ t('git.branch.working') }}</p>
-      <p v-if="failure" class="failure" role="alert" data-testid="branch-failure">{{ failure }}</p>
+      <p v-if="failure" class="failure" role="alert" data-testid="branch-failure">{{ show(failure) }}</p>
     </div>
   </dialog>
 </template>

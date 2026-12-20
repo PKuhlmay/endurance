@@ -33,9 +33,14 @@ import {
   windowPlacement,
   type FollowedWindow,
 } from '../../src/main/state/window'
+import { resolve as german, type LocalizedText } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 import { stateChannels, stateLimits, type ProjectSession } from '../../src/shared/state'
 import { onWindows } from './mac-only'
+
+/** What a notice says in German, as the UI writes it. */
+const said = (text: LocalizedText | null | undefined): string =>
+  text === null || text === undefined ? '' : german('de', text)
 
 let base: string
 
@@ -149,7 +154,7 @@ describe('state file', () => {
 
     const copy = 'state.unreadable-2026-12-01T10-20-30-400Z.json'
     expect(file.initial).toEqual(emptyState())
-    expect(file.notice).toBe(
+    expect(said(file.notice)).toBe(
       `Der gespeicherte Zustand war nicht lesbar. Eine Kopie liegt unter ${join(dataFolder(), copy)}`,
     )
     expect(readFileSync(join(dataFolder(), copy), 'utf8')).toBe(content)
@@ -166,8 +171,8 @@ describe('state file', () => {
 
     const copy = join(dataFolder(), 'state.newer-2026-12-01T10-20-30-400Z.json')
     expect(file.initial).toEqual(emptyState())
-    expect(file.notice).toContain('neueren Version')
-    expect(file.notice).toContain(copy)
+    expect(said(file.notice)).toContain('neueren Version')
+    expect(said(file.notice)).toContain(copy)
     expect(readFileSync(copy, 'utf8')).toBe(content)
   })
 
@@ -194,7 +199,7 @@ describe('state file', () => {
     file.write(full)
 
     const copy = join(dataFolder(), 'state.unreadable-2026-12-01T10-20-30-400Z.json')
-    expect(file.notice).toContain(copy)
+    expect(said(file.notice)).toContain(copy)
     expect(written()).toEqual({ version: 1, ...full })
     chmodSync(copy, 0o600)
     expect(readFileSync(copy, 'utf8')).toBe('secret')
@@ -210,8 +215,8 @@ describe('state file', () => {
       file.write(full)
 
       expect(readFileSync(stateFile(), 'utf8')).toBe('broken')
-      expect(file.notice).toContain('wird nichts gespeichert')
-      expect(file.notice).toContain(stateFile())
+      expect(said(file.notice)).toContain('wird nichts gespeichert')
+      expect(said(file.notice)).toContain(stateFile())
     } finally {
       chmodSync(dataFolder(), 0o700)
     }
@@ -267,7 +272,7 @@ describe('state file', () => {
       ],
     })
     const copy = join(dataFolder(), 'state.partly-invalid-2026-12-01T10-20-30-400Z.json')
-    expect(file.notice).toContain(copy)
+    expect(said(file.notice)).toContain(copy)
     expect(readFileSync(copy, 'utf8')).toBe(content)
   })
 
@@ -465,7 +470,7 @@ describe('session: restoring', () => {
 
     expect(projects.list().map((each) => each.root)).toEqual([weather, photos])
     expect(loaded.activeProjectId).toBe(projects.list()[1]?.id)
-    expect(loaded.notices).toEqual([`Nicht wiederhergestellt: ${gone}, ${nowAFile}`])
+    expect(loaded.notices.map(said)).toEqual([`Nicht wiederhergestellt: ${gone}, ${nowAFile}`])
   })
 
   it('does not follow a link that has taken the place of a saved project', async () => {
@@ -548,7 +553,7 @@ describe('session: restoring', () => {
     const loaded = await run().session.load()
 
     expect(loaded.notices).toHaveLength(1)
-    expect(loaded.notices[0]).toContain('nicht lesbar')
+    expect(said(loaded.notices[0])).toContain('nicht lesbar')
   })
 })
 

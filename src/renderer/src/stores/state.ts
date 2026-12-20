@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
 import type { LoadedSession, Session } from '../../../shared/state'
-import { t } from '../i18n'
+import { message, type LocalizedText } from '../../../shared/i18n'
 import { useEditorStore } from './editor'
 import { useLayoutStore } from './layout'
 import { useProjectsStore } from './projects'
@@ -16,7 +16,8 @@ export const useStateStore = defineStore('state', () => {
   const layout = useLayoutStore()
   const ready = shallowRef(false)
   const restoreOnStart = shallowRef(true)
-  const notice = shallowRef<string | null>(null)
+  // As they came, so that `show` writes them in the language that is active when they are read.
+  const notices = shallowRef<LocalizedText[]>([])
 
   const session = (): Session => ({
     activeProjectId: projects.activeId,
@@ -41,7 +42,7 @@ export const useStateStore = defineStore('state', () => {
     if (loaded.bottomShown) layout.bottomShown = { ...loaded.bottomShown }
     if (loaded.activeProjectId !== null) projects.activate(loaded.activeProjectId)
     restoreOnStart.value = loaded.restoreOnStart
-    notice.value = loaded.notices.join(' ') || null
+    notices.value = loaded.notices
   }
 
   function report(): void {
@@ -73,7 +74,7 @@ export const useStateStore = defineStore('state', () => {
       // Only now: an earlier report would replace what was saved with an empty window.
       report()
     } else {
-      notice.value = t('state.error.load')
+      notices.value = [message('state.error.load')]
     }
     ready.value = true
   }
@@ -86,7 +87,7 @@ export const useStateStore = defineStore('state', () => {
     } catch (cause) {
       console.error(cause)
       restoreOnStart.value = before
-      notice.value = t('state.error.setting')
+      notices.value = [message('state.error.setting')]
     }
   }
 
@@ -94,10 +95,10 @@ export const useStateStore = defineStore('state', () => {
     /** Whether the window can be drawn: the open projects and their tabs are there. */
     ready: computed(() => ready.value),
     restoreOnStart: computed(() => restoreOnStart.value),
-    /** What could not be restored or saved, in German. */
-    notice: computed(() => notice.value),
+    /** What could not be restored or saved; empty if there is nothing to tell. */
+    notices: computed(() => notices.value),
     dismissNotice: (): void => {
-      notice.value = null
+      notices.value = []
     },
     start,
     setRestoreOnStart,

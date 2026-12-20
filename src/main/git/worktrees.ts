@@ -6,6 +6,7 @@
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
 import { gitWorktreesChannels, type Worktree, type WorktreeListing } from '../../shared/git-worktrees'
+import { message, type LocalizedText } from '../../shared/i18n'
 import { isSamePath, nativePath, relativePath, tildePath } from '../../shared/paths'
 import { readCopy } from '../claude/worktree'
 import { uncommittedFiles } from './branches'
@@ -79,7 +80,7 @@ export function displayPathOf(folder: string, projectRoot: string, home: string)
 
 export type WorktreeRead =
   | { kind: 'worktrees'; worktrees: Worktree[] }
-  | { kind: 'error'; detail: string }
+  | { kind: 'error'; detail: LocalizedText }
 
 /** The worktrees of the repository, the main one first, with what the UI needs to show them. */
 export async function readWorktrees(
@@ -136,7 +137,7 @@ export const registerGitWorktrees: RegisterGitPart = ({ ipc, status }: GitContex
   ipc.handle(gitWorktreesChannels.list, [isString], async (projectId): Promise<WorktreeListing> => {
     const found = await status.lookup(projectId)
     if (found.kind === 'no-repository') return { kind: 'no-repository' }
-    if (found.kind === 'git-missing') return { kind: 'error', detail: 'git wurde nicht gefunden.' }
+    if (found.kind === 'git-missing') return { kind: 'error', detail: message('git.status.gitMissing') }
     if (found.kind === 'error') return { kind: 'error', detail: found.detail }
     return readWorktrees(found.repository)
   })

@@ -1,4 +1,6 @@
 /** Switching and creating branches (IDE-36). Channel names are `git:<concern>-<name>`. */
+import type { LocalizedText } from './i18n'
+
 export const gitBranchesChannels = {
   list: 'git:branches-list',
   uncommitted: 'git:branches-uncommitted',
@@ -32,12 +34,12 @@ export type BranchListing =
       /** Sorted by remote, then by name. */
       remote: RemoteBranch[]
     }
-  | { ok: false; detail: string }
+  | { ok: false; detail: LocalizedText }
 
 export type BranchChangeResult =
   | { ok: true }
-  /** The name cannot be a branch name; `detail` says why, in German. */
-  | { ok: false; reason: 'invalid'; detail: string }
+  /** The name cannot be a branch name; `detail` says why. */
+  | { ok: false; reason: 'invalid'; detail: LocalizedText }
   /** There is no such branch (any more) to switch to. */
   | { ok: false; reason: 'gone' }
   /** Another working tree has it checked out. */
@@ -47,8 +49,8 @@ export type BranchChangeResult =
   | {
       ok: false
       reason: 'git'
-      /** What git said, as it said it. */
-      detail: string
+      /** What git said, as it said it (a text of our own if it said nothing). */
+      detail: LocalizedText
       /** HEAD moved nevertheless, as when a hook fails after the switch. */
       switched: boolean
     }

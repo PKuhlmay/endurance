@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { languageServerNames, serverFor } from '../../../../shared/language'
 import { languageOf } from '../../editor/languages'
-import { t } from '../../i18n'
+import { show, t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 import { useLanguageStore } from '../../stores/language'
 import { useProjectsStore } from '../../stores/projects'
@@ -30,10 +30,10 @@ const serverNotice = computed(() => {
   // The main process knows what the user can do about it ("brew install …", "Kein Build gefunden …").
   if (view?.state === 'failed') {
     return view.notice
-      ? t('editor.status.serverUnavailableWith', { server: serverName, notice: view.notice })
+      ? t('editor.status.serverUnavailableWith', { server: serverName, notice: show(view.notice) })
       : t('editor.status.serverUnavailable', { server: serverName })
   }
-  return view?.state === 'running' ? view.notice : null
+  return view?.state === 'running' && view.notice ? show(view.notice) : null
 })
 </script>
 

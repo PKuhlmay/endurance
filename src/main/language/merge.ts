@@ -2,6 +2,7 @@
  * How the answers of the TypeScript server and the Vue server become one answer for a `.vue`
  * file. Pure functions on JSON values; the hub asks, these combine.
  */
+import { t } from '../i18n'
 import { canonicalUri } from './documents'
 
 type Json = Record<string, unknown>
@@ -151,8 +152,6 @@ interface WorkspaceEdit {
   documentChanges?: ({ textDocument: { uri: string }; edits: TextEdit[] } | { kind: string })[]
 }
 
-export const noNodeModulesRename = 'Umbenennen abgebrochen: Es würde Dateien in node_modules ändern.'
-
 /**
  * The edits of all answers as one `changes`, without doubles. Throws if an answer wants a file
  * operation, or if a library file would change: one position in a template also maps to a
@@ -177,7 +176,8 @@ export function mergeRename(answers: readonly unknown[]): { changes: Record<stri
   }
   if (merged.size === 0) return null
   if ([...merged.keys()].some((uri) => uri.includes('/node_modules/'))) {
-    throw new Error(noNodeModulesRename)
+    // The error travels in a JSON-RPC response, so it is the words in the language active now.
+    throw new Error(t('language.rename.nodeModules'))
   }
   return {
     changes: Object.fromEntries([...merged].map(([uri, edits]) => [uri, [...edits.values()]])),

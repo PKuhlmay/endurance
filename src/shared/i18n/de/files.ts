@@ -52,4 +52,12 @@ export const files = {
   'files.error.copyPathFailed': 'Der Pfad von „{name}“ konnte nicht kopiert werden.',
   'files.notice.expandLimit':
     'Aufklappen bei {limit} offenen Ordnern beendet, die übrigen bleiben zu.',
+
+  // The native question before something goes to the Trash
+  'files.main.trash.title': '„{name}“ in den Papierkorb legen?',
+  'files.main.trash.detail.file': 'Die Datei lässt sich aus dem Papierkorb zurückholen.',
+  'files.main.trash.detail.folder':
+    'Der Ordner wird mit seinem gesamten Inhalt in den Papierkorb gelegt.',
+  'files.main.trash.detail.link': 'Entfernt wird nur die Verknüpfung, nicht ihr Ziel.',
+  'files.main.trash.confirm': 'In den Papierkorb',
 } as const

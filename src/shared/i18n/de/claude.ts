@@ -106,4 +106,111 @@ export const claude = {
   'claude.error.alreadyCreating': 'Es wird gerade schon eine Sitzung angelegt.',
   'claude.error.openCopy': 'Die Kopie konnte nicht als Projekt geöffnet werden.',
   'claude.error.restart': 'Die Claude-Sitzung konnte nicht neu gestartet werden.',
+
+  // --- Texts of the main process -------------------------------------------------------------
+
+  // The name of a copy that cannot be used
+  'claude.main.name.empty': 'Bitte gib der Kopie einen Namen.',
+  'claude.main.name.tooLong': 'Der Name darf höchstens {limit} Zeichen lang sein.',
+  'claude.main.name.invalid':
+    'Der Name darf nur Buchstaben ohne Umlaute, Ziffern, „-“ und „_“ enthalten und muss mit einem Buchstaben oder einer Ziffer beginnen.',
+
+  // Why a copy cannot be made. `{more}` is the words of Git on a new line, or nothing.
+  'claude.main.create.failed': 'Die Kopie konnte nicht angelegt werden.{more}',
+  'claude.main.create.gitMissing': 'git wurde nicht gefunden.{more}',
+  'claude.main.create.notRepository':
+    'Der Projektordner ist kein Git-Repository, von dem es eine Kopie geben kann.{more}',
+  'claude.main.create.subfolder':
+    'Der Projektordner ist nur ein Unterordner des Git-Repositorys in „{top}“. Eine eigene Kopie gibt es nur für dessen obersten Ordner: Öffne ihn als Projekt.',
+  'claude.main.create.isCopy':
+    'Dieser Projektordner ist selbst schon eine Kopie (ein Git-Worktree). Lege neue Kopien vom Hauptordner des Repositorys aus an: {folder}',
+  'claude.main.create.noCommit':
+    'Das Repository hat noch keinen Commit. Eine Kopie beginnt beim letzten Commit: Lege zuerst einen an.',
+  'claude.main.create.branchTaken':
+    'Den Zweig „{branch}“ gibt es schon. Bitte wähle einen anderen Namen.',
+  'claude.main.create.worktreeTaken':
+    'Git führt unter „{folder}“ schon eine Kopie (siehe „git worktree list“). Bitte wähle einen anderen Namen.',
+  'claude.main.create.noWriteRight':
+    'In „{parent}“ kann Endurance keinen Ordner anlegen: Dort fehlen die Schreibrechte.',
+  'claude.main.create.folderFailed': 'Der Ordner „{folder}“ konnte nicht angelegt werden: {error}',
+  'claude.main.create.notFolder':
+    '„{parent}“ ist kein gewöhnlicher Ordner, dort legt Endurance nichts an.',
+  'claude.main.create.folderTaken':
+    'Unter „{folder}“ liegt schon etwas. Bitte wähle einen anderen Namen.',
+  'claude.main.openCopy.gone':
+    'Unter {folder} ist keine Kopie dieses Projekts (mehr), die Endurance angelegt hat.',
+
+  // Why a copy stays: told as it is, and as the notice that follows a session's end
+  'claude.main.reason.projectTab': 'Sie ist noch als Projekt-Tab offen.',
+  'claude.main.reason.sessionUses': '„{title}“ arbeitet noch darin.',
+  'claude.main.reason.notEnded': 'Claude hat sich noch nicht beendet.',
+  'claude.main.reason.changed': 'In ihr hat sich geändert, was die Frage beschrieben hat.',
+  'claude.main.reason.notListed': 'Git führt sie nicht als Kopie dieses Repositorys.',
+  'claude.main.reason.locked': 'Sie ist gesperrt („git worktree lock“).',
+  'claude.main.reason.nested': 'In ihr liegt eine weitere Kopie: {nested}.',
+  'claude.main.reason.operation':
+    'In ihr läuft noch ein Git-Vorgang (Merge, Rebase oder Ähnliches).',
+  'claude.main.reason.submodules':
+    'Sie hat Submodule, deren Commits mit ihr verloren gehen könnten.',
+  'claude.main.reason.detached': 'Sie steht auf einem Commit, der in keinem Zweig liegt.',
+  'claude.main.reason.unknown': 'Ihr Zustand ließ sich nicht prüfen.',
+  'claude.main.kept.projectTab':
+    'Die Kopie „{name}“ bleibt: Sie ist noch als Projekt-Tab offen.\nSie liegt unter {folder}.',
+  'claude.main.kept.sessionUses':
+    'Die Kopie „{name}“ bleibt: „{title}“ arbeitet noch darin.\nSie liegt unter {folder}.',
+  'claude.main.kept.notEnded':
+    'Die Kopie „{name}“ bleibt: Claude hat sich noch nicht beendet.\nSie liegt unter {folder}.',
+  'claude.main.kept.changed':
+    'Die Kopie „{name}“ bleibt: In ihr hat sich geändert, was die Frage beschrieben hat.\nSie liegt unter {folder}.',
+  'claude.main.kept.notListed':
+    'Die Kopie „{name}“ bleibt: Git führt sie nicht als Kopie dieses Repositorys.\nSie liegt unter {folder}.',
+  'claude.main.kept.locked':
+    'Die Kopie „{name}“ bleibt: Sie ist gesperrt („git worktree lock“).\nSie liegt unter {folder}.',
+  'claude.main.kept.nested':
+    'Die Kopie „{name}“ bleibt: In ihr liegt eine weitere Kopie: {nested}.\nSie liegt unter {folder}.',
+  'claude.main.kept.operation':
+    'Die Kopie „{name}“ bleibt: In ihr läuft noch ein Git-Vorgang (Merge, Rebase oder Ähnliches).\nSie liegt unter {folder}.',
+  'claude.main.kept.submodules':
+    'Die Kopie „{name}“ bleibt: Sie hat Submodule, deren Commits mit ihr verloren gehen könnten.\nSie liegt unter {folder}.',
+  'claude.main.kept.detached':
+    'Die Kopie „{name}“ bleibt: Sie steht auf einem Commit, der in keinem Zweig liegt.\nSie liegt unter {folder}.',
+  'claude.main.kept.unknown':
+    'Die Kopie „{name}“ bleibt: Ihr Zustand ließ sich nicht prüfen.\nSie liegt unter {folder}.',
+  'claude.main.copyStays': 'Die Kopie „{name}“ bleibt.',
+  'claude.main.copyAtStays': 'Die Kopie unter {folder} bleibt.',
+  'claude.main.removeOnRequest.unknownCopy':
+    'Zu diesem Projekt gibt es keine Kopie „{name}“, die Endurance angelegt hat.',
+  'claude.main.removeOnRequest.busy': 'Zu dieser Kopie läuft schon eine Frage.',
+
+  // What is left to know after a copy was removed. `{detail}` is the words of Git.
+  'claude.main.removed.trashFailed':
+    'Die Kopie „{name}“ ließ sich nicht in den Papierkorb legen. Sie bleibt unter {folder}.',
+  'claude.main.removed.worktreeKept':
+    'Die Kopie „{name}“ liegt im Papierkorb, aber Git führt sie noch („git worktree list“).\n{detail}',
+  'claude.main.removed.branchKept':
+    'Die Kopie „{name}“ liegt im Papierkorb. Der Zweig {branch} bleibt.\n{detail}',
+
+  // The native question whether a copy goes
+  'claude.main.removal.title': 'Kopie „{name}“ auch entfernen?',
+  'claude.main.removal.nothingLost': 'In ihr ist nichts, was in keinem Commit steht.',
+  'claude.main.removal.somethingLost': 'Achtung, in ihr liegt, was in keinem Commit steht:',
+  'claude.main.removal.loss.changed': 'Nicht committete Änderungen',
+  'claude.main.removal.loss.untracked': 'Neue Dateien, die Git noch nicht kennt',
+  'claude.main.removal.loss.ignored': 'Von Git ignoriert, zum Beispiel .env oder Notizen',
+  'claude.main.removal.loss.unwatched':
+    'Von Git nicht beobachtet, Änderungen darin sind nicht sichtbar',
+  'claude.main.removal.lossLine': '{text} ({count}): {paths}',
+  'claude.main.removal.lossLineMore': '{text} ({count}): {paths} und {more} weitere',
+  'claude.main.removal.branchKept':
+    'Der Zweig {branch} bleibt: Er hat Commits, die nicht im Zweig des Projektordners sind, oder das lässt sich nicht sicher sagen.',
+  'claude.main.removal.branchDeleted':
+    'Der Zweig {branch} wird gelöscht: Alle seine Commits sind in {mergedInto}.',
+  'claude.main.removal.trashNote': 'Beim Entfernen kommt der Ordner in den Papierkorb.',
+  'claude.main.removal.keep': 'Kopie behalten',
+  'claude.main.removal.remove': 'Kopie entfernen',
+  'claude.main.removal.removeWithFiles': 'Mit diesen Dateien entfernen',
+
+  // The macOS notification for a session that waits
+  'claude.main.notification.title': '{title} · {project}',
+  'claude.main.notification.body': 'Claude wartet auf dich ({reason})',
 } as const

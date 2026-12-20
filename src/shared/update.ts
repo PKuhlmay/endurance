@@ -1,4 +1,6 @@
 /** Interface of the "update" domain: the app looks for a new version of itself (IDE-188). */
+import type { LocalizedText } from './i18n'
+
 export const updateChannels = {
   /** Main to UI: what the dialog shows now; `null` means no dialog. */
   changed: 'update:changed',
@@ -26,18 +28,18 @@ export interface UpdateOffer {
   /** Release notes as plain text; empty if the release has none. */
   notes: string
   /** Why this installation cannot install the update itself (the tooltip), or null if it can. */
-  blockReason: string | null
+  blockReason: LocalizedText | null
   phase: UpdatePhase
   /** The share of the download that is done, 0 to 1; null while the size is not known. */
   progress: number | null
   /** What went wrong when the user tried to install, or null. */
-  error: string | null
+  error: LocalizedText | null
 }
 
 /** The result of a check that the user asked for, when there is no new version to offer. */
 export interface UpdateNotice {
   kind: 'notice'
-  text: string
+  text: LocalizedText
   /** The check failed; otherwise there is nothing new. */
   failed: boolean
 }

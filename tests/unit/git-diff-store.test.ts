@@ -5,6 +5,7 @@ import { useEditorStore } from '../../src/renderer/src/stores/editor'
 import { useGitDiffStore } from '../../src/renderer/src/stores/git-diff'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
 import type { DiffRequest, DiffResult } from '../../src/shared/git-diff'
+import { resolve as writeOut } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 
 const app: Project = { id: 'id-app', root: '/p/app', name: 'app' }
@@ -317,7 +318,8 @@ describe('keeping the comparison in front current', () => {
     useGitDiffStore().openDiff(change('a.ts'))
     await settled()
 
-    expect(front()).toEqual({
+    const shown = front()
+    expect(shown?.kind === 'failed' ? { ...shown, detail: writeOut('de', shown.detail) } : shown).toEqual({
       kind: 'failed',
       detail: 'Der Vergleich konnte nicht gelesen werden.',
       onDisk: false,

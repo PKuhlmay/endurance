@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 import { headerText, noteText } from '../../git/log-text'
-import { t } from '../../i18n'
+import { show, t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { useGitLogStore } from '../../stores/git-log'
 import { useProjectsStore } from '../../stores/projects'
@@ -68,14 +68,14 @@ function readMore(): void {
     </p>
     <template v-else-if="status.kind === 'error'">
       <p class="hint failure" role="alert">
-        {{ t('git.status.error') }}<br />{{ status.detail }}
+        {{ t('git.status.error') }}<br />{{ show(status.detail) }}
       </p>
     </template>
     <template v-else-if="state">
       <p v-if="view.kind === 'loading'" class="hint" role="status">{{ t('git.status.loading') }}</p>
       <template v-else-if="view.kind === 'failed'">
         <p class="hint failure" role="alert">
-          {{ t('git.log.failed') }}<br />{{ view.detail }}
+          {{ t('git.log.failed') }}<br />{{ show(view.detail) }}
         </p>
         <button type="button" class="retry" @click="retry">{{ t('git.retry') }}</button>
       </template>
@@ -99,7 +99,7 @@ function readMore(): void {
         />
         <p v-if="state.loadingMore" class="hint" role="status">{{ t('git.log.loadingMore') }}</p>
         <div v-else-if="state.moreError" class="hint failure" role="alert">
-          <p>{{ t('git.log.moreFailed') }}<br />{{ state.moreError }}</p>
+          <p>{{ t('git.log.moreFailed') }}<br />{{ show(state.moreError) }}</p>
           <button type="button" class="retry" @click="readMore">{{ t('git.retry') }}</button>
         </div>
         <p class="hint note" data-testid="git-log-note">{{ noteText(page.info) }}</p>

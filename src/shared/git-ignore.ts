@@ -1,4 +1,6 @@
 /** "Zu .gitignore hinzufügen" (IDE-85). Channel names are `git:<concern>-<name>`. */
+import type { LocalizedText } from './i18n'
+
 export const gitIgnoreChannels = {
   add: 'git:ignore-add',
 } as const
@@ -17,7 +19,7 @@ export type GitIgnoreResult =
        * or writing `.gitignore` did not work, `detail` says why.
        */
       reason: 'not-untracked' | 'unusable-name' | 'failed'
-      detail: string | null
+      detail: LocalizedText | null
     }
 
 export interface GitIgnoreApi {

@@ -3,6 +3,7 @@
 // settings file and the question before a restart do comes in through `UpdaterDeps`, so the flow
 // is a unit test (tests/unit/update-controller.test.ts) and updater.ts supplies the real calls.
 // The rules themselves are in rules.ts. Modelled on the updater of the Siderea apps.
+import { message, type LocalizedText } from '../../shared/i18n'
 import type { UpdateDialog, UpdateOffer } from '../../shared/update'
 import {
   checkFailureText,
@@ -31,7 +32,7 @@ export interface UpdaterDeps {
   enabled: boolean
   currentVersion: string
   /** Why this installation cannot replace itself, or null (`installBlock`). */
-  blockReason: string | null
+  blockReason: LocalizedText | null
   /** Asks the feed; null if this version is the newest. Rejects if the feed cannot be reached. */
   check(): Promise<AvailableUpdate | null>
   /** Asks the user if the restart ends something that runs. True means: go ahead. */
@@ -179,8 +180,8 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       if (dialog?.kind !== 'offer' || dialog.phase !== 'installing') return
       change({
         phase: 'ready',
-        blockReason: 'Das Update ist geladen. Beende Endurance und starte es neu, um es zu verwenden.',
-        error: 'Der Neustart wurde abgebrochen.',
+        blockReason: message('update.downloadedRestart'),
+        error: message('update.restartCancelled'),
       })
     },
   }

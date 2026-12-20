@@ -17,12 +17,13 @@ import {
   type DiffRequest,
   type DiffResult,
 } from '../../shared/git-diff'
+import { message } from '../../shared/i18n'
 import { decodeText } from '../editor/codec'
 import { hasCode } from '../files/errors'
 import { isCleanPath } from '../projects/paths'
 import type { GitContext, RegisterGitPart } from './context'
 import { readGit, repositoryPath, type Repository } from './repository'
-import { errorDetail } from './run'
+import { DetailError, errorDetail } from './run'
 import { findChanges } from './status'
 import { parseStatus } from './status-parse'
 
@@ -37,8 +38,8 @@ class Refused extends Error {
   }
 }
 
-/** The message is what the user gets to read. */
-class Failed extends Error {}
+/** The detail is what the user gets to read. */
+class Failed extends DetailError {}
 
 /** One version of a file. */
 interface Version {
@@ -310,7 +311,7 @@ async function compareCommit(
   const commit = found.stdout.trim()
   // git also takes the digits for the name of a branch or tag; then the id is another one.
   if (found.code !== 0 || !commit.startsWith(id.toLowerCase())) {
-    throw new Failed('Diesen Commit gibt es nicht.')
+    throw new Failed(message('git.main.commitMissing'))
   }
   // The commit as it is stored. A shallow clone would otherwise pass it off as the first one.
   const stored = await readGit(repository, ['cat-file', 'commit', commit])
@@ -324,9 +325,7 @@ async function compareCommit(
   if (parent !== undefined) {
     const there = await readGit(repository, ['cat-file', '-e', `${parent}^{commit}`])
     if (there.code !== 0) {
-      throw new Failed(
-        'Der Vorgänger dieses Commits fehlt in diesem Repository, etwa in einem flachen Klon.',
-      )
+      throw new Failed(message('git.main.parentMissing'))
     }
   }
 
@@ -356,8 +355,8 @@ async function readDiff(git: GitContext, request: DiffRequest): Promise<DiffResu
       found.kind === 'error'
         ? found.detail
         : found.kind === 'git-missing'
-          ? 'git wurde nicht gefunden.'
-          : 'Kein Git-Repository.'
+          ? message('git.status.gitMissing')
+          : message('git.status.noRepository')
     return { kind: 'failed', detail, onDisk: false }
   }
   const { repository } = found
@@ -378,7 +377,7 @@ async function readDiff(git: GitContext, request: DiffRequest): Promise<DiffResu
     if (error instanceof Refused) {
       return { kind: 'refused', reason: error.reason, notes: known, onDisk }
     }
-    if (error instanceof Failed) return { kind: 'failed', detail: error.message, onDisk }
+    if (error instanceof Failed) return { kind: 'failed', detail: error.detail, onDisk }
     throw error
   }
 }

@@ -2,6 +2,7 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import type { Worktree, WorktreeListing } from '../../../shared/git-worktrees'
+import type { LocalizedText } from '../../../shared/i18n'
 import { t } from '../i18n'
 import { useClaudeStore } from './claude'
 import { createProjectStates } from './project-state'
@@ -94,8 +95,8 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
   const projects = useProjectsStore()
   const claude = useClaudeStore()
 
-  /** "Als Projekt öffnen": the worktree becomes a tab. Resolves to why not, in German, or null. */
-  async function openAsProject(projectId: string, folder: string): Promise<string | null> {
+  /** "Als Projekt öffnen": the worktree becomes a tab. Resolves to why not, or null. */
+  async function openAsProject(projectId: string, folder: string): Promise<LocalizedText | null> {
     try {
       const result = await window.endurance.git.openWorktree(projectId, folder)
       if (result.status === 'failed') return result.message
@@ -108,7 +109,7 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
   }
 
   /** "Im Finder zeigen". Resolves to why not, or null. */
-  async function reveal(projectId: string, folder: string): Promise<string | null> {
+  async function reveal(projectId: string, folder: string): Promise<LocalizedText | null> {
     try {
       const result = await window.endurance.git.revealWorktree(projectId, folder)
       return result.status === 'failed' ? result.message : null
@@ -122,8 +123,8 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
    * "Entfernen …": the main process asks the question and does the rest. Afterwards the list
    * is read again, whatever the answer was. Resolves to what the user has to be told, or null.
    */
-  async function removeCopy(projectId: string, name: string): Promise<string | null> {
-    let message: string | null
+  async function removeCopy(projectId: string, name: string): Promise<LocalizedText | null> {
+    let message: LocalizedText | null
     try {
       const result = await window.endurance.claude.removeCopy(projectId, name)
       message =

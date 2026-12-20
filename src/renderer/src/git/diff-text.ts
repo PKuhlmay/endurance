@@ -8,7 +8,7 @@ import {
   type DiffRequest,
   type DiffResult,
 } from '../../../shared/git-diff'
-import { t } from '../i18n'
+import { show, t } from '../i18n'
 
 export const shortCommit = (commit: string): string => commit.slice(0, 7)
 
@@ -105,7 +105,7 @@ export function insteadOfSides(
     case 'refused':
       return refusalText(result.reason)
     case 'failed':
-      return t('git.diff.failed', { detail: result.detail })
+      return t('git.diff.failed', { detail: show(result.detail) })
     case 'compared': {
       const { before, after } = result
       if (before === null && after === null) return t('git.diff.neither')

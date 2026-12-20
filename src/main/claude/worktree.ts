@@ -12,10 +12,12 @@ import {
   copyNameProblem,
   type CopyInfo,
 } from '../../shared/claude'
+import { message, type LocalizedText } from '../../shared/i18n'
 import { isAtOrBelowPath, isSamePath, nativePath } from '../../shared/paths'
 import type { Env } from '../environment/shell-env'
 import { isCleanPath, isSameFile } from '../projects/paths'
 import { runGit, type GitResult } from '../start/git'
+import type { KeepReason } from './keep-reasons'
 
 /** A checkout of a large repository takes a while. */
 const checkoutTimeoutMs = 10 * 60_000
@@ -140,7 +142,7 @@ export type CopyCreation =
       discard(): Promise<void>
     }
   /** Nothing is left of the attempt. The message is for the user. */
-  | { status: 'failed'; message: string }
+  | { status: 'failed'; message: LocalizedText }
 
 interface Worktree {
   folder: string
@@ -162,18 +164,36 @@ async function worktreesOf(git: Git): Promise<Worktree[] | null> {
   return found
 }
 
-class Refusal extends Error {}
-
-/** For `throw`: ends the attempt with a message for the user. */
-function refusal(message: string, git?: GitResult): Refusal {
-  const detail = git ? git.stderr.trim() || (git.failure?.message ?? '') : ''
-  return new Refusal(detail === '' ? message : `${message}\n${detail}`)
+class Refusal extends Error {
+  constructor(readonly text: LocalizedText) {
+    super('The copy cannot be made')
+  }
 }
 
-async function outputOf(git: Git, args: string[], message: string): Promise<string> {
+/** For `throw`: ends the attempt with a message for the user. */
+function refusal(text: LocalizedText): Refusal {
+  return new Refusal(text)
+}
+
+/** What Git said about a failure, on a new line to follow the sentence; empty if it said nothing. */
+function moreOf(git: GitResult): string {
+  const detail = git.stderr.trim() || (git.failure?.message ?? '')
+  return detail === '' ? '' : `\n${detail}`
+}
+
+/** The sentence that says the copy could not be made; `more` is what Git said. */
+const failedMessage = (more = ''): LocalizedText => message('claude.main.create.failed', { more })
+
+async function outputOf(
+  git: Git,
+  args: string[],
+  failure: (more: string) => LocalizedText,
+): Promise<string> {
   const result = await git(args)
-  if (result.failure?.code === 'ENOENT') throw refusal('git wurde nicht gefunden.', result)
-  if (result.code !== 0) throw refusal(message, result)
+  if (result.failure?.code === 'ENOENT') {
+    throw refusal(message('claude.main.create.gitMissing', { more: moreOf(result) }))
+  }
+  if (result.code !== 0) throw refusal(failure(moreOf(result)))
   return result.stdout
 }
 
@@ -182,35 +202,25 @@ async function startingPoint(git: Git, root: string): Promise<string> {
   const places = await outputOf(
     git,
     ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'],
-    'Der Projektordner ist kein Git-Repository, von dem es eine Kopie geben kann.',
+    (more) => message('claude.main.create.notRepository', { more }),
   )
   const [top = '', gitDir = '', commonDir = ''] = linesOf(places)
   if (!(await isSameFolder(top, root))) {
-    throw refusal(
-      `Der Projektordner ist nur ein Unterordner des Git-Repositorys in „${nativePath(top)}“. ` +
-        'Eine eigene Kopie gibt es nur für dessen obersten Ordner: Öffne ihn als Projekt.',
-    )
+    throw refusal(message('claude.main.create.subfolder', { top: nativePath(top) }))
   }
   if (!(await isSameFolder(gitDir, commonDir))) {
-    throw refusal(
-      'Dieser Projektordner ist selbst schon eine Kopie (ein Git-Worktree). Lege neue Kopien ' +
-        `vom Hauptordner des Repositorys aus an: ${resolve(commonDir, '..')}`,
-    )
+    throw refusal(message('claude.main.create.isCopy', { folder: resolve(commonDir, '..') }))
   }
   const head = await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])
-  if (head.code !== 0) {
-    throw refusal(
-      'Das Repository hat noch keinen Commit. Eine Kopie beginnt beim letzten Commit: ' +
-        'Lege zuerst einen an.',
-    )
-  }
+  if (head.code !== 0) throw refusal(message('claude.main.create.noCommit'))
   return head.stdout.trim()
 }
 
 /** Refuses a name whose branch or folder is taken, and leaves what has it as it is. */
 async function assertFree(git: Git, target: string, branch: string): Promise<void> {
-  const failed = 'Die Kopie konnte nicht angelegt werden.'
-  const refs = linesOf(await outputOf(git, ['for-each-ref', '--format=%(refname)', 'refs/heads'], failed))
+  const refs = linesOf(
+    await outputOf(git, ['for-each-ref', '--format=%(refname)', 'refs/heads'], failedMessage),
+  )
   // Without regard to case, as the file system of a Mac has it. A branch also stands in the
   // way of one below it, and the other way round.
   const wanted = `refs/heads/${branch}`.toLowerCase()
@@ -220,16 +230,13 @@ async function assertFree(git: Git, target: string, branch: string): Promise<voi
   })
   if (clash !== undefined) {
     throw refusal(
-      `Den Zweig „${clash.slice('refs/heads/'.length)}“ gibt es schon. Bitte wähle einen anderen Namen.`,
+      message('claude.main.create.branchTaken', { branch: clash.slice('refs/heads/'.length) }),
     )
   }
   const known = await worktreesOf(git)
-  if (known === null) throw refusal(failed)
+  if (known === null) throw refusal(failedMessage())
   if (known.some((each) => each.folder.toLowerCase() === target.toLowerCase())) {
-    throw refusal(
-      `Git führt unter „${target}“ schon eine Kopie (siehe „git worktree list“). ` +
-        'Bitte wähle einen anderen Namen.',
-    )
+    throw refusal(message('claude.main.create.worktreeTaken', { folder: target }))
   }
 }
 
@@ -243,8 +250,8 @@ async function makeFolder(folder: string, parent: string): Promise<boolean> {
     const noRight = ['EACCES', 'EPERM', 'EROFS'].includes(codeOf(error) ?? '')
     throw refusal(
       noRight
-        ? `In „${parent}“ kann Endurance keinen Ordner anlegen: Dort fehlen die Schreibrechte.`
-        : `Der Ordner „${folder}“ konnte nicht angelegt werden: ${String(error)}`,
+        ? message('claude.main.create.noWriteRight', { parent })
+        : message('claude.main.create.folderFailed', { folder, error: String(error) }),
     )
   }
 }
@@ -282,23 +289,22 @@ export async function createCopy(
       made.push(() => rmdir(parent))
     }
     if (!(await lstat(parent)).isDirectory() || (await realpath(parent)) !== parent) {
-      throw refusal(`„${parent}“ ist kein gewöhnlicher Ordner, dort legt Endurance nichts an.`)
+      throw refusal(message('claude.main.create.notFolder', { parent }))
     }
     if (!(await makeFolder(folder, parent))) {
-      throw refusal(`Unter „${folder}“ liegt schon etwas. Bitte wähle einen anderen Namen.`)
+      throw refusal(message('claude.main.create.folderTaken', { folder }))
     }
     // Empty until Git fills it, and Endurance has made it: whatever is in it is part of this.
     made.push(() => rm(folder, { recursive: true, force: true }))
 
-    const failed = 'Die Kopie konnte nicht angelegt werden.'
     // Fails if the branch is there by now, which then stays as it is.
-    await outputOf(git, ['branch', '--no-track', '--', branch, head], failed)
+    await outputOf(git, ['branch', '--no-track', '--', branch, head], failedMessage)
     // Only while it is where it was made: no commit can be lost.
     made.push(() => git(['update-ref', '-d', `refs/heads/${branch}`, head]))
 
     // After a failure, also after the time limit, Git takes back its own part itself.
     const added = await git(['worktree', 'add', '--', folder, branch], checkoutTimeoutMs)
-    if (added.code !== 0) throw refusal(failed, added)
+    if (added.code !== 0) throw refusal(failedMessage(moreOf(added)))
     // Only a worktree that this call has added. Forced, so that nothing of a checkout that
     // has only just been made, and that nobody has used, keeps it from going.
     made.push(() => git(['worktree', 'remove', '--force', '--', folder]))
@@ -309,13 +315,13 @@ export async function createCopy(
       `${JSON.stringify({ folder, repository: root, name })}\n`,
       { flag: 'wx' },
     )
-    if (!(await readCopy(folder))) throw refusal(failed)
+    if (!(await readCopy(folder))) throw refusal(failedMessage())
     return { status: 'created', folder, discard }
   } catch (error) {
     await discard()
-    if (error instanceof Refusal) return { status: 'failed', message: error.message }
+    if (error instanceof Refusal) return { status: 'failed', message: error.text }
     console.error(error)
-    return { status: 'failed', message: `Die Kopie konnte nicht angelegt werden.\n${String(error)}` }
+    return { status: 'failed', message: failedMessage(`\n${String(error)}`) }
   }
 }
 
@@ -332,7 +338,7 @@ export interface CopyLosses {
 
 export type CopyCheck =
   /** Removing it could lose what no question can make plain, so it is not offered. */
-  | { kind: 'blocked'; reason: string }
+  | { kind: 'blocked'; reason: KeepReason }
   | {
       kind: 'removable'
       losses: CopyLosses
@@ -342,7 +348,7 @@ export type CopyCheck =
       mergedInto: string | null
     }
 
-const blocked = (reason: string): CopyCheck => ({ kind: 'blocked', reason })
+const blocked = (reason: KeepReason): CopyCheck => ({ kind: 'blocked', reason })
 
 /** What a Git operation that is under way leaves in the folder of the worktree. */
 const operations = [
@@ -430,32 +436,26 @@ async function mergeTarget(git: Git, branch: string): Promise<string | null> {
 
 /** What stands in the way of removing a copy, or what would go with it. */
 export async function checkCopy(copy: Copy, env: Readonly<Env>): Promise<CopyCheck> {
-  const unknown = 'Ihr Zustand ließ sich nicht prüfen.'
+  const unknown = { kind: 'unknown' } as const
   try {
     const repository = gitIn(copy.repository, env)
     const inside = gitIn(copy.folder, env)
 
     const known = await worktreesOf(repository)
     const own = known?.find((each) => isSamePath(each.folder, copy.folder))
-    if (!known || !own) return blocked('Git führt sie nicht als Kopie dieses Repositorys.')
-    if (own.locked) return blocked('Sie ist gesperrt („git worktree lock“).')
+    if (!known || !own) return blocked({ kind: 'notListed' })
+    if (own.locked) return blocked({ kind: 'locked' })
     const nested = known.find(
       (each) => each !== own && isAtOrBelowPath(each.folder, copy.folder),
     )
-    if (nested) return blocked(`In ihr liegt eine weitere Kopie: ${nested.folder}.`)
+    if (nested) return blocked({ kind: 'nested', folder: nested.folder })
 
     for (const name of operations) {
-      if (await exists(join(copy.adminDir, name))) {
-        return blocked('In ihr läuft noch ein Git-Vorgang (Merge, Rebase oder Ähnliches).')
-      }
+      if (await exists(join(copy.adminDir, name))) return blocked({ kind: 'operation' })
     }
     // Git keeps the repositories of the submodules of a worktree with it, commits included.
-    if (await exists(join(copy.adminDir, 'modules'))) {
-      return blocked('Sie hat Submodule, deren Commits mit ihr verloren gehen könnten.')
-    }
-    if (!(await isHeadKept(inside))) {
-      return blocked('Sie steht auf einem Commit, der in keinem Zweig liegt.')
-    }
+    if (await exists(join(copy.adminDir, 'modules'))) return blocked({ kind: 'submodules' })
+    if (!(await isHeadKept(inside))) return blocked({ kind: 'detached' })
 
     const status = await statusOf(inside)
     const unwatched = await unwatchedIn(inside, copy.folder)
@@ -487,26 +487,30 @@ export async function removeCopy(
   mergedBranch: string | null,
   env: Readonly<Env>,
   trash: (path: string) => Promise<void>,
-): Promise<string | null> {
+): Promise<LocalizedText | null> {
   try {
     await trash(copy.folder)
   } catch (error) {
     console.error(error)
-    return `Die Kopie „${copy.name}“ ließ sich nicht in den Papierkorb legen. Sie bleibt unter ${copy.folder}.`
+    return message('claude.main.removed.trashFailed', { name: copy.name, folder: copy.folder })
   }
   const git = gitIn(copy.repository, env)
   // Only this worktree, never `prune`: others may be away just for now. Not forced.
   const forgotten = await git(['worktree', 'remove', '--', copy.folder])
   if (forgotten.code !== 0) {
-    return (
-      `Die Kopie „${copy.name}“ liegt im Papierkorb, aber Git führt sie noch ` +
-      `(„git worktree list“).\n${forgotten.stderr.trim()}`
-    )
+    return message('claude.main.removed.worktreeKept', {
+      name: copy.name,
+      detail: forgotten.stderr.trim(),
+    })
   }
   if (mergedBranch === null) return null
   // `-d`, never `-D`: Git refuses a branch whose commits it would lose.
   const deleted = await git(['branch', '-d', '--', mergedBranch])
   return deleted.code === 0
     ? null
-    : `Die Kopie „${copy.name}“ liegt im Papierkorb. Der Zweig ${mergedBranch} bleibt.\n${deleted.stderr.trim()}`
+    : message('claude.main.removed.branchKept', {
+        name: copy.name,
+        branch: mergedBranch,
+        detail: deleted.stderr.trim(),
+      })
 }

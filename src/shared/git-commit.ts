@@ -1,5 +1,6 @@
 /** Committing the checked files (IDE-34). Channel names are `git:<concern>-<name>`. */
 import type { GitChangeKind, GitHead } from './git'
+import type { LocalizedText } from './i18n'
 
 export const gitCommitChannels = {
   commit: 'git:commit-create',
@@ -54,7 +55,7 @@ export type CommitResult =
       /** Files that left the repository, but are still on disk (`git rm --cached`), below the top. */
       keptOnDisk: string[]
       /** Set if the commit is made, but the index could not be brought up to date. */
-      indexProblem: string | null
+      indexProblem: LocalizedText | null
     }
   | {
       ok: false
@@ -71,8 +72,8 @@ export type CommitResult =
   /** Paths (UI spelling) that are not what the user saw any more. */
   | { ok: false; reason: 'changed'; paths: string[] }
   | { ok: false; reason: 'locked'; lockFile: string }
-  /** `detail` is what git and its hooks said, as plain text. */
-  | { ok: false; reason: 'failed'; detail: string | null }
+  /** `detail` is what git and its hooks said, as plain text (a text of our own if nothing). */
+  | { ok: false; reason: 'failed'; detail: LocalizedText | null }
 
 export interface GitCommitApi {
   /** Commits the changes of the request, and nothing else. */

@@ -1,5 +1,6 @@
 import { mkdir, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { message } from '../../shared/i18n'
 import type { StartFailure } from '../../shared/start'
 import type { Env } from '../environment/shell-env'
 import { folderNameProblem } from './checks'
@@ -25,7 +26,7 @@ export async function createRepository(
       isNew = true
     }
   } catch (error) {
-    return failure('Der Ordner konnte nicht angelegt werden.', errorText(error))
+    return failure(message('start.main.folderNotCreated'), errorText(error))
   }
 
   const result = await runGit(['init', '--quiet', '--', folder], env, initTimeoutMs)
@@ -36,10 +37,10 @@ export async function createRepository(
     (error: unknown) => console.error(error),
   )
   if (result.failure?.code === 'ENOENT') {
-    return failure('git wurde nicht gefunden.', result.failure.message)
+    return failure(message('start.main.gitMissing'), result.failure.message)
   }
   return failure(
-    'git init ist fehlgeschlagen.',
+    message('start.main.initFailed'),
     result.stderr.trim() || (result.failure?.message ?? null),
   )
 }

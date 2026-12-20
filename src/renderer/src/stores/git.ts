@@ -3,8 +3,9 @@ import { defineStore } from 'pinia'
 import { onScopeDispose, reactive, watch } from 'vue'
 import { isCheckable } from '../../../shared/git'
 import type { DiscardResult, GitChange, GitStatus } from '../../../shared/git'
+import { message } from '../../../shared/i18n'
 import { nameOf } from '../git/change-text'
-import { t } from '../i18n'
+import { show, t } from '../i18n'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
 
@@ -52,7 +53,7 @@ function discardMessage(result: Refused, name: string): string | null {
       return t('git.discard.busy')
     case 'failed': {
       const trashed = result.trashed ? ` ${t('git.discard.trashed')}` : ''
-      const detail = result.detail ? `\n${result.detail}` : ''
+      const detail = result.detail ? `\n${show(result.detail)}` : ''
       return `${t('git.discard.failed', { name })}${trashed}${detail}`
     }
   }
@@ -103,7 +104,7 @@ export const useGitStore = defineStore('git', () => {
       return await window.endurance.git.status(projectId)
     } catch (cause) {
       console.error(cause)
-      return { kind: 'error', detail: t('git.status.unreadable') }
+      return { kind: 'error', detail: message('git.status.unreadable') }
     }
   }
 

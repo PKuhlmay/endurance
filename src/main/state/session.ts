@@ -1,4 +1,5 @@
 import { realpath, stat } from 'node:fs/promises'
+import { message } from '../../shared/i18n'
 import { childPath, relativePath } from '../../shared/paths'
 import type { Project } from '../../shared/projects'
 import {
@@ -267,7 +268,9 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       const open = openProjects()
       const notices = [
         file.notice,
-        skipped.length > 0 ? `Nicht wiederhergestellt: ${skipped.join(', ')}` : null,
+        skipped.length > 0
+          ? message('state.main.notRestored', { folders: skipped.join(', ') })
+          : null,
       ]
       return {
         restoreOnStart,

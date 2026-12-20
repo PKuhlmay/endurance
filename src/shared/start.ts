@@ -1,3 +1,4 @@
+import type { LocalizedText } from './i18n'
 import type { Project } from './projects'
 
 /** Interface of the "start" domain: the start screen. */
@@ -14,16 +15,16 @@ export const startChannels = {
 } as const
 
 export interface CloneProgress {
-  /** What git is doing, in German as far as the step is known. */
-  phase: string
+  /** What git is doing: our own text as far as the step is known, otherwise git's own words. */
+  phase: LocalizedText
   /** Of this step, 0 to 100. */
   percent: number
 }
 
 export interface StartFailure {
   status: 'failed'
-  /** In German, for the UI. */
-  message: string
+  /** For the UI. */
+  message: LocalizedText
   /** What git or the system said, if anything. */
   detail: string | null
 }

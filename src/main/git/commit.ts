@@ -16,6 +16,7 @@ import {
   type CommitResult,
   type GitActivity,
 } from '../../shared/git-commit'
+import { message, type LocalizedText } from '../../shared/i18n'
 import { hasCode } from '../files/errors'
 import type { GitContext, RegisterGitPart } from './context'
 import type { GitOperation } from './operations'
@@ -47,7 +48,11 @@ const isCommitRequest = (value: unknown): value is CommitRequest =>
       isStringOrNull(change.originalPath),
   )
 
-const failed = (detail: string | null): CommitResult => ({ ok: false, reason: 'failed', detail })
+const failed = (detail: LocalizedText | null): CommitResult => ({
+  ok: false,
+  reason: 'failed',
+  detail,
+})
 
 /** What git or a hook said, as text: no colors, no progress lines. Null if it said nothing. */
 export function plainText(...parts: string[]): string | null {
@@ -62,14 +67,14 @@ export function plainText(...parts: string[]): string | null {
 }
 
 /** What a run said, or why it did not run to its end. */
-function saidBy(result: GitRunResult): string | null {
+function saidBy(result: GitRunResult): LocalizedText | null {
   if (result.failure !== null) return errorDetail(result)
   return plainText(result.stdout, result.stderr)
 }
 
 /** The message as git stores it: unchanged, with one line break at the end. */
-export const storedMessage = (message: string): string =>
-  `${message
+export const storedMessage = (commitMessage: string): string =>
+  `${commitMessage
     .replace(/\r\n?/g, '\n')
     .replace(/^(?:[ \t]*\n)+/, '')
     .trimEnd()}\n`
@@ -253,11 +258,15 @@ async function commitLocked(
   // again), with the checked changes put in.
   const temporary = join(work, 'index')
   const own = { env: { GIT_INDEX_FILE: temporary } }
-  const step = async (args: string[], input?: string, env = own): Promise<string | null> => {
+  const step = async (
+    args: string[],
+    input?: string,
+    env = own,
+  ): Promise<LocalizedText | null> => {
     const result = await operation.git(args, { ...env, input })
-    return result.code === 0 ? null : (saidBy(result) ?? 'git ist mit einem Fehler beendet worden.')
+    return result.code === 0 ? null : (saidBy(result) ?? message('git.main.exited'))
   }
-  let problem: string | null
+  let problem: LocalizedText | null
   if (head.commit === null) {
     problem = await step(['read-tree', '--empty'])
   } else {
@@ -336,14 +345,14 @@ async function updateIndex(
   work: string,
   commit: string,
   chosen: string[],
-): Promise<{ committed: string[]; problem: string | null }> {
+): Promise<{ committed: string[]; problem: LocalizedText | null }> {
   const { repository } = operation
   const indexFile = join(repository.gitDir, 'index')
   const next = join(work, 'next')
   const own = { env: { GIT_INDEX_FILE: next } }
-  const sorry = (detail: string | null): { committed: string[]; problem: string } => ({
+  const sorry = (detail: LocalizedText | null): { committed: string[]; problem: LocalizedText } => ({
     committed: [],
-    problem: detail ?? 'git ist mit einem Fehler beendet worden.',
+    problem: detail ?? message('git.main.exited'),
   })
 
   const files = await readGit(repository, [
@@ -396,10 +405,13 @@ async function updateIndex(
   await operation.git(['update-index', '-q', '--refresh'], own)
   try {
     if (!lock.replaceIndexWith(next, indexFile)) {
-      return { committed, problem: 'Der Vorgang wurde abgebrochen, bevor der Index nachgezogen war.' }
+      return { committed, problem: message('git.main.indexCancelled') }
     }
   } catch (error) {
-    return { committed, problem: error instanceof Error ? error.message : 'Der Index konnte nicht ersetzt werden.' }
+    return {
+      committed,
+      problem: error instanceof Error ? error.message : message('git.main.indexNotReplaced'),
+    }
   }
   return { committed, problem: null }
 }

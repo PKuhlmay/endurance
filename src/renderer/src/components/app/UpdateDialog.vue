@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
-import { t } from '../../i18n'
+import { show, t } from '../../i18n'
 import { useUpdateStore } from '../../stores/update'
 
 /**
@@ -64,13 +64,13 @@ function onCancel(): void {
       </div>
 
       <div v-if="offer.blockReason !== null" class="hint" data-testid="update-blocked">
-        <span>{{ offer.blockReason }}</span>
+        <span>{{ show(offer.blockReason) }}</span>
         <button type="button" data-testid="update-open-page" @click="store.openReleasePage()">
           {{ t('app.update.openPage') }}
         </button>
       </div>
       <p v-if="offer.error !== null" class="hint failed" role="alert" data-testid="update-error">
-        {{ offer.error }}
+        {{ show(offer.error) }}
       </p>
 
       <div v-if="working" class="progress" role="status">
@@ -93,7 +93,7 @@ function onCancel(): void {
           type="button"
           class="primary"
           :disabled="working || offer.blockReason !== null"
-          :title="offer.blockReason ?? undefined"
+          :title="offer.blockReason === null ? undefined : show(offer.blockReason)"
           :autofocus="offer.blockReason === null"
           data-testid="update-install"
           @click="store.install()"
@@ -105,7 +105,7 @@ function onCancel(): void {
 
     <template v-else-if="notice">
       <p id="update-notice" class="message" :class="{ failed: notice.failed }" role="status">
-        {{ notice.text }}
+        {{ show(notice.text) }}
       </p>
       <div class="actions">
         <button type="button" class="primary" autofocus data-testid="update-ok" @click="store.dismiss()">

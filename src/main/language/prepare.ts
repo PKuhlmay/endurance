@@ -2,11 +2,12 @@
  * What a server may need done before its process starts, and while it runs, that the process
  * cannot do itself: the Swift server for an Xcode project (`xcode.ts`).
  */
+import type { LocalizedText } from '../../shared/i18n'
 
 /** What `prepare` found out; the manager keeps it for the life of the server. */
 export interface Prepared {
-  /** A sentence for the user (German) while the server runs but cannot do everything; null if all is well. */
-  notice: string | null
+  /** A sentence for the user while the server runs but cannot do everything; null if all is well. */
+  notice: LocalizedText | null
   /** Set if the server has to start again when something on disk changes. */
   watch?: {
     /** The state on disk the server was started with. */
@@ -14,15 +15,15 @@ export interface Prepared {
     /** The state on disk now. */
     read(): Promise<string | null>
     /** The notice that fits a state. */
-    noticeFor(state: string | null): string | null
+    noticeFor(state: string | null): LocalizedText | null
   }
 }
 
-/** A start that cannot work here, with the sentence for the user (German) next to the log text. */
+/** A start that cannot work here, with the sentence for the user next to the log text. */
 export class LanguageSetupError extends Error {
   constructor(
     message: string,
-    readonly notice: string,
+    readonly notice: LocalizedText,
   ) {
     super(message)
     this.name = 'LanguageSetupError'

@@ -20,4 +20,27 @@ export const terminal = {
   'terminal.link.missing': '„{name}“ ist nicht mehr da.',
   'terminal.link.denied': '„{name}“ darf nicht gelesen werden.',
   'terminal.link.failed': '„{name}“ konnte nicht geöffnet werden.',
+
+  // --- Native questions of the main process, before something with a running job goes ---------
+  'terminal.main.question.terminal': 'Terminal schließen?',
+  'terminal.main.question.session': 'Claude-Sitzung schließen?',
+  'terminal.main.question.project': '„{name}“ schließen?',
+  'terminal.main.question.quit': 'Endurance beenden?',
+  'terminal.main.question.reload': 'Fenster neu laden?',
+  'terminal.main.question.update': 'Endurance für das Update neu starten?',
+  'terminal.main.proceed.quit': 'Beenden',
+  'terminal.main.proceed.reload': 'Neu laden',
+  'terminal.main.proceed.restart': 'Neu starten',
+  'terminal.main.jobName': '„{job}“',
+  'terminal.main.jobs': {
+    one: 'Im Terminal läuft noch {names}. Der Prozess wird dabei beendet.',
+    other: 'In {count} Terminals laufen noch Prozesse: {names}. Sie werden dabei beendet.',
+  },
+  'terminal.main.sessionName': '„{title}“',
+  'terminal.main.sessionNameIn': '„{title}“ ({project})',
+  'terminal.main.sessionRuns': '{names} läuft noch. Claude wird dabei beendet.',
+  'terminal.main.sessions': {
+    one: 'Die Claude-Sitzung {names} läuft noch. Sie wird dabei beendet.',
+    other: '{count} Claude-Sitzungen laufen noch: {names}. Sie werden dabei beendet.',
+  },
 } as const

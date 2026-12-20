@@ -1,8 +1,8 @@
 /** Switching and creating branches (IDE-36): the only caller of the bridge for them. */
 import { defineStore } from 'pinia'
 import type { BranchChangeResult, BranchListing } from '../../../shared/git-branches'
+import { message, type LocalizedText } from '../../../shared/i18n'
 import type { BranchChoice } from '../git/branch-list'
-import { t } from '../i18n'
 import { useEditorStore } from './editor'
 import { useGitStore } from './git'
 
@@ -14,7 +14,7 @@ export interface SwitchWarning {
   uncommitted: number
 }
 
-const failed = (detail: string): BranchChangeResult => ({
+const failed = (detail: LocalizedText): BranchChangeResult => ({
   ok: false,
   reason: 'git',
   detail,
@@ -30,7 +30,7 @@ export const useGitBranchesStore = defineStore('git-branches', () => {
       return await window.endurance.git.listBranches(projectId)
     } catch (cause) {
       console.error(cause)
-      return { ok: false, detail: t('git.branches.unreadable') }
+      return { ok: false, detail: message('git.branches.unreadable') }
     }
   }
 
@@ -54,7 +54,7 @@ export const useGitBranchesStore = defineStore('git-branches', () => {
       result = await call()
     } catch (cause) {
       console.error(cause)
-      result = failed(t('git.branches.requestFailed'))
+      result = failed(message('git.branches.requestFailed'))
     }
     await git.refresh(projectId)
     return result

@@ -2,7 +2,7 @@
 import { computed, ref, watchEffect } from 'vue'
 import { isCheckable } from '../../../../shared/git'
 import { useChangeFolders } from '../../git/use-change-folders'
-import { t } from '../../i18n'
+import { show, t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { useProjectsStore } from '../../stores/projects'
 import FoldButtons from '../files/FoldButtons.vue'
@@ -88,7 +88,7 @@ function retry(): void {
     </p>
     <template v-else-if="status.kind === 'error'">
       <div class="failure" role="alert">
-        <p>{{ t('git.status.error') }}<br />{{ status.detail }}</p>
+        <p>{{ t('git.status.error') }}<br />{{ show(status.detail) }}</p>
       </div>
       <button type="button" class="retry" @click="retry">{{ t('git.retry') }}</button>
     </template>

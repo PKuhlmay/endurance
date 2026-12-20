@@ -1,6 +1,7 @@
 /** What push and pull tell the user, in German. git's own words go below, as it said them. */
 import type { GitActivity } from '../../../shared/git-commit'
 import type { SyncResult } from '../../../shared/git-sync'
+import type { LocalizedText } from '../../../shared/i18n'
 import { t } from '../i18n'
 import { secretStoreWord } from '../platform'
 
@@ -10,7 +11,7 @@ export interface SyncMessage {
   /** What happened and what to do. */
   text: string
   /** What git said, as it said it. */
-  detail: string | null
+  detail: LocalizedText | null
 }
 
 const actionName = (action: SyncAction): string =>

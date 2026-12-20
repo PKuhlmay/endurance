@@ -11,6 +11,7 @@ import {
   type LogPage,
   type LogResult,
 } from '../../src/shared/git-log'
+import { resolve as writeOut } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
 
@@ -26,16 +27,19 @@ describe('the history of the current branch', () => {
     sandbox.dispose()
   })
 
-  const readLog = (
+  /** The results as the German UI shows them: the text of a failure written out in words. */
+  const readLog = async (
     project: Project,
     options: { head?: string | null; skip?: number; count?: number } = {},
-  ): Promise<LogResult> =>
-    app.invoke(gitLogChannels.read, {
+  ): Promise<LogResult> => {
+    const result = (await app.invoke(gitLogChannels.read, {
       projectId: project.id,
       head: options.head ?? null,
       skip: options.skip ?? 0,
       count: options.count ?? logPageSize,
-    }) as Promise<LogResult>
+    })) as LogResult
+    return result.kind === 'failed' ? { ...result, detail: writeOut('de', result.detail) } : result
+  }
 
   const page = async (project: Project, options = {}): Promise<LogPage> => {
     const result = await readLog(project, options)
@@ -43,8 +47,13 @@ describe('the history of the current branch', () => {
     return result
   }
 
-  const readCommit = (project: Project, commit: string): Promise<CommitResult> =>
-    app.invoke(gitLogChannels.commit, { projectId: project.id, commit }) as Promise<CommitResult>
+  const readCommit = async (project: Project, commit: string): Promise<CommitResult> => {
+    const result = (await app.invoke(gitLogChannels.commit, {
+      projectId: project.id,
+      commit,
+    })) as CommitResult
+    return result.kind === 'failed' ? { ...result, detail: writeOut('de', result.detail) } : result
+  }
 
   const detail = async (project: Project, commit: string) => {
     const result = await readCommit(project, commit)

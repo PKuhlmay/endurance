@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { t } from '../../i18n'
+import { show, t } from '../../i18n'
 import type { CommitFailure } from '../../stores/git-commit'
 
 /** What the last commit did: why it failed, with git's and the hook's own words, or what it made. */
@@ -12,7 +12,7 @@ defineEmits<{ dismiss: [] }>()
     <div class="text">
       <p>{{ failure.text }}</p>
       <pre v-if="failure.detail" class="detail" tabindex="0" data-testid="commit-detail">{{
-        failure.detail
+        show(failure.detail)
       }}</pre>
     </div>
     <button type="button" :aria-label="t('git.dismiss')" @click="$emit('dismiss')">×</button>

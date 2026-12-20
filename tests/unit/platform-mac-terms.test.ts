@@ -7,7 +7,12 @@ import { findSourcekitLsp, findSwiftProject, prepareSwift } from '../../src/main
 import { findOnPath } from '../../src/main/platform'
 import { fileManagerName, secretStoreName, secretStoreWord, systemName } from '../../src/renderer/src/platform'
 import { memoryFootnote } from '../../src/renderer/src/usage/format'
+import { resolve, type LocalizedText } from '../../src/shared/i18n'
 import { onWindows } from './mac-only'
+
+/** The sentence a text reads in German. */
+const words = (text: LocalizedText | null): string | null =>
+  text === null ? null : resolve('de', text)
 
 describe('the words for the places of the system', () => {
   it('names the program that shows folders', () => {
@@ -36,7 +41,7 @@ describe('the words for the places of the system', () => {
 
 describe('whether the Jira token may be kept', () => {
   it('refuses the unencrypted store of Linux and says why', () => {
-    const problem = tokenStoreProblem('linux', true, 'basic_text')
+    const problem = words(tokenStoreProblem('linux', true, 'basic_text'))
     expect(problem).toContain('unverschlüsselt')
     expect(problem).toContain('nicht gespeichert')
   })
@@ -44,8 +49,10 @@ describe('whether the Jira token may be kept', () => {
   it('accepts an encrypted store, and refuses one that is not there', () => {
     expect(tokenStoreProblem('linux', true, 'gnome_libsecret')).toBeNull()
     expect(tokenStoreProblem('darwin', true, null)).toBeNull()
-    expect(tokenStoreProblem('darwin', false, null)).toContain('Schlüsselbund')
-    expect(tokenStoreProblem('linux', false, 'kwallet6')).toContain('Schlüsselspeicher des Systems')
+    expect(words(tokenStoreProblem('darwin', false, null))).toContain('Schlüsselbund')
+    expect(words(tokenStoreProblem('linux', false, 'kwallet6'))).toContain(
+      'Schlüsselspeicher des Systems',
+    )
   })
 })
 

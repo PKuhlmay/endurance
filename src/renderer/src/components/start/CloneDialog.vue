@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { message } from '../../../../shared/i18n'
 import { childPath } from '../../../../shared/paths'
 import type { StartFailure } from '../../../../shared/start'
-import { t } from '../../i18n'
+import { show, t } from '../../i18n'
 import { useStartStore } from '../../stores/start'
 import FailureMessage from './FailureMessage.vue'
 import { folderNameFor } from './folder-name'
@@ -47,7 +48,7 @@ const status = computed(() => {
   if (!start.cloning) return ''
   const step = start.progress
   return step
-    ? t('start.clone.status', { phase: step.phase, percent: step.percent })
+    ? t('start.clone.status', { phase: show(step.phase), percent: step.percent })
     : t('start.clone.connecting')
 })
 
@@ -58,7 +59,7 @@ async function chooseDestination(): Promise<void> {
     console.error(cause)
     failure.value = {
       status: 'failed',
-      message: t('common.folderDialogFailed'),
+      message: message('common.folderDialogFailed'),
       detail: null,
     }
   }
