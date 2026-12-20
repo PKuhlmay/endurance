@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, useTemplateRef } from 'vue'
+import { onBeforeUnmount, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import { jiraKinds, type JiraFilter, type JiraKind } from '../../../../shared/jira'
 import { t } from '../../i18n'
+import { isOutside } from '../../modal'
 
 /**
  * A small dialog to make a filter, change its criteria, or only rename it. A criterion left
@@ -32,6 +33,26 @@ const excludeEpics = ref(props.filter?.excludeEpics ?? false)
 const problem = ref<string | null>(null)
 
 onMounted(() => dialog.value?.showModal())
+// The parent removes the dialog. Closing it first lets the browser put the focus back; the
+// opener gets it by hand once the dialog is gone, for the case that the focus had left the dialog.
+const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+onBeforeUnmount(() => dialog.value?.close())
+onUnmounted(() => {
+  if (opener?.isConnected) opener.focus()
+})
+
+/**
+ * A press on the backdrop has the dialog as its target, and so has one on its padding. Only a
+ * press outside of the dialog's rectangle is a click outside.
+ */
+function onMouseDown(event: MouseEvent): void {
+  const element = dialog.value
+  if (!element || event.target !== element) return
+  if (!isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) return
+  // The press would move the focus to the window behind, after the focus went back to the opener.
+  event.preventDefault()
+  emit('cancel')
+}
 
 function save(): void {
   const trimmed = name.value.trim()
@@ -67,7 +88,7 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
     data-testid="jira-filter-dialog"
     aria-labelledby="jira-filter-title"
     @cancel.prevent="emit('cancel')"
-    @mousedown.self="emit('cancel')"
+    @mousedown="onMouseDown"
   >
     <form @submit.prevent="save">
       <h3 id="jira-filter-title">{{ title(mode) }}</h3>
@@ -169,6 +190,8 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
   width: min(420px, calc(100vw - 32px));
   max-height: calc(100vh - 64px);
   padding: 16px;
+  /* The one place that scrolls, with many statuses and epics. */
+  overflow: auto;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: 10px;
@@ -224,10 +247,9 @@ fieldset {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 140px;
+  min-width: 0;
   margin: 0;
   padding: 6px 10px 8px;
-  overflow: auto;
   border: 1px solid var(--color-line);
   border-radius: 6px;
 }

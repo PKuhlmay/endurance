@@ -533,6 +533,48 @@ test('edits the filter in use with the pencil next to it', async ({ endurance })
   expect(errors).toEqual([])
 })
 
+test('closes the filter dialog by a click outside of it only, and gives the focus back (IDE-159)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  await openTree(endurance)
+  const dialog = jiraWindow(page).getByTestId('jira-filter-dialog')
+  const pencil = jiraWindow(page).getByTestId('jira-filter-edit')
+
+  // Opened with the keyboard: a click does not focus a button on every system.
+  await pencil.focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('Name').fill('Meine Eingabe')
+  const box = await dialog.boundingBox()
+  if (!box) throw new Error('The filter dialog is not on the page.')
+
+  // The padding between the border and the form is part of the dialog: a click there keeps it.
+  await page.mouse.click(box.x + 6, box.y + 6)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel('Name')).toHaveValue('Meine Eingabe')
+
+  // The criteria do not scroll inside the dialog, which scrolls itself.
+  const scrolling = await dialog
+    .locator('fieldset')
+    .evaluateAll((all) => all.map((each) => getComputedStyle(each).overflowY))
+  expect(scrolling).toEqual(['visible', 'visible', 'visible'])
+
+  // A click on the dimmed area outside of the dialog cancels it, and the focus goes back.
+  await page.mouse.click(box.x - 8, box.y + box.height / 2)
+  await expect(dialog).toHaveCount(0)
+  await expect(pencil).toBeFocused()
+
+  // Escape cancels too, and gives the focus back as well.
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(pencil).toBeFocused()
+  await expect(jiraWindow(page)).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('refreshes the list without losing the view', async ({ endurance }) => {
   const { page, errors } = endurance
   await openTree(endurance)
