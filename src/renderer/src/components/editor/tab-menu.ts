@@ -42,8 +42,9 @@ export function tabsToClose<T extends { id: string }>(
 
 /**
  * Closes the tabs one after the other, so that there is only one question about unsaved text at
- * a time. A tab that stays (the user cancelled) does not stop the rest.
+ * a time. A tab that stays (the user cancelled) stops the rest: "Abbrechen" ends the series
+ * (IDE-192). Several files are asked about once beforehand (`confirmClosing` of the editor).
  */
 export async function closeInOrder(tabs: readonly ClosableTab[]): Promise<void> {
-  for (const tab of tabs) await tab.close()
+  for (const tab of tabs) if (!(await tab.close())) return
 }

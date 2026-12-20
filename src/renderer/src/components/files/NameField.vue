@@ -28,14 +28,20 @@ let leaving: ReturnType<typeof setTimeout> | undefined
 onBeforeUnmount(() => clearTimeout(leaving))
 
 /**
- * Going elsewhere gives up. Decided a moment later: switching to another app leaves the field
- * focused in the page, and the tree gives the focus back if it only moved the row.
+ * Going elsewhere takes over what was typed, as Enter would (IDE-192); a name that is empty or
+ * the one it started with gives up, and Escape always does. A name that does not fit keeps the
+ * field open with its message, as Enter does. Decided a moment later: switching to another app
+ * leaves the field focused in the page, and the tree gives the focus back if it only moved the
+ * row.
  */
 function onBlur(): void {
-  // Only the newest blur counts; an earlier one must not cancel during a later grace period.
+  // Only the newest blur counts; an earlier one must not act during a later grace period.
   clearTimeout(leaving)
   leaving = setTimeout(() => {
-    if (document.activeElement !== input.value) emit('cancel')
+    if (document.activeElement === input.value) return
+    const typed = value.value.trim()
+    if (typed === '' || typed === props.initial) emit('cancel')
+    else emit('submit', value.value)
   })
 }
 

@@ -1,8 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { message } from '../../../../shared/i18n'
 import { childPath } from '../../../../shared/paths'
 import type { StartFailure } from '../../../../shared/start'
+import { announce } from '../../a11y/announcer'
 import { show, t } from '../../i18n'
 import { useStartStore } from '../../stores/start'
 import FailureMessage from './FailureMessage.vue'
@@ -82,6 +92,26 @@ function cancel(): void {
   else dialog.value?.close()
 }
 
+/** The question that Escape asks while a clone runs (IDE-192). */
+const askingAbort = ref(false)
+const keepButton = useTemplateRef<HTMLButtonElement>('keepButton')
+
+watch(
+  () => start.cloning,
+  (running) => {
+    if (!running) askingAbort.value = false
+  },
+)
+
+// Escape would close the dialog and end the clone with it, without a word: ask first.
+function onCancelKey(event: Event): void {
+  if (!start.cloning) return
+  event.preventDefault()
+  askingAbort.value = true
+  announce(t('start.clone.abortQuestion'), 'assertive')
+  void nextTick(() => keepButton.value?.focus())
+}
+
 /** However the dialog goes away, no clone goes on without it. */
 function abandon(): void {
   if (start.cloning) void start.cancelClone()
@@ -97,7 +127,13 @@ function onClose(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="clone" aria-labelledby="clone-title" @close="onClose">
+  <dialog
+    ref="dialog"
+    class="clone"
+    aria-labelledby="clone-title"
+    @cancel="onCancelKey"
+    @close="onClose"
+  >
     <form @submit.prevent="submit">
       <h2 id="clone-title">{{ t('start.clone.title') }}</h2>
 
@@ -157,6 +193,20 @@ function onClose(): void {
         <progress v-else :aria-label="t('start.clone.progress')" />
       </template>
       <FailureMessage v-if="failure" class="clone-failure" :failure="failure" />
+      <div v-if="askingAbort" class="abort-question" data-testid="clone-abort-question">
+        <p>{{ t('start.clone.abortQuestion') }}</p>
+        <button
+          ref="keepButton"
+          type="button"
+          class="start-button"
+          @click="askingAbort = false"
+        >
+          {{ t('start.clone.keepCloning') }}
+        </button>
+        <button type="button" class="start-button" @click="cancel">
+          {{ t('start.clone.abortYes') }}
+        </button>
+      </div>
 
       <div class="buttons">
         <button type="button" class="start-button" @click="cancel">
@@ -232,6 +282,19 @@ label,
 
 .clone-failure {
   margin-top: var(--space-3);
+}
+
+.abort-question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.abort-question p {
+  flex: 1 0 100%;
+  margin: 0;
 }
 
 .status {

@@ -422,12 +422,26 @@ test('creates files and folders, and never replaces one', async ({ endurance }) 
   await expect(nameField(page)).toHaveCount(0)
   await expect(row(page, 'helpers')).toBeFocused()
 
-  // Leaving the field gives up as well.
+  // Leaving the field takes over the name (IDE-192); an empty one gives up.
   await page.getByRole('button', { name: 'Neue Datei' }).click()
   await nameField(page).fill('left.ts')
   await page.getByTestId('area-editor').click()
   await expect(nameField(page)).toHaveCount(0)
-  expect(readdirSync(join(root, 'src/helpers'))).toEqual([])
+  await expect(row(page, 'left.ts')).toBeVisible()
+  expect(readdirSync(join(root, 'src/helpers'))).toEqual(['left.ts'])
+  await page.getByRole('button', { name: 'Neue Datei' }).click()
+  await nameField(page).fill('')
+  await page.getByTestId('area-editor').click()
+  await expect(nameField(page)).toHaveCount(0)
+  expect(readdirSync(join(root, 'src/helpers'))).toEqual(['left.ts'])
+  // A name that does not fit keeps the field open, with its message.
+  await page.getByRole('button', { name: 'Neue Datei' }).click()
+  await nameField(page).fill('../escape.ts')
+  await page.getByTestId('area-editor').click()
+  await expect(nameField(page)).toHaveCount(1)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await nameField(page).press('Escape')
+  await expect(nameField(page)).toHaveCount(0)
   expect(readdirSync(join(root, 'src')).sort()).toEqual([
     'aaa.ts',
     'helpers',

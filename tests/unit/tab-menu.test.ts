@@ -70,9 +70,9 @@ describe('closeInOrder', () => {
     expect(most).toBe(1)
   })
 
-  it('goes on with the rest when the user cancels one', async () => {
+  it('stops when the user cancels one: the series ends there (IDE-192)', async () => {
     const log: string[] = []
     await closeInOrder([tab('a', true, log), tab('b', false, log), tab('c', true, log)])
-    expect(log).toEqual(['a', 'b', 'c'])
+    expect(log).toEqual(['a', 'b'])
   })
 })

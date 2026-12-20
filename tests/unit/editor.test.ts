@@ -1723,6 +1723,60 @@ describe('editor store with files', () => {
     expect(store().stateOf(id())?.activePath).toBe(box.path('b'))
   })
 
+  // IDE-192: closing several tabs together asks once, and "Abbrechen" keeps all of them.
+  it('asks once for several unsaved files before tabs close together', async () => {
+    box.put('a', 'a')
+    box.put('b', 'b')
+    box.put('c', 'c')
+    type(await open('a'), '1', 0)
+    type(await open('b'), '2', 0)
+    await open('c')
+    const paths = [box.path('a'), box.path('b'), box.path('c')]
+
+    const cancelled = store().confirmClosing(id(), paths)
+    await vi.waitFor(() =>
+      expect(store().prompt).toMatchObject({
+        title: 'Änderungen an 2 Dateien speichern?',
+        files: ['a', 'b'],
+      }),
+    )
+    store().answer('cancel')
+    expect(await cancelled).toBe(false)
+    expect(store().stateOf(id())?.openPaths).toHaveLength(3)
+
+    const discarded = store().confirmClosing(id(), paths)
+    await answerWith('discard')
+    expect(await discarded).toBe(true)
+    // The tabs go without a question of their own.
+    for (const path of paths) expect(await store().closeFile(id(), path)).toBe(true)
+    expect(store().prompt).toBeNull()
+    expect(store().stateOf(id())?.openPaths).toEqual([])
+    expect(box.read('a').toString()).toBe('a')
+  })
+
+  it('saves them first on "Speichern", and keeps what could not be saved', async () => {
+    box.put('a', 'a')
+    box.put('b', 'b')
+    type(await open('a'), '1', 0)
+    type(await open('b'), '2', 0)
+    box.put('b', 'theirs')
+
+    const closing = store().confirmClosing(id(), [box.path('a'), box.path('b')])
+    await answerWith('save')
+
+    expect(await closing).toBe(false)
+    expect(box.read('a').toString()).toBe('1a')
+    expect(store().stateOf(id())?.activePath).toBe(box.path('b'))
+  })
+
+  it('does not ask when no file among them is unsaved', async () => {
+    box.put('a', 'a')
+    await open('a')
+
+    expect(await store().confirmClosing(id(), [box.path('a')])).toBe(true)
+    expect(store().prompt).toBeNull()
+  })
+
   it('tells the main process which files are unsaved, whenever that changes', async () => {
     box.put('a', 'a')
     const buffer = await open('a')

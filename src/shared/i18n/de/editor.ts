@@ -72,6 +72,7 @@ export const editor = {
   // The question before a tab with unsaved text closes
   'editor.prompt.saveTitle': 'Änderungen an „{name}“ speichern?',
   'editor.prompt.saveMessage': 'Ohne Speichern gehen die Änderungen verloren.',
+  'editor.prompt.manyTitle': 'Änderungen an {count} Dateien speichern?',
   'editor.prompt.closeAnywayTitle': '„{name}“ trotzdem schließen?',
   'editor.prompt.closeAnywayMessage':
     'Die Datei wurde außerhalb geändert, gelöscht oder umbenannt. Zum Speichern erst im Editor entscheiden. Beim Verwerfen geht der Text des Editors verloren.',

@@ -803,7 +803,13 @@ seconds not to ask again. Reloading goes through `beforeunload`; Electron then r
 `will-prevent-unload`, and `main/editor/unload.ts` asks "Abbrechen" or "Verwerfen". Unlike a
 browser, Electron asks also if nobody has interacted with the page yet, which matters for
 restored tabs (`tests/e2e/state.spec.ts`). A project tab with unsaved text shows a dot, also in
-the background.
+the background. "Andere schließen" and "Alle schließen" ask once for all unsaved files
+(`confirmClosing`), and "Abbrechen" keeps every tab. A rename of a symbol that reaches files that
+are not open names them, with their places, in a question first (`code.rename.askTitle`, the
+`proceed` variant of the prompt); "Abbrechen" writes nothing. The name field of the tree
+takes over what was typed when it loses the focus (an empty or unchanged name gives up, Escape
+gives up, a name that does not fit stays open); the clone dialog asks before Escape ends a
+running clone.
 
 **Menu.** `main/editor/menu.ts` is the application menu: ⌘W is "Tab schließen" and sends
 `editor:close-tab`, ⇧⌘W closes the window. "Neu laden" goes through the app (see "Terminal").

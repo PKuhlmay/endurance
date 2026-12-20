@@ -269,6 +269,31 @@ test('lists the usages of a function in the sidebar', async ({ endurance }) => {
   expect(errors).toEqual([])
 })
 
+test('writes nothing into a file that is not open when the question is cancelled (IDE-192)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = await projectWith(endurance)
+  await openMain(page, root)
+  await goTo(page, root, 'app/main.py', 6, 10)
+
+  await page.keyboard.press('Shift+F6')
+  const input = page.getByRole('textbox', { name: 'Neuer Name' })
+  await expect(input).toHaveValue('make_greeting')
+  await page.keyboard.type('compose_greeting')
+  await page.keyboard.press('Enter')
+  const question = page.getByRole('dialog')
+  await expect(question).toContainText('umbenennen?', { timeout: 60_000 })
+
+  await question.getByRole('button', { name: 'Abbrechen' }).click()
+
+  await expect(question).toHaveCount(0)
+  expect(disk(root, 'app/greeter.py')).toBe(greeterPy)
+  expect(await textInEditor(page, root, 'app/main.py')).toBe(mainPy)
+  await expect(notice(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test('renames a function in the files that use it', async ({ endurance }) => {
   const { page, errors } = endurance
   const root = await projectWith(endurance)
@@ -281,6 +306,14 @@ test('renames a function in the files that use it', async ({ endurance }) => {
   await page.keyboard.type('compose_greeting')
   await page.keyboard.press('Enter')
   await expect(input).toHaveCount(0)
+
+  // The file that is not open is named in a question first (IDE-192).
+  const question = page.getByRole('dialog')
+  await expect(question).toContainText('„make_greeting“ in „compose_greeting“ umbenennen?', {
+    timeout: 60_000,
+  })
+  await expect(question.getByRole('listitem')).toHaveText([/greeter\.py \(\d+ Stellen?\)/])
+  await question.getByRole('button', { name: 'Umbenennen', exact: true }).click()
 
   await expect(notice(page)).toContainText('wurde in 2 Dateien zu „compose_greeting“ umbenannt', {
     timeout: 30_000,

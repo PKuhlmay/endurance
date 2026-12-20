@@ -125,6 +125,11 @@ export interface UnsavedPrompt {
   files: string[]
   /** False if there is something to decide first, so that saving all is not possible. */
   canSave: boolean
+  /**
+   * A question that is not about unsaved text (the rename of a symbol, IDE-192): the dialog has
+   * "Abbrechen" and this button, which answers `'save'`, and no "Verwerfen".
+   */
+  proceed?: string
 }
 
 export type PromptChoice = 'save' | 'discard' | 'cancel'
@@ -1012,17 +1017,57 @@ export const useEditorStore = defineStore('editor', () => {
     resolve?.(choice)
   }
 
+  /** Buffers whose text the user has agreed to lose, in a question about several files. */
+  const agreedToLose = new WeakSet<FileBuffer>()
+
+  /**
+   * The one question before several tabs close together (IDE-192): all the files among `paths`
+   * that hold unsaved text are in it. "Abbrechen" keeps every tab, "Verwerfen" lets the tabs go
+   * without asking again, "Speichern" saves them first. Resolves to whether the tabs may close
+   * now; false also if a file could not be saved, which is then shown.
+   */
+  async function confirmClosing(projectId: string, paths: readonly string[]): Promise<boolean> {
+    const buffers = paths.flatMap((path) => bufferOf(projectId, path) ?? [])
+    await Promise.all(buffers.filter(isUnsaved).map(settled))
+    const unsaved = buffers.filter((buffer) => isLive(buffer) && isUnsaved(buffer))
+    if (unsaved.length === 0) return true
+    // So that the user sees what the question is about.
+    const [first] = unsaved
+    if (first) openFile(projectId, first.path)
+    const canSave = unsaved.every((buffer) => buffer.disk === null)
+    const single = unsaved.length === 1 && first
+    const choice = await ask({
+      title: single
+        ? t(canSave ? 'editor.prompt.saveTitle' : 'editor.prompt.closeAnywayTitle', {
+            name: nameOf(first.path),
+          })
+        : t('editor.prompt.manyTitle', { count: unsaved.length }),
+      message: t(canSave ? 'editor.prompt.saveMessage' : 'editor.prompt.closeAnywayMessage'),
+      files: unsaved.map((buffer) => nameOf(buffer.path)),
+      canSave,
+    })
+    if (choice === 'cancel') return false
+    if (choice === 'discard') {
+      for (const buffer of unsaved) agreedToLose.add(buffer)
+      return true
+    }
+    for (const buffer of unsaved) await save(projectId, buffer.path)
+    const left = unsaved.find((buffer) => isLive(buffer) && isUnsaved(buffer))
+    if (left) openFile(projectId, left.path)
+    return left === undefined
+  }
+
   /** Closes a file tab, after asking if that would lose text. Resolves to whether it did. */
   async function closeFile(projectId: string, path: string): Promise<boolean> {
     const buffer = bufferOf(projectId, path)
     /** A rename in the tree can move the tab while this waits. */
     const current = (): string => buffer?.path ?? path
-    if (buffer && isUnsaved(buffer)) {
+    if (buffer && isUnsaved(buffer) && !agreedToLose.has(buffer)) {
       // A save that is running may settle it.
       await settled(buffer)
       if (!isLive(buffer)) return true
     }
-    if (buffer && isUnsaved(buffer)) {
+    if (buffer && isUnsaved(buffer) && !agreedToLose.has(buffer)) {
       // So that the user sees what the question is about.
       openFile(projectId, current())
       const name = nameOf(current())
@@ -1136,10 +1181,12 @@ export const useEditorStore = defineStore('editor', () => {
     keepMine,
     takeDisk,
     closeFile,
+    confirmClosing,
     closeActiveFile,
     hasUnsaved,
     unsavedPathsOf,
     prompt,
+    ask,
     answer,
     connect,
     unsavedFiles,

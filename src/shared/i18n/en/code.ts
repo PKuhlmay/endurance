@@ -57,6 +57,14 @@ export const code: Translated<typeof german> = {
   'code.rename.textChanged': 'The text changed in the meantime. Nothing was renamed.',
   'code.rename.failed': 'Can’t rename: {reason}',
 
+  // Rename: the question before files that are not open are written (IDE-192)
+  'code.rename.askTitle': 'Rename “{name}” to “{newName}”?',
+  'code.rename.askMessage':
+    'This changes {places} in {files}. {closed} of them are not open and are written at once, without you seeing them first:',
+  'code.rename.places': { one: '{count} place', other: '{count} places' },
+  'code.rename.askItem': '{file} ({places})',
+  'code.rename.askProceed': 'Rename',
+
   // Rename: done
   'code.rename.files': { one: '{count} file', other: '{count} files' },
   'code.rename.done': '“{name}” was renamed to “{newName}” in {files}.',

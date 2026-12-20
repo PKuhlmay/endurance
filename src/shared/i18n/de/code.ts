@@ -57,6 +57,14 @@ export const code = {
   'code.rename.textChanged': 'Der Text hat sich währenddessen geändert. Es wurde nichts umbenannt.',
   'code.rename.failed': 'Umbenennen nicht möglich: {reason}',
 
+  // Rename: the question before files that are not open are written (IDE-192)
+  'code.rename.askTitle': '„{name}“ in „{newName}“ umbenennen?',
+  'code.rename.askMessage':
+    'Das ändert {places} in {files}. {closed} davon sind nicht geöffnet und werden sofort geschrieben, ohne dass du sie vorher siehst:',
+  'code.rename.places': { one: '{count} Stelle', other: '{count} Stellen' },
+  'code.rename.askItem': '{file} ({places})',
+  'code.rename.askProceed': 'Umbenennen',
+
   // Rename: done
   'code.rename.files': { one: '{count} Datei', other: '{count} Dateien' },
   'code.rename.done': '„{name}“ wurde in {files} zu „{newName}“ umbenannt.',

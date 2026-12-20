@@ -443,6 +443,34 @@ export const useCodeStore = defineStore('code', () => {
         notify(projectId, 'error', plan.message)
         return
       }
+      // Files that are not open are written at once: the user sees which, and how many places.
+      const unopened = plan.files.filter((file) => !editor.bufferOf(projectId, file.path))
+      if (unopened.length > 0) {
+        const placesIn = (edits: readonly TextEdit[]): string =>
+          t('code.rename.places', { count: edits.length })
+        const choice = await editor.ask({
+          title: t('code.rename.askTitle', { name: target.name, newName }),
+          message: t('code.rename.askMessage', {
+            places: placesIn(plan.files.flatMap((file) => file.edits)),
+            files: t('code.rename.files', { count: plan.files.length }),
+            closed: unopened.length,
+          }),
+          files: unopened.map((file) =>
+            t('code.rename.askItem', {
+              file: relativePath(project.root, file.path) ?? baseName(file.path),
+              places: placesIn(file.edits),
+            }),
+          ),
+          canSave: true,
+          proceed: t('code.rename.askProceed'),
+        })
+        if (choice !== 'save') return
+        // The question took time: the text must still be what the server renamed in.
+        if (LSPPlugin.get(view)?.uri !== plugin.uri || !view.state.doc.eq(before)) {
+          notify(projectId, 'error', t('code.rename.textChanged'))
+          return
+        }
+      }
       const applied = await applyEdits(projectId, plan.files)
       if (!applied.ok) {
         notify(projectId, 'error', applied.message)

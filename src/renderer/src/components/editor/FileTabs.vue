@@ -190,7 +190,14 @@ async function chooseFromMenu(action: TabMenuAction | PathMenuAction): Promise<v
     await focusSelected()
     return
   }
-  await closeInOrder(tabsToClose(tabs.value, target, action))
+  const closing = tabsToClose(tabs.value, target, action)
+  // One question for all the unsaved files, and "Abbrechen" keeps every tab (IDE-192).
+  const paths = closing.filter((tab) => tab.detail === null).map((tab) => tab.path)
+  if (closing.length > 1 && !(await editor.confirmClosing(props.project.id, paths))) {
+    await focusSelected()
+    return
+  }
+  await closeInOrder(closing)
   await focusSelected()
 }
 

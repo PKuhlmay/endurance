@@ -589,7 +589,8 @@ test('shows that a clone is running, and cancels it', async ({ endurance }) => {
   }
 })
 
-test('cancels the clone when Escape closes the dialog', async ({ endurance }) => {
+// IDE-192: Escape does not end a running clone without a question.
+test('asks before Escape ends a running clone', async ({ endurance }) => {
   const { page, createFolder } = endurance
   const parent = createFolder('clones')
   const server = await silentServer()
@@ -600,9 +601,22 @@ test('cancels the clone when Escape closes the dialog', async ({ endurance }) =>
 
     await page.keyboard.press('Escape')
 
-    await expect(cloneDialog(page)).toHaveCount(0)
+    const question = cloneDialog(page).getByTestId('clone-abort-question')
+    await expect(question).toContainText('Wirklich abbrechen?')
+    await expect(cloneDialog(page).getByRole('button', { name: 'Weiter klonen' })).toBeFocused()
+    expect(server.connections(), 'the clone goes on').toBeGreaterThan(0)
+
+    await cloneDialog(page).getByRole('button', { name: 'Weiter klonen' }).click()
+    await expect(question).toHaveCount(0)
+    expect(server.connections(), 'still going on').toBeGreaterThan(0)
+
+    await page.keyboard.press('Escape')
+    await cloneDialog(page).getByRole('button', { name: 'Ja, abbrechen' }).click()
+
+    await expect(cloneDialog(page)).toBeVisible()
     await expect.poll(server.connections).toBe(0)
     await expect.poll(() => readdirSync(parent)).toEqual([])
+    await expect(question).toHaveCount(0)
   } finally {
     await server.close()
   }

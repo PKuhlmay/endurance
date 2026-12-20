@@ -75,6 +75,7 @@ export const editor: Translated<typeof german> = {
   // The question before a tab with unsaved text closes
   'editor.prompt.saveTitle': 'Save changes to “{name}”?',
   'editor.prompt.saveMessage': 'Without saving, the changes are lost.',
+  'editor.prompt.manyTitle': 'Save changes to {count} files?',
   'editor.prompt.closeAnywayTitle': 'Close “{name}” anyway?',
   'editor.prompt.closeAnywayMessage':
     'The file was changed, deleted or renamed outside. To save, decide in the editor first. Discarding loses the text in the editor.',

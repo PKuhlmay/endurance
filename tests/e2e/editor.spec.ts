@@ -792,7 +792,7 @@ test('asks about unsaved files when the context menu closes several tabs', async
   await expect(unsavedDialog(page)).toContainText('Änderungen an „a.ts“ speichern?')
   await unsavedDialog(page).getByRole('button', { name: 'Abbrechen' }).click()
   await expect(unsavedDialog(page)).toBeHidden()
-  await expect(openTabs(page), 'the unsaved file stays, the others are gone').toHaveCount(1)
+  await expect(openTabs(page), 'Abbrechen ends the series: every tab stays (IDE-192)').toHaveCount(3)
   await expect(unsavedTab(page, 'a.ts')).toBeVisible()
 
   await open(page, root, 'b.ts')
@@ -802,12 +802,18 @@ test('asks about unsaved files when the context menu closes several tabs', async
   await expect(openTabs(page)).toHaveText(['b.ts'])
   expect(readFileSync(path, 'utf8')).toBe('base\n')
 
+  // Two unsaved files are one question, with both in it.
   await dirty(page, root, 'a.ts', 'y')
+  await dirty(page, root, 'b.ts', 'z')
   await fileTab(page, 'b.ts').click({ button: 'right' })
   await tabMenuItem(page, 'Alle schließen').click()
+  await expect(unsavedDialog(page)).toContainText('Änderungen an 2 Dateien speichern?')
+  await expect(unsavedDialog(page).getByRole('listitem')).toHaveText(['b.ts', 'a.ts'])
   await unsavedDialog(page).getByRole('button', { name: 'Speichern' }).click()
   await expect(editorArea(page)).toContainText('Keine Datei geöffnet.')
+  await expect(unsavedDialog(page), 'no second question').toBeHidden()
   expect(readFileSync(path, 'utf8')).toBe('ybase\n')
+  expect(readFileSync(join(root, 'b.ts'), 'utf8')).toBe('zb\n')
   expect(errors).toEqual([])
 })
 

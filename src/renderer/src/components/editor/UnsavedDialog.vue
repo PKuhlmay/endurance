@@ -43,11 +43,16 @@ function onClose(): void {
     <template v-if="editor.prompt">
       <h2 id="unsaved-title">{{ editor.prompt.title }}</h2>
       <p id="unsaved-message">{{ editor.prompt.message }}</p>
-      <ul v-if="editor.prompt.files.length > 1">
+      <ul v-if="editor.prompt.files.length > 1 || editor.prompt.proceed">
         <li v-for="(file, index) in editor.prompt.files" :key="index">{{ file }}</li>
       </ul>
       <div class="actions">
-        <button type="button" class="discard" @click="editor.answer('discard')">
+        <button
+          v-if="!editor.prompt.proceed"
+          type="button"
+          class="discard"
+          @click="editor.answer('discard')"
+        >
           {{ t('editor.unsaved.discard') }}
         </button>
         <span class="space" />
@@ -61,7 +66,7 @@ function onClose(): void {
           autofocus
           @click="editor.answer('save')"
         >
-          {{ t('editor.unsaved.save') }}
+          {{ editor.prompt.proceed ?? t('editor.unsaved.save') }}
         </button>
       </div>
     </template>

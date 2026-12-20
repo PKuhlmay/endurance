@@ -221,6 +221,10 @@ test.describe('renaming', () => {
     await page.keyboard.type(to)
     await page.keyboard.press('Enter')
     await expect(input).toHaveCount(0)
+    // Files that are not open are named in a question first (IDE-192).
+    const proceed = page.getByRole('dialog').getByRole('button', { name: 'Umbenennen', exact: true })
+    await expect(proceed.or(notice(page))).toBeVisible({ timeout: 60_000 })
+    if (await proceed.isVisible()) await proceed.click()
     await expect(notice(page)).toContainText(`wurde in ${files} Dateien zu „${to}“ umbenannt`, {
       timeout: 60_000,
     })
