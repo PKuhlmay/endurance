@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { announce } from '../../a11y/announcer'
 import { changeLetter, folderOf, nameOf, belowRoot } from '../../git/change-text'
 import { fileWord, shortId, timeText } from '../../git/log-text'
 import { maxCommitFiles, type CommitFile, type LogRef } from '../../../../shared/git-log'
@@ -47,6 +48,21 @@ const notes = computed(() => {
   }
   return lines
 })
+
+/** Puts the full id on the clipboard, and says so: the button itself does not change. */
+async function copyId(): Promise<void> {
+  let copied = false
+  try {
+    copied = await window.endurance.git.copyCommitId(props.project.id, props.detail.commit)
+  } catch (cause) {
+    console.error(cause)
+  }
+  announce(
+    copied
+      ? t('git.logDetail.copied', { id: shortId(props.detail.commit) })
+      : t('git.logDetail.copyFailed'),
+  )
+}
 
 const label = (file: CommitFile): string =>
   [nameOf(file.path), folderOf(props.project.root, file.path), fileWord(file.kind)]
@@ -112,6 +128,16 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   <section class="detail" :aria-label="t('git.logDetail.label')" data-testid="git-log-detail">
     <div class="bar">
       <span class="id" data-testid="git-log-detail-id">{{ shortId(detail.commit) }}</span>
+      <button
+        type="button"
+        class="copy"
+        :aria-label="t('git.logDetail.copyId', { id: shortId(detail.commit) })"
+        :title="t('git.logDetail.copyId', { id: shortId(detail.commit) })"
+        data-testid="git-log-copy-id"
+        @click="copyId"
+      >
+        {{ t('git.logDetail.copy') }}
+      </button>
       <span v-if="commit" class="who">{{ commit.author }} · {{ timeText(commit.time) }}</span>
       <!-- On the same line as the author: a line of its own would leave the files too little room. -->
       <span
@@ -207,6 +233,19 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   color: var(--color-text-muted);
   font-family: var(--font-code);
   font-size: var(--font-size-small);
+}
+
+/* Beside the id: a text button, small, so that it does not take the line from the author. */
+.copy {
+  flex: none;
+  padding: 0 6px;
+  background: none;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 5px;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
 }
 
 .who {

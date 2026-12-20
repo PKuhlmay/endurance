@@ -11,6 +11,8 @@ export const git = {
   // --- State of the repository --------------------------------------------------------------
   'git.status.loading': 'Wird gelesen …',
   'git.status.noRepository': 'Kein Git-Repository.',
+  'git.status.noRepositoryNext':
+    'Leg im Terminal eines an („git init“), dann erscheinen hier Änderungen und Verlauf.',
   'git.status.gitMissing': 'git wurde nicht gefunden.',
   'git.status.error': 'Git konnte den Stand nicht lesen.',
   'git.status.unreadable': 'Der Stand des Repositorys konnte nicht gelesen werden.',
@@ -115,6 +117,10 @@ export const git = {
     '„{target}“ ist in einer anderen Arbeitskopie ausgecheckt ({folder}) und lässt sich hier nicht wechseln.',
   'git.branch.cancelled': 'Das Wechseln wurde abgebrochen.',
   'git.branch.switchedButGit': 'Zu „{target}“ ist gewechselt, aber git meldet:\n{detail}',
+  'git.branch.switchFailed':
+    'Zu „{target}“ wurde nicht gewechselt. Meist stehen Änderungen im Weg: committe oder verwirf sie, dann versuch es noch einmal.\n\ngit meldet:\n{detail}',
+  'git.branch.createFailed':
+    'Der Zweig „{target}“ wurde nicht angelegt. Prüfe den Namen, oder committe oder verwirf Änderungen, die im Weg stehen, und versuch es noch einmal.\n\ngit meldet:\n{detail}',
   'git.branches.unreadable': 'Die Zweige konnten nicht gelesen werden.',
   'git.branches.requestFailed': 'Die Anfrage an git ist fehlgeschlagen.',
 
@@ -426,7 +432,11 @@ export const git = {
   'git.logDetail.refs': 'Refs des Commits',
   'git.logDetail.message': 'Commit-Nachricht',
   'git.logDetail.files': 'Geänderte Dateien des Commits',
-  'git.logDetail.close': 'Änderungen des Commits schließen',
+  'git.logDetail.copy': 'Kopieren',
+  'git.logDetail.copyId': 'Commit-ID {id} kopieren',
+  'git.logDetail.copied': 'Commit-ID {id} kopiert.',
+  'git.logDetail.copyFailed': 'Die Commit-ID konnte nicht kopiert werden.',
+  'git.logDetail.close':'Änderungen des Commits schließen',
   'git.logDetail.missing': 'Diesen Commit gibt es nicht mehr.',
   'git.logDetail.failed': 'Der Commit konnte nicht gelesen werden.',
   'git.logDetail.noFiles': 'Dieser Commit ändert keine Dateien.',

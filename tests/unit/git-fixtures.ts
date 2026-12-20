@@ -113,6 +113,8 @@ export function createGitApp(sandbox: Sandbox, overrides: Partial<GitDependencie
   const asked: DiscardQuestion[] = []
   /** What was asked besides the discard of one file (IDE-193). */
   const questions: GitQuestion[] = []
+  /** What was put on the clipboard. */
+  const clipboard: string[] = []
   const answers = { confirm: true, ask: true }
   const { git, dispose } = registerGitHandlers(
     { ipc, projects, send, window: () => null },
@@ -122,6 +124,7 @@ export function createGitApp(sandbox: Sandbox, overrides: Partial<GitDependencie
         asked.push(question)
         return answers.confirm
       },
+      writeClipboard: (text) => void clipboard.push(text),
       ask: async (question) => {
         questions.push(question)
         return answers.ask
@@ -154,6 +157,7 @@ export function createGitApp(sandbox: Sandbox, overrides: Partial<GitDependencie
     handlers,
     asked,
     questions,
+    clipboard,
     answers,
     trashed,
     shown,

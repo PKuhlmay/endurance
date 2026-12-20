@@ -77,7 +77,11 @@ type Failure = Extract<BranchChangeResult, { ok: false }>
  * Only the sentence that wraps the detail of a switch that moved HEAD nevertheless is written
  * here, with the detail in the language that is active then.
  */
-export function failureText(failure: Failure, target: string): LocalizedText {
+export function failureText(
+  failure: Failure,
+  target: string,
+  action: 'switch' | 'create' = 'switch',
+): LocalizedText {
   switch (failure.reason) {
     case 'invalid':
       return failure.detail
@@ -88,8 +92,13 @@ export function failureText(failure: Failure, target: string): LocalizedText {
     case 'unavailable':
       return message('git.branch.cancelled')
     case 'git':
-      return failure.switched
-        ? message('git.branch.switchedButGit', { target, detail: show(failure.detail) })
-        : failure.detail
+      if (failure.switched) {
+        return message('git.branch.switchedButGit', { target, detail: show(failure.detail) })
+      }
+      // A sentence and the next step first; git's own words stay below, whole (IDE-193).
+      return message(action === 'create' ? 'git.branch.createFailed' : 'git.branch.switchFailed', {
+        target,
+        detail: show(failure.detail),
+      })
   }
 }

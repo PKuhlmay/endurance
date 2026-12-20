@@ -1,5 +1,5 @@
 /** Git: the status of the open projects, and what changes their repositories. */
-import { app, shell } from 'electron'
+import { app, clipboard, shell } from 'electron'
 import { join } from 'node:path'
 import type { RegisterDomain } from '../domain'
 import { getUserEnvironment } from '../environment'
@@ -18,6 +18,7 @@ export const registerGitIpc: RegisterDomain = (context) => {
     confirm: (question) => confirmDiscard(context.window(), question),
     trashItem: (path) => shell.trashItem(path),
     ask: (question) => askNative(context.window(), question),
+    writeClipboard: (text) => clipboard.writeText(text),
     showInFinder: finderShower(isHiddenTestRun(app, process.env), (path) =>
       shell.showItemInFolder(path),
     ),

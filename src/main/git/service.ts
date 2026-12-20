@@ -15,6 +15,7 @@ import {
 import { gitDiscardChannels } from '../../shared/git-discard'
 import { registerGitConflicts } from './conflicts'
 import type { GitContext } from './context'
+import { registerGitCopy } from './copy'
 import { registerGitDiff } from './diff'
 import { createDiscard, type DiscardActions } from './discard'
 import { registerGitIgnore } from './ignore'
@@ -35,6 +36,8 @@ export interface GitDependencies extends DiscardActions {
   showInFinder: (path: string) => void
   /** Asks the user before ending a merge or rebase, and before the like (IDE-193). */
   ask: AskUser
+  /** Puts text on the system clipboard (the id of a commit, IDE-193). */
+  writeClipboard: (text: string) => Promise<void> | void
   /** Which folders have the commit template on (IDE-193). Without it, none has. */
   commitTemplates?: CommitTemplates
   watchTree?: WatchTree
@@ -43,7 +46,7 @@ export interface GitDependencies extends DiscardActions {
 const isString = (value: unknown): value is string => typeof value === 'string'
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length > 0 && value.every((each) => typeof each === 'string')
-const isStringOrNull =(value: unknown): value is string | null =>
+const isStringOrNull = (value: unknown): value is string | null =>
   value === null || typeof value === 'string'
 
 /**
@@ -57,6 +60,7 @@ export function registerGitHandlers(
     confirm,
     trashItem,
     ask,
+    writeClipboard,
     showInFinder,
     commitTemplates = createMemoryCommitTemplates(),
     watchTree = watchRecursively,
@@ -88,6 +92,7 @@ export function registerGitHandlers(
   registerGitCommit(git)
   registerGitCommitTemplate(git, commitTemplates)
   registerGitConflicts(git, ask)
+  registerGitCopy(git, writeClipboard)
   registerGitIgnore(git)
   registerGitSync(git)
   registerGitBranches(git)

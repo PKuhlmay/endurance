@@ -13,7 +13,9 @@ export const git: Translated<typeof german> = {
 
   // --- State of the repository --------------------------------------------------------------
   'git.status.loading': 'Reading …',
-  'git.status.noRepository': 'Not a Git repository.',
+  'git.status.noRepositoryNext':
+    'Create one in the terminal (“git init”), and the changes and history appear here.',
+  'git.status.noRepository':'Not a Git repository.',
   'git.status.gitMissing': 'git wasn’t found.',
   'git.status.error': 'Git couldn’t read the status.',
   'git.status.unreadable': 'The state of the repository couldn’t be read.',
@@ -115,6 +117,10 @@ export const git: Translated<typeof german> = {
     '“{target}” is checked out in another copy ({folder}) and can’t be switched to here.',
   'git.branch.cancelled': 'Switching was cancelled.',
   'git.branch.switchedButGit': 'Switched to “{target}”, but git reports:\n{detail}',
+  'git.branch.switchFailed':
+    'Did not switch to “{target}”. Changes are usually in the way: commit or discard them, then try again.\n\ngit reports:\n{detail}',
+  'git.branch.createFailed':
+    'The branch “{target}” was not created. Check the name, or commit or discard changes that are in the way, then try again.\n\ngit reports:\n{detail}',
   'git.branches.unreadable': 'The branches couldn’t be read.',
   'git.branches.requestFailed': 'The request to git failed.',
 
@@ -421,7 +427,11 @@ export const git: Translated<typeof german> = {
   'git.logDetail.refs': 'Commit refs',
   'git.logDetail.message': 'Commit message',
   'git.logDetail.files': 'Files changed in the commit',
-  'git.logDetail.close': 'Close commit changes',
+  'git.logDetail.copy': 'Copy',
+  'git.logDetail.copyId': 'Copy commit id {id}',
+  'git.logDetail.copied': 'Commit id {id} copied.',
+  'git.logDetail.copyFailed': 'The commit id couldn’t be copied.',
+  'git.logDetail.close':'Close commit changes',
   'git.logDetail.missing': 'This commit no longer exists.',
   'git.logDetail.failed': 'The commit couldn’t be read.',
   'git.logDetail.noFiles': 'This commit changes no files.',

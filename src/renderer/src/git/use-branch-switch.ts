@@ -104,7 +104,7 @@ export function useBranchSwitch(projectId: () => string, hooks: BranchSwitchHook
       hooks.done()
       return
     }
-    failure.value = failureText(result, name)
+    failure.value = failureText(result, name, 'create')
     hooks.refresh()
     hooks.backToNewName()
   }

@@ -4,6 +4,7 @@ import { gitBlameBridge } from './git-blame'
 import { gitBranchesBridge } from './git-branches'
 import { gitCommitBridge } from './git-commit'
 import { gitConflictsBridge } from './git-conflicts'
+import { gitCopyBridge } from './git-copy'
 import { gitDiscardBridge } from './git-discard'
 import { gitDiffBridge } from './git-diff'
 import { gitIgnoreBridge } from './git-ignore'
@@ -26,6 +27,7 @@ export const gitBridge: GitApi = {
   ...gitDiffBridge,
   ...gitCommitBridge,
   ...gitConflictsBridge,
+  ...gitCopyBridge,
   ...gitDiscardBridge,
   ...gitIgnoreBridge,
   ...gitSyncBridge,

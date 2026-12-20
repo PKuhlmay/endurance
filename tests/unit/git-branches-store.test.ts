@@ -226,9 +226,17 @@ describe('the list as the picker shows it', () => {
       said({ ok: false, reason: 'elsewhere', folder: '/p/copies/fix-login' }, 'claude/x'),
     ).toContain('fix-login')
     expect(said({ ok: false, reason: 'invalid', detail: 'Kein Name.' }, 'x')).toBe('Kein Name.')
-    expect(
-      said({ ok: false, reason: 'git', detail: 'error: refused', switched: false }, 'x'),
-    ).toBe('error: refused')
+    // A sentence and the next step first, git's own words below (IDE-193).
+    const refused = said({ ok: false, reason: 'git', detail: 'error: refused', switched: false }, 'x')
+    expect(refused.startsWith('Zu „x“ wurde nicht gewechselt.')).toBe(true)
+    expect(refused).toContain('committe oder verwirf')
+    expect(refused.endsWith('\n\ngit meldet:\nerror: refused')).toBe(true)
+    const notCreated = resolve(
+      'de',
+      failureText({ ok: false, reason: 'git', detail: 'fatal: bad name', switched: false }, 'x', 'create'),
+    )
+    expect(notCreated.startsWith('Der Zweig „x“ wurde nicht angelegt.')).toBe(true)
+    expect(notCreated.endsWith('\n\ngit meldet:\nfatal: bad name')).toBe(true)
     expect(
       said({ ok: false, reason: 'git', detail: 'hook says no', switched: true }, 'x'),
     ).toBe('Zu „x“ ist gewechselt, aber git meldet:\nhook says no')

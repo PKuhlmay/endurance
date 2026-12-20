@@ -127,7 +127,9 @@ function retry(): void {
     </div>
 
     <p v-if="status === null" class="hint" role="status">{{ t('git.status.loading') }}</p>
-    <p v-else-if="status.kind === 'no-repository'" class="hint">{{ t('git.status.noRepository') }}</p>
+    <p v-else-if="status.kind === 'no-repository'" class="hint">
+      {{ t('git.status.noRepository') }} {{ t('git.status.noRepositoryNext') }}
+    </p>
     <p v-else-if="status.kind === 'git-missing'" class="hint" role="status">
       {{ t('git.status.gitMissing') }}
     </p>
