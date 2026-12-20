@@ -87,6 +87,7 @@ function look(page: Page, store: Store, text: string, offset: number) {
       return {
         x: screen.left + ((column + 0.5) * screen.width) / terminal.cols,
         y: screen.top + ((row + 0.5) * screen.height) / terminal.rows,
+        rowHeight: screen.height / terminal.rows,
         cols: terminal.cols,
       }
     },
@@ -108,8 +109,9 @@ async function hover(page: Page, terminal: Locator, store: Store, path: string, 
     .poll(
       async () => {
         point = await pointAt(page, store, path, offset)
-        // From the far side, so that xterm.js sees a new cell and looks for a link there.
-        await page.mouse.move(point.x - 20, point.y)
+        // From the row above: xterm.js asks for links once per row it enters. A try that came
+        // before the path was drawn would otherwise stay without a link within the same row.
+        await page.mouse.move(point.x, point.y - point.rowHeight)
         await page.mouse.move(point.x, point.y)
         return (await screenOf(terminal).getAttribute('class')) ?? ''
       },
