@@ -11,3 +11,16 @@ allowBuilds:
   node-pty: true
   # Pulled in by electron-builder for Squirrel.Windows installers, which we do not build.
   electron-winstaller: false
+
+# Versions with security fixes that these packages do not allow by themselves (IDE-128). Each line
+# names its parent, so that nothing else gets another major version. Remove a line once the parent
+# asks for a fixed version itself; electron-builder 27 does for its three.
+overrides:
+  'app-builder-lib>minimatch': ^11.0.10
+  'app-builder-lib>semver': ^7.8.6
+  'app-builder-lib>tar': ^8.0.2
+  '@electron/universal@2>minimatch': ^11.0.10
+  # node-gyp 12 pipes a download into tar, which tar 8 has no stream for; 13 is made for tar 8.
+  '@electron/rebuild>node-gyp': ^13.2.0
+  'electron-updater>semver': ^7.8.6
+  '@vtsls/language-service>semver': ^7.8.6
