@@ -73,8 +73,15 @@ function scrollToTop(target: EditorView, { line, offset }: ScrollPosition): void
   })
 }
 
-function onScroll(): void {
+// Scrolling fires an event for every wheel step and frame; the place is looked up and stored once
+// per frame (IDE-183).
+let scrollFrame = 0
+function reportScroll(): void {
+  scrollFrame = 0
   if (view && shown) editor.scrolled(shown, topOf(view))
+}
+function onScroll(): void {
+  scrollFrame ||= requestAnimationFrame(reportScroll)
 }
 
 /** A click on the play icon of a package.json script. The file on disk is what runs. */
@@ -135,6 +142,11 @@ function updateBlameSoon(): void {
 /** Keeps what the view holds about the buffer it shows now. */
 function release(): void {
   clearTimeout(blameTimer)
+  // The place of the file that is let go, as the view has it now.
+  if (scrollFrame) {
+    cancelAnimationFrame(scrollFrame)
+    reportScroll()
+  }
   connecting += 1
   if (view && shown) {
     // The server knows a file only while it is shown, and a state that is kept has no

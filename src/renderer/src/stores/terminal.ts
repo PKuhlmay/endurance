@@ -15,6 +15,9 @@ import { useLayoutStore } from './layout'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
 
+/** The pty is told a new size at most this often. */
+const resizeGapMs = 100
+
 export type TerminalStatus = 'starting' | 'running' | 'exited' | 'failed'
 
 export interface TerminalTab {
@@ -128,13 +131,32 @@ export const useTerminalStore = defineStore('terminal', () => {
     const waiting: string[] = []
     let closing: Promise<boolean> | null = null
 
+    // Dragging a separator changes the size every frame, and the program redraws its screen for
+    // each one (Claude does, on every SIGWINCH). A new size goes out at once if the last one is
+    // older than `resizeGapMs`, else the latest goes out when the gap is over (IDE-183).
+    let resizeSentAt = Number.NEGATIVE_INFINITY
+    let resizeLater: ReturnType<typeof setTimeout> | undefined
+    let latestSize: TerminalSize | null = null
+    function sendSize(): void {
+      clearTimeout(resizeLater)
+      resizeLater = undefined
+      if (latestSize === null || state !== 'running') return
+      bridge.resize(id, latestSize)
+      latestSize = null
+      resizeSentAt = Date.now()
+    }
+
     const display = createTerminalDisplay({
       send(data) {
         if (state === 'running') bridge.write(id, data)
         else if (state === 'starting') waiting.push(data)
       },
       resize(size) {
-        if (state === 'running') bridge.resize(id, size)
+        if (state !== 'running') return
+        latestSize = size
+        const wait = resizeSentAt + resizeGapMs - Date.now()
+        if (wait <= 0) sendSize()
+        else resizeLater ??= setTimeout(sendSize, wait)
       },
       openHtml: (path) => void openHtmlFile(path),
       extend: options.extend,
@@ -155,6 +177,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     }
 
     function dispose(): void {
+      clearTimeout(resizeLater)
       if (!links.delete(id)) return
       connections.delete(id)
       stopTitle?.()

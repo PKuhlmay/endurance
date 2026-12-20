@@ -492,6 +492,30 @@ describe('state store', () => {
       expect(reports).toHaveLength(count + 1)
       expect(last()?.panes?.left).toBe(305)
     })
+
+    it('sends what is waiting when the window is hidden, and not when it is shown (IDE-183)', async () => {
+      const listeners = new Map<string, () => void>()
+      vi.stubGlobal('window', {
+        endurance: { editor: editorBridge, projects: projectsBridge, state: stateBridge },
+        addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
+        removeEventListener: () => {},
+      })
+      const page = { hidden: false }
+      vi.stubGlobal('document', page)
+      const starting = store().start()
+      await vi.advanceTimersByTimeAsync(1000)
+      await starting
+      const count = reports.length
+
+      useLayoutStore().resize('left', 306)
+      listeners.get('visibilitychange')?.()
+      expect(reports, 'shown again: it waits for the quiet time').toHaveLength(count)
+
+      page.hidden = true
+      listeners.get('visibilitychange')?.()
+      expect(reports).toHaveLength(count + 1)
+      expect(last()?.panes?.left).toBe(306)
+    })
   })
 
   it('turns restoring off and on, and back if that cannot be saved', async () => {

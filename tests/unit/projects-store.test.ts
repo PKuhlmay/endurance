@@ -493,6 +493,30 @@ describe('projects store: order and parking (IDE-127)', () => {
     expect(unparked()).toEqual([one.id, two.id, four.id, three.id])
   })
 
+  it('does not wake what depends on one project when tabs are moved or parked (IDE-183)', async () => {
+    const store = withFour()
+    const states = createProjectStates(() => ({ marker: 1 }))
+    let runs = 0
+    const ofTwo = computed(() => {
+      runs++
+      return states.of(two.id)?.marker
+    })
+    const found = computed(() => store.find(two.id))
+    expect([ofTwo.value, found.value]).toEqual([1, two])
+    const before = runs
+    const foundBefore = found.value
+
+    store.move(three.id, 'left')
+    store.park(four.id)
+    store.move(one.id, 'right')
+    expect(ofTwo.value).toBe(1)
+    expect(found.value).toBe(foundBefore)
+    expect(runs, 'the computed of project two did not run again').toBe(before)
+
+    await store.close(two.id)
+    expect(ofTwo.value).toBeUndefined()
+  })
+
   it('moves nothing past the edge of its group', () => {
     const store = withFour()
 

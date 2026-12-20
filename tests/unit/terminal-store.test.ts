@@ -293,6 +293,42 @@ describe('terminal store', () => {
     expect(bridge.resize.mock.calls).toEqual([[id, { cols: 80, rows: 24 }]])
   })
 
+  it('sends the size of the pty at most every 100 ms while it keeps changing, and the last one in the end (IDE-183)', async () => {
+    const id = await open()
+    bridge.resize.mockClear()
+    vi.useFakeTimers()
+    try {
+      // Dragging a separator: a new size every frame for a second.
+      for (let frame = 0; frame < 60; frame++) {
+        display().options.resize({ cols: 80 + frame, rows: 24 })
+        await vi.advanceTimersByTimeAsync(16)
+      }
+      expect(bridge.resize.mock.calls.length).toBeLessThanOrEqual(11)
+      expect(bridge.resize.mock.calls.length).toBeGreaterThan(5)
+
+      await vi.advanceTimersByTimeAsync(200)
+      expect(bridge.resize.mock.calls.at(-1)).toEqual([id, { cols: 139, rows: 24 }])
+      const sent = bridge.resize.mock.calls.length
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(bridge.resize.mock.calls.length, 'nothing more once it is sent').toBe(sent)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends a single change of size at once, not after a delay (IDE-183)', async () => {
+    const id = await open()
+    bridge.resize.mockClear()
+    vi.useFakeTimers()
+    try {
+      await vi.advanceTimersByTimeAsync(500)
+      display().options.resize({ cols: 100, rows: 30 })
+      expect(bridge.resize).toHaveBeenCalledExactlyOnceWith(id, { cols: 100, rows: 30 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('answers a query at once if output arrives before the start is confirmed', () => {
     store().openShell('a')
     const id = idOf()

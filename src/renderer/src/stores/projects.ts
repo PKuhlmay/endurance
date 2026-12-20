@@ -35,7 +35,20 @@ export const useProjectsStore = defineStore('projects', () => {
   const closeListeners = new Set<CloseListener>()
   const closing = new Map<string, Promise<boolean>>()
 
-  const find = (id: string): Project | undefined => open.value.find((each) => each.id === id)
+  /**
+   * The open projects by id. As long as the same project objects are open, in whatever order,
+   * it is the same map: whoever looks up one project is not woken when tabs are moved or parked,
+   * which would wake the computations of every project (IDE-183).
+   */
+  let known = new Map<string, Project>()
+  const byId = computed(() => {
+    const list = open.value
+    if (list.length !== known.size || list.some((each) => known.get(each.id) !== each)) {
+      known = new Map(list.map((each) => [each.id, each]))
+    }
+    return known
+  })
+  const find = (id: string): Project | undefined => byId.value.get(id)
 
   const active = computed(() =>
     activeProjectId.value === null ? null : (find(activeProjectId.value) ?? null),

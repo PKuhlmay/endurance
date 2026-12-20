@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
 import type { LoadedSession, Session } from '../../../shared/state'
 import { message, type LocalizedText } from '../../../shared/i18n'
+import { isPageHidden } from '../while-visible'
 import { useEditorStore } from './editor'
 import { useLayoutStore } from './layout'
 import { useProjectsStore } from './projects'
@@ -50,7 +51,7 @@ export const useStateStore = defineStore('state', () => {
   }
 
   /** Reports within this long after the first change of a burst, e.g. every cursor step. */
-  const reportDelayMs = 250
+  const reportDelayMs = 500
   let reportTimer: ReturnType<typeof setTimeout> | undefined
   let lastReport: string | null = null
 
@@ -75,6 +76,10 @@ export const useStateStore = defineStore('state', () => {
       reportTimer ??= setTimeout(sendReport, reportDelayMs)
     })
     window.addEventListener('pagehide', sendReport)
+    // Also when the window is hidden: it may be the last thing before the app is killed (IDE-183).
+    window.addEventListener('visibilitychange', () => {
+      if (isPageHidden()) sendReport()
+    })
     sendReport()
   }
 

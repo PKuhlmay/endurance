@@ -8,6 +8,7 @@ import { isUnsaved, useEditorStore } from '../../stores/editor'
 import { useFilesStore } from '../../stores/files'
 import { useGitBlameStore } from '../../stores/git-blame'
 import { useGitDiffStore, type DiffTab } from '../../stores/git-diff'
+import { useProjectsStore } from '../../stores/projects'
 import ContextMenu from '../files/ContextMenu.vue'
 import { pathKinds, pathMenuItems, pathTargetOf, type PathMenuAction } from '../files/path-menu'
 import {
@@ -30,6 +31,8 @@ const diffs = useGitDiffStore()
 const files = useFilesStore()
 const blames = useGitBlameStore()
 const strip = useTemplateRef<HTMLElement>('strip')
+const projects = useProjectsStore()
+const inFront = computed(() => projects.activeId === props.project.id)
 
 interface Tab {
   id: string
@@ -120,11 +123,14 @@ const buttons = (): HTMLElement[] => [
 
 /** With more tabs than fit, the strip scrolls. The active tab is kept in sight. */
 function revealActive(): void {
+  // A project behind the front is not seen, and a drag of a separator or the window would run
+  // this for every one of them on every frame (IDE-183). It runs when the project comes forward.
+  if (!inFront.value) return
   strip.value
     ?.querySelector('.tab--active')
     ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
-watch([activeId, () => tabs.value.length], revealActive, { flush: 'post' })
+watch([activeId, () => tabs.value.length, inFront], revealActive, { flush: 'post' })
 
 let observer: ResizeObserver | undefined
 onMounted(() => {

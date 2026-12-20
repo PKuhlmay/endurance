@@ -64,9 +64,11 @@ const mounted = computed(() => shown.value.filter((project) => projects.projects
   overflow: hidden;
 }
 
-/* Not `display: none`: a hidden view keeps its size and scroll positions, so editors and
-   terminals can still measure themselves and follow when the panes are resized. */
+/* Not `display: none`, which loses scroll positions and gives editors and terminals the size 0.
+   The view keeps its place in the grid and what is in it (scroll positions, focus-less state),
+   but the browser skips its layout and painting: dragging a separator or the window does not
+   lay out the views of every open project (IDE-183). */
 .project-view--hidden {
-  visibility: hidden;
+  content-visibility: hidden;
 }
 </style>

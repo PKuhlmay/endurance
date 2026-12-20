@@ -513,10 +513,19 @@ export const useFilesStore = defineStore('files', () => {
   positions and its focus (IDE-144).
 - Its `project` prop never changes. It may keep `stateOf(project.id)` from its setup; that
   object stays valid for the life of the view.
-- Hidden views are `visibility: hidden` and `inert`: they keep their full size and follow when
-  panes are resized, so xterm.js and CodeMirror can measure. Do not set `visibility: visible`
-  inside a view. Hiding takes the focus away; use `active` to give it back, and to skip global
-  shortcuts and costly updates while hidden.
+- Hidden views are `content-visibility: hidden` and `inert` (IDE-183): they keep their place in
+  the grid and everything inside (scroll positions of CodeMirror, the file tree and xterm.js
+  survive, also when the window was resized meanwhile; `tests/e2e/hidden-views.spec.ts`), but
+  the browser skips their layout and painting, so dragging a separator or the window costs the
+  views of the project in front only. Resize observers inside a hidden view stay quiet and fire
+  when it comes back, which is when editor and terminal fit again. Not `display: none`, which
+  loses scroll offsets and gives editors and terminals the size 0. Do not set `visibility` or
+  `content-visibility` inside a view to show something while it is hidden. Hiding takes the focus
+  away; use `active` to give it back, and to skip global shortcuts, observers (`FileTabs` reveals
+  its tab only when its project is in front) and costly updates while hidden.
+- One lookup of a project by id (`projects.find`, `createProjectStates().of`) reads a map that
+  stays the same object while the same projects are open, so moving or parking tabs does not
+  wake the computations of every project.
 - It is for areas that fill their box (`files`, `editor`, `terminal`, `claude`). `changes` is
   as high as its content and would take the height of the highest view; show it for
   `projects.active` instead, as for status bar items.
@@ -1225,8 +1234,10 @@ only one to write `state.json` in the app's data folder:
   has worked and `apply` has taken everything over; otherwise it says so in a notice
   (`state.error.load`, `.projects`, `.apply`), does not report for the rest of the run (the main
   process writes nothing before its restore either) and still shows the window.
-- **Reporting** is the first report at once, then at most every 250 ms after the first change of
-  a burst (a cursor step does not send an IPC each), and on `pagehide`.
+- **Reporting** is the first report at once, then at most every 500 ms after the first change of
+  a burst (a cursor step does not send an IPC each; 60 keys give at most 4 reports), and on
+  `pagehide` and when the window is hidden (`visibilitychange`). `CodeView` hands the scroll
+  position to the store once per frame, and when a file is let go.
 - **A crashed page** (`render-process-gone`, `main/window/crash.ts`) is loaded again, at most 3
   times within 30 s. The projects and the state are in the main process, so the new page opens
   where the old one was; the terminals and Claude sessions of the old page have ended.
@@ -1294,6 +1305,8 @@ const session = await terminals.start({ projectId, id, size }, (user) => ({
   the page was closed while the environment was still read.
 - A `resize` that arrives while the program is still starting (the login shell may take 10 s to
   be read) is kept: the program starts with the size reported last (IDE-150).
+- The renderer sends the size at most every 100 ms while a pane is dragged: the first change at
+  once, then the last one after the gap (`resizeGapMs` in `stores/terminal.ts`, IDE-183).
 - After that, `write`, `resize`, `acknowledge` and `close` of the terminal bridge work for it,
   and it ends with its project, with the page and with the app. A second `confirmCloseProject`
   or close guard of one's own is not needed, neither for foreground jobs nor for Claude
