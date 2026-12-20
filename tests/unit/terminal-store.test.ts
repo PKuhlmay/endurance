@@ -345,6 +345,22 @@ describe('terminal store', () => {
     expect(display().disposed).toBe(false)
   })
 
+  // IDE-150: the rejection used to reach nobody; the tab stayed and the user heard nothing.
+  it('keeps the tab and says so if closing it fails, and forgets that with the next try', async () => {
+    const id = await open()
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+    bridge.close.mockRejectedValueOnce(new Error('main is gone'))
+
+    await expect(store().close('a', id)).resolves.toBe(false)
+
+    expect(tabs()).toHaveLength(1)
+    expect(store().stateOf('a')?.error).toBe('Das Terminal konnte nicht geschlossen werden.')
+    expect(reported).toHaveBeenCalled()
+    await expect(store().close('a', id)).resolves.toBe(true)
+    expect(store().stateOf('a')?.error).toBeNull()
+    reported.mockRestore()
+  })
+
   it('asks main only once while a close is being decided', async () => {
     const id = await open()
     let answer: (value: boolean) => void = () => {}

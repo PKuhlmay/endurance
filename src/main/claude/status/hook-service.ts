@@ -29,7 +29,7 @@ function isRunning(pid: number): boolean {
     return true
   } catch (error) {
     // There is such a process, of another user.
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
+    return error instanceof Error && (error as NodeJS.ErrnoException).code === 'EPERM'
   }
 }
 

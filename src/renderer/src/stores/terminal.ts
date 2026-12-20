@@ -38,6 +38,8 @@ export interface TerminalTabs {
   activeId: string | null
   /** Counts up whenever the cursor should go into the active terminal. */
   focusRequests: number
+  /** Why the last attempt to close a terminal did not work, in the language of the UI. */
+  error: string | null
 }
 
 export interface ConnectOptions {
@@ -202,7 +204,7 @@ export const useTerminalStore = defineStore('terminal', () => {
 
   const states = createProjectStates(() => {
     const state = {
-      view: reactive<TerminalTabs>({ tabs: [], activeId: null, focusRequests: 0 }),
+      view: reactive<TerminalTabs>({ tabs: [], activeId: null, focusRequests: 0, error: null }),
       /** Whether a shell has been opened in this project. */
       used: false,
     }
@@ -317,7 +319,17 @@ export const useTerminalStore = defineStore('terminal', () => {
   /** Closes a shell tab. Resolves to false if the user keeps it. */
   async function close(projectId: string, id: string): Promise<boolean> {
     const connection = connections.get(id)
-    if (!connection || !(await connection.close())) return false
+    if (!connection) return false
+    const shown = stateOf(projectId)
+    if (shown) shown.error = null
+    try {
+      if (!(await connection.close())) return false
+    } catch (cause) {
+      // The terminal stays; the pane says why nothing happened.
+      console.error(cause)
+      if (shown) shown.error = t('terminal.error.closeFailed')
+      return false
+    }
     const view = stateOf(projectId)
     const index = view?.tabs.findIndex((tab) => tab.id === id) ?? -1
     if (!view || index < 0) return true

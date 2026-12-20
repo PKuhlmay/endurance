@@ -322,10 +322,18 @@ export const useClaudeStore = defineStore('claude', () => {
   }
 
   async function closeNow(projectId: string, id: string): Promise<boolean> {
-    // The main process asks if claude still runs.
-    if (!(await bridge.close(id))) return false
-    drop(id)
     const view = stateOf(projectId)
+    if (view) view.error = null
+    try {
+      // The main process asks if claude still runs.
+      if (!(await bridge.close(id))) return false
+    } catch (cause) {
+      // The session stays; the pane says why nothing happened.
+      console.error(cause)
+      if (view) view.error = message('claude.error.close')
+      return false
+    }
+    drop(id)
     const index = view?.tabs.findIndex((tab) => tab.id === id) ?? -1
     if (!view || index < 0) return true
     view.tabs.splice(index, 1)

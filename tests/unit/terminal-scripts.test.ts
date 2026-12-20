@@ -136,6 +136,13 @@ describe('building the program of a script from the file', () => {
     expect((await program(path, 'dev')).file).toBe('npm')
   })
 
+  it('does not take a folder called "..cache" for one above the project', async () => {
+    const path = put(join(project.root, '..cache/web/package.json'), pkg({ dev: 'vite' }))
+    put(join(project.root, '..cache/pnpm-lock.yaml'), '')
+
+    expect((await program(path, 'dev')).file).toBe('pnpm')
+  })
+
   it('falls back to npm without any hint, and to a lockfile for an unknown "packageManager"', async () => {
     const path = put(join(project.root, 'package.json'), pkg({ dev: 'vite' }, { packageManager: 'deno@1' }))
     expect((await program(path, 'dev')).file).toBe('npm')

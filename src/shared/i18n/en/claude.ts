@@ -107,6 +107,7 @@ export const claude: Translated<typeof german> = {
   'claude.error.alreadyCreating': 'A session is already being created.',
   'claude.error.openCopy': 'The copy could not be opened as a project.',
   'claude.error.restart': 'The Claude session could not be restarted.',
+  'claude.error.close': 'The Claude session could not be closed.',
 
   // --- Texts of the main process -------------------------------------------------------------
 

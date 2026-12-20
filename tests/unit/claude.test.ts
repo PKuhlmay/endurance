@@ -52,8 +52,15 @@ let failStart: boolean
 /** Ends the programs of the terminals, by the order started. */
 let ends: ((exit: PtyExit) => void)[]
 
+/** While set, setting up hooks waits for it: a start that stands between `prepare` and the spawn. */
+let hooksGate: Promise<void> | null = null
+/** How many times setting up hooks has been asked for, also while it waits. */
+let hooksAsked = 0
+
 const hooks: HookService = {
   async open(deliver) {
+    hooksAsked++
+    await hooksGate
     if (hooksFail) throw new Error('no hooks')
     const each = { settingsFile: `/hooks/${hooked.length}.json`, deliver, released: false }
     hooked.push(each)
@@ -92,6 +99,8 @@ beforeEach(async () => {
   sent = []
   hooked = []
   hooksFail = false
+  hooksGate = null
+  hooksAsked = 0
   failStart = false
   ends = []
   service = registerClaudeHandlers(
@@ -335,6 +344,43 @@ describe('starting a session', () => {
   it('refuses a session that there is none of', async () => {
     await expect(invoke(claudeChannels.start, first, second, size)).rejects.toThrow(/No such/)
     expect(started).toEqual([])
+  })
+
+  // IDE-150: two claude with one session id would write one conversation twice.
+  it('never runs two claude for one session, if the page is loaded anew while a start is under way', async () => {
+    const session = await create()
+    let open = (): void => {}
+    hooksGate = new Promise<void>((resolve) => (open = resolve))
+    const old = invoke(claudeChannels.start, session.id, first, size)
+    old.catch(() => {})
+    await vi.waitFor(() => expect(hooksAsked).toBe(1))
+
+    service.pageGone()
+    const next = invoke(claudeChannels.start, session.id, second, size)
+    next.catch(() => {})
+    open()
+
+    await expect(old).rejects.toThrow(/gone/)
+    await expect(next).resolves.toEqual({ title: 'Claude' })
+    expect(started.map(({ request }) => request.id)).toEqual([second])
+    // What the old start had set up is let go.
+    expect(hooked.filter(({ released }) => !released)).toHaveLength(1)
+  })
+
+  it('does not start claude for a session that was closed while its start is under way', async () => {
+    const session = await create()
+    let open = (): void => {}
+    hooksGate = new Promise<void>((resolve) => (open = resolve))
+    const starting = invoke(claudeChannels.start, session.id, first, size)
+    starting.catch(() => {})
+    await vi.waitFor(() => expect(hooksAsked).toBe(1))
+
+    await expect(invoke(claudeChannels.close, session.id)).resolves.toBe(true)
+    open()
+
+    await expect(starting).rejects.toThrow(/gone/)
+    expect(started).toEqual([])
+    expect(hooked.every(({ released }) => released)).toBe(true)
   })
 })
 

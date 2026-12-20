@@ -395,6 +395,24 @@ describe('a running terminal', () => {
     expect(session.resize.mock.calls).toEqual([[{ cols: 100, rows: 30 }]])
   })
 
+  // IDE-150: the login shell takes up to 10 s to be read; the window may be resized meanwhile.
+  it('starts with the size that was reported last, also if it came while it was starting', async () => {
+    let release = (): void => {}
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    environment = async () => {
+      await waiting
+      return user
+    }
+    const starting = invoke(terminalChannels.openShell, weather.id, first, size)
+
+    tell(terminalChannels.resize, first, { cols: 120, rows: 40 })
+    tell(terminalChannels.resize, first, { cols: 132, rows: 43 })
+    release()
+    await starting
+
+    expect(pty.sessions[0]?.spec.size).toEqual({ cols: 132, rows: 43 })
+  })
+
   it('sends output under its id, and holds it back until the page has processed it', async () => {
     const session = await openShell()
 

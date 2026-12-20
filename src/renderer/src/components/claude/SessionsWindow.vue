@@ -11,7 +11,8 @@ import FloatingWindow from '../layout/FloatingWindow.vue'
 defineProps<{ groups: readonly SessionGroup[]; anchor: CSSProperties }>()
 const emit = defineEmits<{ close: []; jump: [projectId: string, sessionId: string] }>()
 
-const window = useTemplateRef<InstanceType<typeof FloatingWindow>>('window')
+// Not called `window`: that would hide the global one in the template.
+const floating = useTemplateRef<InstanceType<typeof FloatingWindow>>('floating')
 const list = useTemplateRef<HTMLElement>('list')
 
 const entries = (): HTMLButtonElement[] =>
@@ -30,14 +31,14 @@ function onKeydown(event: KeyboardEvent): void {
 
 function jump(projectId: string, sessionId: string): void {
   // Closes first, so that the focus goes back before the jump moves it into the terminal.
-  window.value?.close()
+  floating.value?.close()
   emit('jump', projectId, sessionId)
 }
 </script>
 
 <template>
   <FloatingWindow
-    ref="window"
+    ref="floating"
     :title="t('claude.sessions.title')"
     testid="sessions-window"
     :anchor="anchor"

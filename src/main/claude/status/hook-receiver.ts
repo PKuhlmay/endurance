@@ -49,7 +49,7 @@ export function createHookReceiver({
       sessions.get(path)?.(JSON.parse(body.toString('utf8')))
     } catch (error) {
       // Without the payload and the message: both can hold prompts and file contents.
-      console.warn(`A hook payload could not be taken (${(error as Error).name})`)
+      console.warn(`A hook payload could not be taken (${error instanceof Error ? error.name : 'unknown'})`)
     }
   }
 

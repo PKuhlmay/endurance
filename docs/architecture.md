@@ -979,6 +979,8 @@ const session = await terminals.start({ projectId, id, size }, (user) => ({
 - A `cwd` is used as given. It has to come from the main process.
 - `start` rejects if the project is not open, the id is in use, or the terminal, the project or
   the page was closed while the environment was still read.
+- A `resize` that arrives while the program is still starting (the login shell may take 10 s to
+  be read) is kept: the program starts with the size reported last (IDE-150).
 - After that, `write`, `resize`, `acknowledge` and `close` of the terminal bridge work for it,
   and it ends with its project, with the page and with the app. A second `confirmCloseProject`
   or close guard of one's own is not needed, neither for foreground jobs nor for Claude
@@ -1150,6 +1152,13 @@ Writing, resizing, output and exit go through the terminal bridge.
 A record goes when its tab is closed and when its project closes. Quitting leaves them, and so
 does a page that is loaded anew or whose process is gone (`pageGone`). `close` drops the record
 right after the terminal has agreed, while claude may still be saving.
+
+**Never two claude per session** (IDE-150): a start checks after each `await` (folder, claude
+found, hooks set up) that its terminal is still the session's and that the session still exists;
+otherwise it ends there and lets its hooks go. The end of a start is registered when the start
+begins, so the start of the next page waits for it even while the earlier one is still being
+set up. A failed `close` in the page (`stores/terminal.ts`, `stores/claude.ts`) keeps the tab
+and shows a message in the pane.
 
 **Which program** (`main/claude/program.ts`, only the main process decides):
 

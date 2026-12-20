@@ -5,7 +5,7 @@
  * project's own files.
  */
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { basename, dirname, relative } from 'node:path'
+import { basename, dirname, relative, sep } from 'node:path'
 import type { ProjectRegistry } from '../projects/registry'
 import {
   packageManagerFromField,
@@ -30,7 +30,9 @@ async function packageManagerOf(
     const found = packageManagerFromLockfiles(await readdir(folder).catch(() => []))
     if (found) return found
     // Never above the project: a lockfile there says nothing about this one.
-    if (folder === root || relative(root, dirname(folder)).startsWith('..')) break
+    // ".." as a whole part, not a folder that only starts with the dots, such as "..cache".
+    const above = relative(root, dirname(folder)).split(sep)[0] === '..'
+    if (folder === root || above) break
   }
   return 'npm'
 }

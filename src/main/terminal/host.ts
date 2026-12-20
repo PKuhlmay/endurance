@@ -82,6 +82,8 @@ export function isTerminalSize(value: unknown): value is TerminalSize {
 /** A terminal of the UI, from the moment it is asked for. */
 interface Entry {
   projectId: string
+  /** The size last reported; the program starts with it, whatever came while it was starting. */
+  size: TerminalSize
   /** Null until the program runs. */
   running: { session: PtySession; output: OutputPipe; claude: Program['claudeSession'] } | null
 }
@@ -164,7 +166,7 @@ export function registerTerminalHandlers(
     const project = projects.list().find((each) => each.id === projectId)
     if (!project) throw new Error(`Project is not open: ${projectId}`)
     // From here on it can be closed, also while the following waits.
-    const entry: Entry = { projectId, running: null }
+    const entry: Entry = { projectId, size: { cols: size.cols, rows: size.rows }, running: null }
     entries.set(id, entry)
     try {
       const user = await environment()
@@ -178,7 +180,7 @@ export function registerTerminalHandlers(
         args: program.args,
         cwd: program.cwd ?? root,
         env: terminalEnvironment(user.env, appVersion, program.env),
-        size: { cols: size.cols, rows: size.rows },
+        size: entry.size,
         graceMs: program.graceMs,
       })
       entry.running = { session, output: connect(id, session), claude: program.claudeSession }
@@ -248,9 +250,12 @@ export function registerTerminalHandlers(
   ipc.on(terminalChannels.write, [isTerminalId, isString], (id, data) =>
     entries.get(id)?.running?.session.write(data),
   )
-  ipc.on(terminalChannels.resize, [isTerminalId, isTerminalSize], (id, size) =>
-    entries.get(id)?.running?.session.resize(size),
-  )
+  ipc.on(terminalChannels.resize, [isTerminalId, isTerminalSize], (id, size) => {
+    const entry = entries.get(id)
+    if (!entry) return
+    entry.size = { cols: size.cols, rows: size.rows }
+    entry.running?.session.resize(entry.size)
+  })
   ipc.on(terminalChannels.acknowledge, [isTerminalId, isCount], (id, length) =>
     entries.get(id)?.running?.output.acknowledge(length),
   )

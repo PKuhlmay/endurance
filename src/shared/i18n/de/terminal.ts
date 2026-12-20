@@ -16,6 +16,7 @@ export const terminal = {
   'terminal.exit.code': 'Prozess beendet (Code {code})',
   'terminal.exit.signal': 'Prozess durch Signal {signal} beendet',
   'terminal.error.notStarted': 'Das Programm konnte nicht gestartet werden.',
+  'terminal.error.closeFailed': 'Das Terminal konnte nicht geschlossen werden.',
   'terminal.link.dismiss': 'Hinweis schließen',
   'terminal.link.missing': '„{name}“ ist nicht mehr da.',
   'terminal.link.denied': '„{name}“ darf nicht gelesen werden.',

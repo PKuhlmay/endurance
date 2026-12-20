@@ -116,6 +116,16 @@ describe('the status of the sessions', () => {
     expect(store.get('one')?.claudeSessionId).toBe(f.SESSION_ID)
   })
 
+  it('does not let an id that claude could not resume take the place of a good one', () => {
+    hook(f.prompt())
+    store.signal('one', {
+      source: 'hook',
+      event: f.hook('PostToolUse', { session_id: 'not-an-id' }),
+    })
+
+    expect(store.get('one')?.claudeSessionId).toBe(f.SESSION_ID)
+  })
+
   it('keeps sessions apart, and ignores signals for one that it does not have', () => {
     store.add('two', 'cash')
     hook(f.prompt(), 'two')

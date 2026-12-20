@@ -1,6 +1,6 @@
 /** The status of every Claude session, and the one place that tells about changes. */
 import type { ClaudeStatus, ClaudeStatusChange } from '../../../shared/claude-status'
-import { INITIAL_STATUS, reduce, type SessionStatus, type Signal } from './state'
+import { INITIAL_STATUS, isClaudeSessionId, reduce, type SessionStatus, type Signal } from './state'
 
 export interface ClaudeSessionStatus {
   sessionId: string
@@ -30,9 +30,6 @@ export interface ClaudeStatusStore extends ClaudeStatusSource {
   removeProject(projectId: string): void
   clear(): void
 }
-
-/** What claude can be asked to resume; a hook could say anything. */
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Claude's error types are plain words, such as `server_error`. */
 const errorWord = /^[a-z0-9_.-]{1,64}$/i
@@ -89,7 +86,7 @@ export function createStatusStore(): ClaudeStatusStore {
   const describe = ([sessionId, entry]: [string, Entry]): ClaudeSessionStatus => ({
     sessionId,
     projectId: entry.projectId,
-    claudeSessionId: uuid.test(entry.state.claudeSessionId ?? '')
+    claudeSessionId: isClaudeSessionId(entry.state.claudeSessionId ?? '')
       ? (entry.state.claudeSessionId ?? null)
       : null,
     status: visible(entry.state),

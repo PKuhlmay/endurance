@@ -169,7 +169,8 @@ export function registerClaudeHandlers(
         if (asking !== page) throw new Error('The page that asked is gone')
       } catch (error) {
         // Nobody has seen the copy, let alone worked in it.
-        await copy.discard()
+        // Whatever it throws must not hide why the session was not made.
+        await copy.discard().catch((discardError: unknown) => console.error(discardError))
         throw error
       }
       // A real path, as a session's folder has to be.
@@ -188,11 +189,20 @@ export function registerClaudeHandlers(
       record.problem = null
       cameUp.delete(record.id)
       live.add(terminalId)
-      // Not any more once the page is gone: the next one may have started the session again.
-      const isCurrent = (): boolean => record.terminalId === terminalId
+      // Not any more once the page is gone, where the next one may have started the session
+      // again, or the session is closed.
+      const isCurrent = (): boolean => record.terminalId === terminalId && records.get(record.id) === record
       const assertCurrent = (): void => {
         if (!isCurrent()) throw new Error('The page that asked is gone')
       }
+      // Registered at once, not once claude runs: a start of the next page must wait for the end
+      // of this one even if it comes while this one is still being set up (IDE-150).
+      const earlier = endings.get(record.id)
+      let settle = (): void => {}
+      endings.set(
+        record.id,
+        new Promise<void>((resolve) => (settle = resolve)),
+      )
       let reporting: SessionStart | undefined
       let use: UseWatch | undefined
       let resumes = false
@@ -201,7 +211,7 @@ export function registerClaudeHandlers(
           { projectId: record.projectId, id: terminalId, size },
           async (user) => {
             // A claude of before, whose page is gone, may still be saving the conversation.
-            await endings.get(record.id)
+            await earlier
             const there = await isSessionFolder(record.folder)
             assertCurrent()
             if (!there) {
@@ -212,6 +222,8 @@ export function registerClaudeHandlers(
             if (file === null) throw new Error('claude is not installed')
             assertCurrent()
             reporting = await status.prepare(record.id, (event) => use?.hook(event))
+            // The page may have gone, or the session been closed, while the hooks were set up.
+            assertCurrent()
             resumes = record.resume
             use = watchUse(record.claudeSessionId, resumes, () => noteUse(record))
             uses.set(record.id, use)
@@ -221,23 +233,21 @@ export function registerClaudeHandlers(
         // Right after the start, so that its end cannot be missed.
         reporting?.started(session)
         record.resume = true
-        const ended = new Promise<void>((resolve) => {
-          session.onExit(({ exitCode }) => {
-            live.delete(terminalId)
-            if (use) noteEnd(record, use)
-            if (exitCode !== 0 && isCurrent() && !cameUp.has(record.id)) {
-              if (resumes) record.problem = { kind: record.unused ? 'unused' : 'not-resumed' }
-              // Nobody has asked for that new conversation: its failure is not left at that.
-              else if (replaced.has(record.id)) record.problem = { kind: 'not-resumed' }
-            }
-            resolve()
-          })
+        session.onExit(({ exitCode }) => {
+          live.delete(terminalId)
+          if (use) noteEnd(record, use)
+          if (exitCode !== 0 && isCurrent() && !cameUp.has(record.id)) {
+            if (resumes) record.problem = { kind: record.unused ? 'unused' : 'not-resumed' }
+            // Nobody has asked for that new conversation: its failure is not left at that.
+            else if (replaced.has(record.id)) record.problem = { kind: 'not-resumed' }
+          }
+          settle()
         })
-        endings.set(record.id, ended)
       } catch (error) {
         reporting?.failed()
         live.delete(terminalId)
         if (isCurrent()) record.terminalId = null
+        settle()
         throw error
       }
       return { title: 'Claude' }

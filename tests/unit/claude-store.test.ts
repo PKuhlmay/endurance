@@ -559,6 +559,23 @@ describe('claude store', () => {
     expect(store().stateOf('a')?.activeId).toBeNull()
   })
 
+  // IDE-150: the rejection used to reach nobody; the tab stayed and the user heard nothing.
+  it('keeps the session and says so if closing it fails, and forgets that with the next try', async () => {
+    const id = await open()
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+    bridge.close.mockRejectedValueOnce(new Error('main is gone'))
+
+    await expect(store().close('a', id)).resolves.toBe(false)
+
+    expect(titles()).toEqual(['Sitzung 1'])
+    const shown = store().stateOf('a')?.error
+    expect(shown && german('de', shown)).toBe('Die Claude-Sitzung konnte nicht geschlossen werden.')
+    expect(reported).toHaveBeenCalled()
+    await expect(store().close('a', id)).resolves.toBe(true)
+    expect(store().stateOf('a')?.error).toBeNull()
+    reported.mockRestore()
+  })
+
   it('asks once, however often closing is asked for meanwhile', async () => {
     const id = await open()
 

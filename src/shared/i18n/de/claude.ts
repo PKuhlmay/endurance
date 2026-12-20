@@ -106,6 +106,7 @@ export const claude = {
   'claude.error.alreadyCreating': 'Es wird gerade schon eine Sitzung angelegt.',
   'claude.error.openCopy': 'Die Kopie konnte nicht als Projekt geöffnet werden.',
   'claude.error.restart': 'Die Claude-Sitzung konnte nicht neu gestartet werden.',
+  'claude.error.close': 'Die Claude-Sitzung konnte nicht geschlossen werden.',
 
   // --- Texts of the main process -------------------------------------------------------------
 

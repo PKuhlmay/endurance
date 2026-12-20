@@ -19,6 +19,7 @@ export const terminal: Translated<typeof german> = {
   'terminal.exit.code': 'Process ended (code {code})',
   'terminal.exit.signal': 'Process ended by signal {signal}',
   'terminal.error.notStarted': 'The program could not be started.',
+  'terminal.error.closeFailed': 'The terminal could not be closed.',
   'terminal.link.dismiss': 'Dismiss notice',
   'terminal.link.missing': '“{name}” is gone.',
   'terminal.link.denied': '“{name}” cannot be read.',

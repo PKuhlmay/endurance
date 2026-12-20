@@ -108,8 +108,9 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
 
   function fit(): void {
     const container = terminal.element?.parentElement
-    // A hidden container has no size to measure.
-    if (disposed || !shown || !container || container.clientWidth === 0) return
+    // A hidden container has no size to measure. With no height, the terminal would shrink to one
+    // row, and the program would draw its screen again for nothing.
+    if (disposed || !shown || !container || container.clientWidth === 0 || container.clientHeight === 0) return
     fitter.fit()
   }
 

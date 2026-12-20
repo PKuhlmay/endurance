@@ -98,9 +98,17 @@ function resolveRequest(status: SessionStatus, event: HookEvent): SessionStatus 
   return { ...status, openRequests: status.openRequests.toSpliced(index, 1) }
 }
 
+/** What claude can be asked to resume. */
+export const isClaudeSessionId = (value: string): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+
 /** Mapping from hook events alone. Esc and "No" fire no hook: see README, known gaps. */
 function reduceHook(status: SessionStatus, event: HookEvent): SessionStatus {
-  const next: SessionStatus = { ...status, claudeSessionId: event.session_id }
+  // A hook could say anything: what is no id of a session leaves the last good one in place. So
+  // does the end of a session, which names the one that is over, not what there is to resume.
+  const names = event.hook_event_name !== 'SessionEnd' && isClaudeSessionId(event.session_id)
+  const claudeSessionId = names ? event.session_id : status.claudeSessionId
+  const next: SessionStatus = { ...status, claudeSessionId }
   const agentId = event.agent_id ?? ''
 
   switch (event.hook_event_name) {

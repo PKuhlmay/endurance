@@ -124,6 +124,13 @@ type MenuAction = (typeof menuItems.value)[number]['action']
 /** The open context menu, for the tab with this id. */
 const menu = ref<{ x: number; y: number; id: string } | null>(null)
 const menuTab = computed(() => tabs.value.find(({ tab }) => tab.id === menu.value?.id)?.tab)
+// The menu hangs on this pane; it must not stay open over another project's.
+watch(
+  () => props.active,
+  (isActive) => {
+    if (!isActive) menu.value = null
+  },
+)
 
 function closeMenu(back: boolean): void {
   const id = menu.value?.id
@@ -257,6 +264,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
         :data-terminal-id="each.tab.id"
       />
       <p v-if="tabs.length === 0" class="hint">{{ t('terminal.pane.empty') }}</p>
+      <p v-if="state?.error" class="hint hint--error" role="alert">{{ state.error }}</p>
     </div>
     <ContextMenu
       v-if="menu && menuTab"
@@ -395,5 +403,14 @@ button:focus-visible,
   margin: 0;
   padding: 8px 12px;
   color: var(--color-text-muted);
+}
+
+/* Over the terminal, which fills the body. */
+.hint--error {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  background: var(--color-surface);
+  color: var(--color-error);
 }
 </style>

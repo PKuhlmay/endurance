@@ -48,13 +48,18 @@ const gitIn =
 
 const linesOf = (text: string): string[] => text.split('\n').filter((line) => line !== '')
 
-const codeOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code
+/** The code of a system error, whatever was thrown. */
+const codeOf = (error: unknown): string | undefined =>
+  typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined
 
 const exists = async (path: string): Promise<boolean> =>
   lstat(path).then(
     () => true,
     (error: unknown) => {
-      if (codeOf(error) === 'ENOENT') return false
+      // ENOTDIR: a part of the path is a file, as in a sparse checkout; there is nothing there.
+      if (codeOf(error) === 'ENOENT' || codeOf(error) === 'ENOTDIR') return false
       throw error
     },
   )
