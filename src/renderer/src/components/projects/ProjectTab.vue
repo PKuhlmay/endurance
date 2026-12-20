@@ -247,14 +247,14 @@ button {
   color: var(--color-waiting);
 }
 
-/* Not green, which is a session that works. */
+/* Teal, not the green of a session that works. */
 .indicator--done {
-  background: var(--color-selection);
-  color: var(--color-accent);
+  background: var(--color-success-surface);
+  color: var(--color-success);
 }
 
 .indicator--error {
-  background: var(--color-waiting-surface);
+  background: var(--color-error-surface);
   color: var(--color-error);
 }
 

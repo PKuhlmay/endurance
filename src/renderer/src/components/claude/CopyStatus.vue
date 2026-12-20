@@ -86,6 +86,6 @@ onBeforeUnmount(() => {
 /* The window is in a copy: that must not be overlooked. */
 .copy--own {
   background: var(--color-accent);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
 }
 </style>

@@ -319,7 +319,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 .bar > span {
   display: block;
   height: 100%;
-  background: var(--color-jira-story);
+  background: var(--color-success);
 }
 
 .count {

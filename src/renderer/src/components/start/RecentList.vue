@@ -159,7 +159,7 @@ defineExpose({ focusFirst: () => focusAt(0) })
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  color: var(--color-surface);
+  color: var(--color-on-accent);
   font-weight: 600;
 }
 

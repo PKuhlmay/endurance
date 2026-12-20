@@ -376,7 +376,7 @@ button:focus-visible {
   background: var(--color-accent);
   border: 0;
   border-radius: var(--radius);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

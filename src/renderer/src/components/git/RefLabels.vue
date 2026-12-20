@@ -108,8 +108,8 @@ const split = computed(() => splitRefs(props.refs, props.limit))
 }
 
 .ref--branch {
-  background: var(--color-jira-progress-surface);
-  color: var(--color-jira-progress);
+  background: var(--color-info-surface);
+  color: var(--color-info);
 }
 
 .ref--head {

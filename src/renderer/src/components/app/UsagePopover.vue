@@ -297,15 +297,15 @@ h3 {
 }
 
 .swatch.main {
-  background: var(--color-avatar-4);
+  background: var(--color-chart-1);
 }
 
 .swatch.electron {
-  background: var(--color-avatar-2);
+  background: var(--color-chart-2);
 }
 
 .swatch.programs {
-  background: var(--color-accent);
+  background: var(--color-chart-3);
 }
 
 .name {

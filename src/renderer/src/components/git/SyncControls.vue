@@ -217,23 +217,23 @@ function dismiss(): void {
 /* Push, and creating the branch on the server: something to send. */
 .chip--push,
 .chip--create {
-  background: var(--color-jira-progress-surface);
-  color: var(--color-jira-progress);
+  background: var(--color-info-surface);
+  color: var(--color-info);
 }
 
 /* Nothing to do: plain, and it still pulls. */
 .chip--synced {
   background: none;
-  color: var(--color-working);
+  color: var(--color-success);
 }
 
+/* The hover is a line in the colour of the text: it shows on the dark surfaces as well. */
 .chip:hover:not(:disabled) {
-  filter: brightness(0.96);
+  box-shadow: inset 0 0 0 1px currentcolor;
 }
 
 .chip--synced:hover:not(:disabled) {
   background: var(--color-selection);
-  filter: none;
 }
 
 .chip:disabled,

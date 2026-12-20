@@ -22,10 +22,19 @@
   --color-on-accent: #ffffff; /* text on a filled accent button */
   --color-error: #b42318;
 
+  /* What a state means, for every part of the app: information (a pushed branch, a tag), success
+     (done, in sync; a teal that stays apart from the green of a working Claude session), and the
+     surface behind an error text. */
+  --color-info: #1d4ed8;
+  --color-info-surface: #dce4fb;
+  --color-success: #0d6f67;
+  --color-success-surface: #ccfbf1;
+  --color-error-surface: #fde8e6;
+
   /* Start screen: lists, form fields and the letters in front of the projects */
   --color-line-strong: #c5cad6; /* borders of buttons and form fields */
   --color-hover: #eef2fe;
-  --color-selected: #dce4fb;
+  --color-selected: var(--color-selection); /* the same colour under its older name */
   --color-avatar-1: #2b55e0;
   --color-avatar-2: #0f766e;
   --color-avatar-3: #9a3412;
@@ -46,6 +55,31 @@
   --color-git-ignored: #7a8296; /* names of ignored files and folders; 3.7:1 on the sidebar */
   /* #e9f8ee on white, translucent: the selection is drawn beneath the lines. */
   --color-git-line: rgb(35 185 85 / 10%); /* new and changed lines of the editor */
+
+  /* File badges in the tree and the changes: the type of a file, and the folder. The letter on a
+     badge is --color-file-badge-text. */
+  --color-file-badge-text: #ffffff;
+  --color-file-ts: #3178c6;
+  --color-file-js: #d9a400;
+  --color-file-vue: #3fa876;
+  --color-file-json: #c47a1e;
+  --color-file-markdown: #4a7bd0;
+  --color-file-style: #8a56d1;
+  --color-file-scss: #c6538c;
+  --color-file-html: #e0562a;
+  --color-file-config: #6b7280;
+  --color-file-test: #2e9d57;
+  --color-file-shell: #4d5560;
+  --color-file-docker: #2a8bd6;
+  --color-file-red: #c9473f; /* yaml, pdf */
+  --color-file-image: #2a9a9a;
+  --color-file-npm: #cb3837;
+  --color-file-pnpm: #e8890c;
+  --color-file-git: #e44d26;
+  --color-file-python: #3d7ab8;
+  --color-file-swift: #ee5a2f;
+  --color-file-sql: #b06a2c;
+  --color-file-folder: #7f93b5;
 
   /* The comparison view: whole lines, the parts that differ, and the strip beside them */
   --color-diff-removed-surface: #fde8e6;
@@ -89,8 +123,14 @@
   --color-jira-story: #15803d;
   --color-jira-subtask: #6b7385;
   --color-jira-badge-text: #ffffff;
-  --color-jira-progress: #1d4ed8;
-  --color-jira-progress-surface: #dce4fb;
+  --color-jira-progress: var(--color-info);
+  --color-jira-progress-surface: var(--color-info-surface);
+
+  /* The usage chart: one colour per series (main process, Electron, programs, CPU) */
+  --color-chart-1: #6d28d9;
+  --color-chart-2: #0f766e;
+  --color-chart-3: #2b55e0;
+  --color-chart-4: #dce4fb;
 
   /* Layers above the page: the shade of a dialog's backdrop and the shadow of a popup */
   --color-scrim: rgb(27 33 48 / 33%);
@@ -167,9 +207,14 @@
     --color-on-accent: #101626;
     --color-error: #f28b82;
 
+    --color-info: #9db3f7;
+    --color-info-surface: #2d3b5c;
+    --color-success: #5fd4c4;
+    --color-success-surface: #12332f;
+    --color-error-surface: #3b2224;
+
     --color-line-strong: #4d4d4d;
     --color-hover: #2c2c2c;
-    --color-selected: #2d3b5c;
     --color-avatar-1: #7b97f2;
     --color-avatar-2: #3fbfae;
     --color-avatar-3: #e59a6e;
@@ -187,6 +232,30 @@
     --color-git-added: #6fcf8e;
     --color-git-ignored: #7f7f7f;
     --color-git-line: rgb(80 200 120 / 14%);
+
+    /* Lighter badges with a dark letter: each is 4.5:1 with the letter and above 3:1 on the sidebar. */
+    --color-file-badge-text: #1e1e1e;
+    --color-file-ts: #5a93d1;
+    --color-file-js: #d9a400;
+    --color-file-vue: #3fa876;
+    --color-file-json: #c57d23;
+    --color-file-markdown: #638dd7;
+    --color-file-style: #a47bdb;
+    --color-file-scss: #cf6f9e;
+    --color-file-html: #e46a44;
+    --color-file-config: #898e99;
+    --color-file-test: #36a15e;
+    --color-file-shell: #8a8f96;
+    --color-file-docker: #3b94d9;
+    --color-file-red: #d56f69;
+    --color-file-image: #2e9c9c;
+    --color-file-npm: #d96c6b;
+    --color-file-pnpm: #e8890c;
+    --color-file-git: #e86644;
+    --color-file-python: #6092c5;
+    --color-file-swift: #ef6137;
+    --color-file-sql: #bd824e;
+    --color-file-folder: #7f93b5;
 
     --color-diff-removed-surface: #3b2224;
     --color-diff-removed-mark: #5e2f32;
@@ -219,8 +288,11 @@
     --color-jira-story: #6fcf8e;
     --color-jira-subtask: #a3a3a3;
     --color-jira-badge-text: #1e1e1e;
-    --color-jira-progress: #9db3f7;
-    --color-jira-progress-surface: #2d3b5c;
+
+    --color-chart-1: #b49af5;
+    --color-chart-2: #3fbfae;
+    --color-chart-3: #7b97f2;
+    --color-chart-4: #2d3b5c;
 
     --color-scrim: rgb(0 0 0 / 50%);
     --color-scrim-soft: rgb(0 0 0 / 30%);

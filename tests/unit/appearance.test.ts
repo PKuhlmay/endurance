@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -151,8 +151,9 @@ describe('the dark palette in tokens.css', () => {
   }
 
   it('overrides every color of the light palette that is a plain value', () => {
+    // A token that only points at another one (`var(…)`) follows its palette by itself.
     const names = (block: string): string[] =>
-      [...block.matchAll(/(--color-[a-z0-9-]+):/g)].map((match) => match[1] ?? '')
+      [...block.matchAll(/(--color-[a-z0-9-]+): *(?! |var\()/g)].map((match) => match[1] ?? '')
     const missing = names(light).filter((name) => !names(dark).includes(name))
     expect(missing).toEqual([])
   })
@@ -201,5 +202,144 @@ describe('the dark palette in tokens.css', () => {
     for (const surface of ['--color-diff-removed-surface', '--color-diff-removed-mark', '--color-diff-added-surface', '--color-diff-added-mark']) {
       expect(contrast(valueIn(dark, '--color-text'), valueIn(dark, surface)), surface).toBeGreaterThanOrEqual(4.5)
     }
+  })
+})
+
+const rendererSource = join(__dirname, '../../src/renderer/src')
+const tokensFile = join(rendererSource, 'styles/tokens.css')
+
+/** Every .vue, .ts and .css file below a folder. */
+function sourceFiles(folder: string): string[] {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name)
+    if (entry.isDirectory()) return sourceFiles(path)
+    return /\.(vue|ts|css)$/.test(entry.name) ? [path] : []
+  })
+}
+
+describe('colors beside the palette (IDE-161)', () => {
+  // Written out: a hex color, or a function that makes one. The comments are not looked at.
+  const written = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/
+  const allowed = [tokensFile, join(rendererSource, 'terminal/theme.ts')]
+
+  it('are only in tokens.css and in terminal/theme.ts, which xterm.js needs as values', () => {
+    const found = sourceFiles(rendererSource)
+      .filter((path) => !allowed.includes(path))
+      .flatMap((path) => {
+        const code = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')
+        return code
+          .split('\n')
+          .filter((line) => written.test(line))
+          .map((line) => `${path.slice(rendererSource.length + 1)}: ${line.trim()}`)
+      })
+    expect(found).toEqual([])
+  })
+
+  /** What a token says in one palette; a token that points at another one is followed. */
+  const palette = (dark: boolean): Record<string, string> => {
+    const css = readFileSync(tokensFile, 'utf8')
+    const split = css.indexOf('@media (prefers-color-scheme: dark)')
+    const read = (text: string): Record<string, string> =>
+      Object.fromEntries([...text.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1] ?? '', (m[2] ?? '').trim()]))
+    const light = read(css.slice(0, split))
+    return dark ? { ...light, ...read(css.slice(split)) } : light
+  }
+  const resolve = (tokens: Record<string, string>, name: string): string => {
+    let value = tokens[name] ?? ''
+    for (let depth = 0; depth < 5 && value.startsWith('var('); depth += 1) {
+      value = tokens[value.slice(4, -1).trim()] ?? ''
+    }
+    return value.toUpperCase()
+  }
+
+  describe.each([
+    ['light', false, lightTerminalTheme],
+    ['dark', true, darkTerminalTheme],
+  ] as const)('the terminal in the %s palette', (_name, isDark, theme) => {
+    const tokens = palette(isDark)
+
+    // The base colors of the terminal repeat tokens, and a change of the token must not be missed.
+    it.each([
+      ['background', '--color-surface'],
+      ['foreground', '--color-text'],
+      ['cursor', '--color-text'],
+      ['cursorAccent', '--color-surface'],
+      ['selectionInactiveBackground', '--color-selection'],
+      ['blue', '--color-git-modified'],
+      ['green', '--color-git-added'],
+      ['magenta', '--color-syntax-keyword'],
+    ] as const)('%s is %s', (key, token) => {
+      expect(theme[key]?.toUpperCase()).toBe(resolve(tokens, token))
+    })
+  })
+
+  const luminance = (hex: string): number => {
+    const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => {
+      const value = parseInt(hex.slice(at, at + 2), 16) / 255
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const ratio = (a: string, b: string): number => {
+    const [high = 0, low = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (high + 0.05) / (low + 0.05)
+  }
+  const hue = (hex: string): number => {
+    const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+    const max = Math.max(r, g, b)
+    const delta = max - Math.min(r, g, b)
+    if (delta === 0) return 0
+    const sector = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4
+    return (sector * 60 + 360) % 360
+  }
+  const fileKinds = [
+    'ts', 'js', 'vue', 'json', 'markdown', 'style', 'scss', 'html', 'config', 'test', 'shell',
+    'docker', 'red', 'image', 'npm', 'pnpm', 'git', 'python', 'swift', 'sql',
+  ]
+
+  describe.each([
+    ['light', false],
+    ['dark', true],
+  ] as const)('the meaning and chart tokens in the %s palette', (_name, isDark) => {
+    const tokens = palette(isDark)
+    const color = (name: string): string => resolve(tokens, `--color-${name}`)
+
+    it.each([
+      ['info', 'info-surface'],
+      ['success', 'success-surface'],
+      ['error', 'error-surface'],
+      ['success', 'chrome'],
+      ['success', 'sidebar'],
+      ['info', 'chrome'],
+    ])('%s on %s is at least 4.5 to 1', (foreground, background) => {
+      expect(ratio(color(foreground), color(background))).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it.each(['chart-1', 'chart-2', 'chart-3'])('%s is 3 to 1 on the surface', (name) => {
+      expect(ratio(color(name), color('surface'))).toBeGreaterThanOrEqual(3)
+    })
+
+    it('has a "done" teal that is apart from the green of a working session', () => {
+      const apart = Math.abs(hue(color('success')) - hue(color('working-mark')))
+      expect(Math.min(apart, 360 - apart)).toBeGreaterThanOrEqual(20)
+      expect(color('success-surface')).not.toBe(color('working-surface'))
+    })
+
+    it('has the folder at 3 to 1 on the sidebar', () => {
+      expect(ratio(color('file-folder'), color('sidebar'))).toBeGreaterThanOrEqual(3)
+    })
+
+    it.each(fileKinds)('has a file badge %s', (kind) => {
+      expect(color(`file-${kind}`)).toMatch(/^#[0-9A-F]{6}$/)
+    })
+  })
+
+  // The letter of a badge: in the dark palette each badge is light, with a dark letter, and shows
+  // on the sidebar. (The light palette keeps the colors of the design, with a white letter.)
+  it.each(fileKinds)('the dark badge %s carries its letter at 4.5 to 1 and shows on the sidebar', (kind) => {
+    const tokens = palette(true)
+    const badge = resolve(tokens, `--color-file-${kind}`)
+    expect(ratio(resolve(tokens, '--color-file-badge-text'), badge)).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(badge, resolve(tokens, '--color-sidebar'))).toBeGreaterThanOrEqual(3)
   })
 })

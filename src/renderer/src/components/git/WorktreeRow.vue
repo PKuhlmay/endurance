@@ -193,7 +193,7 @@ const subline = computed(() => {
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) 14px;
-  border-bottom: 1px solid var(--color-rail);
+  border-bottom: 1px solid var(--color-line);
   cursor: default;
 }
 

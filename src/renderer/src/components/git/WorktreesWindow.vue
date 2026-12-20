@@ -698,7 +698,7 @@ ul {
 }
 
 .rows {
-  border-top: 1px solid var(--color-rail);
+  border-top: 1px solid var(--color-line);
 }
 
 .branches-head {

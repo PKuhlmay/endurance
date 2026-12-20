@@ -57,7 +57,7 @@ defineEmits<{ dismiss: [] }>()
 }
 
 .feedback--notice {
-  color: var(--color-working);
+  color: var(--color-success);
 }
 
 .text {

@@ -43,7 +43,7 @@ const notice = computed(() => code.stateOf(props.project.id)?.notice ?? null)
 }
 
 .notice--error {
-  background: var(--color-waiting-surface);
+  background: var(--color-error-surface);
   color: var(--color-error);
 }
 

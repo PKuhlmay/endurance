@@ -62,20 +62,20 @@ defineProps<{
 }
 
 .area.main {
-  fill: var(--color-avatar-4);
+  fill: var(--color-chart-1);
 }
 
 .area.electron {
-  fill: var(--color-avatar-2);
+  fill: var(--color-chart-2);
 }
 
 .area.programs {
-  fill: var(--color-accent);
+  fill: var(--color-chart-3);
 }
 
 /* The CPU is one line over a faint fill. */
 .area.cpu {
-  fill: var(--color-selection);
+  fill: var(--color-chart-4);
   stroke: none;
 }
 

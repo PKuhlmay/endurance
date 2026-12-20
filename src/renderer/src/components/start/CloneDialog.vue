@@ -172,8 +172,11 @@ function onClose(): void {
   width: min(560px, calc(100% - 48px));
   padding: var(--space-5) var(--space-6);
   border: 1px solid var(--color-line);
+  background: var(--color-surface);
   border-radius: var(--radius-large);
+  box-shadow: var(--shadow-popup);
   color: var(--color-text);
+  -webkit-app-region: no-drag;
 }
 
 .clone::backdrop {

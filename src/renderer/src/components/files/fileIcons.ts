@@ -5,21 +5,30 @@ export interface FileIcon {
   color: string
 }
 
-const TS = '#3178c6'
-const JS = '#d9a400'
-const VUE = '#3fa876'
-const JSON_COLOR = '#c47a1e'
-const MARKDOWN = '#4a7bd0'
-const STYLE = '#8a56d1'
-const HTML = '#e0562a'
-const CONFIG = '#6b7280'
-const TEST = '#2e9d57'
-const SHELL = '#4d5560'
-const DOCKER = '#2a8bd6'
-const RED = '#c9473f'
-const IMAGE = '#2a9a9a'
+// The colours are tokens (`--color-file-*` in styles/tokens.css), one value per palette.
+const token = (name: string): string => `var(--color-file-${name})`
+const TS = token('ts')
+const JS = token('js')
+const VUE = token('vue')
+const JSON_COLOR = token('json')
+const MARKDOWN = token('markdown')
+const STYLE = token('style')
+const SCSS = token('scss')
+const HTML = token('html')
+const CONFIG = token('config')
+const TEST = token('test')
+const SHELL = token('shell')
+const DOCKER = token('docker')
+const RED = token('red')
+const IMAGE = token('image')
+const NPM = token('npm')
+const PNPM = token('pnpm')
+const GIT = token('git')
+const PYTHON = token('python')
+const SWIFT = token('swift')
+const SQL = token('sql')
 
-export const FOLDER_COLOR = '#7f93b5'
+export const FOLDER_COLOR = token('folder')
 
 /** Plain page: a file we have no badge for. */
 export const GENERIC_ICON: FileIcon = { label: '', color: '' }
@@ -28,13 +37,13 @@ const ENV_ICON: FileIcon = { label: 'EN', color: CONFIG }
 
 /** Files that are known by their whole name. Compared in lower case. */
 const BY_NAME = new Map<string, FileIcon>([
-  ['package.json', { label: 'N', color: '#cb3837' }],
+  ['package.json', { label: 'N', color: NPM }],
   ['pnpm-lock.yaml', { label: 'LK', color: CONFIG }],
-  ['pnpm-workspace.yaml', { label: 'P', color: '#e8890c' }],
+  ['pnpm-workspace.yaml', { label: 'P', color: PNPM }],
   ['package-lock.json', { label: 'LK', color: CONFIG }],
   ['yarn.lock', { label: 'LK', color: CONFIG }],
-  ['.gitignore', { label: 'G', color: '#e44d26' }],
-  ['.gitattributes', { label: 'G', color: '#e44d26' }],
+  ['.gitignore', { label: 'G', color: GIT }],
+  ['.gitattributes', { label: 'G', color: GIT }],
   ['.editorconfig', { label: 'EC', color: CONFIG }],
   ['.prettierrc', { label: 'PR', color: CONFIG }],
   ['dockerfile', { label: 'D', color: DOCKER }],
@@ -59,8 +68,8 @@ const BY_EXTENSION = new Map<string, FileIcon>([
   ['md', { label: 'M↓', color: MARKDOWN }],
   ['markdown', { label: 'M↓', color: MARKDOWN }],
   ['css', { label: 'CS', color: STYLE }],
-  ['scss', { label: 'SC', color: '#c6538c' }],
-  ['sass', { label: 'SA', color: '#c6538c' }],
+  ['scss', { label: 'SC', color: SCSS }],
+  ['sass', { label: 'SA', color: SCSS }],
   ['html', { label: 'H', color: HTML }],
   ['htm', { label: 'H', color: HTML }],
   ['yaml', { label: 'Y', color: RED }],
@@ -75,8 +84,8 @@ const BY_EXTENSION = new Map<string, FileIcon>([
   ['webp', { label: 'IMG', color: IMAGE }],
   ['ico', { label: 'IMG', color: IMAGE }],
   ['icns', { label: 'IMG', color: IMAGE }],
-  ['py', { label: 'PY', color: '#3d7ab8' }],
-  ['swift', { label: 'SW', color: '#ee5a2f' }],
+  ['py', { label: 'PY', color: PYTHON }],
+  ['swift', { label: 'SW', color: SWIFT }],
   ['sh', { label: '>_', color: SHELL }],
   ['zsh', { label: '>_', color: SHELL }],
   ['bash', { label: '>_', color: SHELL }],
@@ -84,7 +93,7 @@ const BY_EXTENSION = new Map<string, FileIcon>([
   ['lock', { label: 'LK', color: CONFIG }],
   ['log', { label: 'LG', color: CONFIG }],
   ['txt', { label: 'TX', color: CONFIG }],
-  ['sql', { label: 'DB', color: '#b06a2c' }],
+  ['sql', { label: 'DB', color: SQL }],
   ['dmg', { label: 'DM', color: CONFIG }],
   ['pdf', { label: 'PDF', color: RED }],
 ])
