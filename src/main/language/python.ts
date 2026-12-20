@@ -40,6 +40,23 @@ const isFile = (path: string): boolean => {
   }
 }
 
+/** More than any settings file or manifest of a real project. */
+const maxConfigBytes = 256 * 1024
+
+/**
+ * The text of a configuration file of the project, or null if it is not a regular file, is too
+ * large, or cannot be read. A project from somewhere else may put a FIFO there, which blocks the
+ * main process for good when it is opened, or a file that is huge (IDE-131).
+ */
+function readConfigFile(path: string): string | null {
+  try {
+    const stats = statSync(path)
+    return stats.isFile() && stats.size <= maxConfigBytes ? readFileSync(path, 'utf8') : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * The text of a JSON file with comments and trailing commas, as `settings.json` usually is, as
  * plain JSON. It only has to be right for such a file: a `//` inside of a string stays.
@@ -69,11 +86,11 @@ function stripJsonComments(text: string): string {
 
 /** The interpreter named in `.vscode/settings.json`, if it names a file that is there. */
 function fromEditorSettings(projectRoot: string, home: string): string | null {
+  const text = readConfigFile(join(projectRoot, '.vscode', 'settings.json'))
+  if (text === null) return null
   let settings: unknown
   try {
-    settings = JSON.parse(
-      stripJsonComments(readFileSync(join(projectRoot, '.vscode', 'settings.json'), 'utf8')),
-    )
+    settings = JSON.parse(stripJsonComments(text))
   } catch {
     return null
   }
@@ -128,10 +145,10 @@ function tomlName(text: string, section: string): string | null {
  * versions has several; the highest wins.
  */
 function fromPoetry(projectRoot: string, caches: readonly string[]): string | null {
-  let manifest: string
+  const manifest = readConfigFile(join(projectRoot, 'pyproject.toml'))
+  if (manifest === null) return null
   let real: string
   try {
-    manifest = readFileSync(join(projectRoot, 'pyproject.toml'), 'utf8')
     real = realpathSync(projectRoot)
   } catch {
     return null

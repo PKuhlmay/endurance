@@ -1,6 +1,7 @@
 // How the app finds the interpreter that pyright has to use, and what it tells the server about
 // it. Folders with empty `bin/python` files stand in for virtual environments here; the real
 // server on a real environment is in `language-pyright.test.ts`.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -137,6 +138,39 @@ describe('the interpreter of a project', () => {
       findInterpreter(project, { home, poetryCaches: [poetryCache(), join(home, '.cache/pypoetry/virtualenvs')] })
         ?.path,
     ).toBe(python)
+  })
+
+  describe('named by a configuration file that is not a small regular file (IDE-131)', () => {
+    const settingsFile = (): string => join(project, '.vscode/settings.json')
+
+    it('is not read from a settings file that is far larger than any real one', () => {
+      const python = file(join(project, 'tools/python'))
+      const padding = ' '.repeat(300 * 1024)
+      file(settingsFile(), `{ "python.defaultInterpreterPath": "${python}"${padding} }`)
+
+      expect(findInterpreter(project, { home })).toBeNull()
+    })
+
+    it('is read from one of ordinary size', () => {
+      const python = file(join(project, 'tools/python'))
+      file(settingsFile(), `{ "python.defaultInterpreterPath": "${python}" }`)
+
+      expect(findInterpreter(project, { home })).toEqual({ path: python, source: 'settings' })
+    })
+
+    it.skipIf(onWindows)('is not waited for when the file is a FIFO, which a reader would block on for good', () => {
+      mkdirSync(join(project, '.vscode'))
+      execFileSync('mkfifo', [settingsFile()])
+      execFileSync('mkfifo', [join(project, 'pyproject.toml')])
+
+      expect(findInterpreter(project, { home })).toBeNull()
+    })
+
+    it('is not taken from a folder that has the name of the file', () => {
+      mkdirSync(settingsFile(), { recursive: true })
+
+      expect(findInterpreter(project, { home })).toBeNull()
+    })
   })
 
   it('is nothing for a project without any of this', () => {

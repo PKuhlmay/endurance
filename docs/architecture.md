@@ -3038,7 +3038,12 @@ line tool of the same package; `langserver.index.js` has no `--version`).
   pyright reads that itself. The search happens when the process starts (`launchSpec`), so a
   restart finds an environment that was made since; nothing watches for one. `python.analysis` is
   `diagnosticMode: 'openFilesOnly'` (like the other servers: what is open is checked).
-  `pyright` is answered with `{}`.
+  `pyright` is answered with `{}`. **The interpreter is project code** (IDE-131): pyright runs
+  whatever file `findInterpreter` hands it, and a project may name any file there. That is why
+  no Python server starts for a folder that is not trusted (see "Project trust"); in one that
+  is, the interpreter of the project is used as the user would expect. `.vscode/settings.json`
+  and `pyproject.toml` are only read if they are regular files of at most 256 KiB (a FIFO would
+  block the main process, which reads them synchronously).
 - **File changes.** pyright watches nothing. The file tree's events for `.py` and `.pyi` files go
   to it as `workspace/didChangeWatchedFiles` through the forwarder of the SCSS server
   (`createWatchedFilesForwarder` with `pythonWatchOptions`, see `isPythonPath` for what is left out:
