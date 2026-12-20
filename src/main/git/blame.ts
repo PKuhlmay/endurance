@@ -10,7 +10,7 @@ import { gitBlameChannels, type GitBlame } from '../../shared/git-blame'
 import { encodeText } from '../editor/codec'
 import { parsePorcelain } from './blame-parse'
 import type { GitContext, RegisterGitPart } from './context'
-import { readGit, repositoryPath } from './repository'
+import { readGit, remembered, repositoryPath } from './repository'
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
@@ -64,26 +64,46 @@ export async function readBlame(
     // A file that is gone can still be asked about, it is in the last commit.
   }
 
-  const drivers = await readGit(repository, [
-    'config',
-    '-z',
-    '--name-only',
-    '--get-regexp',
-    '^diff\\..*\\.textconv$',
-  ])
-  // 1: no driver is set up. Any other answer is no list, and blame without it could run one.
-  if (drivers.code !== 0 && drivers.code !== 1) return null
-  const result = await readGit(
-    repository,
-    ['blame', '--porcelain', '--encoding=UTF-8', '--contents', '-', '--', inRepository],
-    {
-      input: bytes.toString('utf8'),
-      maxOutputBytes: 8 * maxOpenBytes,
-      config: textconvOverrides(drivers.stdout),
-    },
-  )
-  return result.code === 0 ? parsePorcelain(result.stdout) : null
+  // The text of the editor changes while the user types: one run per file, the newest. A run
+  // that is overtaken ends here and now, instead of reading a file that nobody waits for.
+  const key = `${projectId}\0${path}`
+  running.get(key)?.abort()
+  const own = new AbortController()
+  running.set(key, own)
+  try {
+    // Which drivers are set up is the same for as long as the repository is.
+    const drivers = await remembered(repository, 'textconv', () =>
+      readGit(repository, [
+        'config',
+        '-z',
+        '--name-only',
+        '--get-regexp',
+        '^diff\\..*\\.textconv$',
+      ]),
+    )
+    // 1: no driver is set up. Any other answer is no list, and blame without it could run one.
+    if (drivers.code !== 0 && drivers.code !== 1) {
+      repository.memo.delete('textconv')
+      return null
+    }
+    const result = await readGit(
+      repository,
+      ['blame', '--porcelain', '--encoding=UTF-8', '--contents', '-', '--', inRepository],
+      {
+        input: bytes.toString('utf8'),
+        maxOutputBytes: 8 * maxOpenBytes,
+        config: textconvOverrides(drivers.stdout),
+        signal: own.signal,
+      },
+    )
+    return result.code === 0 && !own.signal.aborted ? parsePorcelain(result.stdout) : null
+  } finally {
+    if (running.get(key) === own) running.delete(key)
+  }
 }
+
+/** The blame that runs for a file of a project, by project and path. */
+const running = new Map<string, AbortController>()
 
 export const registerGitBlame: RegisterGitPart = (git) => {
   git.ipc.handle(

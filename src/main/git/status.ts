@@ -20,13 +20,8 @@ import type { MainContext } from '../domain'
 import type { Env } from '../environment/shell-env'
 import type { TreeWatch, WatchTree } from '../files/watcher'
 import { watchRecursively } from '../files/watcher'
-import {
-  findRepository,
-  projectPath,
-  readGit,
-  type Repository,
-  type RepositoryLookup,
-} from './repository'
+import { projectPath, readGit, type Repository, type RepositoryLookup } from './repository'
+import { createRepositoryCache } from './repository-cache'
 import { errorDetail, type GitRunResult } from './run'
 import { parseIgnored, parseStatus, type StatusRecord } from './status-parse'
 import { createRepositoryWatcher, type WatchedPlace } from './watcher'
@@ -380,6 +375,8 @@ export function createStatusService(
 ): GitStatusService {
   /** Aborted when the project closes: ends the git that only looks. */
   const lifetimes = new Map<string, AbortController>()
+  /** The repository of each project, kept until its files say that it is another one (IDE-180). */
+  const repositories = createRepositoryCache()
   const watches = new Map<string, Watch>()
   /**
    * What git ignored at the last read of each project, below its folder (IDE-178). The watcher
@@ -414,6 +411,7 @@ export function createStatusService(
     ignored.delete(projectId)
     lifetimes.get(projectId)?.abort()
     lifetimes.delete(projectId)
+    repositories.forget(projectId)
   }
   projects.onDidClose(({ id }) => end(id))
 
@@ -477,7 +475,7 @@ export function createStatusService(
       return { kind: 'error', detail: message('git.main.projectUnreachable') }
     }
     const env = await environment()
-    return findRepository({ projectId, uiRoot: project.root, projectRoot, env, signal })
+    return repositories.lookup({ projectId, uiRoot: project.root, projectRoot, env, signal })
   }
 
   async function lookupFolder(projectId: string, folder: string): Promise<RepositoryLookup> {
@@ -485,13 +483,10 @@ export function createStatusService(
       throw new Error(`Project is not open: ${projectId}`)
     }
     const env = await environment()
-    return findRepository({
-      projectId,
-      uiRoot: folder,
-      projectRoot: folder,
-      env,
-      signal: lifetimeOf(projectId),
-    })
+    return repositories.lookup(
+      { projectId, uiRoot: folder, projectRoot: folder, env, signal: lifetimeOf(projectId) },
+      folder,
+    )
   }
 
   async function readNow(projectId: string): Promise<StatusReading> {
@@ -578,6 +573,7 @@ export function createStatusService(
     dispose() {
       disposed = true
       for (const projectId of [...lifetimes.keys(), ...watches.keys()]) end(projectId)
+      repositories.forgetAll()
     },
   }
 }

@@ -22,8 +22,8 @@ import { decodeText } from '../editor/codec'
 import { hasCode } from '../files/errors'
 import { isCleanPath } from '../projects/paths'
 import type { GitContext, RegisterGitPart } from './context'
-import { readGit, repositoryPath, type Repository } from './repository'
-import { DetailError, errorDetail } from './run'
+import { readGit, remembered, repositoryPath, type Repository } from './repository'
+import { DetailError, errorDetail, readerDetail } from './run'
 import { findChanges } from './status'
 import { parseStatus } from './status-parse'
 
@@ -164,47 +164,40 @@ interface TreeEntry {
   mode: string
   type: string
   oid: string
-  size: number
 }
 
-/** What a commit has at exactly this path. */
+/** What a commit has at exactly this path. The tree is walked entry by entry (`object-reader.ts`). */
 async function treeEntry(
   repository: Repository,
   commit: string,
   path: string,
 ): Promise<TreeEntry | null> {
-  const result = await readGit(repository, [
-    '--literal-pathspecs',
-    'ls-tree',
-    '-z',
-    '-l',
-    commit,
-    '--',
-    path,
-  ])
-  if (result.code !== 0) throw new Failed(errorDetail(result))
-  const wanted = path.normalize('NFC')
-  for (const record of result.stdout.split('\0')) {
-    const tab = record.indexOf('\t')
-    if (tab < 0 || record.slice(tab + 1).normalize('NFC') !== wanted) continue
-    const [mode = '', type = '', oid = '', size = ''] = record.slice(0, tab).split(/ +/)
-    // A folder: no file of this name.
-    return type === 'tree' ? null : { mode, type, oid, size: Number(size) }
+  let item
+  try {
+    item = await repository.objects.entryAt(`${commit}^{tree}`, path)
+  } catch (error) {
+    throw new Failed(readerDetail(error))
   }
-  return null
+  if (item === undefined) throw new Failed(message('git.main.objectMissing'))
+  // A folder: no file of this name.
+  if (item === null || item.mode === '40000') return null
+  return { mode: item.mode, type: item.mode === '160000' ? 'commit' : 'blob', oid: item.oid }
 }
 
 /** The content as git stores it: no filter and no text conversion has a say. */
 async function versionOf(repository: Repository, entry: TreeEntry | null): Promise<Version | null> {
   if (entry === null) return null
   if (entry.type !== 'blob') throw new Refused('submodule')
-  if (entry.size > maxDiffBytes) throw new Refused('too-large')
-  const result = await readGit(repository, ['cat-file', 'blob', entry.oid], {
-    encoding: 'latin1',
-    maxOutputBytes: maxDiffBytes + 1,
-  })
-  if (result.code !== 0) throw new Failed(errorDetail(result))
-  return { mode: entry.mode, file: textOf(Buffer.from(result.stdout, 'latin1')) }
+  let object
+  try {
+    // Larger than the comparison takes: the answer comes without the content.
+    object = await repository.objects.read(entry.oid, maxDiffBytes)
+  } catch (error) {
+    throw new Failed(readerDetail(error))
+  }
+  if (object?.type !== 'blob') throw new Failed(message('git.main.objectMissing'))
+  if (object.content === null) throw new Refused('too-large')
+  return { mode: entry.mode, file: textOf(object.content) }
 }
 
 /** What differs besides the text. */
@@ -316,10 +309,42 @@ async function withTrustedMode(
 ): Promise<Version | null> {
   if (before === null || after === null) return after
   if (before.mode === linkMode || after.mode === linkMode) return after
-  const setting = await readGit(repository, ['config', '--type=bool', '--get', 'core.filemode'])
-  // 1: not set, which is "on" for git.
-  if (setting.code !== 0 || setting.stdout.trim() !== 'false') return after
-  return { ...after, mode: before.mode }
+  // The config does not change as long as the repository is the one that was found (IDE-180).
+  const off = await remembered(repository, 'core.filemode=false', async () => {
+    const setting = await readGit(repository, ['config', '--type=bool', '--get', 'core.filemode'])
+    // 1: not set, which is "on" for git.
+    return setting.code === 0 && setting.stdout.trim() === 'false'
+  })
+  return off ? { ...after, mode: before.mode } : after
+}
+
+/**
+ * The commit that the digits from the UI stand for, with the parents that it stores, and whether
+ * the first of them is there. Stored, not as `log` sees it: a shallow clone would otherwise pass
+ * the commit off as the first one.
+ */
+async function storedCommit(
+  repository: Repository,
+  id: string,
+): Promise<{ commit: string; parents: string[]; parentThere: boolean }> {
+  try {
+    const stored = await repository.objects.read(`${id}^{commit}`)
+    // git also takes the digits for the name of a branch or tag; then the id is another one.
+    if (stored?.type !== 'commit' || stored.content === null || !stored.oid.startsWith(id.toLowerCase())) {
+      throw new Failed(message('git.main.commitMissing'))
+    }
+    const [header = ''] = stored.content.toString('utf8').split('\n\n', 1)
+    const parents = header
+      .split('\n')
+      .filter((line) => line.startsWith('parent '))
+      .map((line) => line.slice('parent '.length))
+    const [first] = parents
+    // No content is wanted: only whether the commit is there.
+    const parentThere = first === undefined || (await repository.objects.read(`${first}^{commit}`, 0)) !== null
+    return { commit: stored.oid, parents, parentThere }
+  } catch (error) {
+    throw error instanceof Failed ? error : new Failed(readerDetail(error))
+  }
 }
 
 /** A file as a commit changed it. */
@@ -331,27 +356,9 @@ async function compareCommit(
   known: DiffNote[],
 ): Promise<DiffResult> {
   const onDisk = place.location !== null
-  const found = await readGit(repository, ['rev-parse', '--verify', '--quiet', `${id}^{commit}`])
-  const commit = found.stdout.trim()
-  // git also takes the digits for the name of a branch or tag; then the id is another one.
-  if (found.code !== 0 || !commit.startsWith(id.toLowerCase())) {
-    throw new Failed(message('git.main.commitMissing'))
-  }
-  // The commit as it is stored. A shallow clone would otherwise pass it off as the first one.
-  const stored = await readGit(repository, ['cat-file', 'commit', commit])
-  if (stored.code !== 0) throw new Failed(errorDetail(stored))
-  const [header = ''] = stored.stdout.split('\n\n', 1)
-  const parents = header
-    .split('\n')
-    .filter((line) => line.startsWith('parent '))
-    .map((line) => line.slice('parent '.length))
+  const { commit, parents, parentThere } = await storedCommit(repository, id)
+  if (!parentThere) throw new Failed(message('git.main.parentMissing'))
   const [parent] = parents
-  if (parent !== undefined) {
-    const there = await readGit(repository, ['cat-file', '-e', `${parent}^{commit}`])
-    if (there.code !== 0) {
-      throw new Failed(message('git.main.parentMissing'))
-    }
-  }
 
   const before =
     parent === undefined

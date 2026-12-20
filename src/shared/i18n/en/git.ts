@@ -478,6 +478,7 @@ export const git: Translated<typeof german> = {
   'git.main.indexNotReplaced': 'The index couldn’t be replaced.',
   'git.main.gitignoreNotFile': 'The .gitignore isn’t a regular file.',
   'git.main.commitMissing': 'This commit doesn’t exist.',
+  'git.main.objectMissing': 'Git doesn’t have an object of this commit, for example in a partial clone.',
   'git.main.commitGone': 'This commit is gone.',
   'git.main.commitTooBig': 'This commit has too many changes to list them.',
   'git.main.parentMissing':

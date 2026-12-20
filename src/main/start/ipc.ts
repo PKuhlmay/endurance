@@ -5,6 +5,7 @@ import { tildePath } from '../../shared/paths'
 import { startChannels, type NewProjectResult, type RecentProject } from '../../shared/start'
 import type { MainContext } from '../domain'
 import type { Env } from '../environment/shell-env'
+import { createLimit } from '../git/limit'
 import { cloneAddressProblem, folderNameProblem } from './checks'
 import { startClone, type CloneJob } from './clone'
 import { createRepository } from './new-project'
@@ -32,6 +33,9 @@ export interface StartHandlers {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
+
+/** How many folders of the start view are asked for their branch at the same time. */
+const maxParallelBranches = 4
 
 /** The clone that is under way. `job` is null until git has what it needs to start. */
 interface CloneRun {
@@ -80,10 +84,13 @@ export function registerStartHandlers(
       })),
     )
 
+  /** Up to a hundred folders are on the list: not a git process for each of them at once (IDE-180). */
+  const limitBranches = createLimit(maxParallelBranches)
+
   async function recentBranches(): Promise<Record<string, string>> {
     const found = await Promise.all(
       recent.entries().map(async ({ root }): Promise<[string, string][]> => {
-        const branch = (await isThere(root)) ? await readBranch(root) : null
+        const branch = (await isThere(root)) ? await limitBranches(() => readBranch(root)) : null
         return branch === null ? [] : [[root, branch]]
       }),
     )

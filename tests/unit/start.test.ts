@@ -266,7 +266,10 @@ describe('start domain in the main process', () => {
   const file = (): string => join(base, 'data', 'recent-projects.json')
 
   /** What an app run does at its start. */
-  function start(branches: Record<string, string> = {}): void {
+  function start(
+    branches: Record<string, string> = {},
+    readBranchOf: (root: string) => Promise<string | null> = async (root) => branches[root] ?? null,
+  ): void {
     projects = createProjectRegistry()
     handlers = new Map()
     const ipc: IpcRegistrar = {
@@ -284,7 +287,7 @@ describe('start domain in the main process', () => {
         recent: createRecentProjects(file()),
         homeDir: join(base, 'users', 'someone'),
         now: () => ++time,
-        readBranch: async (root) => branches[root] ?? null,
+        readBranch: readBranchOf,
         environment: async () => gitEnv(),
         chooseCloneParent: async () => null,
         chooseNewProject: async () => null,
@@ -421,6 +424,25 @@ describe('start domain in the main process', () => {
     rmSync(gone, { recursive: true })
 
     expect(await call(startChannels.recentBranches)).toEqual({ [weather]: 'main' })
+  })
+
+  it('asks for the branches of at most four folders at a time (IDE-180)', async () => {
+    let running = 0
+    let most = 0
+    start({}, async (root) => {
+      running++
+      most = Math.max(most, running)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      running--
+      return `branch-of-${root.slice(root.lastIndexOf('/') + 1)}`
+    })
+    const roots = Array.from({ length: 30 }, (_, index) => folder('many', `p${index}`))
+    for (const root of roots) await projects.open(root)
+
+    const branches = await call<Record<string, string>>(startChannels.recentBranches)
+
+    expect(Object.keys(branches)).toHaveLength(30)
+    expect(most).toBe(4)
   })
 })
 

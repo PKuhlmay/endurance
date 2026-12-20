@@ -481,6 +481,7 @@ export const git = {
   'git.main.gitignoreNotFile': 'Die .gitignore ist keine normale Datei.',
   'git.main.commitMissing': 'Diesen Commit gibt es nicht.',
   'git.main.commitGone': 'Dieser Commit ist nicht mehr da.',
+  'git.main.objectMissing': 'Git hat ein Objekt dieses Commits nicht, etwa in einem Teil-Klon.',
   'git.main.commitTooBig': 'Dieser Commit hat zu viele Änderungen, um sie aufzulisten.',
   'git.main.parentMissing':
     'Der Vorgänger dieses Commits fehlt in diesem Repository, etwa in einem flachen Klon.',

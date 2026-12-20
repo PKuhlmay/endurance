@@ -1858,6 +1858,56 @@ user's global or system config has too stay, as do the commands of `git lfs inst
 looking, so its files can show as modified. This covers `status`. A new command needs its own
 check: diffs need `--no-ext-diff --no-textconv`, logs `--no-show-signature`.
 
+**Fewer git processes (IDE-180).** Three things keep a window full of tabs from starting hundreds
+of git processes:
+
+- **The repository is remembered per project** (`main/git/repository-cache.ts`, used by
+  `status.lookup` and `status.lookupFolder`). Before each use it is checked against the file
+  system, without git: who the `.git` entries between the project's folder and the top are
+  (so a `git init` in a folder in between, a removed or replaced `.git`, or a worktree that was
+  made anew is seen), who the git folders are (a moved repository is gone from the old place),
+  and size, time and identity of the repository's `config`, `config.worktree` and the user's
+  global and system config. A change looks the repository up again. A file written less than a
+  second ago is never trusted (git's own "racy" rule); a folder without a repository is not
+  kept, so a new `git init` shows at once. It is thrown away when the project closes. Limit:
+  an `[include]` that a config file names is not watched.
+- **Objects come through one `git cat-file --batch` per repository** (`main/git/object-reader.ts`,
+  `repository.objects`). It starts with the first request, is the only process of its kind per
+  repository, and ends with the project (the signal of the repository), with the app
+  (`status.dispose`), and when the repository is looked up again (after the requests that are
+  under way). If the process dies, the request in flight is asked once more of a new one; a
+  request after that starts another. Requests are one line each, so they never carry a path:
+  a tree is read as an object and walked by its entries, folder by folder (a tree is kept by its
+  id, which cannot go stale), and everything else is asked by `<id>`, `<id>^{commit}`,
+  `<id>^{tree}` or `HEAD`. A name with a line break, quotes or either Unicode form is therefore
+  no problem; a request that holds a line break or NUL is refused. git resolves `HEAD` and
+  the refs for every request, so a new commit, an amend or a switched branch is seen at once. It
+  needs no `-z` and no new git: `--batch` exists since git 1.x. It reads `markers.ts` (entry and
+  blob), `diff.ts` (entries, blobs, the commit and its parent) and `log.ts` (ids of commits).
+- **History pages share what does not change:** the unpushed commits (`rev-list`) depend on two
+  ids only and are worked out once for them per repository; `core.filemode` and the
+  `diff.*.textconv` drivers are read once per repository (`remembered` in `repository.ts`).
+
+Measured with a counting `git` in front of the real one (`tests/unit/git-process-count.test.ts`,
+a project that has been open longer than a second):
+
+| Action | Before | After |
+|---|---|---|
+| 10 tabs, committed text of each | 40 | 3 (the repository 2, the object process 1); again: 0 |
+| 10 tabs, working tree comparison of each | 60 | 11 (a `status` each, and the config once) |
+| History: first page, then four more (20 commits, an upstream) | 8 each, 40 | 7, then 3 each: 19 |
+| Counts of the changes of 4 worktrees, asked twice | 13, 13 (worked out from the code, not measured) | 15, 5 (the second time: the list and a `status` each) |
+
+Not done, because it gains nothing or costs correctness: `--skip` of the history stays (a cursor
+would break the order of merges); a working tree comparison is read again for each report
+(a fingerprint of index, HEAD and file could not see a `.gitattributes` that changed); `status`
+of a worktree is counted again each time the window asks (the files in it can change without
+any sign git leaves). The start view asks for the branch of at most four recent folders at a
+time (`main/start/ipc.ts`). The editor's blame (`main/git/blame.ts`) runs once per file: a newer
+request for the same file ends the older run. The comparison of a commit in front is not read
+again for a report of the repository or the window's focus (`stores/git-diff.ts`): what a commit
+changed does not change.
+
 **Refresh.** `main/git/watcher.ts` watches the project's folder and, if it lies elsewhere
 (linked worktree, subfolder), the shared git folder. It passes on files, index, HEAD, refs and
 config, and drops `node_modules`, objects, logs, lock files and other worktrees' folders. One
@@ -2079,18 +2129,19 @@ so nothing but an id reaches git. Then:
   reachable). A path outside the project, or a path that is not clean, gives `refused`
   `no-access`. The file on disk is read without following a link: a link is compared by where
   it points, and what lies behind a folder that became a link or a file counts as missing.
-- **Committed content** is `ls-tree -l` plus `cat-file blob`: the bytes as git stores them. No
-  `git diff` runs, so no external diff, text conversion or filter can; `cat-file` and `ls-tree`
-  go through `readGit` (no lock, no lazy fetch, no `fsmonitor`, repository filters off). To get
-  the bytes, `readGit` and `runGitCommand` take `encoding: 'latin1'` (one char per byte).
+- **Committed content** is the tree entry plus the blob, both from `repository.objects`
+  (`cat-file --batch`, see "Fewer git processes"): the bytes as git stores them. No `git diff`
+  runs, so no external diff, text conversion or filter can. The process has the environment of
+  `readGit` (no lock, no lazy fetch, no `fsmonitor`, repository filters off); a blob larger than
+  `maxDiffBytes` comes back without its content (`too-large`).
 - `working-tree` asks `status` for the two paths first and reads only what git lists as
   changed; otherwise the answer is `unchanged`. So the page cannot read an ignored file or a
   folder this way. The old content comes from the rename that status reports, else from the
   file's own name in HEAD, else from `originalPath`; after "renamed and then deleted" (which
   the list shows as deleted, without an old path) from the full status.
-- `commit` resolves the id with `rev-parse` and takes it only if the result starts with the
-  digits given (a branch named like hex digits is not a commit). Parents come from
-  `cat-file commit`, so a shallow clone reports a missing parent (`failed`), and does not show
+- `commit` resolves the id as `<id>^{commit}` through `repository.objects` and takes it only if
+  the result starts with the digits given (a branch named like hex digits is not a commit).
+  Parents come from the commit object as stored, so a shallow clone reports a missing parent (`failed`), and does not show
   the file as new.
 - **Refused** (`refused` with a reason, the UI says it in German): binary, not UTF-8 (the
   rules of `editor/codec.ts`), more than `maxDiffBytes` (2 MB) or `maxDiffLines` (50,000) on
@@ -2181,11 +2232,13 @@ everything first. A test reads the first page and a page at 90,000 of 100,000 co
 - `log` runs with `--no-show-signature`, `--encoding=UTF-8` and `-z`, and an explicit format
   (`%H %at %P`, `%an`, `%s`, one per line, so no separator can be inside a name or a subject).
   A subject over 500 characters and a name over 200 are cut off with "…". A commit id from the UI
-  is 4 to 64 hex digits (`isCommitId`), resolved with `rev-parse` and taken only if the result
-  starts with those digits.
+  is 4 to 64 hex digits (`isCommitId`), resolved as `<id>^{commit}` by `repository.objects` and
+  taken only if the result starts with those digits. The same process resolves `HEAD` and the
+  upstream's ref.
 - **Unpushed** is git's own answer: `rev-list <head> ^<upstream commit>`, the same set that
   `status` counts as ahead. `unpushed` of a commit is whether its id is in that set; `ahead` is
-  its size, so "N voraus" and the status's `upstream.ahead` agree (tested, also after a push and an
+  its size, so "N voraus" and the status's `upstream.ahead` agree; worked out once per pair of
+  ids (`unpushedOf`), so paging does not repeat it (tested, also after a push and an
   amend). The upstream is the one that `for-each-ref refs/heads/<branch>` names, which is what
   `@{upstream}` is. The set costs as much as it is large (not the history), and is cut off at
   8 MB of ids (about 200,000 commits): then `marked` is false and no commit is marked.
@@ -2206,7 +2259,7 @@ everything first. A test reads the first page and a page at 90,000 of 100,000 co
   tags, branches, remote branches, each by name; at most 200 per commit. Only commits of the
   branch are listed, so a ref that points elsewhere does not show.
 
-**Files of a commit** (`readCommit`). The commit is read as stored (`cat-file commit`: parents,
+**Files of a commit** (`readCommit`). The commit is read as stored (the commit object: parents,
 author, time, the whole message up to 20,000 characters; no signature is checked), the files
 with `diff-tree -r -z --name-status --find-renames --no-ext-diff --no-textconv` against the
 **first parent**, or `--root` for the first commit: the same side that the comparison (IDE-33)
@@ -2299,8 +2352,8 @@ line break.
   keystrokes to 250 ms in the state and finding the lines again to 500 ms.
 
 **Reading from git** (`main/git/markers.ts`, follows "Looking writes nothing and runs nothing of
-the repository's"): `ls-tree -l HEAD` for the entry, then `cat-file blob <id>`, which gives the
-raw object: no `--textconv`, no `--filters`, no external diff. `ls-files --cached --others
+the repository's"): the entry of `HEAD^{tree}` walked by `repository.objects`, then the blob by its
+id, which gives the raw object: no `--textconv`, no `--filters`, no external diff. `ls-files --cached --others
 --exclude-standard` tells a new file from an ignored one. Paths of the UI go through
 `resolveEntry` and `repositoryPath`, never into git as they came.
 
@@ -2313,10 +2366,8 @@ raw object: no `--textconv`, no `--filters`, no external diff. `ls-files --cache
 | Ignored, a link (also one that replaces a file), in a nested repository or a submodule, outside of the project, no repository | null |
 | Gone from disk, but in HEAD | Its text, so that an open buffer still compares |
 
-The output of git arrives as text, so "not UTF-8" cannot be seen in it. Instead the bytes of the
-text are hashed as a git object and compared with the id from `ls-tree`: equal means that
-nothing was lost (this also catches invalid bytes that decode to a replacement character of the
-same length).
+The blob arrives as bytes (the object process keeps them as a buffer), so "not UTF-8" is seen
+by `decodeText` itself; nothing has to be hashed to prove that nothing was lost.
 
 **Limits.** A filter that only the repository's config names (git-crypt, a clean filter that
 changes a file) is not run, so the file shows the lines in which working tree and commit

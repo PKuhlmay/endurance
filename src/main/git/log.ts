@@ -24,8 +24,8 @@ import { message as ownText } from '../../shared/i18n'
 import type { GitContext, RegisterGitPart } from './context'
 import { cut } from './cut-text'
 import { parseRefs } from './log-refs'
-import { projectPath, readGit, type Repository } from './repository'
-import { DetailError, errorDetail } from './run'
+import { projectPath, readGit, remembered, type Repository } from './repository'
+import { DetailError, errorDetail, readerDetail } from './run'
 
 /** A subject or a name longer than this is cut off. */
 const maxSubjectLength = 500
@@ -38,16 +38,17 @@ const maxFilesBytes = 32 * 1024 * 1024
 class Failed extends DetailError {}
 
 
-const hex = /^[0-9a-f]+$/
-
-/** The full id of the commit that `spec` names, or null if there is none. */
+/**
+ * The full id of the commit that `spec` names, or null if there is none. Asked of the process
+ * that stays alive for the repository (IDE-180), without the content.
+ */
 async function revParse(repository: Repository, spec: string): Promise<string | null> {
-  const found = await readGit(repository, ['rev-parse', '--verify', '--quiet', `${spec}^{commit}`])
-  const commit = found.stdout.trim()
-  if (found.code === 0 && hex.test(commit)) return commit
-  // 1: git has nothing to say, which is what a name without a commit looks like.
-  if (found.code === 1 && found.failure === null) return null
-  throw new Failed(errorDetail(found))
+  try {
+    const found = await repository.objects.read(`${spec}^{commit}`, 0)
+    return found?.type === 'commit' ? found.oid : null
+  } catch (error) {
+    throw new Failed(readerDetail(error))
+  }
 }
 
 /**
@@ -106,6 +107,21 @@ async function unpushedIds(
   if (result.failure === 'too-large' || result.failure === 'timeout') return null
   if (result.code !== 0) throw new Failed(errorDetail(result))
   return new Set(result.stdout.split('\n').filter((line) => line !== ''))
+}
+
+/**
+ * The same for every page of the history: it depends on two ids and nothing else, so it is
+ * worked out once for them (IDE-180). One that could not be listed is tried again.
+ */
+async function unpushedOf(
+  repository: Repository,
+  head: string,
+  upstream: string,
+): Promise<Set<string> | null> {
+  const key = `unpushed:${head}:${upstream}`
+  const ids = await remembered(repository, key, () => unpushedIds(repository, head, upstream))
+  if (ids === null) repository.memo.delete(key)
+  return ids
 }
 
 /**
@@ -170,7 +186,7 @@ async function readPage(git: GitContext, request: LogRequest): Promise<LogResult
         head,
         '--',
       ]),
-      upstreamCommit === null ? null : unpushedIds(repository, head, upstreamCommit),
+      upstreamCommit === null ? null : unpushedOf(repository, head, upstreamCommit),
     ])
     if (page.code !== 0) throw new Failed(errorDetail(page))
     const all = parseCommits(page.stdout)
@@ -280,8 +296,16 @@ async function readCommit(git: GitContext, request: CommitRequest): Promise<Comm
     const id = await resolveCommit(repository, request.commit)
     if (id === null) return { kind: 'missing' }
     // The parents as the commit stores them, not as `log` sees them: no signature is checked.
-    const raw = await readGit(repository, ['cat-file', 'commit', id])
-    if (raw.code !== 0) throw new Failed(errorDetail(raw))
+    let raw: string
+    try {
+      const object = await repository.objects.read(id)
+      if (object?.type !== 'commit' || object.content === null) {
+        throw new Failed(ownText('git.main.objectMissing'))
+      }
+      raw = object.content.toString('utf8')
+    } catch (error) {
+      throw error instanceof Failed ? error : new Failed(readerDetail(error))
+    }
     // The rest in UTF-8 whatever the commit was stored in (its "encoding" header).
     const stored = await readGit(repository, [
       'log',
@@ -293,7 +317,7 @@ async function readCommit(git: GitContext, request: CommitRequest): Promise<Comm
       '--',
     ])
     if (stored.code !== 0) throw new Failed(errorDetail(stored))
-    const info = parseInfo(stored.stdout, storedParents(raw.stdout))
+    const info = parseInfo(stored.stdout, storedParents(raw))
     const [parent] = info.parents
     const detail: CommitDetail = {
       kind: 'commit',
@@ -305,8 +329,7 @@ async function readCommit(git: GitContext, request: CommitRequest): Promise<Comm
       parentMissing: false,
     }
     if (parent !== undefined) {
-      const there = await readGit(repository, ['cat-file', '-e', `${parent}^{commit}`])
-      if (there.code !== 0) return { ...detail, parentMissing: true }
+      if ((await revParse(repository, parent)) === null) return { ...detail, parentMissing: true }
     }
     // Only names and kinds are asked for, and neither a diff program nor a text conversion can
     // take part. A merge is compared with its first parent, as in the comparison.

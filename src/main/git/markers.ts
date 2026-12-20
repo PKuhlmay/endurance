@@ -2,7 +2,6 @@
  * IDE-32, markers in the file tree and the editor. This is the one part that reads file content
  * from git: the last commit's version of a file, to compare the editor's text with.
  */
-import { createHash } from 'node:crypto'
 import { lstat } from 'node:fs/promises'
 import { gitMarkersChannels } from '../../shared/git-markers'
 import { maxOpenBytes } from '../../shared/editor'
@@ -19,7 +18,6 @@ const sameName = (a: string, b: string): boolean => a.normalize('NFC') === b.nor
 
 interface TreeEntry {
   oid: string
-  size: number
 }
 
 /**
@@ -31,29 +29,21 @@ async function findInLastCommit(
   repository: Repository,
   path: string,
 ): Promise<TreeEntry | null | undefined> {
-  // `ls-tree` prints the entry itself: no content is read, so no program is asked to convert it.
-  const result = await readGit(repository, [
-    '--literal-pathspecs',
-    'ls-tree',
-    '-z',
-    '-l',
-    'HEAD',
-    '--',
-    path,
-  ])
-  if (result.code !== 0) {
+  // The tree is read as it is stored: no content is read, so no program is asked to convert it.
+  let item
+  try {
+    item = await repository.objects.entryAt('HEAD^{tree}', path)
+  } catch (error) {
+    console.error(error)
+    return undefined
+  }
+  if (item === undefined) {
     // A repository without a commit has no HEAD. Any other failure is not "nothing there".
     const head = await readGit(repository, ['rev-parse', '--verify', '--quiet', 'HEAD'])
     return head.code === 1 ? null : undefined
   }
-  const records = result.stdout.split('\0').filter(Boolean)
-  if (records.length !== 1) return null
-  // "<mode> <type> <id> <size>\t<name>", the size padded with spaces.
-  const [, mode, type, oid, size, name] =
-    /^(\d+) (\w+) ([0-9a-f]+) +(\d+)\t(.*)$/s.exec(records[0] ?? '') ?? []
-  if (!sameName(name ?? '', path) || type !== 'blob') return null
-  if (mode !== '100644' && mode !== '100755') return null
-  return oid === undefined || size === undefined ? null : { oid, size: Number(size) }
+  if (item === null || (item.mode !== '100644' && item.mode !== '100755')) return null
+  return { oid: item.oid }
 }
 
 /** Whether git has the file or would take it: tracked, or untracked and not ignored. */
@@ -71,29 +61,23 @@ async function isKnown(repository: Repository, path: string): Promise<boolean> {
   return result.code === 0 && result.stdout.split('\0').some((name) => sameName(name, path))
 }
 
-/** The id git gives these bytes as a file, which shows that they were read without loss. */
-const objectId = (length: number, bytes: Buffer): string =>
-  createHash(length === 64 ? 'sha256' : 'sha1')
-    .update(`blob ${bytes.length}\0`)
-    .update(bytes)
-    .digest('hex')
-
 /** What Git LFS keeps in the repository instead of the file. */
 const isLfsPointer = (text: string): boolean =>
   text.startsWith('version https://git-lfs.github.com/spec/')
 
 /** The file as the last commit has it, in the editor's terms; null if it cannot be compared. */
 async function readBlob(repository: Repository, entry: TreeEntry): Promise<string | null> {
-  if (entry.size > maxOpenBytes) return null
-  // The raw object: `--textconv` and `--filters` would run programs of the repository.
-  const result = await readGit(repository, ['cat-file', 'blob', entry.oid], {
-    maxOutputBytes: maxOpenBytes + 1,
-  })
-  if (result.code !== 0) return null
-  const bytes = Buffer.from(result.stdout, 'utf8')
-  // The output came as text. If these bytes are not the blob, something was not UTF-8.
-  if (objectId(entry.oid.length, bytes) !== entry.oid) return null
-  const content = decodeText(bytes)
+  // The raw object: `--textconv` and `--filters` would run programs of the repository. One
+  // that is too large for the editor comes back without its content.
+  let object
+  try {
+    object = await repository.objects.read(entry.oid, maxOpenBytes)
+  } catch (error) {
+    console.error(error)
+    return null
+  }
+  if (object?.type !== 'blob' || object.content === null) return null
+  const content = decodeText(object.content)
   if (typeof content === 'string' || isLfsPointer(content.text)) return null
   return content.text
 }

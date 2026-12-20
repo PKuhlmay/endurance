@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { message, type LocalizedText } from '../../shared/i18n'
 import type { Env } from '../environment/shell-env'
 import { hasProcessGroups, signalTree } from '../platform'
+import { isGitMissing } from './object-reader'
 
 export interface GitCommand {
   /** Everything after `git`. */
@@ -151,5 +152,12 @@ export function errorDetail({ stderr, failure }: GitRunResult): LocalizedText {
   if (failure === 'timeout') return said || message('git.main.timeout')
   if (failure === 'too-large') return message('git.main.tooLarge')
   if (failure === 'killed') return said || message('git.main.killed')
+  return said || message('git.main.exited')
+}
+
+/** What to show of a failed `cat-file --batch` (see `object-reader.ts`): what git said, else a text of our own. */
+export function readerDetail(error: unknown): LocalizedText {
+  if (isGitMissing(error)) return message('git.status.gitMissing')
+  const said = error instanceof Error ? error.message.trim() : ''
   return said || message('git.main.exited')
 }

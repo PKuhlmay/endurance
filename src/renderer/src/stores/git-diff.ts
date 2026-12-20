@@ -38,6 +38,30 @@ interface Reading {
 const keyOf = (request: DiffRequest): string =>
   JSON.stringify([request.kind === 'commit' ? request.commit : null, request.path])
 
+/**
+ * Whether two answers say the same. The texts are compared as they are: turning a large file
+ * into JSON and back, for each report of the repository, was the cost of the check before.
+ */
+export function isSameResult(a: DiffResult | null, b: DiffResult | null): boolean {
+  if (a === null || b === null) return a === b
+  if (a.kind === 'compared' && b.kind === 'compared') {
+    return (
+      a.before === b.before &&
+      a.after === b.after &&
+      a.onDisk === b.onDisk &&
+      JSON.stringify(a.notes) === JSON.stringify(b.notes)
+    )
+  }
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/**
+ * What a commit changed in a file does not change. Once it is read, a report of the repository
+ * or the focus of the window is no reason to read it again; a failed read is tried again.
+ */
+const isFinal = (tab: DiffTab): boolean =>
+  tab.request.kind === 'commit' && tab.result !== null && tab.result.kind !== 'failed'
+
 export const useGitDiffStore = defineStore('git-diff', () => {
   const projects = useProjectsStore()
   const editor = useEditorStore()
@@ -77,7 +101,7 @@ export const useGitDiffStore = defineStore('git-diff', () => {
       reading.again = false
       const result = await fetchResult(tab.request)
       // The same answer keeps the same object, so that the view is left as it is.
-      if (JSON.stringify(result) !== JSON.stringify(tab.result)) tab.result = result
+      if (!isSameResult(result, tab.result)) tab.result = result
     } while (reading.again)
     readings.delete(tab)
   }
@@ -137,18 +161,23 @@ export const useGitDiffStore = defineStore('git-diff', () => {
     const tab = seen()
     if (tab) void load(tab)
   }
+  /** For what may have changed behind the window's back: a comparison of a commit has not. */
+  const readSeenAfterChange = (): void => {
+    const tab = seen()
+    if (tab && !isFinal(tab)) void load(tab)
+  }
 
   watch(seen, readSeen)
 
   // The git domain watches the project's files, the index and HEAD.
   const stop = window.endurance.git.onChanged(({ projectId }) => {
-    if (projectId === projects.activeId) readSeen()
+    if (projectId === projects.activeId) readSeenAfterChange()
   })
   // In case a change has gone unnoticed.
-  window.addEventListener('focus', readSeen)
+  window.addEventListener('focus', readSeenAfterChange)
   onScopeDispose(() => {
     stop()
-    window.removeEventListener('focus', readSeen)
+    window.removeEventListener('focus', readSeenAfterChange)
   })
 
   return { openDiff, tabsOf, frontOf, show, close }

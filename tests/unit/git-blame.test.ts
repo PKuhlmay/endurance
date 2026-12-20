@@ -252,4 +252,49 @@ describe('blame (main process, real git)', () => {
     expect(sandbox.git(root, 'rev-parse', 'HEAD')).toBe(before)
     expect(readFileSync(join(root, '.git/index')).equals(indexBefore)).toBe(true)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'ends the run that a newer one for the same file has overtaken, and leaves other files alone (IDE-180; not on Windows: a shell script stands in for git)',
+    async () => {
+      const root = sandbox.repository('p', { 'a.txt': 'one\n', 'b.txt': 'two\n' })
+      // The first `blame` is stuck: it only ends if it is ended.
+      const bin = sandbox.folder('slow-bin')
+      const flag = join(sandbox.base, 'slow-flag')
+      const pidFile = join(sandbox.base, 'slow-pid')
+      const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+      writeFileSync(
+        join(bin, 'git'),
+        `#!/bin/sh\ncase " $* " in *" blame "*) if [ ! -e '${flag}' ]; then touch '${flag}'; echo $$ > '${pidFile}'; exec sleep 60; fi;; esac\nexec '${real}' "$@"\n`,
+      )
+      chmodSync(join(bin, 'git'), 0o755)
+      sandbox.env.PATH = `${bin}:${sandbox.env.PATH}`
+      const project = await app.open(root)
+
+      const stuck = ask(project, 'a.txt', lf('one\n'))
+      while (!existsSync(pidFile)) await new Promise((resolve) => setTimeout(resolve, 20))
+      const pid = Number(readFileSync(pidFile, 'utf8'))
+      // Another file does not end it, the same file with newer text does.
+      expect(names(await ask(project, 'b.txt', lf('two\n')))).toEqual(['Test:init'])
+      expect(() => process.kill(pid, 0)).not.toThrow()
+
+      const newer = await ask(project, 'a.txt', lf('one\nmore\n'))
+
+      expect(names(newer)).toEqual(['Test:init', '-'])
+      // It ends at once, not when git gives up on its own.
+      const settled = await Promise.race([
+        stuck,
+        new Promise<string>((resolve) => setTimeout(() => resolve('still running'), 2000)),
+      ])
+      expect(settled).toBeNull()
+      for (let i = 0; i < 100; i++) {
+        try {
+          process.kill(pid, 0)
+        } catch {
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      throw new Error('the overtaken blame is still running')
+    },
+  )
 })

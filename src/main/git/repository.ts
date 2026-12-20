@@ -5,6 +5,7 @@ import { childPath, nativePath, relativePath } from '../../shared/paths'
 import type { Env } from '../environment/shell-env'
 import { identify, isSameFile } from '../projects/paths'
 import { readEnvironment, withConfig } from './environment'
+import { createObjectReader, type ObjectReader } from './object-reader'
 import { errorDetail, runGitCommand, type GitCommand, type GitRunResult } from './run'
 
 /** The repository that the folder of a project is in. All paths are absolute and real. */
@@ -26,7 +27,31 @@ export interface Repository {
   readEnv: Readonly<Env>
   /** Aborted when the project closes and when the app quits. */
   signal: AbortSignal
+  /** Objects through one `git cat-file --batch` that lives as long as this repository (IDE-180). */
+  objects: ObjectReader
+  /** What was worked out for this repository and stays true as long as it is the same one. */
+  memo: Map<string, Promise<unknown>>
 }
+
+/**
+ * Works `load` out once per repository and key; the answer is thrown away with the repository
+ * when its config or its place changes. A failed load is not kept. Not more than a few keys:
+ * the oldest goes first.
+ */
+export function remembered<T>(repository: Repository, key: string, load: () => Promise<T>): Promise<T> {
+  const known = repository.memo.get(key)
+  if (known) return known as Promise<T>
+  const loading = load()
+  repository.memo.set(key, loading)
+  loading.catch(() => repository.memo.delete(key))
+  if (repository.memo.size > maxMemo) {
+    const [oldest] = repository.memo.keys()
+    if (oldest !== undefined) repository.memo.delete(oldest)
+  }
+  return loading
+}
+
+const maxMemo = 16
 
 export type RepositoryLookup =
   | { kind: 'repository'; repository: Repository }
@@ -152,6 +177,7 @@ export async function findRepository({
   // 1 means that there is none.
   if (filters.code !== 0 && filters.code !== 1) return failureOf(filters)
 
+  const finalEnv = withConfig(readEnv, filterOverrides(filters.stdout))
   return {
     kind: 'repository',
     repository: {
@@ -162,8 +188,15 @@ export async function findRepository({
       prefix,
       gitDir,
       commonDir,
-      readEnv: withConfig(readEnv, filterOverrides(filters.stdout)),
+      readEnv: finalEnv,
       signal,
+      // Nothing starts before the first object is asked for.
+      objects: createObjectReader({
+        args: ['--no-optional-locks', ...noFsmonitor, '-C', top],
+        env: finalEnv,
+        signal,
+      }),
+      memo: new Map(),
     },
   }
 }

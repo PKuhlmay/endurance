@@ -272,6 +272,60 @@ describe('keeping the comparison in front current', () => {
     expect(front()).toBe(held)
   })
 
+  it('does not read a comparison of a commit again for a report or the focus, but for a failed one (IDE-180)', async () => {
+    const commit: DiffRequest = {
+      kind: 'commit',
+      projectId: app.id,
+      commit: 'abc1234',
+      path: '/p/app/a.ts',
+      originalPath: null,
+    }
+    useGitDiffStore().openDiff(commit)
+    await settled()
+    expect(readDiff).toHaveBeenCalledTimes(1)
+
+    report(app.id)
+    focus()
+    await settled()
+    expect(readDiff).toHaveBeenCalledTimes(1)
+
+    // A read that failed is tried again.
+    answers.set('/p/app/a.ts', { kind: 'failed', detail: 'no', onDisk: true })
+    useGitDiffStore().openDiff(commit)
+    await settled()
+    expect(readDiff).toHaveBeenCalledTimes(2)
+    answers.set('/p/app/a.ts', result('good\n'))
+    report(app.id)
+    await settled()
+    expect(readDiff).toHaveBeenCalledTimes(3)
+    expect(front()).toEqual(result('good\n'))
+    report(app.id)
+    await settled()
+    expect(readDiff).toHaveBeenCalledTimes(3)
+  })
+
+  it('tells two answers apart by their texts, notes and sides (IDE-180)', async () => {
+    const { isSameResult } = await import('../../src/renderer/src/stores/git-diff')
+    const big = 'x'.repeat(1_000_000)
+    const noted = (executable: boolean): DiffResult => ({
+      kind: 'compared',
+      before: 'before\n',
+      after: 'a',
+      notes: [{ kind: 'mode', executable }],
+      onDisk: true,
+    })
+
+    expect(isSameResult(result(big), result(big))).toBe(true)
+    expect(isSameResult(result(big), result(`${big}!`))).toBe(false)
+    expect(isSameResult(noted(true), noted(true))).toBe(true)
+    expect(isSameResult(noted(true), noted(false))).toBe(false)
+    expect(isSameResult({ ...result('a'), onDisk: false }, result('a'))).toBe(false)
+    expect(isSameResult(result('a'), { kind: 'unchanged', onDisk: true })).toBe(false)
+    expect(isSameResult({ kind: 'unchanged', onDisk: true }, { kind: 'unchanged', onDisk: true })).toBe(true)
+    expect(isSameResult(null, null)).toBe(true)
+    expect(isSameResult(null, result('a'))).toBe(false)
+  })
+
   it('leaves what is not seen until it is seen again', async () => {
     const diffs = useGitDiffStore()
     diffs.openDiff(change('a.ts'))
