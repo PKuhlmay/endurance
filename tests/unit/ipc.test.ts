@@ -106,9 +106,7 @@ describe('one-way messages', () => {
   })
 })
 
-// A file URI on Windows has a drive.
-const drive = process.platform === 'win32' ? 'C:/' : ''
-const pageUrl = `file:///${drive}Applications/Endurance.app/renderer/index.html`
+const pageUrl = 'endurance://app/index.html'
 
 describe('trusted sender', () => {
   const page = pageUrl

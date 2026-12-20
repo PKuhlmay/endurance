@@ -3700,10 +3700,41 @@ watches (`fs.inotify.max_user_watches`).
 - `contextIsolation`, `sandbox`, no `nodeIntegration`, no `<webview>`
   (`src/main/window/security.ts`).
 - Applied to every web contents: new windows are denied, navigation and redirects are
-  blocked. The one exception is a reload of the Vite dev server page during `pnpm dev`.
-- The Content Security Policy is in `src/renderer/index.html`. Everything comes from the app
-  itself; only styles may be inline. Images may also be `data:` URLs, which is how local images
-  arrive (see "Images" under "Editor").
+  blocked, in the main frame (`will-navigate`) and in every frame (`will-frame-navigate`). The one
+  exception is a reload of the Vite dev server page during `pnpm dev`.
+- **The page is not a `file:` page** (IDE-136). It is `endurance://app/index.html`, a scheme of
+  its own (`src/main/window/app-scheme.ts`, privileged: standard, secure, code cache) that
+  `protocol.handle` answers from `out/renderer` (`app-protocol.ts`). A `file:` page can read every
+  file its user can, with `fetch`, `XMLHttpRequest` or an image, whatever `'self'` says in the
+  policy (the audit proved it in the running app); on this scheme `'self'` means the files of the
+  app and nothing else. The handler answers GET only (405 with `Allow: GET` for the rest), for the
+  host `app` only (no port, no user name), and refuses everything that is built to leave the
+  folder: `..`, `%2e`, `%2f`, `%5c`, a backslash, a NUL, a colon, an empty segment. A link inside
+  the folder that points out of it is refused too (`realpath` of the file and of the folder). Not
+  inside `app.asar`: that is sealed by the integrity fuse, and Electron's `fs` answers `realpath`
+  there on its own terms. Refusals are 403, a missing file or a folder is 404.
+  `GrantFileProtocolExtraPrivileges` is off, since no page is a `file:` page any more.
+- **The policy is a response header** (`content-security-policy.ts`, sent with every file of the
+  scheme; with `pnpm dev` the dev server's answers get it through `onHeadersReceived`). It starts
+  from `default-src 'none'` and names every kind of load: scripts, fonts and images from the app
+  (images also `data:`, which is how local images arrive, see "Images" under "Editor"),
+  `connect-src`, `media-src`, `worker-src`, `manifest-src`, `object-src`, `frame-src`,
+  `frame-ancestors`, `base-uri` and `form-action` all `'none'`. With the dev server `connect-src`
+  also names its WebSocket for hot reload. There is no meta tag.
+  Accepted: `style-src 'unsafe-inline'`, because CodeMirror and xterm write style elements; a style
+  cannot run script, and what it could load is held back by `img-src` and `font-src`. Accepted: no
+  Trusted Types, because Vue, CodeMirror and xterm write HTML through sinks that would each need a
+  policy, and a policy that lets every string through protects nothing; `script-src 'self'` leaves
+  no inline script and no `eval`.
+- **What the page may ask the system for** (IDE-142): one permission, `clipboard-sanitized-write`
+  (the terminal copies a selection with `navigator.clipboard.writeText`), and only for the page
+  itself; the rest is denied in the request and in the check handler of the session
+  (`restrictPermissions`). Electron grants everything otherwise.
+- The developer tools are in the menu of the unpackaged app only.
+- The origin changed from `file://` to `endurance://app`. Nothing of the UI lives in the page's
+  storage (no `localStorage`, no IndexedDB, no cookies; everything is kept by the main process),
+  so no update loses data. What Chromium keeps per origin, the zoom level of "Darstellung", starts at
+  100 % once.
 - A packaged app ignores `ELECTRON_RENDERER_URL`.
 
 A sandboxed preload script has to be a single CommonJS file. So `package.json` must not set
@@ -3773,14 +3804,14 @@ can be erased and import each other with the `.mts` extension.
   `userData` before `useDataFolder` has set it. With this name, even that cannot reach the folder
   `Endurance/` of the older app.
 - **Fuses:** off are `NODE_OPTIONS` and the `--inspect` arguments; on are `RunAsNode`, the
-  integrity check of `app.asar` and loading the app from it only. `RunAsNode` has to be on since
+  integrity check of `app.asar` and loading the app from it only; `GrantFileProtocolExtraPrivileges`
+  is off (IDE-136, see "Window security"). `RunAsNode` has to be on since
   IDE-38: the language servers are scripts that the app binary runs as Node
   (`ELECTRON_RUN_AS_NODE=1`), and vtsls starts tsserver the same way. With it off, each of them
   would start the app again. The price: whatever can start the app binary with that variable
   can run code as the user, which it could do without the app anyway. After flipping them the whole
   bundle is signed again. Playwright's Electron support needs `--inspect`, so it cannot drive the
-  packaged app. `GrantFileProtocolExtraPrivileges` keeps its default (on), because the page is a
-  `file:` URL; turning it off was not tried. Chromium's own switches, such as
+  packaged app. Chromium's own switches, such as
   `--remote-debugging-port`, still work: fuses do not cover them.
 - **Packaged means careful:** `app.isPackaged` is true, so the app ignores
   `ELECTRON_RENDERER_URL` and `ENDURANCE_TEST_HIDDEN`. `ENDURANCE_USER_DATA` still works.

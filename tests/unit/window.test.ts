@@ -2,29 +2,43 @@ import type { WebContents } from 'electron'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { crashWindowMs, maxCrashReloads, reloadAfterCrash } from '../../src/main/window/crash'
 import { isSamePage, pageUrl } from '../../src/main/window/page-url'
-import { hardenWebContents, secureWebPreferences } from '../../src/main/window/security'
+import {
+  hardenWebContents,
+  mayUsePermission,
+  restrictPermissions,
+  secureWebPreferences,
+} from '../../src/main/window/security'
 import { isHiddenTestRun, unseenWindow } from '../../src/main/window/test-run'
-import { onWindows } from './mac-only'
 
-// A file on Windows has a drive.
-const file = onWindows ? 'C:\\Users\\someone\\My Apps\\Prüf [1]\\index.html' : '/Users/someone/My Apps/Prüf [1]/index.html'
-const fileUrl = `file:///${onWindows ? 'C:/' : ''}Users/someone/My%20Apps/Pr%C3%BCf%20%5B1%5D/index.html`
+const appUrl = 'endurance://app/index.html'
 const devUrl = 'http://localhost:5173'
 
 describe('page URL', () => {
-  it('is the built file without a dev server', () => {
-    expect(pageUrl(file, undefined, false)).toBe(fileUrl)
+  it('is the page of the app scheme without a dev server', () => {
+    expect(pageUrl(undefined, false)).toBe(appUrl)
   })
 
   it('is the dev server only while the app is not packaged', () => {
-    expect(pageUrl(file, devUrl, false)).toBe(devUrl)
-    expect(pageUrl(file, devUrl, true), 'a packaged app ignores the variable').toBe(fileUrl)
+    expect(pageUrl(devUrl, false)).toBe(devUrl)
+    expect(pageUrl(devUrl, true), 'a packaged app ignores the variable').toBe(appUrl)
   })
 
-  it('matches the same file however it is percent-encoded', () => {
-    expect(isSamePage(fileUrl.replace('%5B1%5D', '[1]'), fileUrl)).toBe(true)
-    expect(isSamePage(`${fileUrl}#section`, fileUrl)).toBe(true)
-    expect(isSamePage(fileUrl.replace('index.html', 'other.html'), fileUrl)).toBe(false)
+  it('matches the page without query and hash, and nothing else of the scheme', () => {
+    expect(isSamePage(`${appUrl}#section`, appUrl)).toBe(true)
+    expect(isSamePage(`${appUrl}?x=1`, appUrl)).toBe(true)
+    expect(isSamePage('endurance://APP/index.html', appUrl)).toBe(true)
+    expect(isSamePage('endurance://app/other.html', appUrl)).toBe(false)
+    expect(isSamePage('endurance://other/index.html', appUrl), 'another host').toBe(false)
+    expect(isSamePage('endurance://app:81/index.html', appUrl), 'a port').toBe(false)
+    expect(isSamePage('endurance://someone@app/index.html', appUrl), 'a user name').toBe(false)
+    expect(isSamePage('https://app/index.html', appUrl), 'another scheme').toBe(false)
+  })
+
+  it('takes no file: page for ours, and never throws for one', () => {
+    expect(() => isSamePage('file://host/share/index.html', appUrl)).not.toThrow()
+    expect(isSamePage('file://host/share/index.html', appUrl)).toBe(false)
+    expect(isSamePage('file:///index.html', appUrl)).toBe(false)
+    expect(() => isSamePage(appUrl, 'file://host/share/index.html')).not.toThrow()
   })
 
   it('matches the dev server page but no other origin or path', () => {
@@ -82,6 +96,52 @@ describe('window security', () => {
     expect(prevented('will-navigate')).toBe(true)
     expect(prevented('will-redirect')).toBe(true)
     expect(prevented('will-navigate', devUrl), 'a dev server reload').toBe(false)
+  })
+
+  // `will-navigate` is only for the main frame; a frame inside the page has this event (IDE-136).
+  it('blocks the navigation of any frame, not only of the main one', () => {
+    const { prevented } = harden((url) => url === devUrl)
+
+    expect(prevented('will-frame-navigate')).toBe(true)
+    expect(prevented('will-frame-navigate', devUrl)).toBe(false)
+  })
+})
+
+describe('permissions of the page (IDE-142)', () => {
+  it('grants only what the page needs, and only to the page itself', () => {
+    expect(mayUsePermission('clipboard-sanitized-write', appUrl, appUrl)).toBe(true)
+    expect(mayUsePermission('clipboard-sanitized-write', 'https://example.com/', appUrl)).toBe(false)
+    for (const permission of ['media', 'geolocation', 'notifications', 'clipboard-read', 'midi', 'hid', 'usb', 'serial', 'fullscreen', 'openExternal', 'unknown']) {
+      expect(mayUsePermission(permission, appUrl, appUrl), permission).toBe(false)
+    }
+  })
+
+  it('answers every request and every check of the session through that rule', () => {
+    let request: ((contents: unknown, permission: string, callback: (granted: boolean) => void, details: { requestingUrl: string }) => void) | undefined
+    let check: ((contents: unknown, permission: string, origin: string, details: { requestingUrl?: string }) => boolean) | undefined
+    restrictPermissions(
+      {
+        setPermissionRequestHandler: (handler: typeof request) => {
+          request = handler
+        },
+        setPermissionCheckHandler: (handler: typeof check) => {
+          check = handler
+        },
+      } as unknown as Parameters<typeof restrictPermissions>[0],
+      appUrl,
+    )
+    const answer = (permission: string, url: string): boolean | undefined => {
+      let granted: boolean | undefined
+      request?.(null, permission, (value) => (granted = value), { requestingUrl: url })
+      return granted
+    }
+
+    expect(answer('media', appUrl)).toBe(false)
+    expect(answer('clipboard-sanitized-write', appUrl)).toBe(true)
+    expect(answer('clipboard-sanitized-write', 'https://example.com/')).toBe(false)
+    expect(check?.(null, 'geolocation', 'endurance://app', { requestingUrl: appUrl })).toBe(false)
+    expect(check?.(null, 'clipboard-sanitized-write', 'endurance://app', { requestingUrl: appUrl })).toBe(true)
+    expect(check?.(null, 'clipboard-sanitized-write', 'endurance://app', {})).toBe(false)
   })
 })
 

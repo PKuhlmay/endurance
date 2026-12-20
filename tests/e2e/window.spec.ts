@@ -185,19 +185,28 @@ test('the page cannot navigate away', async ({ endurance }) => {
   const prevented = app.evaluate(
     ({ BrowserWindow }) =>
       new Promise<boolean>((resolve) => {
-        BrowserWindow.getAllWindows()[0]?.webContents.once('will-navigate', (event) =>
+        // `will-frame-navigate` comes first; a navigation that it stops never reaches `will-navigate`.
+        BrowserWindow.getAllWindows()[0]?.webContents.once('will-frame-navigate', (event) =>
           resolve(event.defaultPrevented),
         )
       }),
   )
   // A round trip through the main process: the listener above is in place afterwards.
   await app.evaluate(() => undefined)
-  await page.evaluate((url) => {
-    window.location.href = url
-  }, pathToFileURL(target).href)
+  await page.evaluate(() => {
+    window.location.href = 'https://example.com/elsewhere.html'
+  })
 
   expect(await prevented).toBe(true)
   // Playwright's locators keep waiting for the cancelled navigation, so ask the page directly.
+  expect(await page.evaluate(() => window.location.href)).toBe(before)
+
+  // A file is not reachable from the page of the app at all: Chromium refuses before the app's
+  // listener is asked (IDE-136).
+  await page.evaluate((url) => {
+    window.location.href = url
+  }, pathToFileURL(target).href)
+  await page.waitForTimeout(300)
   expect(await page.evaluate(() => window.location.href)).toBe(before)
 })
 

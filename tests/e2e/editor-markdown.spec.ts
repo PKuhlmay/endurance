@@ -357,7 +357,7 @@ test('shows images of the project, and the alt text instead of images from the n
   const requests: string[] = []
   await page.route('**/*', async (route) => {
     const url = route.request().url()
-    if (!url.startsWith('file:') && !url.startsWith('data:')) requests.push(url)
+    if (!url.startsWith('endurance:') && !url.startsWith('data:')) requests.push(url)
     await route.continue()
   })
   const root = await projectWith(endurance, {

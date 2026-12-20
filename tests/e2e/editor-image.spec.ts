@@ -327,7 +327,7 @@ test('as an image, an SVG runs no script and loads nothing from the network', as
   const requests: string[] = []
   await page.route('**/*', async (route) => {
     const url = route.request().url()
-    if (!url.startsWith('file:') && !url.startsWith('data:')) requests.push(url)
+    if (!url.startsWith('endurance:') && !url.startsWith('data:')) requests.push(url)
     await route.continue()
   })
   await projectWith(endurance, {

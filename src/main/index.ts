@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, session as electronSession } from 'electron'
 import { join } from 'node:path'
 import { appChannels } from '../shared/app'
 import { editorChannels } from '../shared/editor'
@@ -19,6 +19,7 @@ import { openSavedWindow, openSession } from './state'
 import { cancelRestartForUpdate, reloadWindow } from './terminal'
 import { useDataFolder } from './user-data'
 import { readAppearance, saveAppearance, windowBackground, type Appearance } from './window/appearance'
+import { applyPolicyToDevServer, registerAppScheme, serveApp } from './window/app-scheme'
 import { readLanguageChoice, saveLanguageChoice, systemLanguagesOf } from './window/language-choice'
 import { createMainWindow } from './window/main-window'
 import {
@@ -28,7 +29,7 @@ import {
   screenReaderMode,
 } from './window/screen-reader'
 import { isSamePage, pageUrl } from './window/page-url'
-import { hardenWebContents } from './window/security'
+import { hardenWebContents, restrictPermissions } from './window/security'
 import { isHiddenTestRun } from './window/test-run'
 
 // Has to happen before the app is ready, or Chromium already uses the default folder.
@@ -40,9 +41,12 @@ const hiddenTestRun = isHiddenTestRun(app, process.env)
 if (hiddenTestRun && currentPlatform() === 'darwin') app.setActivationPolicy('prohibited')
 
 const preload = join(__dirname, '../preload/index.js')
+const rendererFolder = join(__dirname, '../renderer')
 const devServerUrl = process.env.ELECTRON_RENDERER_URL
-const page = pageUrl(join(__dirname, '../renderer/index.html'), devServerUrl, app.isPackaged)
+const page = pageUrl(devServerUrl, app.isPackaged)
 const usesDevServer = page === devServerUrl
+// Before the app is ready, or the page cannot be served from it (IDE-136).
+registerAppScheme()
 
 let mainWindow: BrowserWindow | null = null
 
@@ -168,6 +172,7 @@ function buildMenu(): void {
             screenReaderChanged()
           },
         },
+        !app.isPackaged,
       ),
     ),
   )
@@ -187,6 +192,10 @@ ipc.handle(
 
 void app.whenReady().then(() => {
   systemScreenReader = !hiddenTestRun && app.isAccessibilitySupportEnabled()
+  // The page is served by the app itself, and may ask the system for next to nothing.
+  if (usesDevServer && devServerUrl) applyPolicyToDevServer(electronSession.defaultSession, devServerUrl)
+  else serveApp(electronSession.defaultSession, rendererFolder)
+  restrictPermissions(electronSession.defaultSession, page)
   applyLanguage()
   buildMenu()
   mainWindow = openSavedWindow(session, hiddenTestRun, (placement) =>

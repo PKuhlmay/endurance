@@ -775,6 +775,17 @@ describe('the application menu', () => {
     expect(choose.mock.calls).toEqual([['system'], ['light'], ['dark']])
   })
 
+  it('has the developer tools only for the app that is built, not for the packaged one (IDE-142)', () => {
+    const roles = (developerTools: boolean): (string | undefined)[] =>
+      items(
+        applicationMenuTemplate(() => {}, () => {}, noAppearance, undefined, 'darwin', undefined, undefined, developerTools),
+      ).map((item) => item.role)
+
+    expect(roles(true)).toContain('toggleDevTools')
+    expect(roles(false)).not.toContain('toggleDevTools')
+    expect(roles(false)).toContain('resetZoom')
+  })
+
   it('gives ⌘W to the file tab and keeps the standard menus', () => {
     const closeTab = vi.fn()
     const all = items(applicationMenuTemplate(closeTab, () => {}, noAppearance))

@@ -117,6 +117,7 @@ await flipFuses(mac ? builtApp : executableOf(builtApp), {
   [FuseV1Options.EnableNodeCliInspectArguments]: false,
   [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
   [FuseV1Options.OnlyLoadAppFromAsar]: true,
+  [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
 })
 
 // After everything that changes the bundle: Apple Silicon starts nothing whose signature does

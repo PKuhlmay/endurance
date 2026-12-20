@@ -47,10 +47,12 @@ export function applicationMenuTemplate(
     current: 'system',
     choose: () => {},
   },
-  screenReader: { on: boolean; choose: (on: boolean) => void } = {
+  screenReader:{ on: boolean; choose: (on: boolean) => void } = {
     on: false,
     choose: () => {},
   },
+  // The developer tools are for building the app; the packaged one has none (IDE-142).
+  developerTools = true,
 ): MenuItemConstructorOptions[] {
   const mac = platform === 'darwin'
   const updateItems: MenuItemConstructorOptions[] = [
@@ -155,7 +157,7 @@ export function applicationMenuTemplate(
           accelerator: 'Shift+CmdOrCtrl+R',
           click: () => reload(true),
         },
-        { role: 'toggleDevTools' },
+        ...(developerTools ? [{ role: 'toggleDevTools' as const }] : []),
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
