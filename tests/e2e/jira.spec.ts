@@ -12,6 +12,11 @@ import { expect, launchApp, test, type Endurance } from './harness'
 
 const email = 'me@example.com'
 const goodToken = 'tok-good-1234'
+/** 80 characters or more, for what must be cut short: an account, a status, a filter. */
+const longEmail = `${'lange-adresse-'.repeat(5)}@example.com`
+const longStatus = 'Wartet auf die Freigabe durch die Fachabteilung und danach auf den Betriebsrat vor Ort'
+/** A filter name can be 60 characters long; that is too wide for the window at its narrowest. */
+const longFilter = 'Alle Tickets der Fachabteilung, die der Betriebsrat nicht fr'
 const port = 41000 + (process.pid % 2000)
 
 const levels: Record<string, number> = { Epic: 1, Story: 0, Bug: 0, Unteraufgabe: -1 }
@@ -66,6 +71,7 @@ const projects: Record<string, { open: unknown[]; done: unknown[] }> = {
     ],
   },
   EMPTY: { open: [], done: [] },
+  LONG: { open: [issue('LONG-1', 'Ein Ticket', 'Story', longStatus)], done: [] },
 }
 
 let server: Server
@@ -79,7 +85,8 @@ function answer(request: IncomingMessage): { status: number; body: unknown } {
   const url = new URL(request.url ?? '/', 'http://mock')
   const jql = url.searchParams.get('jql')
   requests.push({ path: url.pathname, jql, authorization: request.headers.authorization })
-  if (request.headers.authorization !== basic(email, goodToken)) return { status: 401, body: {} }
+  const known = [basic(email, goodToken), basic(longEmail, goodToken)]
+  if (!known.includes(request.headers.authorization ?? '')) return { status: 401, body: {} }
   if (url.pathname === '/rest/api/3/myself') return { status: 200, body: { accountId: 'a' } }
   // Every status of the project, also those no ticket has: "Backlog", "Test" and "Abgelehnt".
   if (url.pathname === '/rest/api/3/project/IDE/statuses') {
@@ -151,10 +158,10 @@ async function boxes(page: Page): Promise<Record<string, unknown>> {
   return result
 }
 
-async function signIn(page: Page, token: string): Promise<void> {
+async function signIn(page: Page, token: string, address = email): Promise<void> {
   const window = jiraWindow(page)
   await window.getByLabel('Jira-Adresse').fill('mock.atlassian.net')
-  await window.getByLabel('E-Mail').fill(email)
+  await window.getByLabel('E-Mail').fill(address)
   await window.getByLabel('API-Token').fill(token)
   await window.getByRole('button', { name: 'Anmelden' }).click()
 }
@@ -575,6 +582,71 @@ test('closes the filter dialog by a click outside of it only, and gives the focu
   expect(errors).toEqual([])
 })
 
+test('cuts long account, filter and status names short with "…" without pushing others out (IDE-157)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  for (const name of [longEmail, longStatus]) expect(name.length).toBeGreaterThanOrEqual(80)
+  expect(longFilter).toHaveLength(60)
+  await endurance.openProjects('ide')
+  await railButton(page).click()
+  await signIn(page, goodToken, longEmail)
+  const window = jiraWindow(page)
+  await window.getByLabel('Jira-Projekt dieses Projekts').fill('long')
+  await window.getByRole('button', { name: 'Übernehmen' }).click()
+  await expect(rows(page)).toHaveCount(2)
+  await window.getByRole('button', { name: '+ Filter anlegen' }).click()
+  const dialog = window.getByTestId('jira-filter-dialog')
+  await dialog.getByLabel('Name').fill(longFilter)
+  await dialog.getByRole('button', { name: 'Speichern' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  // The window at its narrowest: the handle at the bottom right is pulled to the left.
+  const wide = await window.boundingBox()
+  if (!wide) throw new Error('The Jira window is not on the page.')
+  const grip = { x: wide.x + wide.width - 5, y: wide.y + wide.height - 5 }
+  await page.mouse.move(grip.x, grip.y)
+  await page.mouse.down()
+  await page.mouse.move(grip.x - 120, grip.y, { steps: 4 })
+  await page.mouse.move(grip.x - 300, grip.y, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(async () => (await window.boundingBox())?.width ?? 0).toBeLessThan(400)
+  const bounds = await window.boundingBox()
+  if (!bounds) throw new Error('The Jira window is not on the page.')
+  /** Whether the text of the element is cut with an ellipsis on one line, inside the window. */
+  const cut = (locator: Locator) =>
+    locator.evaluate((element, windowRight) => {
+      const style = getComputedStyle(element)
+      return {
+        ellipsis: style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap',
+        cut: element.scrollWidth > element.clientWidth,
+        right: element.getBoundingClientRect().right,
+        height: element.getBoundingClientRect().height,
+        windowRight,
+      }
+    }, bounds.x + bounds.width)
+
+  // The account: its buttons stay whole at the right.
+  const account = await cut(window.locator('.account > .muted'))
+  expect(account).toMatchObject({ ellipsis: true, cut: true })
+  const signOut = await window.getByRole('button', { name: 'Abmelden' }).boundingBox()
+  expect((signOut?.x ?? 0) + (signOut?.width ?? 0)).toBeLessThanOrEqual(bounds.x + bounds.width)
+  expect(signOut?.height).toBe(26)
+
+  // The filter keeps its height of one line and stays inside the window.
+  const filter = await cut(window.getByTestId('jira-filter').filter({ hasText: 'Alle Tickets' }))
+  expect(filter).toMatchObject({ ellipsis: true, cut: true, height: 26 })
+  expect(filter.right).toBeLessThanOrEqual(filter.windowRight)
+
+  // The status is cut, and the title still has room; the row does not run over.
+  const status = await cut(rows(page).last().locator('.status'))
+  expect(status).toMatchObject({ ellipsis: true, cut: true })
+  expect(status.right).toBeLessThanOrEqual(status.windowRight)
+  const title = await rows(page).last().locator('.title').boundingBox()
+  expect(title?.width ?? 0).toBeGreaterThan(60)
+  expect(errors).toEqual([])
+})
+
 test('refreshes the list without losing the view', async ({ endurance }) => {
   const { page, errors } = endurance
   await openTree(endurance)
@@ -675,6 +747,8 @@ test('reorders the filter tabs by dragging and from the context menu, and keeps 
   // chosen by the click that ends the drag.
   await dragFilter(page, tab('Nur Storys'), tab('Ohne Epics'), 'before', false)
   await expect(marker).toBeVisible()
+  // The dragged tab holds the pointer, so a release outside of the window still reaches it.
+  expect(await tab('Nur Storys').evaluate((element) => element.hasPointerCapture(1))).toBe(true)
   await page.mouse.up()
   await expect(marker).toHaveCount(0)
   await expect(filterButtons(page)).toHaveText(['Alles offen', 'Nur Storys', 'Ohne Epics', 'Nur Bugs'])

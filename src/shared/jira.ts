@@ -49,6 +49,8 @@ export type JiraProblem =
   | 'unauthorized'
   | 'not-found'
   | 'offline'
+  /** Jira answered 429: too many requests. */
+  | 'rate-limited'
   | 'failed'
 
 export type JiraIssuesResult =
@@ -58,6 +60,8 @@ export type JiraIssuesResult =
       issues: JiraIssue[]
       /** How many done children each epic has; they are not listed, only counted. */
       doneChildren: Record<string, number>
+      /** The project has more open tickets than are read; the list ends before the last one. */
+      truncated: boolean
     }
   | { ok: false; problem: JiraProblem; message: LocalizedText }
 
@@ -104,6 +108,13 @@ const noCriteria = {
   excludeEpics: false,
 }
 
+/** The filter that holds back nothing, named in the language of the time. */
+export const allFilter = (locale: Locale = 'de'): JiraFilter => ({
+  id: allFilterId,
+  name: translate(locale, 'jira.filter.all'),
+  ...noCriteria,
+})
+
 /**
  * What a Jira project starts with: everything that is open, and everything but the epics. The
  * names are kept with the view from then on, in the language of the time (they can be renamed).
@@ -113,7 +124,7 @@ export function defaultJiraView(locale: Locale = 'de'): JiraView {
     collapsed: [],
     activeFilter: allFilterId,
     filters: [
-      { id: allFilterId, name: translate(locale, 'jira.filter.all'), ...noCriteria },
+      allFilter(locale),
       {
         id: 'no-epics',
         name: translate(locale, 'jira.filter.noEpics'),

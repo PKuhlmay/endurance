@@ -728,6 +728,14 @@ project. Read only.
   has `status`, `signIn`, `signOut`, `projectKey`, `setProjectKey`, `issues`, `statuses` (every
   status of the project, for the filter dialog; empty if Jira cannot say), `view`, `setView` and
   `openIssue` (opens `https://<site>/browse/<KEY>` in the browser, for a well-formed key only).
+- **Requests** (IDE-152): every request has a timeout (20 s, `AbortSignal.timeout`; reading the
+  answer counts), and one that runs out is `offline`. A 429 is `rate-limited` with its own
+  message. Keys go into a query in groups of 50 (`searchKeys`, `keysPerQuery`): Jira answers a
+  `key in (…)` with 400 as a whole if one key does not exist or the account may not see it, so a
+  refused group is halved until the one key is alone and only that parent is left out (its
+  children then hang under "Ohne Epic"); a parent that was asked for is not asked for again.
+  The open tickets are read up to 500; with more, `openIssues` says `truncated` and the window
+  says that the list ends early.
 - **Input** is checked in `input.ts`: the instance must be a plain `https` host name, the project
   key letters, digits and `_`.
 - **Descriptions** arrive as Atlassian Document Format and become plain text (`adf.ts`).
@@ -740,6 +748,18 @@ project. Read only.
   another project comes to the front, shows that list at once for the same project and fetches
   it again with `refresh` (folded rows, filter and search stay); for another project, no list or
   a problem it is `load`.
+- **What comes back late** (IDE-152): `changeView` takes the answer of `setView` only if it is
+  the answer to the latest change and the project is still the one in front (`viewRequest`,
+  `frontProjectId`; `load` counts as a change). A failing `statuses` call never replaces the list
+  (the filter dialog then has the statuses of the tickets), and `load` empties `projectStatuses`
+  first. `signIn` is blocked while one is on its way (`signingIn`), and a bridge that throws ends in
+  a message, not in an unhandled rejection.
+- **Filter dialog** (`JiraFilterDialog.vue`, IDE-159): a modal dialog inside the window's dialog.
+  Only a press outside of its rectangle cancels (`isOutside`, as in `FloatingWindow`): a press on
+  its padding has the dialog as target too. It scrolls as a whole, not in each group, and the
+  focus goes back to what opened it.
+- **Long names** (IDE-157): the account, a filter and a status are cut with "…" on one line
+  (`min-width: 0`, `nowrap`, `title` with the full text); the buttons beside them keep their size.
 - **Not here:** OAuth, changing a ticket's status, creating tickets. The window's size, whether
   it is pinned and the list of the last visit are kept while the app runs, not across restarts.
 

@@ -234,6 +234,152 @@ describe('the Jira client', () => {
     expect((error as JiraError).problem).toBe(problem)
   })
 
+  describe('when Jira does not answer as hoped (IDE-152)', () => {
+    const child = (key: string, parent: string, category = 'new') => ({
+      key,
+      fields: {
+        summary: key,
+        issuetype: { name: 'Story', hierarchyLevel: 0 },
+        status: { name: 'Offen', statusCategory: { key: category } },
+        parent: { key: parent },
+      },
+    })
+    const epicIssue = (key: string, category = 'done') => ({
+      key,
+      fields: {
+        summary: key,
+        issuetype: { name: 'Epic', hierarchyLevel: 1 },
+        status: { name: 'Offen', statusCategory: { key: category } },
+      },
+    })
+    const jqlOf = (input: string | URL | Request): string =>
+      new URL(String(input)).searchParams.get('jql') ?? ''
+    const keysOf = (jql: string): string[] =>
+      (/\(([^)]*)\)/.exec(jql)?.[1] ?? '').split(',').map((each) => each.trim())
+
+    it('loses only the parent that is not there, not the list', async () => {
+      // Jira answers 400 for a "key in (…)" that names a ticket that does not exist or that the
+      // account may not see.
+      const hidden = new Set(['IDE-1', 'IDE-77'])
+      const visible = new Map([['IDE-5', epicIssue('IDE-5')]])
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const jql = jqlOf(input)
+        if (jql.startsWith('project'))
+          return answer(200, {
+            issues: [child('IDE-2', 'IDE-1'), child('IDE-3', 'IDE-5'), child('IDE-4', 'IDE-77')],
+          })
+        if (jql.startsWith('key in')) {
+          const asked = keysOf(jql)
+          if (asked.some((key) => hidden.has(key))) return answer(400, {})
+          return answer(200, { issues: asked.flatMap((key) => visible.get(key) ?? []) })
+        }
+        return answer(200, { issues: [] })
+      })
+
+      const result = await clientWith(fetchMock)
+        .openIssues(credentials, 'IDE')
+        .catch((cause: unknown) => cause)
+
+      expect(result).not.toBeInstanceOf(Error)
+      const { issues } = result as Awaited<ReturnType<ReturnType<typeof clientWith>['openIssues']>>
+      expect(issues.map(({ key }) => key).sort()).toEqual(['IDE-2', 'IDE-3', 'IDE-4', 'IDE-5'])
+    })
+
+    it('asks for the parents in groups, and for an epic\'s done children in groups', async () => {
+      const total = 120
+      const keys = Array.from({ length: total }, (_, index) => index + 1)
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const jql = jqlOf(input)
+        if (jql.startsWith('project'))
+          return answer(200, { issues: keys.map((n) => child(`IDE-${n}`, `IDE-${1000 + n}`)) })
+        if (jql.startsWith('key in'))
+          return answer(200, { issues: keysOf(jql).map((key) => epicIssue(key)) })
+        // The done children of each epic: one each.
+        return answer(200, { issues: keysOf(jql).map((key) => child(`X-${key}`, key, 'done')) })
+      })
+
+      const { issues, doneChildren } = await clientWith(fetchMock).openIssues(credentials, 'IDE')
+
+      const asked = fetchMock.mock.calls.map(([input]) => jqlOf(input)).filter((jql) => !jql.startsWith('project'))
+      expect(Math.max(...asked.map((jql) => keysOf(jql).length))).toBeLessThanOrEqual(50)
+      expect(issues).toHaveLength(total * 2)
+      expect(Object.keys(doneChildren)).toHaveLength(total)
+      for (const call of fetchMock.mock.calls) expect(String(call[0]).length).toBeLessThan(2000)
+    })
+
+    it('does not ask again for a parent it was told it cannot have', async () => {
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const jql = jqlOf(input)
+        if (jql.startsWith('project')) return answer(200, { issues: [child('IDE-2', 'IDE-1')] })
+        return answer(400, {})
+      })
+
+      const result = await clientWith(fetchMock)
+        .openIssues(credentials, 'IDE')
+        .catch((cause: unknown) => cause)
+
+      expect(result).not.toBeInstanceOf(Error)
+      const { issues } = result as Awaited<ReturnType<ReturnType<typeof clientWith>['openIssues']>>
+      expect(issues.map(({ key }) => key)).toEqual(['IDE-2'])
+      const asked = fetchMock.mock.calls.map(([input]) => jqlOf(input))
+      expect(asked.filter((jql) => jql.startsWith('key in'))).toHaveLength(1)
+    })
+
+    it('still fails for a 400 on the project itself', async () => {
+      const fetchMock = vi.fn(async () => answer(400, {}))
+
+      await expect(clientWith(fetchMock).openIssues(credentials, 'IDE')).rejects.toMatchObject({
+        problem: 'not-found',
+      })
+    })
+
+    it('gives every request a timeout, and says offline when it runs out', async () => {
+      const hanging = vi.fn(
+        (_input: string | URL | Request, init?: RequestInit): Promise<Response> =>
+          new Promise((resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('', 'TimeoutError')))
+            // Without a signal the request would hang for ever; this lets the test see that.
+            setTimeout(() => resolve(answer(200, { issues: [] })), 300)
+          }),
+      )
+      const client = createJiraClient(hanging as unknown as typeof fetch, (site) => `https://${site}`, {
+        timeoutMs: 30,
+      })
+
+      const error = await client.openIssues(credentials, 'IDE').catch((cause: unknown) => cause)
+
+      expect(error).toBeInstanceOf(JiraError)
+      expect((error as JiraError).problem).toBe('offline')
+    })
+
+    it('names a 429 as too many requests, not as a general failure', async () => {
+      const fetchMock = vi.fn(async () => answer(429, {}))
+
+      const error = await clientWith(fetchMock)
+        .openIssues(credentials, 'IDE')
+        .catch((cause: unknown) => cause)
+
+      expect((error as JiraError).problem).toBe('rate-limited')
+    })
+
+    it('says that the list is cut off when there are more pages than it reads', async () => {
+      const fetchMock = vi.fn(async () =>
+        answer(200, { issues: [issue('IDE-1')], nextPageToken: 'more' }),
+      )
+
+      const result = await clientWith(fetchMock).openIssues(credentials, 'IDE')
+
+      expect(result.truncated).toBe(true)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+    })
+
+    it('does not say so for a list that ends in time', async () => {
+      const fetchMock = vi.fn(async () => answer(200, { issues: [issue('IDE-1')] }))
+
+      expect((await clientWith(fetchMock).openIssues(credentials, 'IDE')).truncated).toBe(false)
+    })
+  })
+
   it('says offline when there is no answer at all', async () => {
     const fetchMock = vi.fn(async () => Promise.reject(new TypeError('fetch failed')))
 

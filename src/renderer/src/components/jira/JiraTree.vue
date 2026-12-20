@@ -157,7 +157,12 @@ function onKeydown(event: KeyboardEvent, index: number): void {
               >{{ row.node.progress.done }}/{{ row.node.progress.total }}</span
             >
           </template>
-          <span class="status" :class="statusClass(row.node.issue)">{{ row.node.issue.status }}</span>
+          <span
+            class="status"
+            :class="statusClass(row.node.issue)"
+            :title="row.node.issue.status"
+            >{{ row.node.issue.status }}</span
+          >
         </template>
       </div>
 
@@ -326,8 +331,14 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 }
 
 .status {
-  flex: none;
+  /* A long status is cut short and leaves room for the title. */
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
   padding: 1px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-radius: 999px;
   font-size: var(--font-size-small);
   font-weight: 500;

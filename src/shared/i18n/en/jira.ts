@@ -42,6 +42,8 @@ export const jira: Translated<typeof german> = {
   'jira.window.loadingTickets': 'Loading tickets …',
   'jira.window.retry': 'Try again',
   'jira.window.noOpenTickets': 'No open tickets in {project}.',
+  'jira.window.truncated':
+    'The project has more open tickets than are read. The list ends before the last one.',
   'jira.window.noMatch': 'No ticket matches this filter.',
   'jira.window.backToAll': 'Back to “{name}”',
   'jira.filter.all': 'All open',
@@ -92,6 +94,8 @@ export const jira: Translated<typeof german> = {
   'jira.main.notFoundKey':
     'The Jira project “{key}” does not exist, or this account may not see it.',
   'jira.main.offline': 'No connection to Jira. Check the network and try again.',
+  'jira.main.rateLimited':
+    'Jira is not taking more requests right now (too many in a short time). Wait a moment and try again.',
   'jira.main.failed': 'Jira responded unexpectedly. Try again later.',
   'jira.main.siteInvalid': 'The address is invalid. Example: company.atlassian.net',
   'jira.main.siteNoJira': 'There is no Jira at {site}. Check the address.',

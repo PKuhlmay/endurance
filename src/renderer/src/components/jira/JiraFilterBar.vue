@@ -76,6 +76,9 @@ let press: Press | null = null
 
 function onPointerDown(id: string, event: PointerEvent): void {
   if (event.button !== 0 || id === allFilterId) return
+  // The button keeps the pointer, so that a release outside of the app window still ends the drag.
+  const button = event.currentTarget as HTMLElement
+  button.setPointerCapture(event.pointerId)
   press = {
     id,
     from: props.filters.findIndex((each) => each.id === id),
@@ -207,6 +210,7 @@ function closeMenu(back: boolean): void {
           data-testid="jira-filter"
           :data-filter-id="filter.id"
           :aria-pressed="filter.id === activeId"
+          :title="filter.name"
           @click="emit('use', filter.id)"
           @pointerdown="onPointerDown(filter.id, $event)"
           @contextmenu.prevent="openMenu(filter.id, $event.clientX, $event.clientY)"
@@ -300,8 +304,14 @@ function closeMenu(back: boolean): void {
 }
 
 .filter {
+  /* A long name is cut short inside the pill, not run out of it. */
+  min-width: 0;
+  max-width: 100%;
   height: 26px;
   padding: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: 999px;
@@ -329,6 +339,8 @@ function closeMenu(back: boolean): void {
 /* The active chip and its edit button read as one piece. */
 .chip {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .chip.active .filter {
@@ -338,6 +350,7 @@ function closeMenu(back: boolean): void {
 
 .edit {
   display: grid;
+  flex: none;
   place-items: center;
   width: 26px;
   height: 26px;

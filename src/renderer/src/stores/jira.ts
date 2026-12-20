@@ -1,11 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import {
+  allFilter,
   allFilterId,
   defaultJiraView,
   type JiraFilter,
   type JiraIssue,
   type JiraIssuesResult,
+  type JiraSignInResult,
   type JiraStatus,
   type JiraView,
 } from '../../../shared/jira'
@@ -18,7 +20,13 @@ import { moveFilter as moveFilterInRow } from '../jira/filter-order'
 export type JiraList =
   | { kind: 'idle' }
   | { kind: 'loading' }
-  | { kind: 'ready'; issues: JiraIssue[]; doneChildren: Record<string, number> }
+  | {
+      kind: 'ready'
+      issues: JiraIssue[]
+      doneChildren: Record<string, number>
+      /** Jira has more open tickets than the list holds. */
+      truncated: boolean
+    }
   /** No key yet, or Jira said no: `message` is written with `show` where it is displayed. */
   | { kind: 'problem'; message: LocalizedText; needsKey: boolean }
 
@@ -31,6 +39,8 @@ export const useJiraStore = defineStore('jira', () => {
   /** The project the tickets in a ready `list` belong to; null while there are none. */
   const listProjectId = ref<string | null>(null)
   const signInError = ref<LocalizedText | null>(null)
+  /** Whether a sign-in is on its way; the button waits for it. */
+  const signingIn = ref(false)
   const keyError = ref<string | null>(null)
   /** What the window was resized to; kept while the app runs. */
   const windowSize = ref({ width: 560, height: 600 })
@@ -47,7 +57,9 @@ export const useJiraStore = defineStore('jira', () => {
   const activeFilter = computed<JiraFilter>(
     () =>
       view.value.filters.find(({ id }) => id === view.value.activeFilter) ??
-      (view.value.filters[0] as JiraFilter),
+      view.value.filters[0] ??
+      // The main process keeps "Alles offen" in every view; this is only for a view without one.
+      allFilter(locale.value),
   )
   const tree = computed(() =>
     list.value.kind === 'ready'
@@ -60,11 +72,19 @@ export const useJiraStore = defineStore('jira', () => {
 
   // Only the answer to the latest request counts: the user may switch projects meanwhile.
   let request = 0
+  // The same for the view: only the answer to the latest change, of the project in front, counts.
+  let viewRequest = 0
+  let frontProjectId: string | null = null
 
   /** The list as the window shows it for an answer of Jira. */
   function listOf(result: JiraIssuesResult): JiraList {
     return result.ok
-      ? { kind: 'ready', issues: result.issues, doneChildren: result.doneChildren }
+      ? {
+          kind: 'ready',
+          issues: result.issues,
+          doneChildren: result.doneChildren,
+          truncated: result.truncated,
+        }
       : { kind: 'problem', message: result.message, needsKey: result.problem === 'no-project-key' }
   }
 
@@ -84,6 +104,9 @@ export const useJiraStore = defineStore('jira', () => {
     refreshing.value = false
     list.value = { kind: 'loading' }
     listProjectId.value = null
+    // What belongs to the project that was left must not stay for this one.
+    frontProjectId = projectId
+    projectStatuses.value = []
     try {
       const current = await window.endurance.jira.status()
       if (mine !== request) return
@@ -96,6 +119,7 @@ export const useJiraStore = defineStore('jira', () => {
       }
       const kept = await window.endurance.jira.view(projectId)
       if (mine !== request) return
+      viewRequest++
       view.value = kept
       search.value = ''
       const result = await window.endurance.jira.issues(projectId)
@@ -115,8 +139,13 @@ export const useJiraStore = defineStore('jira', () => {
 
   /** Asks for the statuses of the project; the list is already shown, so this never blocks it. */
   async function loadStatuses(projectId: string, mine: number): Promise<void> {
-    const all = await window.endurance.jira.statuses(projectId)
-    if (mine === request) projectStatuses.value = all
+    try {
+      const all = await window.endurance.jira.statuses(projectId)
+      if (mine === request) projectStatuses.value = all
+    } catch (cause) {
+      // The filter dialog falls back to the statuses of the tickets; the list stays.
+      console.error(cause)
+    }
   }
 
   /**
@@ -149,8 +178,19 @@ export const useJiraStore = defineStore('jira', () => {
     email: string,
     token: string,
   ): Promise<void> {
+    if (signingIn.value) return
     signInError.value = null
-    const result = await window.endurance.jira.signIn(site, email, token)
+    signingIn.value = true
+    let result: JiraSignInResult
+    try {
+      result = await window.endurance.jira.signIn(site, email, token)
+    } catch (cause) {
+      console.error(cause)
+      signInError.value = message('jira.unreachable')
+      return
+    } finally {
+      signingIn.value = false
+    }
     if (!result.ok) {
       signInError.value = result.message
       return
@@ -162,14 +202,27 @@ export const useJiraStore = defineStore('jira', () => {
   async function signOut(): Promise<void> {
     request++
     refreshing.value = false
-    status.value = await window.endurance.jira.signOut()
+    try {
+      status.value = await window.endurance.jira.signOut()
+    } catch (cause) {
+      // Still signed in: the window stays as it is.
+      console.error(cause)
+      return
+    }
     list.value = { kind: 'idle' }
     listProjectId.value = null
   }
 
   async function setProjectKey(projectId: string, text: string): Promise<void> {
     keyError.value = null
-    const kept = await window.endurance.jira.setProjectKey(projectId, text.trim() === '' ? null : text)
+    let kept: string | null
+    try {
+      kept = await window.endurance.jira.setProjectKey(projectId, text.trim() === '' ? null : text)
+    } catch (cause) {
+      console.error(cause)
+      keyError.value = t('jira.unreachable')
+      return
+    }
     if (text.trim() !== '' && kept?.toLowerCase() !== text.trim().toLowerCase()) {
       keyError.value = t('jira.invalidKey')
       return
@@ -183,9 +236,17 @@ export const useJiraStore = defineStore('jira', () => {
 
   /** Changes the view at once and has the main process keep it. */
   async function changeView(projectId: string, next: JiraView): Promise<void> {
+    const mine = ++viewRequest
     view.value = next
-    // A reactive proxy cannot cross the bridge; plain JSON can.
-    view.value = await window.endurance.jira.setView(projectId, JSON.parse(JSON.stringify(next)))
+    try {
+      // A reactive proxy cannot cross the bridge; plain JSON can.
+      const kept = await window.endurance.jira.setView(projectId, JSON.parse(JSON.stringify(next)))
+      // An older answer, or one for a project that is no longer in front, is not the view now.
+      if (mine === viewRequest && projectId === frontProjectId) view.value = kept
+    } catch (cause) {
+      // The change shows but is not kept.
+      console.error(cause)
+    }
   }
 
   const useFilter = (projectId: string, id: string): Promise<void> =>
@@ -238,6 +299,7 @@ export const useJiraStore = defineStore('jira', () => {
     projectKey,
     list,
     signInError,
+    signingIn,
     keyError,
     windowSize,
     windowPinned,

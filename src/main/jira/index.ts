@@ -32,6 +32,7 @@ const messages: Record<RequestProblem, LocalizedText> = {
   unauthorized: message('jira.main.unauthorized'),
   'not-found': message('jira.main.notFound'),
   offline: message('jira.main.offline'),
+  'rate-limited': message('jira.main.rateLimited'),
   failed: message('jira.main.failed'),
 }
 

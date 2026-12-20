@@ -27,6 +27,10 @@ const pageSize = 100
 const maxPages = 5
 /** How far up from a ticket the parents are fetched: subtask, story, epic. */
 const maxParentRounds = 3
+/** How many keys one query names; a longer list would make the address too long. */
+const keysPerQuery = 50
+/** How long a request may take before the network counts as gone. */
+const defaultTimeoutMs = 20_000
 
 interface RawIssue {
   key?: unknown
@@ -82,28 +86,38 @@ function toIssue(raw: RawIssue): JiraIssue {
 }
 
 /** Reads Jira Cloud's REST API. `base` turns the instance into the URL to ask. */
-export function createJiraClient(fetchImpl: typeof fetch, base: (site: string) => string) {
+export function createJiraClient(
+  fetchImpl: typeof fetch,
+  base: (site: string) => string,
+  options: { timeoutMs?: number } = {},
+) {
+  const timeoutMs = options.timeoutMs ?? defaultTimeoutMs
+
   async function get(credentials: JiraCredentials, path: string, query: URLSearchParams) {
     const url = `${base(credentials.site)}${path}?${query.toString()}`
     const basic = Buffer.from(`${credentials.email}:${credentials.token}`).toString('base64')
+    // Reading the answer is part of the request: a network that stops half way ends it as well.
+    const signal = AbortSignal.timeout(timeoutMs)
     let response: Response
     try {
       response = await fetchImpl(url, {
         headers: { Authorization: `Basic ${basic}`, Accept: 'application/json' },
         // A redirect must not carry the token to another host.
         redirect: 'error',
+        signal,
       })
     } catch {
       throw new JiraError('offline')
     }
     if (response.status === 401 || response.status === 403) throw new JiraError('unauthorized')
+    if (response.status === 429) throw new JiraError('rate-limited')
     // Jira answers a project that does not exist, or may not be seen, with 400 for the query.
     if (response.status === 404 || response.status === 400) throw new JiraError('not-found')
     if (!response.ok) throw new JiraError('failed')
     try {
       return (await response.json()) as unknown
     } catch {
-      throw new JiraError('failed')
+      throw new JiraError(signal.aborted ? 'offline' : 'failed')
     }
   }
 
@@ -142,9 +156,17 @@ export function createJiraClient(fetchImpl: typeof fetch, base: (site: string) =
     async openIssues(
       credentials: JiraCredentials,
       projectKey: string,
-    ): Promise<{ issues: JiraIssue[]; doneChildren: Record<string, number> }> {
+    ): Promise<{
+      issues: JiraIssue[]
+      doneChildren: Record<string, number>
+      truncated: boolean
+    }> {
       const fields = 'summary,issuetype,status,description,parent'
-      const search = async (jql: string, wanted: string): Promise<RawIssue[]> => {
+      /** The pages of a search; `truncated` if Jira had more than `maxPages` of them. */
+      const search = async (
+        jql: string,
+        wanted: string,
+      ): Promise<{ found: RawIssue[]; truncated: boolean }> => {
         const found: RawIssue[] = []
         let token: string | undefined
         for (let page = 0; page < maxPages; page++) {
@@ -152,44 +174,68 @@ export function createJiraClient(fetchImpl: typeof fetch, base: (site: string) =
           if (token !== undefined) query.set('nextPageToken', token)
           const result = (await get(credentials, '/rest/api/3/search/jql', query)) as SearchPage
           found.push(...(result.issues ?? []))
-          if (typeof result.nextPageToken !== 'string' || result.nextPageToken === '') break
+          if (typeof result.nextPageToken !== 'string' || result.nextPageToken === '') {
+            return { found, truncated: false }
+          }
           token = result.nextPageToken
+        }
+        return { found, truncated: true }
+      }
+
+      /**
+       * The tickets of these keys, asked for in groups. Jira answers a whole group with 400 if one
+       * key in it does not exist or may not be seen by the account; such a group is split until
+       * the key is alone, and that key is left out: a parent that is not there costs that parent.
+       */
+      const searchKeys = async (keys: string[]): Promise<RawIssue[]> => {
+        const group = async (some: string[]): Promise<RawIssue[]> => {
+          try {
+            return (await search(`key in (${some.join(', ')}) ORDER BY key ASC`, fields)).found
+          } catch (error) {
+            if (!(error instanceof JiraError) || error.problem !== 'not-found') throw error
+            if (some.length === 1) return []
+            const middle = Math.ceil(some.length / 2)
+            return [...(await group(some.slice(0, middle))), ...(await group(some.slice(middle)))]
+          }
+        }
+        const found: RawIssue[] = []
+        for (let from = 0; from < keys.length; from += keysPerQuery) {
+          found.push(...(await group(keys.slice(from, from + keysPerQuery))))
         }
         return found
       }
 
-      const issues = (
-        await search(
-          `project = "${projectKey}" AND statusCategory != Done ORDER BY status ASC, key ASC`,
-          fields,
-        )
-      ).map(toIssue)
+      const first = await search(
+        `project = "${projectKey}" AND statusCategory != Done ORDER BY status ASC, key ASC`,
+        fields,
+      )
+      const issues = first.found.map(toIssue)
 
       // A parent that is done itself is still the row its open children hang from.
+      const asked = new Set<string>()
       for (let round = 0; round < maxParentRounds; round++) {
         const known = new Set(issues.map(({ key }) => key))
         const missing = [
           ...new Set(issues.flatMap(({ parent }) => (parent !== null ? [parent] : []))),
-        ].filter((key) => !known.has(key) && ticketKey.test(key))
+        ].filter((key) => !known.has(key) && !asked.has(key) && ticketKey.test(key))
         if (missing.length === 0) break
-        const parents = await search(`key in (${missing.join(', ')}) ORDER BY key ASC`, fields)
-        if (parents.length === 0) break
-        issues.push(...parents.map(toIssue))
+        for (const key of missing) asked.add(key)
+        issues.push(...(await searchKeys(missing)).map(toIssue))
       }
 
       const doneChildren: Record<string, number> = {}
       const epics = issues.filter(({ kind }) => kind === 'epic').map(({ key }) => key)
-      if (epics.length > 0) {
-        const done = await search(
-          `parent in (${epics.join(', ')}) AND statusCategory = Done ORDER BY key ASC`,
+      for (let from = 0; from < epics.length; from += keysPerQuery) {
+        const { found } = await search(
+          `parent in (${epics.slice(from, from + keysPerQuery).join(', ')}) AND statusCategory = Done ORDER BY key ASC`,
           'parent',
         )
-        for (const { fields: each } of done) {
+        for (const { fields: each } of found) {
           const parent = text(each?.parent?.key)
           if (parent !== '') doneChildren[parent] = (doneChildren[parent] ?? 0) + 1
         }
       }
-      return { issues, doneChildren }
+      return { issues, doneChildren, truncated: first.truncated }
     },
   }
 }

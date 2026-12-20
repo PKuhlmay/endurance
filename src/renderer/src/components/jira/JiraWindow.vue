@@ -167,7 +167,9 @@ function refresh(): void {
       </label>
 
       <p v-if="jira.signInError" role="alert" class="problem">{{ show(jira.signInError) }}</p>
-      <button type="submit" class="primary wide">{{ t('jira.signIn.submit') }}</button>
+      <button type="submit" class="primary wide" :disabled="jira.signingIn">
+        {{ t('jira.signIn.submit') }}
+      </button>
 
       <details class="help">
         <summary>{{ t('jira.signIn.help') }}</summary>
@@ -184,7 +186,9 @@ function refresh(): void {
 
     <template v-else>
       <div class="account">
-        <span class="muted">{{ jira.status.email }} · {{ jira.status.site }}</span>
+        <span class="muted" :title="`${jira.status.email} · ${jira.status.site}`"
+          >{{ jira.status.email }} · {{ jira.status.site }}</span
+        >
         <span class="account-actions">
           <button
             type="button"
@@ -224,6 +228,9 @@ function refresh(): void {
       </p>
 
       <template v-else-if="jira.list.kind === 'ready'">
+        <p v-if="jira.list.truncated" role="status" class="note" data-testid="jira-truncated">
+          {{ t('jira.window.truncated') }}
+        </p>
         <JiraFilterBar
           v-model:search="jira.search"
           :filters="jira.view.filters"
@@ -392,6 +399,7 @@ function refresh(): void {
 
 .key label {
   flex: 1;
+  min-width: 0;
 }
 
 input {
@@ -441,7 +449,16 @@ button:focus-visible {
 
 .account-actions {
   display: flex;
+  flex: none;
   gap: 6px;
+}
+
+/* A long address is cut short; the buttons beside it stay whole. */
+.account > .muted {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 button:disabled {

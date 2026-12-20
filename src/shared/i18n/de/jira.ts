@@ -39,6 +39,8 @@ export const jira = {
   'jira.window.loadingTickets': 'Tickets werden geladen …',
   'jira.window.retry': 'Erneut versuchen',
   'jira.window.noOpenTickets': 'Keine offenen Tickets in {project}.',
+  'jira.window.truncated':
+    'Das Projekt hat mehr offene Tickets, als gelesen werden. Die Liste endet vor dem letzten.',
   'jira.window.noMatch': 'Kein Ticket passt zu diesem Filter.',
   'jira.window.backToAll': 'Zurück zu „{name}“',
   // The names a Jira project's filters start with; they are kept with the view.
@@ -90,6 +92,8 @@ export const jira = {
   'jira.main.notFoundKey':
     'Das Jira-Projekt „{key}“ gibt es nicht, oder dieses Konto darf es nicht sehen.',
   'jira.main.offline': 'Keine Verbindung zu Jira. Prüfe das Netzwerk und versuche es noch einmal.',
+  'jira.main.rateLimited':
+    'Jira nimmt gerade keine weiteren Anfragen an (zu viele in kurzer Zeit). Warte einen Moment und versuche es noch einmal.',
   'jira.main.failed': 'Jira hat unerwartet geantwortet. Versuche es später noch einmal.',
   'jira.main.siteInvalid': 'Die Adresse ist ungültig. Beispiel: firma.atlassian.net',
   'jira.main.siteNoJira': 'Unter {site} gibt es kein Jira. Prüfe die Adresse.',

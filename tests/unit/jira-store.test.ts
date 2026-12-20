@@ -24,6 +24,7 @@ const answer = (...issues: JiraIssue[]): JiraIssuesResult => ({
   ok: true,
   issues,
   doneChildren: {},
+  truncated: false,
 })
 
 let issues: ReturnType<typeof vi.fn<(projectId: string) => Promise<JiraIssuesResult>>>
@@ -125,5 +126,110 @@ describe('opening the window again', () => {
     seen.length = 0
     await jira.open('p1')
     expect(seen).toContain('loading')
+  })
+})
+
+describe('what comes back late or goes wrong (IDE-152)', () => {
+  type Bridge = Record<string, (...args: never[]) => unknown>
+  const bridge = (): Bridge => (window as unknown as { endurance: { jira: Bridge } }).endurance.jira
+  const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
+
+  it('keeps the view of the latest change when an older answer comes in last', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+    const delays = [40, 0]
+    bridge().setView = async (_id: string, next: unknown) => {
+      await wait(delays.shift() ?? 0)
+      return next
+    }
+
+    const slow = jira.toggleFold('p1', 'IDE-1')
+    const fast = jira.toggleFold('p1', 'IDE-2')
+    await Promise.all([slow, fast])
+
+    expect(jira.view.collapsed).toEqual(['IDE-1', 'IDE-2'])
+  })
+
+  it('does not let the view of the project that was left replace the one in front', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+    const other = { ...defaultJiraView(), collapsed: ['B-1'] }
+    bridge().view = async (id: string) => (id === 'p2' ? other : defaultJiraView())
+    bridge().setView = async (_id: string, next: unknown) => {
+      await wait(30)
+      return next
+    }
+
+    const pending = jira.toggleFold('p1', 'A-1')
+    await jira.open('p2')
+    await pending
+
+    expect(jira.view.collapsed).toEqual(['B-1'])
+  })
+
+  it('keeps the list when the statuses cannot be had', async () => {
+    const jira = useJiraStore()
+    bridge().statuses = async () => {
+      throw new Error('bridge')
+    }
+
+    await jira.open('p1')
+
+    expect(jira.list.kind).toBe('ready')
+    expect(jira.projectStatuses).toEqual([])
+  })
+
+  it('forgets the statuses of the project that was left', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+    expect(jira.projectStatuses).toEqual(['In Arbeit'])
+    bridge().statuses = async () => {
+      throw new Error('bridge')
+    }
+
+    await jira.open('p2')
+
+    expect(jira.projectStatuses).toEqual([])
+  })
+
+  it('says why the sign-in failed when the bridge breaks, and blocks a second one meanwhile', async () => {
+    const jira = useJiraStore()
+    let release: () => void = () => {}
+    bridge().signIn = () =>
+      new Promise((_resolve, reject) => {
+        release = () => reject(new Error('bridge'))
+      })
+
+    const attempt = jira.signIn('p1', 'mock.atlassian.net', 'me@example.com', 'tok')
+    expect(jira.signingIn).toBe(true)
+    release()
+    await attempt
+
+    expect(jira.signingIn).toBe(false)
+    expect(jira.signInError).not.toBeNull()
+  })
+
+  it('reports a setting of the key that the bridge could not do, not an error that is thrown', async () => {
+    const jira = useJiraStore()
+    bridge().setProjectKey = async () => {
+      throw new Error('bridge')
+    }
+
+    const done = await jira.setProjectKey('p1', 'IDE').then(
+      () => 'resolved',
+      () => 'rejected',
+    )
+
+    expect(done).toBe('resolved')
+    expect(jira.keyError).not.toBeNull()
+  })
+
+  it('knows that the list was cut off', async () => {
+    const jira = useJiraStore()
+    issues.mockResolvedValueOnce({ ...answer(issue('IDE-1', 'In Arbeit')), truncated: true } as JiraIssuesResult)
+
+    await jira.open('p1')
+
+    expect(jira.list.kind === 'ready' && jira.list.truncated).toBe(true)
   })
 })
