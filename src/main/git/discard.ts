@@ -7,11 +7,13 @@ import { lstat, readdir } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { isDiscardable, type DiscardResult } from '../../shared/git'
+import type { DiscardManyResult } from '../../shared/git-discard'
 import { message } from '../../shared/i18n'
 import { hasCode } from '../files/errors'
 import { isSameFile } from '../projects/paths'
 import type { GitContext } from './context'
 import type { GitOperation } from './operations'
+import type { AskUser, DiscardManyQuestion } from './questions'
 import { projectPath, readGit, type Repository } from './repository'
 import { DetailError, errorDetail } from './run'
 import { findChanges, type ChangeEntry, type StatusReading } from './status'
@@ -35,6 +37,7 @@ export interface DiscardActions {
 }
 
 export type Discard = (projectId: string, path: string) => Promise<DiscardResult>
+export type DiscardMany = (projectId: string, paths: string[]) => Promise<DiscardManyResult>
 
 /** One step. Paths are relative to the top of the working tree. */
 type Step =
@@ -47,6 +50,8 @@ type Step =
 interface Plan {
   question: DiscardQuestion
   steps: Step[]
+  /** Whether something goes for good that the Trash does not take: a staged state. */
+  loses: boolean
   /** What the plan was made for. If it differs later, the user agreed to something else. */
   seen: string
 }
@@ -194,9 +199,12 @@ async function plan(reading: StatusReading, entry: ChangeEntry): Promise<Plan> {
     const files = await Promise.all(
       steps.map(async (step) => marker(await lookAt(repository, step.path).catch(() => null))),
     )
+    // Staged content that differs from the file goes with the index: the Trash gets the file.
+    const stagedDiffers = 'MT'.includes(index) && tree !== '.'
     return {
       question: describe(kind),
       steps,
+      loses: kind === 'unstage' || ((kind === 'restore' || kind === 'undelete') && stagedDiffers),
       seen: JSON.stringify([kind, steps, xy, entry.untracked, head.commit, files]),
     }
   }
@@ -248,7 +256,16 @@ async function plan(reading: StatusReading, entry: ChangeEntry): Promise<Plan> {
   }
   if (gone && there !== null) throw new Refused('in-the-way')
   const deleted = entry.change.kind === 'deleted'
-  return seen(deleted ? 'undelete' : 'restore', [{ do: 'restore', path, to: 'both' }])
+  if (deleted || there === null) {
+    return seen(deleted ? 'undelete' : 'restore', [{ do: 'restore', path, to: 'both' }])
+  }
+  // What is in the file now goes to the Trash before it is overwritten (IDE-193). The index
+  // goes first: it fails without any harm if it is locked, and the file is still where it was.
+  return seen('restore', [
+    { do: 'restore', path, to: 'index' },
+    { do: 'trash', path },
+    { do: 'restore', path, to: 'worktree' },
+  ])
 }
 
 const restoreArgs = {
@@ -260,7 +277,8 @@ const restoreArgs = {
 export function createDiscard(
   { projects, status, operations }: GitContext,
   actions: DiscardActions,
-): Discard {
+  ask: AskUser,
+): { discard: Discard; discardMany: DiscardMany } {
   /** The projects with a question open: one at a time each, so that another is not held up. */
   const asking = new Set<string>()
 
@@ -350,19 +368,101 @@ export function createDiscard(
     return { ok: false, reason: 'failed', detail: null, trashed: false }
   }
 
-  return async (projectId, path) => {
-    if (asking.has(projectId)) return { ok: false, reason: 'busy' }
+  /** Several files, one question (IDE-193). Each file is planned alone, as for a single one. */
+  async function discardMany(projectId: string, paths: string[]): Promise<DiscardManyResult> {
+    const chosen = [...new Set(paths)]
+    const agreed: { path: string; plan: Plan }[] = []
+    const skipped: string[] = []
+    for (const path of chosen) {
+      try {
+        agreed.push({ path, plan: await planFor(projectId, path) })
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error
+        skipped.push(path)
+      }
+    }
+    if (agreed.length === 0) return { ok: false, reason: 'nothing' }
+    const question: DiscardManyQuestion = {
+      kind: 'discard-many',
+      paths: agreed.map(({ plan }) => plan.question.path),
+      trashed: agreed.filter(({ plan }) => plan.steps.some((step) => step.do === 'trash')).length,
+      lost: agreed.filter(({ plan }) => plan.loses).length,
+    }
+    if (!(await ask(question))) return { ok: false, reason: 'cancelled' }
+    // Rejects if the project has been closed while the user took their time.
+    await status.lookup(projectId)
+
+    const outcome = await operations.run(projectId, async (operation) => {
+      // All looked at again, with the repository locked, before the first step: one that
+      // changed while the user was asked means that nothing is done.
+      for (const { path, plan: before } of agreed) {
+        let now: Plan
+        try {
+          now = await planFor(projectId, path)
+        } catch (error) {
+          if (error instanceof Refused) return { ok: false, reason: 'changed' } as const
+          throw error
+        }
+        if (now.seen !== before.seen) return { ok: false, reason: 'changed' } as const
+      }
+      let discarded = 0
+      for (const { plan } of agreed) {
+        const result = await carryOut(operation, plan.steps)
+        if (!result.ok) {
+          const detail = result.reason === 'failed' ? result.detail : null
+          return { ok: false, reason: 'failed', detail, discarded } as const
+        }
+        discarded += 1
+      }
+      return { ok: true, discarded, skipped } as const
+    })
+    if (outcome.status === 'done') return outcome.value
+    return { ok: false, reason: 'failed', detail: null, discarded: 0 }
+  }
+
+  /** Runs `task` unless a question about discarding in the project is open already. */
+  async function alone<Result>(
+    projectId: string,
+    busy: Result,
+    task: () => Promise<Result>,
+    refused: (error: unknown) => Result,
+  ): Promise<Result> {
+    if (asking.has(projectId)) return busy
     asking.add(projectId)
     try {
-      return await discard(projectId, path)
+      return await task()
     } catch (error) {
-      if (error instanceof Refused) return { ok: false, reason: error.reason }
-      if (error instanceof StepFailed) {
-        return { ok: false, reason: 'failed', detail: error.detail, trashed: false }
-      }
-      throw error
+      return refused(error)
     } finally {
       asking.delete(projectId)
     }
+  }
+
+  return {
+    discard: (projectId, path) =>
+      alone<DiscardResult>(
+        projectId,
+        { ok: false, reason: 'busy' },
+        () => discard(projectId, path),
+        (error) => {
+          if (error instanceof Refused) return { ok: false, reason: error.reason }
+          if (error instanceof StepFailed) {
+            return { ok: false, reason: 'failed', detail: error.detail, trashed: false }
+          }
+          throw error
+        },
+      ),
+    discardMany: (projectId, paths) =>
+      alone<DiscardManyResult>(
+        projectId,
+        { ok: false, reason: 'busy' },
+        () => discardMany(projectId, paths),
+        (error) => {
+          if (error instanceof StepFailed) {
+            return { ok: false, reason: 'failed', detail: error.detail, discarded: 0 }
+          }
+          throw error
+        },
+      ),
   }
 }

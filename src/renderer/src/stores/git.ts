@@ -8,6 +8,7 @@ import type {
   GitStatus,
   GitStatusUnchanged,
 } from '../../../shared/git'
+import type { DiscardManyResult } from '../../../shared/git-discard'
 import { message } from '../../../shared/i18n'
 import { nameOf } from '../git/change-text'
 import { show, t } from '../i18n'
@@ -60,6 +61,24 @@ function discardMessage(result: Refused, name: string): string | null {
       const trashed = result.trashed ? ` ${t('git.discard.trashed')}` : ''
       const detail = result.detail ? `\n${show(result.detail)}` : ''
       return `${t('git.discard.failed', { name })}${trashed}${detail}`
+    }
+  }
+}
+
+function discardManyMessage(result: Extract<DiscardManyResult, { ok: false }>, name: string): string | null {
+  switch (result.reason) {
+    case 'cancelled':
+      return null
+    case 'nothing':
+      return t('git.discard.manyNothing', { name })
+    case 'busy':
+      return t('git.discard.busy')
+    case 'changed':
+      return t('git.discard.manyChanged')
+    case 'failed': {
+      const done = result.discarded > 0 ? `${t('git.discard.manyFailed', { count: result.discarded })}` : ''
+      const detail = result.detail ? `\n${show(result.detail)}` : ''
+      return `${done || t('git.discard.failed', { name })}${detail}`
     }
   }
 }
@@ -237,6 +256,35 @@ export const useGitStore = defineStore('git', () => {
     return result.ok
   }
 
+  /**
+   * "Verwerfen" on a folder: all of the given files, with one question from the main process
+   * (IDE-193). Resolves to whether anything was discarded.
+   */
+  async function discardMany(projectId: string, paths: string[], folder: string): Promise<boolean> {
+    const state = states.of(projectId)
+    if (!state) return false
+    state.error = null
+    let result: DiscardManyResult
+    try {
+      result = await window.endurance.git.discardMany(projectId, paths)
+    } catch (cause) {
+      console.error(cause)
+      result = { ok: false, reason: 'failed', detail: null, discarded: 0 }
+    }
+    if (states.of(projectId) !== state) return false
+    if (result.ok) {
+      for (const path of paths) state.unchecked.delete(path)
+      if (result.skipped.length > 0) {
+        state.error = t('git.discard.manySkipped', { count: result.skipped.length })
+      }
+    } else {
+      state.error = discardManyMessage(result, folder)
+    }
+    const changedSomething = result.ok || (result.reason === 'failed' && result.discarded > 0)
+    if (changedSomething || (!result.ok && result.reason !== 'cancelled')) await load(projectId, state)
+    return result.ok
+  }
+
   function dismissError(projectId: string): void {
     const state = states.of(projectId)
     if (state) state.error = null
@@ -249,6 +297,7 @@ export const useGitStore = defineStore('git', () => {
   }
 
   return {
+    discardMany,
     setError,
     stateOf,
     refresh,

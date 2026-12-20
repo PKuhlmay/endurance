@@ -10,6 +10,7 @@ import type {
   GitStatus,
   GitStatusApi,
 } from '../../src/shared/git'
+import type { GitDiscardApi } from '../../src/shared/git-discard'
 import type { Project } from '../../src/shared/projects'
 
 const app: Project = { id: 'id-app', root: '/p/app', name: 'app' }
@@ -47,7 +48,9 @@ function repository(
 let answers: Map<string, GitStatus>
 let report: (projectId: string) => void
 let focus: () => void
-type Bridge = { [K in keyof GitStatusApi]: Mock<GitStatusApi[K]> }
+type Bridge = { [K in keyof GitStatusApi]: Mock<GitStatusApi[K]> } & {
+  discardMany: Mock<GitDiscardApi['discardMany']>
+}
 let bridge: Bridge
 
 beforeEach(() => {
@@ -59,6 +62,11 @@ beforeEach(() => {
   bridge = {
     status: vi.fn(async (id: string) => answers.get(id) ?? { kind: 'no-repository' as const }),
     discard: vi.fn(async (): Promise<DiscardResult> => ({ ok: true })),
+    discardMany: vi.fn<GitDiscardApi['discardMany']>(async () => ({
+      ok: true,
+      discarded: 2,
+      skipped: [],
+    })),
     onChanged: vi.fn((listener) => {
       report = (projectId) => listener({ projectId, refs: false })
       return () => {}
@@ -389,5 +397,68 @@ describe('git store: discarding', () => {
     expect(git.stateOf(app.id)?.error).toBe(message)
     git.dismissError(app.id)
     expect(git.stateOf(app.id)?.error).toBeNull()
+  })
+})
+
+describe('git store: discarding a folder (IDE-193)', () => {
+  const paths = ['/p/app/a.ts', '/p/app/b.ts']
+
+  it('sends all the paths in one request, forgets their choices and reads the status again', async () => {
+    const git = await opened()
+    git.setChecked(app.id, '/p/app/a.ts', false)
+    bridge.discardMany.mockImplementation(async () => {
+      answers.set(app.id, repository([]))
+      return { ok: true, discarded: 2, skipped: [] }
+    })
+
+    await expect(git.discardMany(app.id, paths, 'src')).resolves.toBe(true)
+
+    expect(bridge.discardMany).toHaveBeenCalledExactlyOnceWith(app.id, paths)
+    expect(git.stateOf(app.id)?.status).toEqual(repository([]))
+    expect(git.stateOf(app.id)?.unchecked.size).toBe(0)
+    expect(git.stateOf(app.id)?.error).toBeNull()
+  })
+
+  it('says nothing when the user cancels', async () => {
+    const git = await opened()
+    bridge.discardMany.mockResolvedValue({ ok: false, reason: 'cancelled' })
+
+    await expect(git.discardMany(app.id, paths, 'src')).resolves.toBe(false)
+
+    expect(git.stateOf(app.id)?.error).toBeNull()
+  })
+
+  it('tells how many files were left out', async () => {
+    const git = await opened()
+    bridge.discardMany.mockResolvedValue({ ok: true, discarded: 1, skipped: ['/p/app/b.ts'] })
+
+    await git.discardMany(app.id, paths, 'src')
+
+    expect(git.stateOf(app.id)?.error).toContain('1 Datei wurde ausgelassen')
+  })
+
+  it('tells how far it came when it stopped, with git’s or the system’s words', async () => {
+    const git = await opened()
+    bridge.discardMany.mockResolvedValue({
+      ok: false,
+      reason: 'failed',
+      detail: 'no Trash here',
+      discarded: 1,
+    })
+
+    await expect(git.discardMany(app.id, paths, 'src')).resolves.toBe(false)
+
+    expect(git.stateOf(app.id)?.error).toBe(
+      'Verworfen wurde 1 Datei, dann ging es nicht weiter. Der Rest ist unverändert.\nno Trash here',
+    )
+  })
+
+  it('names the folder when there was nothing to discard', async () => {
+    const git = await opened()
+    bridge.discardMany.mockResolvedValue({ ok: false, reason: 'nothing' })
+
+    await git.discardMany(app.id, paths, 'src')
+
+    expect(git.stateOf(app.id)?.error).toBe('In „src“ gibt es nichts, was sich verwerfen ließe.')
   })
 })

@@ -62,6 +62,17 @@ export const git: Translated<typeof german> = {
   'git.discard.notPossible': '“{name}” can’t be discarded here.',
   'git.discard.busy': 'Another question about discarding is still open.',
   'git.discard.failed': '“{name}” couldn’t be discarded.',
+  'git.discard.folder': 'Discard everything in this folder …',
+  'git.discard.manyNothing': 'There is nothing in “{name}” that could be discarded.',
+  'git.discard.manyChanged': 'Something has changed in the meantime. Nothing was discarded.',
+  'git.discard.manyFailed': {
+    one: '{count} file was discarded, then it stopped. The rest is unchanged.',
+    other: '{count} files were discarded, then it stopped. The rest is unchanged.',
+  },
+  'git.discard.manySkipped': {
+    one: '{count} file was left out: it has no change anymore or can’t be discarded here.',
+    other: '{count} files were left out: they have no change anymore or can’t be discarded here.',
+  },
   'git.discard.trashed': 'The file is in the Trash.',
 
   // --- .gitignore ---------------------------------------------------------------------------
@@ -536,7 +547,7 @@ export const git: Translated<typeof german> = {
   'git.main.discard.cancel': 'Cancel',
   'git.main.discard.restore.title': 'Discard changes to “{name}”?',
   'git.main.discard.restore.detail':
-    '{path}\n\nThe file will be reset to the state of the last commit, including anything already staged. This can’t be undone.',
+    '{path}\n\nThe file as it is now goes to the Trash and can be taken back from there. Then it is reset to the state of the last commit. Anything that was only staged is lost, and that can’t be undone.',
   'git.main.discard.undelete.title': 'Discard deletion of “{name}”?',
   'git.main.discard.undelete.detail':
     '{path}\n\nThe file will be restored from the last commit. Staged changes to it will be lost.',

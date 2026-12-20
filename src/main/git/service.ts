@@ -12,6 +12,7 @@ import {
   registerGitCommitTemplate,
   type CommitTemplates,
 } from './commit-template'
+import { gitDiscardChannels } from '../../shared/git-discard'
 import { registerGitConflicts } from './conflicts'
 import type { GitContext } from './context'
 import { registerGitDiff } from './diff'
@@ -40,7 +41,9 @@ export interface GitDependencies extends DiscardActions {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
-const isStringOrNull = (value: unknown): value is string | null =>
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length > 0 && value.every((each) => typeof each === 'string')
+const isStringOrNull =(value: unknown): value is string | null =>
   value === null || typeof value === 'string'
 
 /**
@@ -76,8 +79,9 @@ export function registerGitHandlers(
     const version = createHash('sha1').update(JSON.stringify(current)).digest('hex')
     return version === known ? ({ kind: 'unchanged' } as const) : { ...current, version }
   })
-  const discard = createDiscard(git, { confirm, trashItem })
+  const { discard, discardMany } = createDiscard(git, { confirm, trashItem }, ask)
   ipc.handle(gitChannels.discard, [isString, isString], discard)
+  ipc.handle(gitDiscardChannels.discardMany, [isString, isStringArray], discardMany)
 
   registerGitMarkers(git)
   registerGitDiff(git)

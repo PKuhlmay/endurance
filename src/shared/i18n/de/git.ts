@@ -59,6 +59,19 @@ export const git = {
   'git.discard.notPossible': '„{name}“ lässt sich hier nicht verwerfen.',
   'git.discard.busy': 'Es läuft noch eine andere Rückfrage zum Verwerfen.',
   'git.discard.failed': '„{name}“ konnte nicht verworfen werden.',
+  'git.discard.folder': 'Alles in diesem Ordner verwerfen …',
+  'git.discard.manyNothing': 'In „{name}“ gibt es nichts, was sich verwerfen ließe.',
+  'git.discard.manyChanged':
+    'Etwas hat sich inzwischen geändert. Nichts wurde verworfen.',
+  'git.discard.manyFailed': {
+    one: 'Verworfen wurde {count} Datei, dann ging es nicht weiter. Der Rest ist unverändert.',
+    other: 'Verworfen wurden {count} Dateien, dann ging es nicht weiter. Der Rest ist unverändert.',
+  },
+  'git.discard.manySkipped': {
+    one: '{count} Datei wurde ausgelassen: sie hat keine Änderung mehr oder lässt sich hier nicht verwerfen.',
+    other:
+      '{count} Dateien wurden ausgelassen: sie haben keine Änderung mehr oder lassen sich hier nicht verwerfen.',
+  },
   'git.discard.trashed': 'Die Datei liegt im Papierkorb.',
 
   // --- .gitignore ---------------------------------------------------------------------------
@@ -539,7 +552,7 @@ export const git = {
   'git.main.discard.cancel': 'Abbrechen',
   'git.main.discard.restore.title': 'Änderungen an „{name}“ verwerfen?',
   'git.main.discard.restore.detail':
-    '{path}\n\nDie Datei wird auf den Stand des letzten Commits zurückgesetzt, auch was schon vorgemerkt ist. Das lässt sich nicht rückgängig machen.',
+    '{path}\n\nDie Datei, wie sie jetzt ist, kommt in den Papierkorb und lässt sich von dort zurückholen. Dann wird sie auf den Stand des letzten Commits zurückgesetzt. Was nur vorgemerkt war, geht verloren, und das lässt sich nicht rückgängig machen.',
   'git.main.discard.undelete.title': 'Löschen von „{name}“ verwerfen?',
   'git.main.discard.undelete.detail':
     '{path}\n\nDie Datei wird aus dem letzten Commit wiederhergestellt. Vorgemerkte Änderungen an ihr gehen verloren.',

@@ -177,21 +177,50 @@ async function discard(change: GitChange): Promise<void> {
   if (focused === document.body || viewport.value?.contains(focused)) await focusRow(index)
 }
 
+/**
+ * "Verwerfen" on a folder: every change below it that can be discarded, with one question
+ * (IDE-193).
+ */
+async function discardFolder(row: FolderRow): Promise<void> {
+  const files = row.changes.filter(isDiscardable)
+  if (files.length === 0) return
+  const index = rows.value.findIndex((each) => each.id === row.id)
+  const hadFocus = viewport.value?.contains(document.activeElement) ?? false
+  const discarded = await git.discardMany(
+    props.project.id,
+    files.map((change) => change.path),
+    row.name,
+  )
+  if (!discarded || !hadFocus) return
+  await nextTick()
+  const focused = document.activeElement
+  if (focused === document.body || viewport.value?.contains(focused)) await focusRow(index)
+}
+
 /** What a menu is for: a file with its change, or a folder (no change). */
 interface MenuTarget {
   /** The `ChangeRow.id` of the row. */
   id: string
   path: string
   change: GitChange | null
+  /** For a folder: what could be discarded below it. */
+  below: GitChange[]
 }
 
-type MenuAction = 'discard' | 'ignore' | 'resolve'
+type MenuAction = 'discard' | 'discard-folder' | 'ignore' | 'resolve'
 
 /** The open context menu. */
 const menu = ref<({ x: number; y: number } & MenuTarget) | null>(null)
 
-function itemsFor({ path, change }: MenuTarget): { action: MenuAction; label: string; key?: string }[] {
+function itemsFor({ path, change, below }: MenuTarget): { action: MenuAction; label: string; key?: string }[] {
   const items: { action: MenuAction; label: string; key?: string }[] = []
+  if (change === null && below.length > 0) {
+    items.push({
+      action: 'discard-folder',
+      label: t('git.discard.folder'),
+      key: shortcutLabel('⌘⌫'),
+    })
+  }
   // A conflict is not discarded: it is solved in the file, and then marked as solved.
   if (change?.kind === 'conflicted' && change.repository === null) {
     items.push({ action: 'resolve', label: t('git.conflicts.markResolved') })
@@ -210,8 +239,13 @@ const menuItems = computed(() => (menu.value ? itemsFor(menu.value) : []))
 function openMenu(row: ChangeRow, x: number, y: number): void {
   const target: MenuTarget =
     row.kind === 'file'
-      ? { id: row.id, path: row.change.path, change: row.change }
-      : { id: row.id, path: childPath(props.project.root, row.key), change: null }
+      ? { id: row.id, path: row.change.path, change: row.change, below: [] }
+      : {
+          id: row.id,
+          path: childPath(props.project.root, row.key),
+          change: null,
+          below: row.changes.filter(isDiscardable),
+        }
   if (itemsFor(target).length === 0) return
   current.value = row.id
   menu.value = { x, y, ...target }
@@ -230,6 +264,9 @@ function chooseMenuItem(action: MenuAction): void {
   if (action === 'discard' && target.change) {
     const { change } = target
     void nextTick(() => discard(change))
+  } else if (action === 'discard-folder') {
+    const row = rows.value.find((each) => each.id === target.id)
+    if (row?.kind === 'folder') void nextTick(() => discardFolder(row))
   } else if (action === 'resolve' && target.change) {
     const { path } = target.change
     void nextTick(() => conflicts.markResolved(props.project.id, path))
@@ -250,8 +287,10 @@ function onKeydown(event: KeyboardEvent, index: number, row: ChangeRow): void {
   const file = row.kind === 'file' ? row.change : null
 
   if (isDelete) {
-    // Nothing for a folder: discarding is for one file at a time.
-    if (file && isDiscardable(file) && !event.repeat) void discard(file)
+    if (!event.repeat) {
+      if (file && isDiscardable(file)) void discard(file)
+      else if (row.kind === 'folder') void discardFolder(row)
+    }
   } else if (key === 'ContextMenu' || (key === 'F10' && event.shiftKey)) {
     const box = checkboxOf(row.id)?.getBoundingClientRect()
     openMenu(row, (box?.left ?? 0) + 16, box?.bottom ?? 0)

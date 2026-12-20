@@ -15,7 +15,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { discardMessage } from '../../src/main/git/dialog'
 import type { DiscardQuestion } from '../../src/main/git/discard'
+import { questionMessage } from '../../src/main/git/question-dialog'
 import { gitChannels } from '../../src/shared/git'
+import { gitDiscardChannels, type DiscardManyResult } from '../../src/shared/git-discard'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
 import { onMac, onWindows } from './mac-only'
@@ -108,7 +110,43 @@ describe('discarding a changed file', () => {
     expect(difference(before, snapshot())).toEqual(['a.txt'])
     expect(porcelain()).toEqual(othersAfter)
     expect(app.asked).toEqual([{ kind: 'restore', path: 'a.txt', originalPath: null }])
-    expect(app.trashed).toEqual([])
+    // The edited content is not gone for good (IDE-193).
+    expect(app.trashed).toEqual([at('a.txt')])
+    expect(readFileSync(app.trashFile(0), 'utf8')).toBe('a: edited\n')
+  })
+
+  it('keeps an edited file where it is if the Trash does not take it', async () => {
+    write('a.txt', 'a: edited\n')
+    app.dispose()
+    app = createGitApp(sandbox, {
+      trashItem: async () => {
+        throw new Error('no Trash here')
+      },
+    })
+    project = await app.open(root)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const before = snapshot()
+
+    await expect(discard('a.txt')).resolves.toMatchObject({
+      ok: false,
+      reason: 'failed',
+      detail: 'no Trash here',
+    })
+
+    expect(read('a.txt')).toBe('a: edited\n')
+    expect(porcelain()).toEqual([' M a.txt'])
+    expect(difference(before, snapshot()).filter((key) => key === 'a.txt')).toEqual([])
+  })
+
+  it('puts the edited content of a file that is staged and edited again into the Trash', async () => {
+    write('a.txt', 'a: staged\n')
+    sandbox.git(root, 'add', 'a.txt')
+    write('a.txt', 'a: edited after staging\n')
+
+    await expect(discard('a.txt')).resolves.toEqual(ok)
+
+    expect(readFileSync(app.trashFile(0), 'utf8')).toBe('a: edited after staging\n')
+    expect(porcelain()).toEqual([])
   })
 
   it('also discards what is staged', async () => {
@@ -746,6 +784,7 @@ describe('the question before discarding', () => {
       discardMessage({ kind, path: 'a', originalPath: 'b' }).detail ?? ''
 
     expect(kinds.filter((kind) => detail(kind).includes('Papierkorb'))).toEqual([
+      'restore',
       'replace',
       'trash',
       'rename',
@@ -754,5 +793,161 @@ describe('the question before discarding', () => {
       'restore',
       'unstage',
     ])
+  })
+})
+
+describe('discarding several files with one question (IDE-193)', () => {
+  const many = (paths: string[], of: Project = project) =>
+    app.invoke(
+      gitDiscardChannels.discardMany,
+      of.id,
+      paths.map((path) => join(of.root, path)),
+    ) as Promise<DiscardManyResult>
+
+  it('asks once for a folder, and puts every changed or new file into the Trash', async () => {
+    write('a.txt', 'a: edited\n')
+    write('sub/c.txt', 'c: edited\n')
+    write('sub/new.txt', 'new\n')
+    rmSync(at('sub/d.txt'))
+
+    await expect(many(['sub/c.txt', 'sub/d.txt', 'sub/new.txt'])).resolves.toEqual({
+      ok: true,
+      discarded: 3,
+      skipped: [],
+    })
+
+    expect(app.questions).toEqual([
+      { kind: 'discard-many', paths: ['sub/c.txt', 'sub/d.txt', 'sub/new.txt'], trashed: 2, lost: 0 },
+    ])
+    expect(app.asked).toEqual([])
+    expect(app.trashed.sort()).toEqual([at('sub/c.txt'), at('sub/new.txt')])
+    expect([read('sub/c.txt'), read('sub/d.txt')]).toEqual(['c: committed\n', 'd: committed\n'])
+    expect(existsSync(at('sub/new.txt'))).toBe(false)
+    // What was not asked about is left as it was.
+    expect(porcelain()).toEqual([' M a.txt'])
+  })
+
+  it('discards nothing if the user says no', async () => {
+    write('a.txt', 'a: edited\n')
+    write('sub/new.txt', 'new\n')
+    app.answers.ask = false
+    const before = snapshot()
+
+    await expect(many(['a.txt', 'sub/new.txt'])).resolves.toEqual({ ok: false, reason: 'cancelled' })
+
+    expect(difference(before, snapshot())).toEqual([])
+    expect(app.trashed).toEqual([])
+  })
+
+  it('says how many files lose a staged state that the Trash does not take', async () => {
+    write('a.txt', 'a: staged\n')
+    sandbox.git(root, 'add', 'a.txt')
+    write('a.txt', 'a: edited after staging\n')
+    write('brief.txt', 'x')
+    sandbox.git(root, 'add', 'brief.txt')
+    rmSync(at('brief.txt'))
+
+    await expect(many(['a.txt', 'brief.txt'])).resolves.toMatchObject({ ok: true, discarded: 2 })
+
+    expect(app.questions).toEqual([
+      { kind: 'discard-many', paths: ['a.txt', 'brief.txt'], trashed: 1, lost: 2 },
+    ])
+  })
+
+  it('leaves out a path that is no change, and tells which', async () => {
+    write('a.txt', 'a: edited\n')
+
+    await expect(many(['a.txt', 'b.txt'])).resolves.toEqual({
+      ok: true,
+      discarded: 1,
+      skipped: [at('b.txt')],
+    })
+
+    expect(app.questions).toMatchObject([{ paths: ['a.txt'] }])
+  })
+
+  it('asks nothing if none of the paths is a change', async () => {
+    await expect(many(['a.txt', 'missing.txt'])).resolves.toEqual({ ok: false, reason: 'nothing' })
+
+    expect(app.questions).toEqual([])
+  })
+
+  it('discards nothing if a file changed while the user was asked', async () => {
+    write('a.txt', 'a: edited\n')
+    write('b.txt', 'b: edited\n')
+    const changeWhileAsking = createGitApp(sandbox, {
+      ask: async () => {
+        write('b.txt', 'b: edited, and then some\n')
+        return true
+      },
+    })
+    app.dispose()
+    app = changeWhileAsking
+    project = await app.open(root)
+
+    await expect(many(['a.txt', 'b.txt'])).resolves.toEqual({ ok: false, reason: 'changed' })
+
+    expect([read('a.txt'), read('b.txt')]).toEqual(['a: edited\n', 'b: edited, and then some\n'])
+    expect(app.trashed).toEqual([])
+  })
+
+  it('stops at the file the Trash does not take, and leaves it and the rest as they are', async () => {
+    write('a.txt', 'a: edited\n')
+    write('b.txt', 'b: edited\n')
+    write('sub/c.txt', 'c: edited\n')
+    const taken: string[] = []
+    app.dispose()
+    app = createGitApp(sandbox, {
+      trashItem: async (path) => {
+        if (path === at('b.txt')) throw new Error('no Trash here')
+        taken.push(path)
+        renameSync(path, join(sandbox.base, `taken-${taken.length}`))
+      },
+    })
+    project = await app.open(root)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(many(['a.txt', 'b.txt', 'sub/c.txt'])).resolves.toEqual({
+      ok: false,
+      reason: 'failed',
+      detail: 'no Trash here',
+      discarded: 1,
+    })
+
+    expect(read('a.txt')).toBe('a: committed\n')
+    expect([read('b.txt'), read('sub/c.txt')]).toEqual(['b: edited\n', 'c: edited\n'])
+    expect(taken).toEqual([at('a.txt')])
+  })
+
+  it('takes a project id and a list of paths, and no empty list', async () => {
+    await expect(app.invoke(gitDiscardChannels.discardMany, project.id)).rejects.toThrow('Invalid')
+    await expect(app.invoke(gitDiscardChannels.discardMany, project.id, 'a.txt')).rejects.toThrow(
+      'Invalid',
+    )
+    await expect(app.invoke(gitDiscardChannels.discardMany, project.id, [])).rejects.toThrow(
+      'Invalid',
+    )
+    await expect(app.invoke(gitDiscardChannels.discardMany, project.id, [1])).rejects.toThrow(
+      'Invalid',
+    )
+  })
+
+  it('words the question with the count, and cancelling is its default', () => {
+    const question = questionMessage({
+      kind: 'discard-many',
+      paths: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'],
+      trashed: 4,
+      lost: 1,
+    })
+
+    expect(question).toMatchObject({
+      message: '10 Dateien verwerfen?',
+      buttons: ['Verwerfen', 'Abbrechen'],
+      defaultId: 1,
+      cancelId: 1,
+    })
+    expect(question.detail).toContain('und 2 weitere')
+    expect(question.detail).toContain('Papierkorb')
+    expect(question.detail).toContain('geht ein Stand verloren')
   })
 })
