@@ -31,6 +31,13 @@ export interface Endurance {
   /** The options of every folder dialog the app has asked for. */
   dialogRequests(): Promise<Electron.OpenDialogOptions[]>
   /**
+   * What the user answers from now on to "Diesem Ordner vertrauen?" (IDE-130). A test run says
+   * yes to every folder; a spec about the restricted state says no first.
+   */
+  trustFolders(trust: boolean): Promise<void>
+  /** The details of every question about trusting a folder: the folder is in them. */
+  trustQuestions(): Promise<string[]>
+  /**
    * Opens folders the way the user does: through "Ordner öffnen …" or "+". Takes names, which
    * become folders in tempDir. Returns their paths.
    */
@@ -40,6 +47,16 @@ export interface Endurance {
 declare global {
   // In the main process of the app under test.
   var dialogStub: { folders: string[]; requests: Electron.OpenDialogOptions[] }
+  /**
+   * The question whether to trust a folder (IDE-130), told apart by its message. A test run
+   * trusts every folder, unless the test says otherwise (`Endurance.trustFolders`).
+   * Returns the button to press, or undefined for any other question.
+   */
+  var trustStub: {
+    trust: boolean
+    asked: string[]
+    answer(options: Electron.MessageBoxOptions): number | undefined
+  }
 }
 
 /**
@@ -49,9 +66,22 @@ declare global {
  */
 async function stubDialog(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ dialog }) => {
+    globalThis.trustStub = {
+      trust: true,
+      asked: [],
+      answer(options) {
+        if (!options.message?.startsWith('Diesem Ordner vertrauen')) return undefined
+        this.asked.push(options.detail ?? '')
+        // The buttons are "Vertrauen" and "Nicht vertrauen".
+        return this.trust ? 0 : 1
+      },
+    }
     dialog.showMessageBoxSync = (() => 1) as typeof dialog.showMessageBoxSync
     dialog.showMessageBox = (async (...args: unknown[]) => {
-      const { cancelId = 0 } = args.at(-1) as Electron.MessageBoxOptions
+      const options = args.at(-1) as Electron.MessageBoxOptions
+      const trust = globalThis.trustStub.answer(options)
+      if (trust !== undefined) return { response: trust, checkboxChecked: false }
+      const { cancelId = 0 } = options
       return { response: cancelId, checkboxChecked: false }
     }) as typeof dialog.showMessageBox
     dialog.showSaveDialog = (async () => ({
@@ -187,6 +217,11 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
         createFolder,
         chooseInDialog,
         dialogRequests: () => running.evaluate(() => globalThis.dialogStub.requests),
+        trustFolders: (trust) =>
+          running.evaluate((_electron, answer) => {
+            globalThis.trustStub.trust = answer
+          }, trust),
+        trustQuestions: () => running.evaluate(() => globalThis.trustStub.asked),
         openProjects,
       })
     } finally {
@@ -222,6 +257,9 @@ export async function answerQuestions(app: ElectronApplication, response: number
       stub.asked.push(args.at(-1) as Electron.MessageBoxOptions)
     }
     dialog.showMessageBox = (async (...args: unknown[]) => {
+      // The question about trusting a folder is not one of the questions of the test.
+      const trust = globalThis.trustStub?.answer(args.at(-1) as Electron.MessageBoxOptions)
+      if (trust !== undefined) return { response: trust, checkboxChecked: false }
       record(args)
       return { response: stub.response, checkboxChecked: false }
     }) as typeof dialog.showMessageBox

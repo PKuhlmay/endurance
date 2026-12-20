@@ -333,6 +333,7 @@ describe('a native server in the manager', () => {
   }): LanguageManager {
     manager = createLanguageManager({
       projectRoot: () => box,
+      isTrusted: () => true,
       specFor: (_server, _root, program) => options.specFor?.(program) ?? { ...nativeSpec, cwd: box },
       locate: options.locate,
       prepare: options.prepare,

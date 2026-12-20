@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { RegisterDomain } from '../domain'
 import { getUserEnvironment } from '../environment'
+import { askToTrust } from '../projects/dialog'
 import { chooseCloneParent, chooseNewProjectFolder } from './dialog'
 import { readBranch } from './git'
 import { registerStartHandlers } from './ipc'
@@ -19,6 +20,7 @@ export const registerStartIpc: RegisterDomain = (context) => {
     environment,
     chooseCloneParent: () => chooseCloneParent(context.window()),
     chooseNewProject: () => chooseNewProjectFolder(context.window()),
+    askTrust: (root) => askToTrust(context.window(), root),
   })
   // A clone must neither go on after the app nor leave half a folder behind.
   app.on('will-quit', () => handlers.dispose())

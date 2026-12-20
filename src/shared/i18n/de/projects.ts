@@ -18,7 +18,23 @@ export const projects = {
   'projects.menu.unpark': 'Wieder aufnehmen',
   'projects.menu.park': 'Parken',
 
+  // The hint in the status bar for a folder that is not trusted (IDE-130)
+  'projects.trust.text': 'Eingeschränkt',
+  'projects.trust.group': 'Eingeschränkter Ordner',
+  'projects.trust.hint':
+    'Sprachserver, automatisches Terminal, Xcode und der stille Git-Abruf sind aus, solange du diesem Ordner nicht vertraust.',
+  'projects.trust.button': 'Vertrauen …',
+  'projects.trust.buttonLabel': 'Dem Ordner „{name}“ vertrauen',
+  'projects.error.trustFailed': 'Die Frage nach dem Vertrauen konnte nicht gestellt werden.',
+
   // The native folder dialog
   'projects.main.chooseFolder.message': 'Ordner als Projekt öffnen',
   'projects.main.chooseFolder.button': 'Öffnen',
+
+  // The native question whether to trust a folder (IDE-130). The test harness knows its start.
+  'projects.main.trust.message': 'Diesem Ordner vertrauen?',
+  'projects.main.trust.detail':
+    '{folder}\n\nSprachserver, Terminal, Xcode und der Git-Abruf führen Programme und Einstellungen aus diesem Ordner aus. Vertraue ihm nur, wenn du seinen Inhalt kennst. Ohne Vertrauen bleibt er eingeschränkt: Ansehen, Suchen und Git lesen funktionieren weiter.',
+  'projects.main.trust.yes': 'Vertrauen',
+  'projects.main.trust.no': 'Nicht vertrauen',
 } as const

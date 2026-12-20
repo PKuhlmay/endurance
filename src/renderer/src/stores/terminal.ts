@@ -331,6 +331,9 @@ export const useTerminalStore = defineStore('terminal', () => {
 
   /** The shell that a project gets when its terminals are first shown. */
   function openFirstShell(projectId: string): void {
+    // A shell runs the profile hooks of the folder (direnv, nvm): not unasked in a folder that the
+    // user does not trust (IDE-130). A shell the user asks for with a click is another matter.
+    if (projects.isRestricted(projectId)) return
     if (states.of(projectId)?.used === false) openShell(projectId, { focus: false })
   }
 

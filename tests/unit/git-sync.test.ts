@@ -482,6 +482,22 @@ describe('the quiet fetch', () => {
     expect(await app.invoke(gitSyncChannels.fetch, 'no-such-project')).toBe('skipped')
   })
 
+  it('does not connect to the remotes of a folder that the user does not trust (IDE-130)', async () => {
+    const third = join(sandbox.base, 'third')
+    sandbox.git(sandbox.base, 'clone', '--quiet', bare, third)
+    const restricted = await app.projects.open(third)
+    const before = sandbox.git(third, 'rev-parse', 'origin/main')
+    remoteCommit('b.txt', 'b: remote\n')
+
+    expect(await app.invoke(gitSyncChannels.fetch, restricted.id)).toBe('skipped')
+    expect(sandbox.git(third, 'rev-parse', 'origin/main')).toBe(before)
+
+    app.projects.trust(restricted.root)
+
+    expect(await app.invoke(gitSyncChannels.fetch, restricted.id)).toBe('done')
+    expect(sandbox.git(third, 'rev-parse', 'origin/main')).not.toBe(before)
+  })
+
   describe('does not run what the repository names', () => {
     /** What a program of the repository would leave behind. */
     const marker = (name: string): string => join(sandbox.base, `marker-${name}`)

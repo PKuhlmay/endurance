@@ -4,7 +4,7 @@ import type {
   LanguageServerId,
   LanguageServerStatus,
 } from '../../shared/language'
-import type { LocalizedText } from '../../shared/i18n'
+import { message, type LocalizedText } from '../../shared/i18n'
 import { ServerConnection, type ConnectionHandlers } from './connection'
 import { LanguageHub, type Endpoint } from './hub'
 import { LanguageSetupError, watchState, type Prepared, type StateWatch } from './prepare'
@@ -32,6 +32,12 @@ const defaultPollMs = 1500
 export interface ManagerOptions {
   /** The folder of an open project; undefined for one that is not open. */
   projectRoot(projectId: string): string | undefined
+  /**
+   * Whether the user trusts the project's folder (IDE-130). A server runs what the folder
+   * names (an interpreter, a build server, a plugin), so none starts for a folder that is not
+   * trusted. This is the gate; the UI only spares itself the call.
+   */
+  isTrusted(projectId: string): boolean
   /**
    * What it takes to start the server of a project. Throws if it cannot be started (a project
    * without a Swift package): `start` then answers `failed`.
@@ -106,6 +112,8 @@ export interface LanguageManager {
   /** Ends every process at once, without a goodbye. For the moment the app quits. */
   killAll(): void
 }
+
+const restrictedNotice = message('language.restricted')
 
 const keyOf = (projectId: string, server: LanguageServerId): string => `${projectId}\n${server}`
 
@@ -219,8 +227,19 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     async start(projectId, server) {
       const root = options.projectRoot(projectId)
       if (root === undefined) throw new Error(`Project is not open: ${projectId}`)
-      const env = await options.environment()
       const key = keyOf(projectId, server)
+      if (!options.isTrusted(projectId)) {
+        log(`[${server} ${projectId}] not started: the folder is not trusted`)
+        return {
+          projectId,
+          server,
+          state: 'failed',
+          generation: entries.get(key)?.generation ?? 0,
+          reason: 'the folder is not trusted',
+          notice: restrictedNotice,
+        }
+      }
+      const env = await options.environment()
       const before = entries.get(key)
       if (before) await drop(before)
       // A server that cannot be started here (no Xcode, no Swift package) is not an error of the

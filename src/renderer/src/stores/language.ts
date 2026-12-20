@@ -254,6 +254,15 @@ export const useLanguageStore = defineStore('language', () => {
     suspended.delete(id)
   })
 
+  // The user trusted the folder: the editors that showed a file without a server connect again,
+  // and the first server starts, without a reload (IDE-130).
+  projects.onDidTrust(({ id }) => {
+    for (const server of languageServerIds) {
+      const view = viewOf(id, server)
+      if (view) view.epoch += 1
+    }
+  })
+
   /** Starts the server of a project and connects a client to it, once. */
   function ensureConnection(projectId: string, server: LanguageServerId): Promise<Connection | null> {
     const key = keyOf(projectId, server)
@@ -304,6 +313,8 @@ export const useLanguageStore = defineStore('language', () => {
     const server = serverFor(path)
     const languageId = languageIdOf(path)
     if (server === null || languageId === null) return null
+    // A folder that is not trusted starts no server (IDE-130); the main process refuses too.
+    if (projects.isRestricted(projectId)) return null
     if (viewOf(projectId, server)?.state === 'failed' && !retry) return null
     // Its servers ended in the background; the user coming back starts them.
     if (suspended.has(projectId)) return null

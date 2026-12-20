@@ -174,7 +174,10 @@ export const useGitSyncStore = defineStore('git-sync', () => {
   /** The project in front, if it is in a repository that has a counterpart on the server. */
   const fetchable = computed(() => {
     const id = projects.activeId
-    return id !== null && branchOf(id)?.hasUpstream === true ? id : null
+    // Not in a folder that the user does not trust (IDE-130); the main process refuses too.
+    return id !== null && !projects.isRestricted(id) && branchOf(id)?.hasUpstream === true
+      ? id
+      : null
   })
 
   /** Asks for a fetch that nobody sees: whatever comes of it, nothing is shown. */

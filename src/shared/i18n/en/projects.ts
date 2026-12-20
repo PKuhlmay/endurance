@@ -20,7 +20,23 @@ export const projects: Translated<typeof german> = {
   'projects.menu.unpark': 'Resume',
   'projects.menu.park': 'Park',
 
+  // The hint in the status bar for a folder that is not trusted (IDE-130)
+  'projects.trust.text': 'Restricted',
+  'projects.trust.group': 'Restricted folder',
+  'projects.trust.hint':
+    'Language servers, the automatic terminal, Xcode and the quiet git fetch are off until you trust this folder.',
+  'projects.trust.button': 'Trust …',
+  'projects.trust.buttonLabel': 'Trust the folder “{name}”',
+  'projects.error.trustFailed': 'The question about trusting the folder could not be asked.',
+
   // The native folder dialog
   'projects.main.chooseFolder.message': 'Open folder as project',
   'projects.main.chooseFolder.button': 'Open',
+
+  // The native question whether to trust a folder (IDE-130). The test harness knows its start.
+  'projects.main.trust.message': 'Trust this folder?',
+  'projects.main.trust.detail':
+    '{folder}\n\nLanguage servers, the terminal, Xcode and git fetch run programs and settings from this folder. Only trust it if you know its content. Without trust it stays restricted: viewing, searching and reading git keep working.',
+  'projects.main.trust.yes': 'Trust',
+  'projects.main.trust.no': "Don't trust",
 }

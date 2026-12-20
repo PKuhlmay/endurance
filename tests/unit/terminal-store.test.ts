@@ -215,6 +215,25 @@ describe('terminal store', () => {
     expect(bridge.openShell).toHaveBeenCalledOnce()
   })
 
+  it('starts no shell unasked in a folder that is not trusted, but one that the user asks for (IDE-130)', () => {
+    useProjectsStore().show([{ id: 'a', root: '/dev/a', name: 'a', trusted: false }])
+
+    store().openFirstShell('a')
+    expect(bridge.openShell).not.toHaveBeenCalled()
+    store().openShell('a')
+    expect(bridge.openShell).toHaveBeenCalledOnce()
+  })
+
+  it('opens the first shell of a folder once it is trusted, as the pane asks again', () => {
+    useProjectsStore().show([{ id: 'a', root: '/dev/a', name: 'a', trusted: false }])
+    store().openFirstShell('a')
+
+    useProjectsStore().show([{ id: 'a', root: '/dev/a', name: 'a', trusted: true }])
+    store().openFirstShell('a')
+
+    expect(bridge.openShell).toHaveBeenCalledOnce()
+  })
+
   it('asks for the cursor when the user opens or chooses a terminal, not for the first', async () => {
     store().openFirstShell('a')
     expect(store().stateOf('a')?.focusRequests).toBe(0)

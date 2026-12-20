@@ -18,6 +18,8 @@ beforeEach(() => {
     openDialog: vi.fn(async () => ({ opened: [], failed: [] })),
     openPath: vi.fn(async (path: string) => project(path.slice('/p/'.length))),
     close: vi.fn(async () => {}),
+    askTrust: vi.fn(async () => true),
+    onTrustChanged: vi.fn(() => () => {}),
   }
   vi.stubGlobal('window', { endurance: { projects: bridge } })
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -51,6 +53,70 @@ describe('projects store: opening', () => {
     expect(ids()).toEqual([weather.id, cash.id])
     expect(store.activeId).toBe(weather.id)
     expect(store.loaded).toBe(true)
+  })
+
+  describe('trust (IDE-130)', () => {
+    it('restricts only a project that the main process says is not trusted', () => {
+      const store = useProjectsStore()
+      store.show([{ ...weather, trusted: false }, { ...cash, trusted: true }, photos])
+
+      expect([weather, cash, photos, project('gone')].map((each) => store.isRestricted(each.id))).toEqual([
+        true,
+        false,
+        false,
+        false,
+      ])
+    })
+
+    it('takes over what the main process says after the user trusted the folder, and tells', () => {
+      const store = useProjectsStore()
+      const told = vi.fn()
+      store.onDidTrust(told)
+      store.show([{ ...weather, trusted: false }])
+
+      store.show([{ ...weather, trusted: true }])
+      store.show([{ ...weather, trusted: true }])
+
+      expect(store.isRestricted(weather.id)).toBe(false)
+      expect(store.find(weather.id)).toMatchObject({ trusted: true })
+      expect(told).toHaveBeenCalledExactlyOnceWith({ ...weather, trusted: true })
+    })
+
+    it('hears of the trust through the event, once the projects are loaded', async () => {
+      bridge.list.mockResolvedValue([{ ...weather, trusted: false }])
+      const store = useProjectsStore()
+      await store.load()
+
+      const [listener] = bridge.onTrustChanged.mock.calls[0] ?? []
+      listener?.({ ...weather, trusted: true })
+
+      expect(store.isRestricted(weather.id)).toBe(false)
+    })
+
+    it('only asks the main process to show the question, and trusts after its yes', async () => {
+      const store = useProjectsStore()
+      store.show([{ ...weather, trusted: false }])
+      bridge.askTrust.mockResolvedValue(false)
+
+      expect(await store.askTrust(weather.id)).toBe(false)
+      expect(store.isRestricted(weather.id)).toBe(true)
+      bridge.askTrust.mockResolvedValue(true)
+
+      expect(await store.askTrust(weather.id)).toBe(true)
+      expect(bridge.askTrust).toHaveBeenCalledWith(weather.id)
+      expect(store.isRestricted(weather.id)).toBe(false)
+    })
+
+    it('keeps the project restricted, with a message, when the question cannot be asked', async () => {
+      const store = useProjectsStore()
+      store.show([{ ...weather, trusted: false }])
+      bridge.askTrust.mockRejectedValue(new Error('no window'))
+
+      expect(await store.askTrust(weather.id)).toBe(false)
+
+      expect(store.isRestricted(weather.id)).toBe(true)
+      expect(store.error).toBe('Die Frage nach dem Vertrauen konnte nicht gestellt werden.')
+    })
   })
 
   it('is loaded, with a message, when the list cannot be read', async () => {

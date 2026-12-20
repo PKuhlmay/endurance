@@ -12,7 +12,9 @@ const repositoryVariables = [
 ]
 
 /** The user environment, without a repository that the app may have been started in. */
-export function gitEnvironment(env: Readonly<Env>): Env {
+export function gitEnvironment<Value extends string | undefined>(
+  env: Readonly<Record<string, Value>>,
+): Record<string, Value> {
   return Object.fromEntries(
     Object.entries(env).filter(([name]) => !repositoryVariables.includes(name)),
   )

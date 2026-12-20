@@ -190,13 +190,14 @@ name opens as another project.
 | `list()` | Open projects, in the order opened |
 | `open(folder)` | Grants access and opens. Only for a folder that the user chose, or that the main process created for the user. **Never with a path from the UI** |
 | `allow(root)` | Lets the UI open `root` later with `openPath`. Same rule as `open`. Takes a `Project.root`, and does not resolve it again |
-| `openAllowed(path)` | Behind `openPath`: only for what `allow` was given |
+| `openAllowed(path, trustedBy?)` | Behind `openPath`: only for what `allow` was given. With the id of a trusted project, the folder inherits its trust |
+| `isTrusted(id)`, `isFolderTrusted(root)`, `trust(root)`, `onDidChangeTrust(listener)` | Project trust, see below. `trust` only after the user's yes, or for a folder the main process made |
 | `close(id)` | Ends the access |
 | `resolvePath(id, path)`, `resolveEntry(id, path)` | The check for file access, below |
 | `onDidOpen(listener)`, `onDidClose(listener)` | `onDidClose` is where a domain stops the project's watchers, terminals, servers. Neither fires when the app quits |
 
 The UI's side of the bridge, `window.endurance.projects`: `list`, `openDialog`, `openPath`,
-`close`. Only `stores/projects.ts` calls it.
+`close`, `askTrust`, `onTrustChanged`. Only `stores/projects.ts` calls it.
 
 ### Who can grant access to a folder
 
@@ -256,6 +257,46 @@ another open project. The pure functions are in `src/main/projects/paths.ts`:
   keep using the path built from `project.root`.
 - Not covered: something that changes the file system between the check and the use, and hard
   links to files outside.
+
+### Project trust (IDE-130)
+
+Opening a folder gives access to it; it does not allow it to run code. A language server, the
+shell's profile (direnv, nvm), `xcodebuild` and a git fetch all execute what the folder names:
+an interpreter in `.vscode/settings.json`, a `buildServer.json`, a plugin in the tsconfig, a
+remote in the git configuration. For a folder from somewhere else that is somebody else's code.
+So every project is **trusted** or **restricted**, and `Project.trusted` says which.
+
+- **Who decides.** Only the main process. The list is `trusted-folders.json` in the data folder
+  (`{ version: 1, folders: [...] }` of real roots), written atomically (`src/main/projects/trust.ts`),
+  read once at the start. The UI can make the native question appear (`projects.askTrust(id)`)
+  and hears the result as an event (`projects:trust-changed`); it can never grant trust, and the
+  answer does not pass through it. Like `recent-projects.json`, the file is reachable by the file
+  functions of a project that contains the data folder; a change made that way only takes effect
+  at the next start.
+- **When the question comes.** When the user opens a folder that is not trusted: with the folder
+  dialog, from the recent projects, and for a clone. "Nicht vertrauen" (also the default and
+  Esc) opens it restricted. Nothing is asked when the session of the last run is restored: an
+  unknown folder is then simply restricted.
+- **What is trusted without a question.** A project made with "new project". The folders in
+  `recent-projects.json` and `state.json` when `trusted-folders.json` does not exist yet, once,
+  at migration (their code has run in this app already); the file is written then, even if empty,
+  so that a folder opened later is never taken for one of them. A worktree or a copy that the app
+  opens from a trusted project (`openAllowed(path, trustedBy)`) inherits its trust.
+- **What restricted means.** No language server starts (`LanguageManager.start` answers `failed`
+  with the notice `language.restricted`, which is the gate; the UI does not even call), so no
+  interpreter, `buildServer.json`, `xcodebuild` or Vue plugin of the folder runs. The quiet git
+  fetch answers `skipped` (gate in `git/sync.ts`; `stores/git-sync.ts` does not ask). The first
+  shell of a project is not opened by itself (`terminal.openFirstShell`). Viewing, searching,
+  reading git and everything the user starts with a click (a shell, a script, a Claude session,
+  push and pull) work as before.
+- **The hint.** The status bar shows "Eingeschränkt" with the button "Vertrauen …"
+  (`components/projects/ProjectTrust.vue`) for the project in front. The button asks for the
+  native question. After a yes, the editors connect again (`language` store raises the epoch of
+  every server), the pane opens its first shell and the fetch runs, without a reload.
+- **Tests.** The E2E harness answers the question with yes (its dialog stub tells it by the
+  message), `Endurance.trustFolders(false)` makes it say no. `project-trust.spec.ts` opens a
+  prepared folder and proves that neither the interpreter nor the Vue plugin of the folder runs
+  until the folder is trusted.
 
 ## Paths
 
@@ -2560,7 +2601,7 @@ UI: EditorView + LSPClient   --bridge-->   main: LanguageManager --> ServerConne
 
 | `window.endurance.language` | |
 |---|---|
-| `start(projectId, server)` | Starts the process of that server for the project, and ends the one that ran before for the same pair. Resolves with the `LanguageServerStatus` when the process is spawned. Rejects for a project that is not open. |
+| `start(projectId, server)` | Starts the process of that server for the project, and ends the one that ran before for the same pair. Resolves with the `LanguageServerStatus` when the process is spawned. Rejects for a project that is not open. For a folder that is not trusted (see "Project trust") it starts nothing and answers `failed` with the notice `language.restricted`. |
 | `send(projectId, server, message)` | One JSON-RPC message, as a string without the LSP headers. Dropped if no process runs. |
 | `onMessage({ projectId, server, generation, message })` | One JSON-RPC message from the server |
 | `onStatus({ projectId, server, state, generation, reason })` | `restarting` (ended on its own, a new process comes), `running` (the new process, next `generation`), `failed` |

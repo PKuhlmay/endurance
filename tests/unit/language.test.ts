@@ -28,6 +28,7 @@ import {
 } from '../../src/main/language/servers'
 import { registerLanguageHandlers } from '../../src/main/language/service'
 import { createProjectRegistry } from '../../src/main/projects/registry'
+import { createMemoryTrust } from '../../src/main/projects/trust'
 import {
   languageChannels,
   type LanguageMessage,
@@ -122,6 +123,8 @@ interface Harness {
   ui(message: object): void
   /** The behaviour of the next processes: `crashOnStart` ends them at once. */
   behaviour: { crashOnStart: boolean }
+  /** Whether the project's folder is trusted (IDE-130). */
+  trust: { trusted: boolean }
 }
 
 const quick: RestartPolicy = { maxCrashes: 2, windowMs: 60_000, delayMs: 10 }
@@ -133,6 +136,7 @@ function makeHarness(policy: RestartPolicy = quick, spec: Partial<LaunchSpec> = 
   const statuses: LanguageServerStatus[] = []
   const pids: number[] = []
   const behaviour = { crashOnStart: false }
+  const trust = { trusted: true }
   const launch: ServerLauncher = (spec, env) => {
     const child = spawn(process.execPath, [spec.script, ...spec.args], {
       cwd: spec.cwd,
@@ -144,6 +148,7 @@ function makeHarness(policy: RestartPolicy = quick, spec: Partial<LaunchSpec> = 
   }
   const manager = createLanguageManager({
     projectRoot: (projectId) => (projectId === 'p1' ? box : undefined),
+    isTrusted: () => trust.trusted,
     specFor: (): LaunchSpec => ({
       label: 'fake',
       script: fakeServer,
@@ -164,6 +169,7 @@ function makeHarness(policy: RestartPolicy = quick, spec: Partial<LaunchSpec> = 
     statuses,
     pids,
     behaviour,
+    trust,
     received: (method) =>
       messages
         .map(({ message }) => JSON.parse(message) as { method?: string; params?: unknown })
@@ -197,6 +203,27 @@ afterEach(async () => {
 })
 
 describe('a server in the main process', () => {
+  it('starts no process for a folder that the user does not trust, and one once they do (IDE-130)', async () => {
+    harness = makeHarness()
+    harness.trust.trusted = false
+
+    for (const server of ['typescript', 'python', 'swift'] as const) {
+      expect(await harness.manager.start('p1', server)).toMatchObject({
+        projectId: 'p1',
+        server,
+        state: 'failed',
+        notice: { key: 'language.restricted' },
+      })
+      expect(harness.manager.isRunning('p1', server)).toBe(false)
+    }
+    expect(harness.pids).toEqual([])
+
+    harness.trust.trusted = true
+
+    expect(await harness.manager.start('p1', 'typescript')).toMatchObject({ state: 'running' })
+    expect(harness.pids).toHaveLength(1)
+  })
+
   it('passes requests of the UI to the server and the answers back', async () => {
     harness = makeHarness()
     await harness.manager.start('p1', 'typescript')
@@ -276,6 +303,7 @@ describe('a server in the main process', () => {
     harness = makeHarness()
     const logged = createLanguageManager({
       projectRoot: () => box,
+      isTrusted: () => true,
       specFor: () => ({ label: 'fake', script: fakeServer, args: [], cwd: box, settings }),
       environment: () => Promise.resolve({ PATH: process.env.PATH }),
       launch: (spec, env) => spawn(process.execPath, [spec.script], { env, stdio: 'pipe' }),
@@ -456,7 +484,7 @@ describe('the domain', () => {
       handle: (channel, _guards, handler) => handlers.set(channel, handler as Handler),
       on: (channel, _guards, listener) => handlers.set(channel, listener as Handler),
     }
-    const projects = createProjectRegistry()
+    const projects = createProjectRegistry(createMemoryTrust([realpathSync(box)]))
     const context: MainContext = {
       ipc,
       send: (channel, payload) => sent.push({ channel, payload }),

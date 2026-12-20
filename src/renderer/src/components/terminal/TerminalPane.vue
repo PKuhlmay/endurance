@@ -53,6 +53,13 @@ const restart = (id: string): void => terminals.restart(props.project.id, id)
 
 // A pane is mounted when its project first comes to the front.
 onMounted(() => terminals.openFirstShell(props.project.id))
+// The folder was restricted when the pane first showed: the shell it waited for starts now.
+watch(
+  () => props.project.trusted,
+  (trusted) => {
+    if (trusted === true) terminals.openFirstShell(props.project.id)
+  },
+)
 
 watch(
   () => state.value?.focusRequests,

@@ -10,6 +10,7 @@ import {
   resolveInside,
   type FileIdentity,
 } from './paths'
+import { createMemoryTrust, type ProjectTrust } from './trust'
 
 /**
  * The open projects, and with them the only folders whose files the UI can reach. Everything a
@@ -30,8 +31,23 @@ export interface ProjectRegistry {
    * UI cannot open what the link points to. The same rule as for `open` applies.
    */
   allow(root: string): void
-  /** Opens a folder that `allow` was given. The only way for a path from the UI. */
-  openAllowed(path: string): Promise<Project>
+  /**
+   * Opens a folder that `allow` was given. The only way for a path from the UI. A folder that
+   * the main process made from a trusted project (a worktree, a copy) passes that project's id
+   * as `trustedBy`, and inherits its trust; the id of a project that is not trusted adds nothing.
+   */
+  openAllowed(path: string, trustedBy?: string): Promise<Project>
+  /** Whether the user trusts this project's folder to run its code. False for an unknown id. */
+  isTrusted(projectId: string): boolean
+  /** Like `isTrusted`, for a folder that is not necessarily open. `root` is a real path. */
+  isFolderTrusted(root: string): boolean
+  /**
+   * Trusts a folder for good. Only after the user said yes in the native question, or for a
+   * folder that the main process made for the user. Never because the UI says so.
+   */
+  trust(root: string): void
+  /** After the folder of an open project became trusted. */
+  onDidChangeTrust(listener: (project: Project) => void): () => void
   /** Ends the access to the project's folder. Does nothing for an unknown id. */
   close(projectId: string): void
   /**
@@ -85,11 +101,18 @@ function notify(listeners: Set<Listener>, project: Project): void {
   }
 }
 
-export function createProjectRegistry(): ProjectRegistry {
+export function createProjectRegistry(trust: ProjectTrust = createMemoryTrust()): ProjectRegistry {
   const entries = new Map<string, Entry>()
   const allowed = new Set<string>()
   const opened = new Set<Listener>()
   const closed = new Set<Listener>()
+  const trustChanged = new Set<Listener>()
+
+  /** What the registry reports about a project: the stored fields and whether it is trusted. */
+  const reported = ({ project }: Entry): Project => ({
+    ...project,
+    trusted: trust.isTrusted(project.root),
+  })
 
   /** The open entry for this folder, also if it is reached by a second name (firmlinks). */
   function findOpen(root: string, identity: FileIdentity): Entry | undefined {
@@ -113,12 +136,13 @@ export function createProjectRegistry(): ProjectRegistry {
     if (existing) {
       // The user opened this place again, even if the folder there is a new one.
       if (existing.project.root === root) existing.identity = identity
-      return { ...existing.project }
+      return reported(existing)
     }
     const project: Project = { id: projectId(root), root, name: basename(root) || root }
-    entries.set(project.id, { project, identity })
-    notify(opened, project)
-    return { ...project }
+    const entry = { project, identity }
+    entries.set(project.id, entry)
+    notify(opened, reported(entry))
+    return reported(entry)
   }
 
   function entryOf(id: string): Entry {
@@ -140,8 +164,13 @@ export function createProjectRegistry(): ProjectRegistry {
     return location
   }
 
+  function isTrusted(projectId: string): boolean {
+    const entry = entries.get(projectId)
+    return entry !== undefined && trust.isTrusted(entry.project.root)
+  }
+
   return {
-    list: () => [...entries.values()].map((entry) => ({ ...entry.project })),
+    list: () => [...entries.values()].map(reported),
 
     open: async (folder) => admit(await realpath(folder)),
 
@@ -150,11 +179,13 @@ export function createProjectRegistry(): ProjectRegistry {
       allowed.add(root)
     },
 
-    async openAllowed(path) {
+    async openAllowed(path, trustedBy) {
       const root = isCleanPath(path) ? await realpath(path).catch(() => null) : null
       if (root === null || !allowed.has(root)) {
         throw new Error(`Opening this folder is not allowed: ${path}`)
       }
+      // Before the project is reported, so that nothing sees it restricted for a moment.
+      if (trustedBy !== undefined && isTrusted(trustedBy)) trust.grant(root)
       return admit(root)
     },
 
@@ -162,8 +193,22 @@ export function createProjectRegistry(): ProjectRegistry {
       const entry = entries.get(id)
       if (!entry) return
       entries.delete(id)
-      notify(closed, entry.project)
+      notify(closed, reported(entry))
     },
+
+    isTrusted,
+
+    isFolderTrusted: (root) => trust.isTrusted(root),
+
+    trust(root) {
+      if (trust.isTrusted(root)) return
+      trust.grant(root)
+      for (const entry of entries.values()) {
+        if (entry.project.root === root) notify(trustChanged, reported(entry))
+      }
+    },
+
+    onDidChangeTrust: (listener) => subscribe(trustChanged, listener),
 
     resolvePath: (id, path) => checked(id, path, resolveInside),
     resolveEntry: (id, path) => checked(id, path, resolveEntryInside),

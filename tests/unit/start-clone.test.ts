@@ -693,6 +693,7 @@ describe('start domain: clone and new project', () => {
   let parent: string
   let chooseCloneParent: Mock<() => Promise<string | null>>
   let chooseNewProject: Mock<() => Promise<string | null>>
+  let askTrust: Mock<(root: string) => Promise<boolean>>
   const recentFile = (): string => join(base, 'data', 'recent-projects.json')
 
   beforeEach(() => {
@@ -703,6 +704,7 @@ describe('start domain: clone and new project', () => {
     parent = folder('clones')
     chooseCloneParent = vi.fn(async () => parent)
     chooseNewProject = vi.fn(async () => join(base, 'new-app'))
+    askTrust = vi.fn(async () => false)
     const ipc: IpcRegistrar = {
       on: () => {},
       handle(channel, guards, handler) {
@@ -722,6 +724,7 @@ describe('start domain: clone and new project', () => {
         environment: async () => env,
         chooseCloneParent,
         chooseNewProject,
+        askTrust,
       },
     )
   })
@@ -883,6 +886,35 @@ describe('start domain: clone and new project', () => {
     expect(result).toMatchObject({ status: 'opened', project: { root, name: 'new-app' } })
     expect(readdirSync(root)).toEqual(['.git'])
     expect(readFileSync(recentFile(), 'utf8')).toContain(JSON.stringify(root).slice(1, -1))
+  })
+
+  it('trusts a new project without asking: the user made it (IDE-130)', async () => {
+    const result = await create()
+
+    expect(askTrust).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ status: 'opened', project: { name: 'new-app', trusted: true } })
+    expect(projects.isFolderTrusted(join(base, 'new-app'))).toBe(true)
+  })
+
+  it('asks about a clone, which is somebody else’s code, and opens it restricted after "no"', async () => {
+    await choose()
+
+    const result = await clone(bareRepository())
+
+    const root = join(parent, 'app')
+    expect(askTrust).toHaveBeenCalledExactlyOnceWith(root)
+    expect(result).toMatchObject({ status: 'opened', project: { root, trusted: false } })
+    expect(projects.isFolderTrusted(root)).toBe(false)
+  })
+
+  it('trusts a clone after "yes"', async () => {
+    askTrust.mockResolvedValue(true)
+    await choose()
+
+    const result = await clone(bareRepository())
+
+    expect(result).toMatchObject({ status: 'opened', project: { trusted: true } })
+    expect(projects.isFolderTrusted(join(parent, 'app'))).toBe(true)
   })
 
   it('creates nothing when the dialog is cancelled', async () => {

@@ -22,6 +22,8 @@ export interface StartOptions {
   chooseCloneParent: () => Promise<string | null>
   /** The folder to create, as the user named it; null if cancelled. */
   chooseNewProject: () => Promise<string | null>
+  /** The native question whether to trust a folder (IDE-130); true if the user said yes. */
+  askTrust: (root: string) => Promise<boolean>
 }
 
 export interface StartHandlers {
@@ -56,6 +58,7 @@ export function registerStartHandlers(
     environment,
     chooseCloneParent,
     chooseNewProject,
+    askTrust,
   }: StartOptions,
 ): StartHandlers {
   // The list is only written here, from projects that were opened. That is what makes it safe
@@ -93,10 +96,17 @@ export function registerStartHandlers(
   let cloning: CloneRun | null = null
   let creating = false
 
-  /** Opens a folder that this domain has just made for the user. */
-  async function openMade(folder: string): Promise<NewProjectResult> {
+  /**
+   * Opens a folder that this domain has just made for the user. A new project is trusted, the
+   * user made it. A clone is somebody else's code: it gets the question (IDE-130).
+   */
+  async function openMade(folder: string, own: boolean): Promise<NewProjectResult> {
     try {
-      return { status: 'opened', project: await projects.open(folder) }
+      const opened = await projects.open(folder)
+      if (opened.trusted === true) return { status: 'opened', project: opened }
+      if (own || (await askTrust(opened.root))) projects.trust(opened.root)
+      const project = projects.list().find(({ id }) => id === opened.id) ?? opened
+      return { status: 'opened', project }
     } catch (error) {
       console.error(error)
       return failure(message('start.main.notOpened', { folder }), errorText(error))
@@ -140,7 +150,7 @@ export function registerStartHandlers(
       if (outcome.status !== 'cloned') return outcome
       // One choice in the dialog gives the UI access to one new folder.
       if (cloneParent === parent) cloneParent = null
-      return await openMade(target)
+      return await openMade(target, false)
     } finally {
       cloning = null
     }
@@ -159,7 +169,7 @@ export function registerStartHandlers(
       const folder = await chooseNewProject()
       if (folder === null) return { status: 'cancelled' }
       const made = await createRepository(folder, await environment())
-      return made.status === 'created' ? await openMade(folder) : made
+      return made.status === 'created' ? await openMade(folder, true) : made
     } finally {
       creating = false
     }

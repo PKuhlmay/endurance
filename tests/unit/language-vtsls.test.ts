@@ -50,6 +50,7 @@ describe('vtsls', () => {
     const paths = resolveServerPaths(resolve(__dirname, '../..'))
     manager = createLanguageManager({
       projectRoot: () => root,
+      isTrusted: () => true,
       specFor: (server, projectRoot) => launchSpec(server, paths, projectRoot),
       environment: () => Promise.resolve({ PATH: process.env.PATH }),
       launch: (spec, env) => {

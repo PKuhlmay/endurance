@@ -11,6 +11,11 @@ export const language: Translated<typeof german> = {
   'language.xcode.schemesUnreadable': 'xcodebuild can’t read the schemes of the Xcode project',
   'language.xcode.noScheme': 'The Xcode project has no scheme: create one in Xcode and share it',
   'language.xcode.configFailed': 'buildServer.json couldn’t be created: the reasons are in the log',
+  'language.xcode.foreignBuildServer':
+    'The project’s buildServer.json was not written by Endurance and starts a foreign program: it is not used',
+
+  // The main process refuses to start a server for a folder that is not trusted (IDE-130)
+  'language.restricted': 'Restricted folder: language servers only start once you trust it',
 
   // The error of a rename that the language proxy refuses (src/main/language/merge.ts)
   'language.rename.nodeModules': 'Rename cancelled: it would change files in node_modules.',

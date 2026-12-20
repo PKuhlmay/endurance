@@ -86,6 +86,7 @@ class Session {
     const paths = resolveServerPaths(resolve(__dirname, '../..'))
     this.manager = createLanguageManager({
       projectRoot: () => projectRoot,
+      isTrusted: () => true,
       specFor: (server, root, program) => launchSpec(server, paths, root, program),
       locate: (server, env) => (server === 'swift' ? findSourcekitLsp(env) : Promise.resolve(undefined)),
       environment: () => Promise.resolve({ ...process.env }),

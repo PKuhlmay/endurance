@@ -8,7 +8,7 @@ import { registerGitIpc } from './git'
 import { registerJiraIpc } from './jira'
 import { registerLanguageIpc } from './language'
 import { registerProjectsIpc } from './projects'
-import { chooseProjectFolders } from './projects/dialog'
+import { askToTrust, chooseProjectFolders } from './projects/dialog'
 import { registerSearchIpc } from './search'
 import { registerStartIpc } from './start'
 import { registerStateIpc } from './state'
@@ -24,7 +24,13 @@ export function registerDomains(
   session: SessionStore,
 ): { terminals: TerminalHost; updates: Updater } {
   registerAppIpc(context.ipc, app)
-  registerProjectsIpc(context.ipc, context.projects, () => chooseProjectFolders(context.window()))
+  registerProjectsIpc(
+    context.ipc,
+    context.projects,
+    () => chooseProjectFolders(context.window()),
+    (root) => askToTrust(context.window(), root),
+    context.send,
+  )
   registerEditorIpc(context)
   registerFilesIpc(context)
   registerGitIpc(context)

@@ -288,6 +288,7 @@ describe('start domain in the main process', () => {
         environment: async () => gitEnv(),
         chooseCloneParent: async () => null,
         chooseNewProject: async () => null,
+        askTrust: async () => false,
       },
     )
   }

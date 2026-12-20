@@ -8,9 +8,10 @@
  * a build that is made while it runs.
  */
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { delimiter, dirname, join, resolve } from 'node:path'
+import { lstat, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { message } from '../../shared/i18n'
+import { gitEnvironment } from '../start/git'
 import { LanguageSetupError, type Prepared } from './prepare'
 import type { RunTool } from './swift'
 
@@ -90,6 +91,21 @@ const exists = (file: string): boolean => {
   }
 }
 
+/** Whether `.git/info/exclude` is named like that and neither it nor `info` is a link. */
+async function isPlainPlace(excludeFile: string): Promise<boolean> {
+  const info = dirname(excludeFile)
+  if (basename(excludeFile) !== 'exclude' || basename(info) !== 'info') return false
+  for (const entry of [info, excludeFile]) {
+    try {
+      if ((await lstat(entry)).isSymbolicLink()) return false
+    } catch (error) {
+      // Not there yet: it is made below.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return false
+    }
+  }
+  return true
+}
+
 /**
  * Keeps `buildServer.json` out of git without touching a file of the project: its line goes into
  * `.git/info/exclude`, which is only on this machine and never committed (a worktree shares the
@@ -97,13 +113,19 @@ const exists = (file: string): boolean => {
  * Resolves with whether a line was added: not for a folder outside of a repository, one that git
  * ignores already, or one with the line.
  */
-export async function excludeFromGit(folder: string, env: Env, run: RunTool): Promise<boolean> {
+export async function excludeFromGit(folder: string, userEnv: Env, run: RunTool): Promise<boolean> {
   const git = '/usr/bin/git'
+  // The repository is the project's, so what its configuration names must not run (IDE-130):
+  // `core.fsmonitor` is a program. And an inherited GIT_DIR must not point git elsewhere.
+  const env = gitEnvironment(userEnv)
+  const quietly = ['-c', 'core.fsmonitor=false']
   const options = { cwd: folder }
   let prefix: string
   let excludeFile: string
   try {
-    const lines = (await run(git, ['rev-parse', '--show-prefix', '--git-path', 'info/exclude'], env, options)).split('\n')
+    const lines = (
+      await run(git, [...quietly, 'rev-parse', '--show-prefix', '--git-path', 'info/exclude'], env, options)
+    ).split('\n')
     prefix = lines[0] ?? ''
     excludeFile = resolve(folder, lines[1] ?? '')
     if (lines[1] === undefined || lines[1] === '') return false
@@ -111,11 +133,13 @@ export async function excludeFromGit(folder: string, env: Env, run: RunTool): Pr
     return false
   }
   try {
-    await run(git, ['check-ignore', '--quiet', '--', buildServerFile], env, options)
+    await run(git, [...quietly, 'check-ignore', '--quiet', '--', buildServerFile], env, options)
     return false
   } catch {
     // Exit 1: not ignored yet.
   }
+  // A link in the repository would let this write into whatever it points to.
+  if (!(await isPlainPlace(excludeFile))) return false
   const line = `/${prefix}${buildServerFile}`
   const before = await readFile(excludeFile, 'utf8').catch(() => '')
   if (before.split('\n').includes(line)) return false

@@ -6,9 +6,11 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -222,6 +224,45 @@ describe('keeping buildServer.json out of git', () => {
 
   it('does nothing outside of a repository', async () => {
     await expect(excludeFromGit(box, env, run)).resolves.toBe(false)
+  })
+
+  it.skipIf(onWindows)('writes nothing through a link in the repository (IDE-130)', async () => {
+    git(box, 'init', '--quiet')
+    const victim = put('victim.txt', 'keep me\n')
+    rmSync(join(box, '.git', 'info', 'exclude'))
+    symlinkSync(victim, join(box, '.git', 'info', 'exclude'))
+
+    await expect(excludeFromGit(box, env, run)).resolves.toBe(false)
+
+    expect(readFileSync(victim, 'utf8')).toBe('keep me\n')
+  })
+
+  it.skipIf(onWindows)('writes nothing into a folder that .git/info links to (IDE-130)', async () => {
+    git(box, 'init', '--quiet')
+    const elsewhere = join(box, 'elsewhere')
+    mkdirSync(elsewhere)
+    rmSync(join(box, '.git', 'info'), { recursive: true })
+    symlinkSync(elsewhere, join(box, '.git', 'info'))
+
+    await expect(excludeFromGit(box, env, run)).resolves.toBe(false)
+
+    expect(readdirSync(elsewhere)).toEqual([])
+  })
+
+  it('runs git without the programs that the repository names, and without a repository from the environment (IDE-130)', async () => {
+    const calls: { args: string[]; env: Record<string, string | undefined> }[] = []
+    const recording: RunTool = (_file, args, tools) => {
+      calls.push({ args, env: { ...tools } })
+      return Promise.reject(new Error('stop'))
+    }
+
+    await excludeFromGit(box, { PATH: '/usr/bin', GIT_DIR: '/elsewhere/.git' }, recording)
+
+    expect(calls.length).toBeGreaterThan(0)
+    for (const { args, env: used } of calls) {
+      expect(args.slice(0, 2)).toEqual(['-c', 'core.fsmonitor=false'])
+      expect(used).toEqual({ PATH: '/usr/bin' })
+    }
   })
 
   it.skipIf(onWindows)('does not touch the .gitignore of the project (not on Windows: /usr/bin/git)', async () => {

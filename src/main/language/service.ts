@@ -27,6 +27,7 @@ export function registerLanguageHandlers(
     projects.list().find(({ id }) => id === projectId)?.root
   const manager = createLanguageManager({
     projectRoot,
+    isTrusted: (projectId) => projects.isTrusted(projectId),
     specFor: (server: LanguageServerId, root, program) => launchSpec(server, paths(), root, program),
     locate: (server, env) =>
       server === 'swift' ? findSourcekitLsp(env, undefined, currentPlatform()) : Promise.resolve(undefined),

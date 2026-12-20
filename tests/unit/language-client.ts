@@ -77,6 +77,7 @@ export class LanguageClient {
     this.server = options.server ?? 'typescript'
     this.manager = createLanguageManager({
       projectRoot: () => root,
+      isTrusted: () => true,
       specFor: (server, projectRoot) => {
         const spec = launchSpec(server, paths, projectRoot)
         const { companion } = spec

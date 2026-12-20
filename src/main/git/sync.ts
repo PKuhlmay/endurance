@@ -353,6 +353,9 @@ async function fetchTask({ repository, signal, git }: GitOperation): Promise<Fet
 }
 
 async function quietFetch(git: GitContext, projectId: string): Promise<FetchOutcome> {
+  // Nobody asked for this one, so it does not connect to the remotes of a folder that the user
+  // does not trust (IDE-130).
+  if (!git.projects.isTrusted(projectId)) return 'skipped'
   try {
     await git.status.lookup(projectId)
     const outcome = await git.operations.run(

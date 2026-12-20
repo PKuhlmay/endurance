@@ -55,6 +55,8 @@ beforeEach(() => {
     openDialog: vi.fn(),
     openPath: vi.fn(),
     close: vi.fn(async () => {}),
+    askTrust: vi.fn(async () => true),
+    onTrustChanged: vi.fn(() => () => {}),
   }
   stateBridge = {
     load: vi.fn(async () => nothing),

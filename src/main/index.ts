@@ -13,6 +13,7 @@ import { currentPlatform } from './platform'
 import { createEventSender } from './ipc/send'
 import { isTrustedSender } from './ipc/sender'
 import { createProjectRegistry } from './projects/registry'
+import { createProjectTrust, rootsOfSavedProjects } from './projects/trust'
 import { registerDomains } from './register-domains'
 import { openSavedWindow, openSession } from './state'
 import { cancelRestartForUpdate, reloadWindow } from './terminal'
@@ -66,7 +67,15 @@ function applyLanguage(): void {
 
 const send = createEventSender(() => mainWindow?.webContents ?? null, page)
 
-const projects = createProjectRegistry()
+// The folders that the user knew before there was trust count as trusted once (IDE-130): their
+// code has run in this app already.
+const dataFolder = app.getPath('userData')
+const projects = createProjectRegistry(
+  createProjectTrust(join(dataFolder, 'trusted-folders.json'), () => [
+    ...rootsOfSavedProjects(join(dataFolder, 'recent-projects.json')),
+    ...rootsOfSavedProjects(join(dataFolder, 'state.json')),
+  ]),
+)
 const session = openSession(app.getPath('userData'), projects)
 
 const ipc = createIpcRegistrar(ipcMain, (event) =>

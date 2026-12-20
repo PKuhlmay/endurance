@@ -12,6 +12,9 @@ export type CloseGuard = (project: Project) => boolean | Promise<boolean>
 /** Told after the tab is gone, before the main process ends the access to its folder. */
 type CloseListener = (project: Project) => void
 
+/** Told when a project's folder has become trusted: the place to start what waited for it. */
+type TrustListener = (project: Project) => void
+
 const openFailed = (folders: string[]): string =>
   t('projects.error.openFailed', { folders: folders.join(', ') })
 
@@ -118,8 +121,51 @@ export const useProjectsStore = defineStore('projects', () => {
     )
   }
 
-  /** Adds tabs for projects that have none yet, at the end. */
+  // --- Trust (IDE-130) --------------------------------------------------------------------
+
+  const trustListeners = new Set<TrustListener>()
+  let watchingTrust = false
+
+  /** Whether the main process keeps this project restricted. What it does not say is not. */
+  const isRestricted = (id: string): boolean => find(id)?.trusted === false
+
+  /** Takes over what the main process says about a project's trust, and tells who wants to know. */
+  function setTrust(project: Project): void {
+    const known = find(project.id)
+    if (!known || known.trusted === project.trusted) return
+    const next = { ...known, trusted: project.trusted }
+    open.value = open.value.map((each) => (each.id === project.id ? next : each))
+    if (project.trusted === true) {
+      for (const listener of [...trustListeners]) {
+        try {
+          listener(next)
+        } catch (cause) {
+          console.error(cause)
+        }
+      }
+    }
+  }
+
+  /**
+   * Asks the main process to show the native question. The answer comes back as an event too,
+   * and the project is not trusted before the user has said yes there.
+   */
+  async function askTrust(id: string): Promise<boolean> {
+    try {
+      const trusted = await window.endurance.projects.askTrust(id)
+      const project = find(id)
+      if (trusted && project) setTrust({ ...project, trusted: true })
+      return trusted
+    } catch (cause) {
+      console.error(cause)
+      error.value = t('projects.error.trustFailed')
+      return false
+    }
+  }
+
+  /** Adds tabs for projects that have none yet, at the end; takes over the trust of the others. */
   function add(projects: readonly Project[]): void {
+    for (const project of projects) setTrust(project)
     const added = projects.filter((project) => !find(project.id))
     if (added.length > 0) open.value = [...open.value, ...added]
   }
@@ -136,6 +182,10 @@ export const useProjectsStore = defineStore('projects', () => {
 
   /** The projects that the main process has open, for example after a reload of the page. */
   async function load(): Promise<void> {
+    if (!watchingTrust) {
+      watchingTrust = true
+      window.endurance.projects.onTrustChanged(setTrust)
+    }
     try {
       add(await window.endurance.projects.list())
       const first = open.value[0]
@@ -256,6 +306,10 @@ export const useProjectsStore = defineStore('projects', () => {
     place,
     restoreLayout,
     find,
+    isRestricted,
+    askTrust,
+    /** Called with the project after the user has trusted its folder. */
+    onDidTrust: (listener: TrustListener) => register(trustListeners, listener),
     load,
     openFromDialog,
     openPaths,

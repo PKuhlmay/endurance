@@ -176,6 +176,26 @@ describe('the server of a project', () => {
     expect(bridge.send).toHaveBeenCalledWith(app.id, 'python', expect.stringContaining('"initialize"'))
   })
 
+  it('starts no server for a folder that is not trusted, and starts one when it is, without a reload (IDE-130)', async () => {
+    const language = useLanguageStore()
+    const projects = useProjectsStore()
+    projects.show([{ ...app, trusted: false }])
+
+    expect(await language.supportFor(app.id, '/p/my app @1/a.ts')).toBeNull()
+    expect(await language.supportFor(app.id, '/p/my app @1/main.py', true)).toBeNull()
+
+    expect(bridge.start).not.toHaveBeenCalled()
+    expect(language.viewOf(app.id, 'typescript')?.state).toBe('idle')
+    const epoch = language.viewOf(app.id, 'typescript')?.epoch ?? 0
+
+    // The editor connects the file again when the epoch changes.
+    projects.show([{ ...app, trusted: true }])
+
+    expect(language.viewOf(app.id, 'typescript')?.epoch).toBe(epoch + 1)
+    expect(await language.supportFor(app.id, '/p/my app @1/a.ts')).not.toBeNull()
+    expect(bridge.start).toHaveBeenCalledExactlyOnceWith(app.id, 'typescript')
+  })
+
   it('does not start for a project that is not open', async () => {
     const language = useLanguageStore()
 

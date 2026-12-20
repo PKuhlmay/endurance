@@ -350,7 +350,8 @@ export function registerClaudeHandlers(
     }
     // Not with `open`, which would follow a link that has just taken the folder's place.
     projects.allow(copy.folder)
-    return { status: 'opened', project: await projects.openAllowed(copy.folder) }
+    // A copy that Endurance made from a trusted project is trusted too (IDE-130).
+    return { status: 'opened', project: await projects.openAllowed(copy.folder, record.projectId) }
   })
 
   ipc.handle(claudeChannels.removeCopy, [isString, isTitle], (projectId, name) =>

@@ -58,7 +58,8 @@ export function registerGitWorktreeActions(
         // has just taken the folder's place.
         const real = await realpath(worktree.folder)
         projects.allow(real)
-        return { status: 'opened', project: await projects.openAllowed(real) }
+        // A worktree of a trusted project is trusted too (IDE-130).
+        return { status: 'opened', project: await projects.openAllowed(real, projectId) }
       } catch (error) {
         console.error(error)
         return {

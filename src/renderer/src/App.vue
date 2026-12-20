@@ -21,6 +21,7 @@ import WorkbenchLayout from './components/layout/WorkbenchLayout.vue'
 import ProblemCount from './components/problems/ProblemCount.vue'
 import ProjectError from './components/projects/ProjectError.vue'
 import ProjectTabs from './components/projects/ProjectTabs.vue'
+import ProjectTrust from './components/projects/ProjectTrust.vue'
 import ProjectViews from './components/projects/ProjectViews.vue'
 import QuickOpen from './components/search/QuickOpen.vue'
 import StartScreen from './components/start/StartScreen.vue'
@@ -67,7 +68,7 @@ onMounted(() => state.start())
         </ProjectViews>
       </template>
       <template #status-start>
-        <CopyStatus /><ProjectError /><StateNotice /><LinkNotice /><BranchName /><ChangeCount /><SyncControls />
+        <ProjectTrust /><CopyStatus /><ProjectError /><StateNotice /><LinkNotice /><BranchName /><ChangeCount /><SyncControls />
         <StatusSummary />
       </template>
       <template #status-end>

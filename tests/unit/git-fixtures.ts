@@ -151,7 +151,12 @@ export function createGitApp(sandbox: Sandbox, overrides: Partial<GitDependencie
     shown,
     /** The content of the n-th entry of the stand-in for the Trash. */
     trashFile: (index: number): string => join(trash, `${index}`),
-    open: (folder: string): Promise<Project> => projects.open(folder),
+    /** Opens the folder as a project that the user trusts; `projects.open` alone is not trusted. */
+    open: async (folder: string): Promise<Project> => {
+      const opened = await projects.open(folder)
+      projects.trust(opened.root)
+      return opened
+    },
     status: (project: Project) => invoke(gitChannels.status, project.id, null) as Promise<GitStatus>,
     /** The status as the UI asks for it, with the version it holds. */
     statusSince: (project: Project, known: string | null) =>
