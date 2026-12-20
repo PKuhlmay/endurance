@@ -38,6 +38,19 @@ const ending = ({ status }: TerminalTab): string | null =>
       ? t('terminal.tab.notStarted')
       : null
 
+/** The action that starts the program of an ended tab again (IDE-194). */
+const restartLabel = ({ kind }: TerminalTab): string =>
+  kind === 'script' ? t('terminal.restart.script') : t('terminal.restart.shell')
+
+/** The tab in front, if its program has ended: the pane offers to start it again. */
+const endedFront = computed(() => {
+  const tab = tabs.value.find((each) => each.active)?.tab
+  return tab && ending(tab) !== null ? tab : null
+})
+
+/** Starts it again; the cursor goes into the new terminal (the store asks for it). */
+const restart = (id: string): void => terminals.restart(props.project.id, id)
+
 // A pane is mounted when its project first comes to the front.
 onMounted(() => terminals.openFirstShell(props.project.id))
 
@@ -112,18 +125,25 @@ async function onFieldKeydown(event: KeyboardEvent, id: string, index: number): 
 
 // --- Context menu --------------------------------------------------------------------------
 
-const menuItems = computed(
-  () =>
-    [
-      { action: 'rename', label: t('terminal.menu.rename'), key: 'F2' },
-      { action: 'close', label: t('terminal.menu.close') },
-    ] as const,
-)
-type MenuAction = (typeof menuItems.value)[number]['action']
+type MenuAction = 'rename' | 'restart' | 'close'
+interface MenuItem {
+  action: MenuAction
+  label: string
+  key?: string
+}
 
 /** The open context menu, for the tab with this id. */
 const menu = ref<{ x: number; y: number; id: string } | null>(null)
 const menuTab = computed(() => tabs.value.find(({ tab }) => tab.id === menu.value?.id)?.tab)
+
+const menuItems = computed((): MenuItem[] => [
+  { action: 'rename', label: t('terminal.menu.rename'), key: 'F2' },
+  // Only where there is something to start again.
+  ...(menuTab.value && ending(menuTab.value) !== null
+    ? [{ action: 'restart', label: restartLabel(menuTab.value) } satisfies MenuItem]
+    : []),
+  { action: 'close', label: t('terminal.menu.close') },
+])
 // The menu hangs on this pane; it must not stay open over another project's.
 watch(
   () => props.active,
@@ -145,6 +165,7 @@ function chooseFromMenu(action: MenuAction): void {
   menu.value = null
   if (!target) return
   if (action === 'rename') void beginRename(target)
+  else if (action === 'restart') restart(target.id)
   else void close(target.id)
 }
 
@@ -253,6 +274,19 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
         @click="terminals.openShell(project.id)"
       >
         +
+      </button>
+    </div>
+    <!-- Over the terminal, which has nothing more to say. A start again is the user's choice. -->
+    <div v-if="endedFront" class="ended" role="status" data-testid="terminal-ended">
+      <span class="ended-text">
+        {{
+          endedFront.status === 'failed'
+            ? t('terminal.ended.notStarted', { title: endedFront.title })
+            : t('terminal.ended.text', { title: endedFront.title })
+        }}
+      </span>
+      <button type="button" class="restart" @click="restart(endedFront.id)">
+        {{ restartLabel(endedFront) }}
       </button>
     </div>
     <div class="body">
@@ -397,6 +431,38 @@ button:focus-visible,
   flex: 1;
   min-height: 0;
   background: var(--color-surface);
+}
+
+.ended {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.ended-text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.restart {
+  flex: none;
+  height: 22px;
+  padding: 0 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 5px;
+  font-weight: 500;
+}
+
+.restart:hover {
+  background: var(--color-hover);
 }
 
 .hint {

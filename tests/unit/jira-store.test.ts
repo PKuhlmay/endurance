@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useJiraStore } from '../../src/renderer/src/stores/jira'
+import { message } from '../../src/shared/i18n'
 import {
   defaultJiraView,
   type JiraIssue,
@@ -113,8 +114,9 @@ describe('opening the window again', () => {
     await jira.open('p1')
     expect(seen).toContain('loading')
 
+    // A first load that fails has no list to keep.
     issues.mockResolvedValueOnce({ ok: false, problem: 'offline', message: 'Keine Verbindung zu Jira.' })
-    await jira.refresh('p1')
+    await jira.load('p1')
     expect(jira.list.kind).toBe('problem')
     seen.length = 0
     await jira.open('p1')
@@ -231,5 +233,123 @@ describe('what comes back late or goes wrong (IDE-152)', () => {
     await jira.open('p1')
 
     expect(jira.list.kind === 'ready' && jira.list.truncated).toBe(true)
+  })
+})
+
+describe('a refresh that fails (IDE-194)', () => {
+  type Bridge = Record<string, (...args: never[]) => unknown>
+  const bridge = (): Bridge => (window as unknown as { endurance: { jira: Bridge } }).endurance.jira
+  const offline: JiraIssuesResult = {
+    ok: false,
+    problem: 'offline',
+    message: 'Keine Verbindung zu Jira.',
+  }
+  const keysOf = (jira: ReturnType<typeof useJiraStore>): string[] =>
+    jira.list.kind === 'ready' ? jira.list.issues.map(({ key }) => key) : []
+
+  it('keeps the list, and says that refreshing failed and the state of the list', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+    const loadedAt = jira.loadedAt
+    expect(loadedAt).not.toBeNull()
+
+    issues.mockResolvedValueOnce(offline)
+    await jira.refresh('p1')
+
+    expect(jira.list.kind).toBe('ready')
+    expect(keysOf(jira)).toEqual(['IDE-1'])
+    expect(jira.refreshError).toEqual({ message: 'Keine Verbindung zu Jira.', needsSignIn: false })
+    expect(jira.loadedAt).toBe(loadedAt)
+    expect(jira.refreshing).toBe(false)
+  })
+
+  it('does the same when the bridge breaks, and also when the window opens again', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+
+    issues.mockRejectedValueOnce(new Error('bridge'))
+    await jira.open('p1')
+
+    expect(keysOf(jira)).toEqual(['IDE-1'])
+    expect(jira.refreshError).toEqual({ message: message('jira.unreachable'), needsSignIn: false })
+  })
+
+  it('forgets the failure once a refresh works, and the state moves on', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+    issues.mockResolvedValueOnce(offline)
+    await jira.refresh('p1')
+
+    issues.mockResolvedValueOnce(answer(issue('IDE-1', 'In Arbeit'), issue('IDE-2', 'Test')))
+    await jira.refresh('p1')
+
+    expect(jira.refreshError).toBeNull()
+    expect(keysOf(jira)).toEqual(['IDE-1', 'IDE-2'])
+  })
+
+  it('asks for a new sign-in where Atlassian no longer takes the token', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+
+    issues.mockResolvedValueOnce({ ok: false, problem: 'unauthorized', message: 'Abgelehnt.' })
+    await jira.refresh('p1')
+
+    expect(keysOf(jira)).toEqual(['IDE-1'])
+    expect(jira.refreshError).toEqual({ message: 'Abgelehnt.', needsSignIn: true })
+  })
+
+  it('shows the problem of a first load, with the way to sign in again for a token', async () => {
+    const jira = useJiraStore()
+
+    issues.mockResolvedValueOnce({ ok: false, problem: 'unauthorized', message: 'Abgelehnt.' })
+    await jira.load('p1')
+    expect(jira.list).toMatchObject({ kind: 'problem', needsSignIn: true })
+
+    issues.mockResolvedValueOnce(offline)
+    await jira.load('p1')
+    expect(jira.list).toMatchObject({ kind: 'problem', needsSignIn: false })
+  })
+
+  it('signs in again on request, and stops asking once it worked or was cancelled', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+    bridge().signIn = async () => ({ ok: true, status: signedIn })
+
+    jira.beginSignInAgain()
+    expect(jira.signingAgain).toBe(true)
+    jira.cancelSignInAgain()
+    expect(jira.signingAgain).toBe(false)
+
+    jira.beginSignInAgain()
+    await jira.signIn('p1', 'mock.atlassian.net', 'me@example.com', 'new')
+    expect(jira.signingAgain).toBe(false)
+    expect(keysOf(jira)).toEqual(['IDE-1'])
+  })
+
+  it('keeps asking if the new sign-in fails', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+    bridge().signIn = async () => ({ ok: false, message: 'Abgelehnt.' })
+
+    jira.beginSignInAgain()
+    await jira.signIn('p1', 'mock.atlassian.net', 'me@example.com', 'bad')
+
+    expect(jira.signingAgain).toBe(true)
+    expect(jira.signInError).toBe('Abgelehnt.')
+  })
+
+  it('forgets all of it on signing out', async () => {
+    const jira = useJiraStore()
+    await jira.open('p1')
+    issues.mockResolvedValueOnce(offline)
+    await jira.refresh('p1')
+    jira.beginSignInAgain()
+    bridge().signOut = async () => ({ signedIn: false })
+
+    await jira.signOut()
+
+    expect(jira.refreshError).toBeNull()
+    expect(jira.signingAgain).toBe(false)
+    expect(jira.loadedAt).toBeNull()
   })
 })

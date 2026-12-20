@@ -18,8 +18,10 @@ import { useProjectsStore } from './projects'
 export type TerminalStatus = 'starting' | 'running' | 'exited' | 'failed'
 
 export interface TerminalTab {
-  /** Also the id of the terminal in the main process. */
-  readonly id: string
+  /** Also the id of the terminal in the main process; another one after each `restart`. */
+  id: string
+  /** What the tab runs: the user's shell, or a script of a package.json. */
+  readonly kind: 'shell' | 'script'
   /** The number that tells terminals with the same program apart. */
   readonly number: number
   /** What the tab shows: the name the user gave, else `automatic`. */
@@ -224,6 +226,7 @@ export const useTerminalStore = defineStore('terminal', () => {
   function openTab(
     projectId: string,
     focus: boolean,
+    kind: TerminalTab['kind'],
     first: string,
     titled: (name: string, number: number) => string,
     start: ConnectOptions['start'],
@@ -235,34 +238,66 @@ export const useTerminalStore = defineStore('terminal', () => {
     const number = freeNumber(view.tabs)
     // Reactive before the connection exists, whose callbacks change it.
     const automatic = titled(first, number)
-    const tab = reactive({
+    const tab = reactive<TerminalTab>({
       id: '',
+      kind,
       number,
       title: automatic,
       automatic,
       named: false,
-      status: 'starting' as TerminalStatus,
-      exitCode: null as number | null,
+      status: 'starting',
+      exitCode: null,
     })
-    const connection = connect({
-      start,
-      onStarted({ title }) {
-        tab.automatic = titled(title, number)
-        if (!tab.named) tab.title = tab.automatic
-        if (tab.status === 'starting') tab.status = 'running'
-      },
-      onExit({ exitCode }) {
-        tab.status = 'exited'
-        tab.exitCode = exitCode
-      },
-      onFailed() {
-        tab.status = 'failed'
-      },
-    })
-    tab.id = connection.id
+    /** Runs the program in a new terminal, also for a start again (`restart`). */
+    const launch = (): void => {
+      const connection = connect({
+        start,
+        onStarted({ title }) {
+          tab.automatic = titled(title, number)
+          if (!tab.named) tab.title = tab.automatic
+          if (tab.status === 'starting') tab.status = 'running'
+        },
+        onExit({ exitCode }) {
+          tab.status = 'exited'
+          tab.exitCode = exitCode
+        },
+        onFailed() {
+          tab.status = 'failed'
+        },
+      })
+      tab.id = connection.id
+    }
+    launch()
+    relaunches.set(tab, launch)
     view.tabs.push(tab)
-    view.activeId = connection.id
+    view.activeId = tab.id
     if (focus) view.focusRequests++
+  }
+
+  /** How to run the program of each tab again, in a terminal of its own. */
+  const relaunches = new WeakMap<TerminalTab, () => void>()
+
+  /**
+   * Runs the program of an ended tab (the shell, or the script) again, in the same tab and in a
+   * new terminal (IDE-194). Only on the user's request, never by itself. The cursor follows if
+   * the tab is in front.
+   */
+  function restart(projectId: string, id: string): void {
+    const view = stateOf(projectId)
+    const tab = view?.tabs.find((each) => each.id === id)
+    const relaunch = tab && relaunches.get(tab)
+    if (!view || !tab || !relaunch) return
+    if (tab.status !== 'exited' && tab.status !== 'failed') return
+    const inFront = view.activeId === id
+    // The old terminal has nothing left to say; its late word must not reach the tab.
+    connections.get(id)?.dispose()
+    tab.status = 'starting'
+    tab.exitCode = null
+    relaunch()
+    if (inFront) {
+      view.activeId = tab.id
+      view.focusRequests++
+    }
   }
 
   /** Opens the user's shell in the project, in a new tab. With `focus`, the cursor goes there. */
@@ -270,6 +305,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     openTab(
       projectId,
       focus,
+      'shell',
       t('terminal.shell'),
       (name, number) => (number === 1 ? name : `${name} ${number}`),
       (id, size) => bridge.openShell(projectId, id, size),
@@ -286,6 +322,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     openTab(
       projectId,
       true,
+      'script',
       script,
       (name) => name,
       (id, size) => bridge.runScript(projectId, id, size, packageJson, script),
@@ -359,5 +396,6 @@ export const useTerminalStore = defineStore('terminal', () => {
     activate,
     rename,
     close,
+    restart,
   }
 })

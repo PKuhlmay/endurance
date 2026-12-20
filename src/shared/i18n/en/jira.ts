@@ -41,6 +41,19 @@ export const jira: Translated<typeof german> = {
   'jira.window.apply': 'Apply',
   'jira.window.loadingTickets': 'Loading tickets …',
   'jira.window.retry': 'Try again',
+  'jira.window.projectKeyPlaceholder': 'PROJ',
+  'jira.window.refreshFailed': 'Refreshing failed. State as of {time}.',
+  'jira.window.signInAgain': 'Sign in again',
+  'jira.window.signOutAsk': 'Sign out?',
+  'jira.window.signOutWarning':
+    'The saved token will be deleted. Atlassian never shows a token again: a new sign-in needs a new one.',
+  'jira.window.signOutConfirm': 'Delete token and sign out',
+  'jira.window.signOutCancel': 'Cancel',
+  'jira.window.legendState': 'As of {time}',
+  'jira.signIn.againTitle': 'Sign in again',
+  'jira.signIn.againIntro':
+    'Atlassian no longer accepts the saved token. Create a new one on id.atlassian.com and paste it here.',
+  'jira.signIn.cancel': 'Cancel',
   'jira.window.noOpenTickets': 'No open tickets in {project}.',
   'jira.window.truncated':
     'The project has more open tickets than are read. The list ends before the last one.',

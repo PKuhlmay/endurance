@@ -779,6 +779,14 @@ project. Read only.
   another project comes to the front, shows that list at once for the same project and fetches
   it again with `refresh` (folded rows, filter and search stay); for another project, no list or
   a problem it is `load`.
+- **A refresh that fails** (IDE-194): the list that is shown stays. `refreshError` (`message`,
+  `needsSignIn`) says why, the window writes "Aktualisieren fehlgeschlagen. Stand von <Uhrzeit>."
+  (`loadedAt` is the time of that list; the legend says it, too) with "Erneut versuchen", or, if
+  Atlassian turned the token down (`unauthorized`, `not-signed-in`), "Neu anmelden", which is
+  the sign-in form again (`signingAgain`) with address and e-mail filled in and a cancel
+  button; a good sign-in ends it. A first load that fails still shows the problem alone, with
+  the same two ways. "Abmelden" asks first (inline, with "Abbrechen" as the focused answer):
+  it deletes the token, which Atlassian never shows again.
 - **What comes back late** (IDE-152): `changeView` takes the answer of `setView` only if it is
   the answer to the latest change and the project is still the one in front (`viewRequest`,
   `frontProjectId`; `load` counts as a change). A failing `statuses` call never replaces the list
@@ -1090,7 +1098,20 @@ title that the program reports later (`onStarted`, also of script tabs) only cha
 The name is cleaned as `cleanTerminalTitle` says (one line, at most `terminalTitleLimit` = 60) and
 lives as long as the tab. It is UI only, with no IPC channel. `TerminalPane.vue` renames by
 double click or F2 on the tab (Enter and losing the focus keep, Escape drops), and has a context
-menu (right click, the menu key, Shift+F10) with "Umbenennen" and "Schließen".
+menu (right click, the menu key, Shift+F10) with "Umbenennen" and "Schließen", and for an ended
+tab "Neu starten" (a script: "Erneut ausführen") between them.
+
+**Starting an ended terminal again** (IDE-194). A tab whose program has exited or never started
+shows a bar over its output (`data-testid="terminal-ended"`, a status region) with what
+happened and one button, which is also the context menu item. `TerminalTab.kind` (`shell` or
+`script`) says what is started again: `restart(projectId, id)` in `stores/terminal.ts` takes
+only a tab that is `exited` or `failed`, drops the old display and connects a new terminal with
+the same start (same package.json and script for a script), under a new terminal id, since the
+main process knows the old id as used. The tab object stays: position, name (`named`) and
+place in the strip are kept, and `tab.id` is the new id. If the tab was in front, the
+cursor goes into the new terminal. Exits reported by the old id after that count for nothing.
+Nothing restarts by itself; there is no hint that a restarted terminal does not bring back
+what ran before.
 
 #### Output and flow control
 
@@ -1547,8 +1568,9 @@ into the repository can write such a note (the UI can type into a shell, see "Te
 **In the window.** `copies(projectId)` says whether the project folder is a copy (`own`) and
 which of its sessions work in a copy elsewhere, each with the branch checked out now.
 
-- The Claude column shows for the session in front that it works in a copy and that editor and
-  terminal stay in the project folder, with "Kopie als Projekt öffnen". `openCopy` only opens
+- The Claude column shows for the session in front that it works in a copy, that Claude's
+  changes are there and that editor and terminal stay in the project folder (so the copy has to
+  be opened as a project to see and commit them, IDE-194), with "Kopie als Projekt öffnen". `openCopy` only opens
   a copy that was made from that session's project. The tab is an ordinary project, so it comes
   back after a restart and is on the list of recent projects.
 - The status bar (`CopyStatus.vue`) says "Editor und Terminal: …": in the tab of a copy its

@@ -7,6 +7,7 @@ import {
   type JiraFilter,
   type JiraIssue,
   type JiraIssuesResult,
+  type JiraProblem,
   type JiraSignInResult,
   type JiraStatus,
   type JiraView,
@@ -27,8 +28,18 @@ export type JiraList =
       /** Jira has more open tickets than the list holds. */
       truncated: boolean
     }
-  /** No key yet, or Jira said no: `message` is written with `show` where it is displayed. */
-  | { kind: 'problem'; message: LocalizedText; needsKey: boolean }
+  /**
+   * No key yet, or Jira said no: `message` is written with `show` where it is displayed.
+   * `needsSignIn`: the token is not taken, and trying again would not help (IDE-194).
+   */
+  | { kind: 'problem'; message: LocalizedText; needsKey: boolean; needsSignIn: boolean }
+
+/** Why the latest refresh of a list that is shown failed (IDE-194). */
+export interface RefreshFailure {
+  message: LocalizedText
+  /** The token is not taken; only a new sign-in helps. */
+  needsSignIn: boolean
+}
 
 /** The tickets of the Jira project of the project in front, read only. */
 export const useJiraStore = defineStore('jira', () => {
@@ -69,6 +80,12 @@ export const useJiraStore = defineStore('jira', () => {
 
   /** Whether `refresh` is fetching the tickets again; the old list stays in view meanwhile. */
   const refreshing = ref(false)
+  /** When the list that is shown was fetched; null while there is none. */
+  const loadedAt = ref<number | null>(null)
+  /** Why the latest refresh failed; the list of the refresh before stays in view (IDE-194). */
+  const refreshError = ref<RefreshFailure | null>(null)
+  /** The user wants to sign in again, with the account that is known (IDE-194). */
+  const signingAgain = ref(false)
 
   // Only the answer to the latest request counts: the user may switch projects meanwhile.
   let request = 0
@@ -76,16 +93,25 @@ export const useJiraStore = defineStore('jira', () => {
   let viewRequest = 0
   let frontProjectId: string | null = null
 
+  const needsSignIn = (problem: JiraProblem): boolean =>
+    problem === 'unauthorized' || problem === 'not-signed-in'
+
   /** The list as the window shows it for an answer of Jira. */
   function listOf(result: JiraIssuesResult): JiraList {
-    return result.ok
-      ? {
-          kind: 'ready',
-          issues: result.issues,
-          doneChildren: result.doneChildren,
-          truncated: result.truncated,
-        }
-      : { kind: 'problem', message: result.message, needsKey: result.problem === 'no-project-key' }
+    if (!result.ok) {
+      return {
+        kind: 'problem',
+        message: result.message,
+        needsKey: result.problem === 'no-project-key',
+        needsSignIn: needsSignIn(result.problem),
+      }
+    }
+    return {
+      kind: 'ready',
+      issues: result.issues,
+      doneChildren: result.doneChildren,
+      truncated: result.truncated,
+    }
   }
 
   /**
@@ -104,6 +130,8 @@ export const useJiraStore = defineStore('jira', () => {
     refreshing.value = false
     list.value = { kind: 'loading' }
     listProjectId.value = null
+    loadedAt.value = null
+    refreshError.value = null
     // What belongs to the project that was left must not stay for this one.
     frontProjectId = projectId
     projectStatuses.value = []
@@ -127,12 +155,18 @@ export const useJiraStore = defineStore('jira', () => {
       list.value = listOf(result)
       if (result.ok) {
         listProjectId.value = projectId
+        loadedAt.value = Date.now()
         await loadStatuses(projectId, mine)
       }
     } catch (cause) {
       console.error(cause)
       if (mine === request) {
-        list.value = { kind: 'problem', message: message('jira.unreachable'), needsKey: false }
+        list.value = {
+          kind: 'problem',
+          message: message('jira.unreachable'),
+          needsKey: false,
+          needsSignIn: false,
+        }
       }
     }
   }
@@ -151,7 +185,9 @@ export const useJiraStore = defineStore('jira', () => {
   /**
    * Fetches the tickets again and swaps the list when they are there. Unlike `load`, the old list
    * stays in view meanwhile, and the folded rows, the filter in use and the search stay as they
-   * are. Without a list to keep (still loading, or a problem), it loads like `load`.
+   * are. It stays if the refresh fails, too: `refreshError` says why, and `loadedAt` is still the
+   * time of that list (IDE-194). Without a list to keep (still loading, or a problem), it loads
+   * like `load`.
    */
   async function refresh(projectId: string): Promise<void> {
     if (list.value.kind !== 'ready') return load(projectId)
@@ -161,11 +197,17 @@ export const useJiraStore = defineStore('jira', () => {
     try {
       const result = await window.endurance.jira.issues(projectId)
       if (mine !== request) return
-      list.value = listOf(result)
+      if (result.ok) {
+        list.value = listOf(result)
+        loadedAt.value = Date.now()
+        refreshError.value = null
+      } else {
+        refreshError.value = { message: result.message, needsSignIn: needsSignIn(result.problem) }
+      }
     } catch (cause) {
       console.error(cause)
       if (mine === request) {
-        list.value = { kind: 'problem', message: message('jira.unreachable'), needsKey: false }
+        refreshError.value = { message: message('jira.unreachable'), needsSignIn: false }
       }
     } finally {
       if (mine === request) refreshing.value = false
@@ -196,7 +238,18 @@ export const useJiraStore = defineStore('jira', () => {
       return
     }
     status.value = result.status
+    signingAgain.value = false
     await load(projectId)
+  }
+
+  /** Shows the sign-in again, for a token that is not taken any more (IDE-194). */
+  function beginSignInAgain(): void {
+    signInError.value = null
+    signingAgain.value = true
+  }
+
+  function cancelSignInAgain(): void {
+    signingAgain.value = false
   }
 
   async function signOut(): Promise<void> {
@@ -211,6 +264,9 @@ export const useJiraStore = defineStore('jira', () => {
     }
     list.value = { kind: 'idle' }
     listProjectId.value = null
+    loadedAt.value = null
+    refreshError.value = null
+    signingAgain.value = false
   }
 
   async function setProjectKey(projectId: string, text: string): Promise<void> {
@@ -304,10 +360,15 @@ export const useJiraStore = defineStore('jira', () => {
     windowSize,
     windowPinned,
     refreshing,
+    loadedAt,
+    refreshError,
+    signingAgain,
     open,
     load,
     refresh,
     signIn,
+    beginSignInAgain,
+    cancelSignInAgain,
     signOut,
     setProjectKey,
     openIssue,

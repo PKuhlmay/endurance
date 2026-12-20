@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, type CSSProperties } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch, type CSSProperties } from 'vue'
 import { allFilterId, type JiraFilter } from '../../../../shared/jira'
 import { countJiraTickets, jiraRows } from '../../../../shared/jira-tree'
-import { show, t } from '../../i18n'
+import { locale, show, t } from '../../i18n'
 import { useJiraStore } from '../../stores/jira'
 import { useProjectsStore } from '../../stores/projects'
 import FloatingWindow from '../layout/FloatingWindow.vue'
@@ -41,6 +41,51 @@ watch(
   (key) => (keyText.value = key ?? ''),
   { immediate: true },
 )
+
+// --- A sign-in again, and signing out (IDE-194) ---------------------------------------------
+
+const tokenField = useTemplateRef<HTMLInputElement>('tokenField')
+// A new sign-in starts from the account that is known; the token is never kept.
+watch(
+  () => jira.signingAgain,
+  async (again) => {
+    if (!again) return
+    site.value = jira.status?.signedIn ? jira.status.site : ''
+    email.value = jira.status?.signedIn ? jira.status.email : ''
+    token.value = ''
+    await nextTick()
+    tokenField.value?.focus()
+  },
+)
+
+/** The time of the list that is shown, as the user's language writes it; empty without one. */
+const loadedTime = computed(() =>
+  jira.loadedAt === null
+    ? ''
+    : new Intl.DateTimeFormat(locale.value, { timeStyle: 'short' }).format(jira.loadedAt),
+)
+
+const confirmingSignOut = ref(false)
+const signOutButton = useTemplateRef<HTMLButtonElement>('signOutButton')
+const keepSignedIn = useTemplateRef<HTMLButtonElement>('keepSignedIn')
+
+async function askSignOut(): Promise<void> {
+  confirmingSignOut.value = true
+  await nextTick()
+  // The harmless answer has the cursor.
+  keepSignedIn.value?.focus()
+}
+
+async function stayAsIs(): Promise<void> {
+  confirmingSignOut.value = false
+  await nextTick()
+  signOutButton.value?.focus()
+}
+
+async function signOut(): Promise<void> {
+  confirmingSignOut.value = false
+  await jira.signOut()
+}
 
 const rows = computed(() => jiraRows(jira.tree, new Set(jira.view.collapsed)))
 /** The filter that cannot be deleted, under the name it has now (it may have been renamed). */
@@ -132,15 +177,19 @@ function refresh(): void {
   >
     <p v-if="jira.status === null" role="status" class="note">{{ t('jira.window.loading') }}</p>
 
-    <form v-else-if="!jira.status.signedIn" class="signin" @submit.prevent="signIn">
+    <form
+      v-else-if="!jira.status.signedIn || jira.signingAgain"
+      class="signin"
+      @submit.prevent="signIn"
+    >
       <div class="signin-head">
         <span class="signin-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
             <path d="M12 2 2 12l10 10 10-10L12 2Zm0 5.2L16.8 12 12 16.8 7.2 12 12 7.2Z" />
           </svg>
         </span>
-        <h3>{{ t('jira.signIn.title') }}</h3>
-        <p>{{ t('jira.signIn.intro') }}</p>
+        <h3>{{ jira.signingAgain ? t('jira.signIn.againTitle') : t('jira.signIn.title') }}</h3>
+        <p>{{ jira.signingAgain ? t('jira.signIn.againIntro') : t('jira.signIn.intro') }}</p>
       </div>
 
       <label>
@@ -163,12 +212,15 @@ function refresh(): void {
       </label>
       <label>
         {{ t('jira.signIn.token') }}
-        <input v-model="token" type="password" autocomplete="off" />
+        <input ref="tokenField" v-model="token" type="password" autocomplete="off" />
       </label>
 
       <p v-if="jira.signInError" role="alert" class="problem">{{ show(jira.signInError) }}</p>
       <button type="submit" class="primary wide" :disabled="jira.signingIn">
         {{ t('jira.signIn.submit') }}
+      </button>
+      <button v-if="jira.signingAgain" type="button" class="wide" @click="jira.cancelSignInAgain()">
+        {{ t('jira.signIn.cancel') }}
       </button>
 
       <details class="help">
@@ -198,17 +250,53 @@ function refresh(): void {
           >
             {{ jira.refreshing ? t('jira.window.refreshing') : t('jira.window.refresh') }}
           </button>
-          <button type="button" @click="jira.signOut()">{{ t('jira.window.signOut') }}</button>
+          <button ref="signOutButton" type="button" @click="askSignOut">
+            {{ t('jira.window.signOut') }}
+          </button>
+        </span>
+      </div>
+      <!-- Signing out deletes the token, which Atlassian never shows again (IDE-194). -->
+      <div
+        v-if="confirmingSignOut"
+        class="confirm"
+        role="group"
+        :aria-label="t('jira.window.signOutAsk')"
+        @keydown.esc.stop="stayAsIs"
+      >
+        <p>{{ t('jira.window.signOutWarning') }}</p>
+        <span class="confirm-actions">
+          <button ref="keepSignedIn" type="button" @click="stayAsIs">
+            {{ t('jira.window.signOutCancel') }}
+          </button>
+          <button type="button" @click="signOut">{{ t('jira.window.signOutConfirm') }}</button>
         </span>
       </div>
       <p role="status" class="visually-hidden">
         {{ jira.refreshing ? t('jira.window.refreshingStatus') : '' }}
       </p>
+      <!-- The list below is the one of the refresh before; this says so, and since when. -->
+      <div v-if="jira.refreshError" class="stack refresh-failed" role="alert">
+        <p class="problem">
+          {{ t('jira.window.refreshFailed', { time: loadedTime }) }}
+          {{ show(jira.refreshError.message) }}
+        </p>
+        <button v-if="jira.refreshError.needsSignIn" type="button" @click="jira.beginSignInAgain()">
+          {{ t('jira.window.signInAgain') }}
+        </button>
+        <button v-else type="button" :disabled="jira.refreshing" @click="refresh">
+          {{ t('jira.window.retry') }}
+        </button>
+      </div>
 
       <form class="key" @submit.prevent="saveKey">
         <label>
           {{ t('jira.window.projectKey') }}
-          <input v-model="keyText" type="text" placeholder="IDE" autocomplete="off" />
+          <input
+            v-model="keyText"
+            type="text"
+            :placeholder="t('jira.window.projectKeyPlaceholder')"
+            autocomplete="off"
+          />
         </label>
         <button type="submit">{{ t('jira.window.apply') }}</button>
       </form>
@@ -219,7 +307,11 @@ function refresh(): void {
       </p>
       <div v-else-if="jira.list.kind === 'problem'" class="stack">
         <p role="alert" class="problem">{{ show(jira.list.message) }}</p>
-        <button v-if="!jira.list.needsKey" type="button" @click="retry">
+        <!-- A token that is not taken stays not taken: only a new sign-in helps (IDE-194). -->
+        <button v-if="jira.list.needsSignIn" type="button" @click="jira.beginSignInAgain()">
+          {{ t('jira.window.signInAgain') }}
+        </button>
+        <button v-else-if="!jira.list.needsKey" type="button" @click="retry">
           {{ t('jira.window.retry') }}
         </button>
       </div>
@@ -271,6 +363,7 @@ function refresh(): void {
     <template v-if="jira.list.kind === 'ready' && jira.list.issues.length > 0" #footer>
       <p class="legend muted" data-testid="jira-legend">
         {{ t('jira.window.legendTickets', { count: shown }) }} · {{ t('jira.window.legendKinds') }}
+        <template v-if="loadedTime"> · {{ t('jira.window.legendState', { time: loadedTime }) }}</template>
       </p>
     </template>
   </FloatingWindow>
@@ -478,6 +571,33 @@ button:disabled {
 .problem {
   margin: 4px 0;
   color: var(--color-error);
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: var(--color-ground);
+  border-radius: 6px;
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.refresh-failed {
+  margin: 8px 0;
+}
+
+.refresh-failed .problem {
+  margin: 0;
 }
 
 .legend {

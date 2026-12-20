@@ -38,6 +38,20 @@ export const jira = {
   'jira.window.apply': 'Übernehmen',
   'jira.window.loadingTickets': 'Tickets werden geladen …',
   'jira.window.retry': 'Erneut versuchen',
+  // IDE-194: a refresh that fails keeps the list; signing out asks; signing in again.
+  'jira.window.projectKeyPlaceholder': 'PROJ',
+  'jira.window.refreshFailed': 'Aktualisieren fehlgeschlagen. Stand von {time}.',
+  'jira.window.signInAgain': 'Neu anmelden',
+  'jira.window.signOutAsk': 'Abmelden?',
+  'jira.window.signOutWarning':
+    'Der gespeicherte Token wird gelöscht. Atlassian zeigt den Token nie wieder: Für eine neue Anmeldung brauchst du einen neuen.',
+  'jira.window.signOutConfirm': 'Token löschen und abmelden',
+  'jira.window.signOutCancel': 'Abbrechen',
+  'jira.window.legendState': 'Stand {time}',
+  'jira.signIn.againTitle': 'Neu anmelden',
+  'jira.signIn.againIntro':
+    'Atlassian nimmt den gespeicherten Token nicht mehr an. Lege auf id.atlassian.com einen neuen an und füge ihn hier ein.',
+  'jira.signIn.cancel': 'Abbrechen',
   'jira.window.noOpenTickets': 'Keine offenen Tickets in {project}.',
   'jira.window.truncated':
     'Das Projekt hat mehr offene Tickets, als gelesen werden. Die Liste endet vor dem letzten.',

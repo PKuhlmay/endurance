@@ -500,6 +500,93 @@ describe('terminal store', () => {
     })
   })
 
+  describe('starting an ended terminal again (IDE-194)', () => {
+    const manifest = '/dev/a/package.json'
+
+    it('opens the shell anew in the same tab, in a new terminal, and gives it the cursor', async () => {
+      const id = await open()
+      exit({ id, exitCode: 0, signal: null })
+      const requests = store().stateOf('a')?.focusRequests ?? 0
+      bridge.openShell.mockClear()
+
+      store().restart('a', id)
+
+      const again = idOf()
+      expect(again).not.toBe(id)
+      expect(bridge.openShell).toHaveBeenCalledExactlyOnceWith('a', again, { cols: 80, rows: 24 })
+      expect(tabs()).toMatchObject([{ status: 'starting', exitCode: null }])
+      expect(tabs()).toHaveLength(1)
+      expect(store().stateOf('a')?.activeId).toBe(again)
+      expect(store().stateOf('a')?.focusRequests).toBe(requests + 1)
+      expect(store().displayOf(id)).toBeUndefined()
+      expect(display(0).disposed).toBe(true)
+      started({ title: 'zsh' })
+      await settle()
+      expect(tabs()).toMatchObject([{ status: 'running' }])
+      // The old terminal's late word does not touch the new tab.
+      exit({ id, exitCode: 9, signal: null })
+      expect(tabs()).toMatchObject([{ status: 'running', exitCode: null }])
+    })
+
+    it('runs the script again, with the same package.json and name', async () => {
+      store().runScript('a', manifest, 'dev')
+      const id = idOf()
+      started({ title: 'dev' })
+      await settle()
+      exit({ id, exitCode: 1, signal: null })
+      bridge.runScript.mockClear()
+
+      store().restart('a', id)
+
+      expect(bridge.runScript).toHaveBeenCalledExactlyOnceWith(
+        'a',
+        idOf(),
+        { cols: 80, rows: 24 },
+        manifest,
+        'dev',
+      )
+      expect(titles()).toEqual(['dev'])
+    })
+
+    it('also starts a terminal again that could not be started, and keeps its name', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      store().openShell('a')
+      const id = idOf()
+      store().rename('a', id, 'Server')
+      failed(new Error('no'))
+      await settle()
+      expect(tabs()).toMatchObject([{ status: 'failed' }])
+
+      store().restart('a', id)
+
+      expect(tabs()).toMatchObject([{ title: 'Server', status: 'starting' }])
+    })
+
+    it('leaves a terminal alone that still runs, and one that is not there', async () => {
+      const id = await open()
+      bridge.openShell.mockClear()
+
+      store().restart('a', id)
+      store().restart('a', 'gone')
+      store().restart('unknown', id)
+
+      expect(bridge.openShell).not.toHaveBeenCalled()
+      expect(idOf()).toBe(id)
+    })
+
+    it('does not move the cursor into a tab that is not in front', async () => {
+      const first = await open()
+      await open()
+      exit({ id: first, exitCode: 0, signal: null })
+      const requests = store().stateOf('a')?.focusRequests ?? 0
+
+      store().restart('a', first)
+
+      expect(store().stateOf('a')?.focusRequests).toBe(requests)
+      expect(store().stateOf('a')?.activeId).toBe(idOf(1))
+    })
+  })
+
   describe('running a script of a package.json', () => {
     const manifest = '/dev/a/packages/web/package.json'
 

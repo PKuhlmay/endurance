@@ -14,7 +14,8 @@ export const claude: Translated<typeof german> = {
   'claude.pane.retry': 'Try again',
   'claude.pane.understood': 'Got it',
   'claude.pane.copyName': 'Own copy “{name}” · {branch}',
-  'claude.pane.copyHint': 'Editor and terminal stay in the project folder.',
+  'claude.pane.copyHint':
+    "Claude's changes are in the copy. Editor and terminal stay in the project folder: open the copy as a project to see and commit them.",
   'claude.pane.openCopy': 'Open copy as project',
   'claude.pane.empty': 'No Claude session yet.',
   'claude.pane.start': 'Start session',

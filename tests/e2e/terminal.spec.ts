@@ -691,6 +691,48 @@ test('shows that a shell has ended, and lets its tab be closed', async ({ termin
   expect(errors).toEqual([])
 })
 
+test('starts a shell that has ended again, from the tab, by button or by keyboard (IDE-194)', async ({
+  terminals,
+}) => {
+  const { app, page, errors, shells } = terminals
+  const [folder = ''] = await openWithShell(terminals, 'weather')
+  const ended = pane(page).getByTestId('terminal-ended')
+  await focusTerminal(page)
+  await answerQuestions(app, keep)
+  await expect(ended).toHaveCount(0)
+
+  await enter(page, 'exit 3')
+
+  await expect(tabs(page)).toHaveText(['zsh · beendet'])
+  await expect(ended).toContainText('„zsh“ ist beendet.')
+  // Nothing starts by itself.
+  await gone(...shells())
+  expect(shells()).toHaveLength(1)
+
+  // With the button: the same tab, a new shell, and the cursor in it.
+  await ended.getByRole('button', { name: 'Neu starten' }).click()
+  await expect.poll(() => shells().length).toBe(2)
+  await expect(tabs(page)).toHaveText(['zsh'])
+  await expect(ended).toHaveCount(0)
+  await expect(input(page)).toBeFocused()
+  await enter(page, 'echo again > again.txt')
+  await written(join(folder, 'again.txt'), 'again\n')
+
+  // With the keyboard, from the menu key on the tab.
+  await enter(page, 'exit')
+  await expect(tabs(page)).toHaveText(['zsh · beendet'])
+  await tabs(page).first().focus()
+  await page.keyboard.press('ContextMenu')
+  const menu = page.getByRole('menu', { name: 'Aktionen für zsh' })
+  await expect(menu.getByRole('menuitem')).toHaveText(['UmbenennenF2', 'Neu starten', 'Schließen'])
+  await menu.getByRole('menuitem', { name: 'Neu starten' }).click()
+  await expect.poll(() => shells().length).toBe(3)
+  await expect(tabs(page)).toHaveText(['zsh'])
+  await expect(input(page)).toBeFocused()
+  expect(await questions(app)).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test('stays responsive while a program floods the terminal', async ({ terminals }) => {
   const { app, page, errors } = terminals
   const [weather = ''] = await openWithShell(terminals, 'weather')

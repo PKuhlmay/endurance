@@ -12,6 +12,11 @@ export const terminal = {
   'terminal.menu.label': 'Aktionen für {title}',
   'terminal.menu.rename': 'Umbenennen',
   'terminal.menu.close': 'Schließen',
+  // An ended terminal can be started again from its tab (IDE-194)
+  'terminal.restart.shell': 'Neu starten',
+  'terminal.restart.script': 'Erneut ausführen',
+  'terminal.ended.text': '„{title}“ ist beendet.',
+  'terminal.ended.notStarted': '„{title}“ wurde nicht gestartet.',
   'terminal.shell': 'Shell',
   'terminal.exit.code': 'Prozess beendet (Code {code})',
   'terminal.exit.signal': 'Prozess durch Signal {signal} beendet',

@@ -86,7 +86,9 @@ function answer(request: IncomingMessage): { status: number; body: unknown } {
   const jql = url.searchParams.get('jql')
   requests.push({ path: url.pathname, jql, authorization: request.headers.authorization })
   const known = [basic(email, goodToken), basic(longEmail, goodToken)]
-  if (!known.includes(request.headers.authorization ?? '')) return { status: 401, body: {} }
+  if (expired || !known.includes(request.headers.authorization ?? '')) {
+    return { status: 401, body: {} }
+  }
   if (url.pathname === '/rest/api/3/myself') return { status: 200, body: { accountId: 'a' } }
   // Every status of the project, also those no ticket has: "Backlog", "Test" and "Abgelehnt".
   if (url.pathname === '/rest/api/3/project/IDE/statuses') {
@@ -127,6 +129,11 @@ function answer(request: IncomingMessage): { status: number; body: unknown } {
 
 /** How long the mock waits before it answers, so a test can see the window while it loads. */
 let delayMs = 0
+/** Whether the mock turns every token down, as Atlassian does once one has expired. */
+let expired = false
+test.afterEach(() => {
+  expired = false
+})
 
 test.beforeAll(async () => {
   server = createServer((request, response) => {
@@ -246,6 +253,7 @@ test('opens the Jira window over the workbench, signs in and lists the tickets',
   await railButton(page).click()
   await expect(jiraWindow(page).getByLabel('Jira-Projekt dieses Projekts')).toHaveValue('IDE')
   await jiraWindow(page).getByRole('button', { name: 'Abmelden' }).click()
+  await jiraWindow(page).getByRole('button', { name: 'Token löschen und abmelden' }).click()
   await expect(jiraWindow(page).getByLabel('API-Token')).toBeVisible()
   expect(errors).toEqual([])
 })
@@ -1006,4 +1014,72 @@ test('closes a pinned window with Escape only from inside, and with the icon alw
   await window.getByRole('button', { name: 'Schließen' }).click()
   await expect(window).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test('keeps the list when refreshing fails, and says what the state of it is (IDE-194)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  await openTree(endurance)
+  const window = jiraWindow(page)
+
+  await new Promise<void>((done) => server.close(() => done()))
+  try {
+    await window.getByTestId('jira-refresh').click()
+    const alert = window.getByRole('alert')
+    await expect(alert).toContainText('Aktualisieren fehlgeschlagen. Stand von ')
+    await expect(alert).toContainText('Keine Verbindung zu Jira')
+    // The list is still there, with its filters.
+    await expect(rows(page)).toHaveCount(8)
+    await expect(window.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible()
+  } finally {
+    await new Promise<void>((done) => server.listen(port, '127.0.0.1', done))
+  }
+
+  await window.getByRole('button', { name: 'Erneut versuchen' }).click()
+  await expect(window.getByRole('alert')).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(8)
+  expect(errors.filter((message) => !message.includes('Failed to load resource'))).toEqual([])
+})
+
+test('asks before signing out, and signs in again with the account filled in (IDE-194)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  await openTree(endurance)
+  const window = jiraWindow(page)
+  const signOut = window.getByRole('button', { name: 'Abmelden', exact: true })
+  // The example is no key of this repository.
+  await expect(window.getByLabel('Jira-Projekt dieses Projekts')).toHaveAttribute(
+    'placeholder',
+    'PROJ',
+  )
+
+  // Cancelling leaves everything as it was, and the cursor on the button.
+  await signOut.click()
+  await expect(window.getByRole('group', { name: 'Abmelden?' })).toContainText(
+    'Atlassian zeigt den Token nie wieder',
+  )
+  await window.getByRole('button', { name: 'Abbrechen' }).click()
+  await expect(window.getByRole('group', { name: 'Abmelden?' })).toHaveCount(0)
+  await expect(signOut).toBeFocused()
+  await expect(rows(page)).toHaveCount(8)
+
+  // The token expires: the list stays, and trying again would not help, so the way is a new sign-in.
+  expired = true
+  await window.getByTestId('jira-refresh').click()
+  await expect(window.getByRole('alert')).toContainText('Aktualisieren fehlgeschlagen')
+  await expect(window.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(8)
+  await window.getByRole('button', { name: 'Neu anmelden' }).click()
+  await expect(window.getByLabel('Jira-Adresse')).toHaveValue('mock.atlassian.net')
+  await expect(window.getByLabel('E-Mail')).toHaveValue(email)
+  await expect(window.getByLabel('API-Token')).toHaveValue('')
+
+  expired = false
+  await window.getByLabel('API-Token').fill(goodToken)
+  await window.getByRole('button', { name: 'Anmelden' }).click()
+  await expect(rows(page)).toHaveCount(8)
+  await expect(window.getByRole('alert')).toHaveCount(0)
+  expect(errors.filter((message) => !message.includes('Failed to load resource'))).toEqual([])
 })

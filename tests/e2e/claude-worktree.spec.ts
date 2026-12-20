@@ -145,7 +145,10 @@ test('starts a session in a copy of its own, and says where each session works',
   await expect(form(page)).toHaveCount(0)
   await expect(input(page)).toBeFocused()
   await expect(copyBar(page)).toContainText('Eigene Kopie „diagramme“ · Zweig claude/diagramme')
-  await expect(copyBar(page)).toContainText('Editor und Terminal bleiben im Projektordner')
+  await expect(copyBar(page)).toContainText(
+    'Claudes Änderungen liegen in der Kopie. Editor und Terminal bleiben im Projektordner: ' +
+      'Öffne die Kopie als Projekt, um sie zu sehen und zu committen.',
+  )
   await expect(whereStatus(page)).toHaveText(
     'Editor und Terminal: Projektordner · „Sitzung 1“ läuft in Kopie „diagramme“ (claude/diagramme)',
   )

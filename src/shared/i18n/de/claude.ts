@@ -11,7 +11,8 @@ export const claude = {
   'claude.pane.retry': 'Erneut versuchen',
   'claude.pane.understood': 'Verstanden',
   'claude.pane.copyName': 'Eigene Kopie „{name}“ · {branch}',
-  'claude.pane.copyHint': 'Editor und Terminal bleiben im Projektordner.',
+  'claude.pane.copyHint':
+    'Claudes Änderungen liegen in der Kopie. Editor und Terminal bleiben im Projektordner: Öffne die Kopie als Projekt, um sie zu sehen und zu committen.',
   'claude.pane.openCopy': 'Kopie als Projekt öffnen',
   'claude.pane.empty': 'Noch keine Claude-Sitzung.',
   'claude.pane.start': 'Sitzung starten',
