@@ -111,7 +111,8 @@ export const useGitStore = defineStore('git', () => {
     try {
       return await window.endurance.git.status(projectId, known)
     } catch (cause) {
-      console.error(cause)
+      // A project that was closed meanwhile has nothing to read, and nobody waits for it.
+      if (states.of(projectId)) console.error(cause)
       return { kind: 'error', detail: message('git.status.unreadable') }
     }
   }

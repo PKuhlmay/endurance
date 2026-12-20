@@ -103,6 +103,19 @@ const checked = (): string[] =>
 const asked = (): string[] => bridge.status.mock.calls.map(([id]) => id)
 
 describe('git store: the status', () => {
+  it('reports no error for a project that was closed while it was read', async () => {
+    let fail: (cause: Error) => void = () => {}
+    // Only the first one: closing brings the other project to the front, which is read as well.
+    bridge.status.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)))
+    await opened()
+
+    await useProjectsStore().close(app.id)
+    fail(new Error(`Project is not open: ${app.id}`))
+    await settled()
+
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
   it('reads it when it is first asked for', async () => {
     const git = await opened()
 
