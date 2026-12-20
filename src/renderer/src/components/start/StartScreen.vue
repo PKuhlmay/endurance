@@ -113,17 +113,17 @@ async function createProject(): Promise<void> {
     <div class="start-body">
       <div class="actions">
         <h1>{{ t('start.open.heading') }}</h1>
-        <button type="button" class="start-button start-button--primary" @click="openFromDialog">
+        <button type="button" class="button button--large button--primary" @click="openFromDialog">
           {{ t('start.open.folder') }}
         </button>
-        <button type="button" class="start-button" @click="isCloneDialogShown = true">
+        <button type="button" class="button button--large" @click="isCloneDialogShown = true">
           {{ t('start.open.clone') }}
         </button>
-        <button type="button" class="start-button" @click="createProject">
+        <button type="button" class="button button--large" @click="createProject">
           {{ t('start.open.create') }}
         </button>
         <div class="actions-space" />
-        <button v-if="closable" type="button" class="start-button" @click="emit('close')">
+        <button v-if="closable" type="button" class="button button--large" @click="emit('close')">
           {{ t('start.open.back') }}
         </button>
         <label class="restore">
@@ -140,7 +140,7 @@ async function createProject(): Promise<void> {
           ref="searchField"
           v-model="search"
           type="search"
-          class="start-field"
+          class="field field--large start-field"
           :aria-label="t('start.search')"
           :placeholder="t('start.search')"
           autocomplete="off"
@@ -193,7 +193,7 @@ async function createProject(): Promise<void> {
           <span aria-live="polite">{{ selectionText }}</span>
           <button
             type="button"
-            class="start-button start-button--primary"
+            class="button button--large button--primary"
             :aria-disabled="selection.length === 0"
             @click="open()"
           >

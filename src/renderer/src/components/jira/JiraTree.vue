@@ -174,7 +174,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         <p class="description">
           {{ row.node.issue.description || t('jira.tree.noDescription') }}
         </p>
-        <button type="button" @click="emit('open', row.node.issue.key)">
+        <button type="button" class="button button--small" @click="emit('open', row.node.issue.key)">
           {{ t('jira.tree.openInBrowser') }}
         </button>
       </div>
@@ -233,14 +233,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   place-items: center;
   width: 18px;
   height: 18px;
-  padding: 0;
-  background: none;
-  border: 0;
   border-radius: var(--radius-small);
   color: var(--color-text-muted);
-  font: inherit;
   font-size: var(--font-size-small);
-  cursor: pointer;
 }
 
 .arrow::before {
@@ -380,18 +375,5 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   color: var(--color-text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.detail button {
-  min-height: 26px;
-  padding: 0 10px;
-  white-space: nowrap;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-size: var(--font-size-small);
-  cursor: pointer;
 }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { childPath } from '../../../../shared/files'
 import { isCheckable, isDiscardable, type GitChange } from '../../../../shared/git'
 import type { Project } from '../../../../shared/projects'
@@ -20,7 +20,9 @@ import { useGitStore } from '../../stores/git'
 import { useGitIgnoreStore } from '../../stores/git-ignore'
 import ContextMenu from '../files/ContextMenu.vue'
 import FileIcon from '../files/FileIcon.vue'
-import { mainKey, otherKey, shortcutLabel } from '../../platform'
+import { shortcutLabel } from '../../platform'
+import { treeKey } from '../../composables/use-tree-keyboard'
+import { useVirtualRows } from '../../composables/use-virtual-rows'
 import { rowHeights } from '../../row-heights'
 
 /**
@@ -45,8 +47,6 @@ const rowHeight = rowHeights.list
 const overscan = 6
 
 const viewport = useTemplateRef<HTMLElement>('viewport')
-const scrollTop = ref(0)
-const height = ref(0)
 /** The row that is in the tab order, by `ChangeRow.id`. */
 const current = ref<string | null>(null)
 
@@ -60,35 +60,20 @@ const currentIndex = computed(() => {
   return Math.max(index, 0)
 })
 
-const drawn = computed(() => {
-  const count = rows.value.length
-  const first = Math.max(Math.floor(scrollTop.value / rowHeight) - overscan, 0)
-  const end = Math.min(Math.ceil((scrollTop.value + height.value) / rowHeight) + overscan, count)
-  const indexes: number[] = []
-  for (let index = first; index < end; index++) indexes.push(index)
-  const kept = currentIndex.value
-  // In the order of the list, which is also the order for screen readers.
-  if (kept < first) indexes.unshift(kept)
-  else if (kept >= end && kept < count) indexes.push(kept)
-  return indexes.flatMap((index) => {
+const virtual = useVirtualRows({
+  viewport,
+  count: () => rows.value.length,
+  kept: () => currentIndex.value,
+  rowHeight,
+  overscan,
+})
+
+const drawn = computed(() =>
+  virtual.indexes.value.flatMap((index) => {
     const row = rows.value[index]
     return row ? [{ index, row }] : []
-  })
-})
-
-let observer: ResizeObserver | undefined
-onMounted(() => {
-  const element = viewport.value
-  if (!element) return
-  observer = new ResizeObserver(() => (height.value = element.clientHeight))
-  observer.observe(element)
-  height.value = element.clientHeight
-})
-onBeforeUnmount(() => observer?.disconnect())
-
-function onScroll(): void {
-  scrollTop.value = viewport.value?.scrollTop ?? 0
-}
+  }),
+)
 
 /** The tree item of a row: it has the focus, and the checkbox in it is only for the mouse. */
 const itemOf = (id: string): HTMLElement | undefined =>
@@ -319,36 +304,33 @@ watch(rows, (now) => {
 })
 
 function onKeydown(event: KeyboardEvent, index: number, row: ChangeRow): void {
-  if (otherKey(event) || event.altKey) return
-  const { key } = event
-  const isDelete = key === 'Delete' || key === 'Backspace'
-  // Everything else with ⌘ belongs to the app and its menu.
-  if (mainKey(event) && !isDelete) return
+  const action = treeKey(event)
+  if (action === null) return
   const file = row.kind === 'file' ? row.change : null
 
-  if (isDelete) {
+  if (action === 'delete') {
     if (!event.repeat) {
       if (file && isDiscardable(file)) void discard(file)
       else if (row.kind === 'folder') void discardFolder(row)
     }
-  } else if (key === 'ContextMenu' || (key === 'F10' && event.shiftKey)) {
+  } else if (action === 'menu') {
     const box = itemOf(row.id)?.getBoundingClientRect()
     openMenu(row, (box?.left ?? 0) + 16, box?.bottom ?? 0)
-  } else if (key === ' ') toggleRow(row)
-  else if (key === 'ArrowDown') void focusRow(index + 1)
-  else if (key === 'ArrowUp') void focusRow(index - 1)
-  else if (key === 'Home') void focusRow(0)
-  else if (key === 'End') void focusRow(rows.value.length - 1)
-  else if (key === 'ArrowRight') {
+  } else if (action === 'space') toggleRow(row)
+  else if (action === 'next') void focusRow(index + 1)
+  else if (action === 'previous') void focusRow(index - 1)
+  else if (action === 'first') void focusRow(0)
+  else if (action === 'last') void focusRow(rows.value.length - 1)
+  else if (action === 'right') {
     if (row.kind !== 'folder') return
     // Open it; on an open one, go to its first row.
     if (row.expanded) void focusRow(index + 1)
     else folders.setExpanded(props.project.id, row.top, true)
-  } else if (key === 'ArrowLeft') {
+  } else if (action === 'left') {
     if (row.kind === 'folder' && row.expanded) folders.setExpanded(props.project.id, row.top, false)
     else if (row.parent !== null) void focusRow(rows.value.findIndex((each) => each.id === row.parent))
     else return
-  } else if (key === 'Enter') {
+  } else if (action === 'enter') {
     if (file) show(file)
     else if (row.kind === 'folder') folders.toggle(props.project.id, row.top)
   } else return
@@ -365,7 +347,7 @@ const indent = (level: number): { paddingLeft: string } => ({
     ref="viewport"
     class="viewport"
     :style="{ minHeight: `${Math.min(rows.length, 3) * rowHeight}px` }"
-    @scroll.passive="onScroll"
+    @scroll.passive="virtual.onScroll"
   >
     <!-- One flat list of the rows in sight: the levels are `aria-level`, not nested lists. -->
     <ul

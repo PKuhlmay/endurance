@@ -5,8 +5,9 @@ import type { Project } from '../../../../shared/projects'
 import { maxQueryLength } from '../../../../shared/search'
 import { announceHits } from '../../a11y/hits'
 import { useSaidText } from '../../a11y/say-text'
-import { isCloseOf, isModalOpen, isOutside } from '../../modal'
+import { useModalDialog } from '../../composables/use-modal-dialog'
 import { t } from '../../i18n'
+import { isModalOpen } from '../../modal'
 import { rankFiles } from '../../search/fuzzy'
 import { useEditorStore } from '../../stores/editor'
 import { useProjectsStore } from '../../stores/projects'
@@ -86,20 +87,8 @@ function close(): void {
   searched.value = null
 }
 
-/**
- * A press on the backdrop has the dialog as its target, and so has one on its border. Only a
- * press outside of the dialog's rectangle is a click outside.
- */
-function onMouseDown(event: MouseEvent): void {
-  const element = dialog.value
-  if (!element || event.target !== element) return
-  if (isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) close()
-}
-
 // Escape and ⌘P in quick succession: the event of the dialog just closed must not end the new one.
-function onClose(event: Event): void {
-  if (isCloseOf(event.target, dialog.value)) close()
-}
+const modal = useModalDialog(dialog, { close, mounted: false })
 
 function openFile(path: string): void {
   const project = searched.value
@@ -166,17 +155,17 @@ onBeforeUnmount(() => {
     <dialog
       v-if="searched"
       ref="dialog"
-      class="quick-open"
+      class="dialog dialog--popup quick-open"
       :aria-label="t('search.quickOpen.label')"
-      @cancel.prevent="close"
-      @close="onClose"
-      @mousedown="onMouseDown"
+      @cancel="modal.onCancel"
+      @close="modal.onClose"
+      @mousedown="modal.onMouseDown"
     >
       <div class="panel">
         <input
           v-model="query"
           type="text"
-          class="field"
+          class="field field--large"
           role="combobox"
           :aria-label="t('search.quickOpen.field')"
           aria-autocomplete="list"
@@ -264,18 +253,7 @@ onBeforeUnmount(() => {
   max-width: calc(100vw - var(--dialog-inset-x));
   max-height: calc(100vh - var(--dialog-inset-y));
   margin: 48px auto auto;
-  padding: 0;
   overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow-popup);
-  color: var(--color-text);
-  -webkit-app-region: no-drag;
-}
-
-.quick-open::backdrop {
-  background: var(--color-scrim-soft);
 }
 
 .panel {
@@ -287,13 +265,6 @@ onBeforeUnmount(() => {
 .field {
   flex-shrink: 0;
   margin: var(--space-2);
-  padding: 0 10px;
-  min-height: var(--control-height-l);
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
 }
 
 .options {

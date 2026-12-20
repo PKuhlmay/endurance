@@ -205,17 +205,18 @@ function clearNotice(): void {
         {{ t('git.commitForm.template') }}
       </label>
       <div v-if="draft.template" class="line">
-        <div class="field field--type">
+        <div class="labelled labelled--type">
           <label :for="ids.type">{{ t('git.commitForm.type') }}</label>
-          <select :id="ids.type" v-model="commitType" data-testid="commit-type">
+          <select :id="ids.type" v-model="commitType" class="field" data-testid="commit-type">
             <option v-for="type in commitTypes" :key="type" :value="type">[{{ type }}]</option>
           </select>
         </div>
-        <div class="field">
+        <div class="labelled">
           <label :for="ids.ticket">{{ t('git.commitForm.ticket') }}</label>
           <input
             :id="ids.ticket"
             v-model="ticket"
+            class="field"
             autocomplete="off"
             spellcheck="false"
             data-testid="commit-ticket"
@@ -223,12 +224,13 @@ function clearNotice(): void {
           />
         </div>
       </div>
-      <div class="field">
+      <div class="labelled">
         <label :for="ids.message">{{ t('git.commitForm.messageLabel') }}</label>
         <textarea
           :id="ids.message"
           ref="messageField"
           v-model="message"
+          class="field"
           :placeholder="t('git.commitForm.message')"
           spellcheck="false"
           data-testid="commit-message"
@@ -250,7 +252,7 @@ function clearNotice(): void {
         <!-- `aria-disabled`, not `disabled`: a button that is inactive keeps the focus (IDE-171). -->
         <button
           type="button"
-          class="commit"
+          class="button button--primary commit"
           :aria-disabled="canCommit ? undefined : true"
           :aria-describedby="reason ? ids.reason : undefined"
           data-testid="commit-button"
@@ -260,7 +262,7 @@ function clearNotice(): void {
         </button>
         <button
           type="button"
-          class="commit-push"
+          class="button commit-push"
           :aria-disabled="canCommitAndPush ? undefined : true"
           :aria-describedby="reason ? ids.reason : undefined"
           data-testid="commit-push-button"
@@ -294,19 +296,19 @@ function clearNotice(): void {
 }
 
 /* A field with its visible label above it. */
-.field {
+.labelled {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-05);
   min-width: 0;
 }
 
-.field--type {
+.labelled--type {
   flex: none;
 }
 
-.field label {
+.labelled label {
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
 }
@@ -322,37 +324,14 @@ function clearNotice(): void {
 
 .template-switch input {
   flex: none;
-  width: auto;
-  height: auto;
   margin: 0;
 }
 
-select,
-input,
-textarea {
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-}
-
-select,
-input {
-  min-height: 30px;
-}
-
-select {
+select.field {
   padding: 0 var(--space-1);
 }
 
-input {
-  flex: 1;
-  width: 0;
-  padding: 0 var(--space-2);
-}
-
-textarea {
+textarea.field {
   /* Grows with the message, up to a few lines. */
   field-sizing: content;
   min-height: 52px;
@@ -374,35 +353,18 @@ textarea {
   gap: var(--space-15);
 }
 
+/* A long label wraps in a narrow column instead of running out of the button. */
+.commit,
+.commit-push {
+  padding-block: var(--space-1);
+  white-space: normal;
+}
+
 .commit {
   flex: 1 1 auto;
-  min-height: var(--control-height-l);
-  padding: 0 10px;
-  background: var(--color-accent);
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--color-on-accent);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .commit-push {
   flex: 1.4 1 auto;
-  min-height: var(--control-height-l);
-  padding: 0 10px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.commit[aria-disabled='true'],
-.commit-push[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: default;
 }
 </style>

@@ -73,12 +73,19 @@ const takeDisk = (): Promise<void> => decide(editor.takeDisk)
     :dismissible="false"
     data-testid="disk-notice"
   >
-    <button v-if="issue?.kind === 'deleted'" type="button" :aria-disabled="busy" @click="keepMine">
+    <button
+      v-if="issue?.kind === 'deleted'"
+      type="button"
+      class="button"
+      :aria-disabled="busy"
+      @click="keepMine"
+    >
       {{ t('editor.notice.recreate') }}
     </button>
     <button
       v-if="canOverwrite"
       type="button"
+      class="button"
       :aria-disabled="busy"
       :title="t('editor.notice.keepMineHint')"
       @click="keepMine"
@@ -88,6 +95,7 @@ const takeDisk = (): Promise<void> => decide(editor.takeDisk)
     <button
       v-if="issue?.kind === 'changed'"
       type="button"
+      class="button"
       :aria-disabled="busy"
       :title="shortcutLabel(t('editor.notice.takeDiskHint'))"
       @click="takeDisk"
@@ -102,7 +110,7 @@ const takeDisk = (): Promise<void> => decide(editor.takeDisk)
     :dismissible="false"
     data-testid="save-notice"
   >
-    <button type="button" :aria-disabled="busy" @click="retrySave">
+    <button type="button" class="button" :aria-disabled="busy" @click="retrySave">
       {{ t('editor.notice.retrySave') }}
     </button>
   </AppNotice>

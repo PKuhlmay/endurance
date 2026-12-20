@@ -17,7 +17,7 @@ defineEmits<{ expand: []; collapse: [] }>()
 <template>
   <button
     type="button"
-    class="fold"
+    class="icon-button"
     :aria-label="t('files.fold.expandAll')"
     :title="t('files.fold.expandAll')"
     :disabled="!canExpand"
@@ -30,7 +30,7 @@ defineEmits<{ expand: []; collapse: [] }>()
   </button>
   <button
     type="button"
-    class="fold"
+    class="icon-button"
     :aria-label="t('files.fold.collapseAll')"
     :title="t('files.fold.collapseAll')"
     :disabled="!canCollapse"
@@ -42,43 +42,3 @@ defineEmits<{ expand: []; collapse: [] }>()
     </svg>
   </button>
 </template>
-
-<style scoped>
-.fold {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-height-s);
-  height: var(--control-height-s);
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.fold:hover:enabled {
-  background: var(--color-hover);
-}
-
-.fold:focus-visible {
-  outline-offset: var(--focus-offset-inset);
-}
-
-.fold:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-</style>

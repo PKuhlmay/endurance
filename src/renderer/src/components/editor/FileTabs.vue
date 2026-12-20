@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { baseName as nameOf } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
+import { useTabStrip } from '../../composables/use-tab-strip'
 import { shortCommit } from '../../git/diff-text'
 import { t } from '../../i18n'
 import { isUnsaved, useEditorStore } from '../../stores/editor'
@@ -128,18 +129,14 @@ function measure(): void {
   if (now.before !== overflow.value.before || now.after !== overflow.value.after) overflow.value = now
 }
 
-const buttons = (): HTMLElement[] => [
-  ...(strip.value?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
-]
+const tabStrip = useTabStrip(strip)
 
 /** With more tabs than fit, the strip scrolls. The active tab is kept in sight. */
 function revealActive(): void {
   // A project behind the front is not seen, and a drag of a separator or the window would run
   // this for every one of them on every frame (IDE-183). It runs when the project comes forward.
   if (!inFront.value) return
-  strip.value
-    ?.querySelector('.tab--active')
-    ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  tabStrip.scrollActiveIntoView()
   measure()
 }
 watch([activeId, () => tabs.value.length, inFront], revealActive, { flush: 'post' })
@@ -169,7 +166,8 @@ function choose(tab: Tab): void {
 
 async function focusSelected(): Promise<void> {
   await nextTick()
-  buttons()
+  tabStrip
+    .buttons()
     .find((button) => button.getAttribute('aria-selected') === 'true')
     ?.focus()
 }
@@ -187,7 +185,7 @@ function closeMenu(back: boolean): void {
   menu.value = null
   if (!back) return
   const index = tabs.value.findIndex((tab) => tab.id === id)
-  void nextTick(() => buttons()[index]?.focus())
+  void nextTick(() => tabStrip.focusTab(index))
 }
 
 async function chooseFromMenu(action: TabMenuAction | PathMenuAction): Promise<void> {
@@ -226,8 +224,7 @@ async function chooseFromMenu(action: TabMenuAction | PathMenuAction): Promise<v
 function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
   if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
     event.preventDefault()
-    const box = buttons()[index]?.getBoundingClientRect()
-    menu.value = { x: box?.left ?? 0, y: box?.bottom ?? 0, id: tab.id }
+    menu.value = { ...tabStrip.anchorOf(index), id: tab.id }
     return
   }
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
@@ -236,19 +233,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
     void closeWithKeyboard(tab)
     return
   }
-  const count = tabs.value.length
-  const targets: Partial<Record<string, number>> = {
-    ArrowLeft: (index - 1 + count) % count,
-    ArrowRight: (index + 1) % count,
-    Home: 0,
-    End: count - 1,
-  }
-  const targetIndex = targets[event.key] ?? -1
-  const target = tabs.value[targetIndex]
-  if (!target) return
-  event.preventDefault()
-  target.open()
-  buttons()[targetIndex]?.focus()
+  tabStrip.navigate(event, index, tabs.value.length, (target) => tabs.value[target]?.open())
 }
 </script>
 
@@ -256,7 +241,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
   <div class="file-tabs">
     <div
       ref="strip"
-      class="strip"
+      class="tab-strip strip"
       role="tablist"
       :aria-label="t('editor.tab.list')"
       @wheel.passive="scrollAlong"
@@ -277,7 +262,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
       >
         <button
           type="button"
-          class="select"
+          class="tab__select select"
           role="tab"
           :aria-selected="tab.active"
           :tabindex="tab.active ? 0 : -1"
@@ -298,7 +283,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
              because a tab list may only contain tabs. -->
         <button
           type="button"
-          class="close"
+          class="tab__close close"
           tabindex="-1"
           aria-hidden="true"
           :title="tab.closeTitle"
@@ -385,42 +370,15 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
 }
 
 .strip {
-  display: flex;
   flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .tab {
-  display: flex;
-  flex: none;
-  align-items: center;
   max-width: 260px;
-  border-right: 1px solid var(--color-line);
-  color: var(--color-text-secondary);
-}
-
-.tab--active {
-  background: var(--color-surface);
-  box-shadow: inset 0 2px 0 var(--color-accent);
-  color: var(--color-text);
-  font-weight: 500;
-}
-
-button {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
 }
 
 .select {
-  align-self: stretch;
   min-width: 0;
-  padding: 0 var(--space-1) 0 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -439,23 +397,6 @@ button {
 
 .tab--deleted .name {
   text-decoration: line-through;
-}
-
-.close {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--control-height-xs);
-  height: var(--control-height-xs);
-  margin-right: var(--space-2);
-  border-radius: var(--radius);
-  color: var(--color-text-muted);
-  font-weight: 400;
-  line-height: 1;
-}
-
-.close:hover {
-  background: var(--color-hover);
 }
 
 .close > * {
@@ -477,9 +418,5 @@ button {
 
 .tab--unsaved .close:hover .cross {
   visibility: visible;
-}
-
-.select:focus-visible {
-  outline-offset: var(--focus-offset-inset);
 }
 </style>

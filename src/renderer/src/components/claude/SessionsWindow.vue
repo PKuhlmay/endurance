@@ -101,13 +101,8 @@ ul {
   gap: var(--space-2);
   width: 100%;
   padding: var(--space-15) var(--space-2);
-  background: none;
-  border: 0;
   border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .entry:hover {

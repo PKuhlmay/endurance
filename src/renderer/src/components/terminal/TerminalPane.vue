@@ -4,6 +4,8 @@ import type { Project } from '../../../../shared/projects'
 import { terminalTitleLimit } from '../../../../shared/terminal'
 import { useSaidText } from '../../a11y/say-text'
 import { closeTabEvent } from '../../close-tab'
+import { useInlineRename } from '../../composables/use-inline-rename'
+import { useTabStrip } from '../../composables/use-tab-strip'
 import { t } from '../../i18n'
 import { useLayoutStore } from '../../stores/layout'
 import { useTerminalStore, type TerminalTab } from '../../stores/terminal'
@@ -22,6 +24,11 @@ const layout = useLayoutStore()
 const root = useTemplateRef<HTMLElement>('root')
 const strip = useTemplateRef<HTMLElement>('strip')
 const add = useTemplateRef<HTMLButtonElement>('add')
+
+const tabStrip = useTabStrip(strip)
+const rename = useInlineRename({ strip, focusTab: tabStrip.focusTab }, (id, name) =>
+  terminals.rename(props.project.id, id, name),
+)
 
 const state = computed(() => terminals.stateOf(props.project.id))
 const tabs = computed(() =>
@@ -82,14 +89,7 @@ watch(
     tabs.value.find((each) => each.active)?.display.focus()
   },
 )
-watch(
-  () => state.value?.activeId,
-  () =>
-    strip.value
-      ?.querySelector('.tab--active')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
-  { flush: 'post' },
-)
+watch(() => state.value?.activeId, tabStrip.scrollActiveIntoView, { flush: 'post' })
 
 async function close(id: string): Promise<void> {
   if (!(await terminals.close(props.project.id, id))) return
@@ -106,41 +106,6 @@ function onCloseTab(event: Event): void {
 }
 onMounted(() => root.value?.addEventListener(closeTabEvent, onCloseTab))
 onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab))
-
-const buttons = (): HTMLElement[] => [
-  ...(strip.value?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
-]
-
-// --- Renaming ------------------------------------------------------------------------------
-
-const renaming = ref<string | null>(null)
-const draft = ref('')
-
-async function beginRename({ id, title }: TerminalTab): Promise<void> {
-  renaming.value = id
-  draft.value = title
-  await nextTick()
-  const field = strip.value?.querySelector('input')
-  field?.focus()
-  field?.select()
-}
-
-/** Takes the new name, or drops it. Whatever comes after the first call for a field is ignored. */
-function endRename(id: string, keep: boolean): boolean {
-  // Removing the field takes its focus away, which would arrive here a second time.
-  if (renaming.value !== id) return false
-  renaming.value = null
-  if (keep) terminals.rename(props.project.id, id, draft.value)
-  return true
-}
-
-async function onFieldKeydown(event: KeyboardEvent, id: string, index: number): Promise<void> {
-  if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
-  event.preventDefault()
-  if (!endRename(id, event.key === 'Enter')) return
-  await nextTick()
-  buttons()[index]?.focus()
-}
 
 // --- Context menu --------------------------------------------------------------------------
 
@@ -176,14 +141,14 @@ function closeMenu(back: boolean): void {
   menu.value = null
   if (!back) return
   const index = tabs.value.findIndex(({ tab }) => tab.id === id)
-  void nextTick(() => buttons()[index]?.focus())
+  void nextTick(() => tabStrip.focusTab(index))
 }
 
 function chooseFromMenu(action: MenuAction): void {
   const target = menuTab.value
   menu.value = null
   if (!target) return
-  if (action === 'rename') void beginRename(target)
+  if (action === 'rename') void rename.begin(target.id, target.title)
   else if (action === 'restart') restart(target.id)
   else void close(target.id)
 }
@@ -194,14 +159,13 @@ function chooseFromMenu(action: MenuAction): void {
 function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void {
   if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
     event.preventDefault()
-    const box = buttons()[index]?.getBoundingClientRect()
-    menu.value = { x: box?.left ?? 0, y: box?.bottom ?? 0, id: tab.id }
+    menu.value = { ...tabStrip.anchorOf(index), id: tab.id }
     return
   }
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
   if (event.key === 'F2') {
     event.preventDefault()
-    void beginRename(tab)
+    void rename.begin(tab.id, tab.title)
     return
   }
   const { id } = tab
@@ -210,20 +174,10 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
     void close(id)
     return
   }
-  const count = tabs.value.length
-  const targets: Partial<Record<string, number>> = {
-    ArrowLeft: (index - 1 + count) % count,
-    ArrowRight: (index + 1) % count,
-    Home: 0,
-    End: count - 1,
-  }
-  const targetIndex = targets[event.key] ?? -1
-  const target = tabs.value[targetIndex]
-  if (!target) return
-  event.preventDefault()
-  // The cursor stays on the tabs, so that the keys go on working.
-  terminals.activate(props.project.id, target.tab.id, { focus: false })
-  buttons()[targetIndex]?.focus()
+  tabStrip.navigate(event, index, tabs.value.length, (target) => {
+    const next = tabs.value[target]
+    if (next) terminals.activate(props.project.id, next.tab.id, { focus: false })
+  })
 }
 </script>
 
@@ -231,7 +185,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
   <div ref="root" class="terminal-pane" data-testid="terminal-pane">
     <div class="panel-header panel-header--bar panel-header--compact header">
       <span class="title">{{ t('terminal.pane.title') }}</span>
-      <div ref="strip" class="strip" role="tablist" :aria-label="t('terminal.tabs.label')">
+      <div ref="strip" class="tab-strip tab-strip--compact" role="tablist" :aria-label="t('terminal.tabs.label')">
         <div
           v-for="({ tab, active: chosen }, index) in tabs"
           :key="tab.id"
@@ -241,28 +195,28 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
           @contextmenu.prevent="menu = { x: $event.clientX, y: $event.clientY, id: tab.id }"
         >
           <input
-            v-if="renaming === tab.id"
-            v-model="draft"
+            v-if="rename.renaming.value === tab.id"
+            v-model="rename.draft.value"
             type="text"
-            class="field"
+            class="field field--compact field--inset rename"
             :aria-label="t('terminal.tab.nameField')"
             :maxlength="terminalTitleLimit"
             autocomplete="off"
             spellcheck="false"
-            @keydown="onFieldKeydown($event, tab.id, index)"
-            @blur="endRename(tab.id, true)"
+            @keydown="rename.onFieldKeydown($event, tab.id, index)"
+            @blur="rename.end(tab.id, true)"
           />
           <template v-else>
             <button
               type="button"
-              class="select"
+              class="tab__select"
               role="tab"
               :aria-selected="chosen"
               :tabindex="chosen ? 0 : -1"
               :title="t('terminal.tab.renameHint')"
               aria-keyshortcuts="F2"
               @click="terminals.activate(project.id, tab.id)"
-              @dblclick="beginRename(tab)"
+              @dblclick="rename.begin(tab.id, tab.title)"
               @keydown="onKeydown($event, index, tab)"
             >
               <span class="name">{{ tab.title }}</span
@@ -272,7 +226,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
                  because a tab list may only contain tabs. -->
             <button
               type="button"
-              class="close"
+              class="tab__close"
               tabindex="-1"
               aria-hidden="true"
               :title="t('terminal.tab.close', { title: tab.title })"
@@ -304,7 +258,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
             : t('terminal.ended.text', { title: endedFront.title })
         }}
       </span>
-      <button type="button" class="restart" @click="restart(endedFront.id)">
+      <button type="button" class="button button--small" @click="restart(endedFront.id)">
         {{ restartLabel(endedFront) }}
       </button>
     </div>
@@ -351,46 +305,6 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
   margin-right: var(--space-2);
 }
 
-.strip {
-  display: flex;
-  gap: var(--space-1);
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tab {
-  display: flex;
-  flex: none;
-  align-items: center;
-  height: 22px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  color: var(--color-text-secondary);
-  font-weight: 400;
-}
-
-.tab--active {
-  background: var(--color-surface);
-  border-color: var(--color-line);
-  color: var(--color-text);
-}
-
-button {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.select {
-  align-self: stretch;
-  padding: 0 var(--space-1) 0 var(--space-2);
-  white-space: nowrap;
-}
-
 .name {
   display: inline-block;
   max-width: 180px;
@@ -403,29 +317,9 @@ button {
   color: var(--color-text-muted);
 }
 
-.field {
+.rename {
   width: 140px;
-  min-height: var(--control-height-xs);
   margin: 0 var(--space-05);
-  padding: 0 var(--space-15);
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  font: inherit;
-}
-
-.close {
-  width: 16px;
-  height: 16px;
-  margin-right: var(--space-1);
-  border-radius: var(--radius-small);
-  color: var(--color-text-muted);
-  line-height: 1;
-}
-
-.close:hover {
-  background: var(--color-hover);
 }
 
 .add {
@@ -441,8 +335,7 @@ button {
   background: var(--color-hover);
 }
 
-button:focus-visible,
-.field:focus-visible {
+.add:focus-visible {
   outline-offset: var(--focus-offset-inset);
 }
 
@@ -469,21 +362,6 @@ button:focus-visible,
   color: var(--color-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.restart {
-  flex: none;
-  min-height: 22px;
-  padding: 0 10px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.restart:hover {
-  background: var(--color-hover);
 }
 
 .hint {

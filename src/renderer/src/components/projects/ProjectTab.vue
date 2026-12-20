@@ -159,12 +159,6 @@ const describedBy = computed(() =>
 
 <style scoped>
 button {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
 }
 
 /* Tabs shrink to their minimum first, then the strip scrolls. */

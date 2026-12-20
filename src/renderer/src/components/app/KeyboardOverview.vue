@@ -44,7 +44,7 @@ watch(
 <template>
   <dialog
     ref="dialog"
-    class="overview"
+    class="dialog overview"
     aria-labelledby="keyboard-overview-title"
     data-testid="keyboard-overview"
     @close="keyboardOverviewOpen = false"
@@ -76,7 +76,7 @@ watch(
       </section>
     </div>
     <div class="actions">
-      <button type="button" class="primary" autofocus @click="keyboardOverviewOpen = false">
+      <button type="button" class="button button--primary" autofocus @click="keyboardOverviewOpen = false">
         {{ t('keyboard.overview.close') }}
       </button>
     </div>
@@ -88,22 +88,12 @@ watch(
   width: 720px;
   max-width: calc(100vw - var(--dialog-inset-x));
   max-height: calc(100vh - var(--dialog-inset-y));
-  padding: var(--space-5);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-large);
-  background: var(--color-surface);
-  color: var(--color-text);
-  -webkit-app-region: no-drag;
 }
 
 /* A dialog is `display: none` while it is closed; `flex` only while it is open. */
 .overview[open] {
   display: flex;
   flex-direction: column;
-}
-
-.overview::backdrop {
-  background: var(--color-scrim);
 }
 
 h2 {
@@ -174,24 +164,5 @@ kbd {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--space-4);
-}
-
-button {
-  min-height: var(--control-height-l);
-  padding: 0 var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-  font-weight: 600;
 }
 </style>

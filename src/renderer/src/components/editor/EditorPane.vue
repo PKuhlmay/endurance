@@ -163,7 +163,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </p>
       </div>
     </template>
-    <DiffView :project="project" :active="active" />
+    <DiffView :project="project" />
   </template>
   <EmptyPanel v-else header="bar" :hint="t('editor.pane.noFile')">
     <!-- The way to a file, with the keys of this platform from the list of shortcuts (IDE-196). -->

@@ -105,14 +105,7 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
 
 .field {
   flex-shrink: 0;
-  min-height: var(--control-height);
   margin: 0 var(--space-2);
-  padding: 0 var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
 }
 
 p {

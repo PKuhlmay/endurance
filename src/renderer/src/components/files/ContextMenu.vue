@@ -142,13 +142,8 @@ button {
   gap: var(--space-6);
   flex: none;
   padding: 5px 10px;
-  background: none;
-  border: 0;
   border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 /* The entry under the pointer takes the focus (see `follow`), so the focus is the one highlight.

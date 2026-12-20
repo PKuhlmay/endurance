@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { allFilterId, type JiraFilter } from '../../../../shared/jira'
+import { usePointerDrag } from '../../composables/use-pointer-drag'
 import { placeAfterDrop, slotAt } from '../../jira/filter-order'
 import { t } from '../../i18n'
 import ContextMenu from '../files/ContextMenu.vue'
@@ -61,7 +62,6 @@ const dragThreshold = 5
 interface Press {
   id: string
   from: number
-  pointerId: number
   x: number
   y: number
 }
@@ -72,57 +72,47 @@ const drag = ref<{
   target: number
   marker: { left: number; top: number; height: number } | null
 } | null>(null)
-let press: Press | null = null
+
+const pointerDrag = usePointerDrag<Press>({
+  threshold: dragThreshold,
+  move(event, press) {
+    const items = [...(bar.value?.querySelectorAll<HTMLElement>('.filter-item') ?? [])]
+    const boxes = items.map((item) => item.getBoundingClientRect())
+    const slot = slotAt(boxes, event.clientX, event.clientY, firstPlace.value)
+    const target = placeAfterDrop(press.from, slot)
+    const row = bar.value?.querySelector('.filters')?.getBoundingClientRect()
+    // Before the filter that this one would go in front of; after the last one at the very end.
+    const next = boxes[slot]
+    const before = boxes[slot - 1]
+    const line = next ?? before
+    const marker =
+      target === press.from || !row || !line
+        ? null
+        : { left: (next ? next.left - 3 : line.right + 3) - row.left, top: line.top - row.top, height: line.height }
+    drag.value = { id: press.id, target, marker }
+  },
+  end(reason, dragged) {
+    const finished = drag.value
+    drag.value = null
+    if (!dragged) return
+    // The click that ends a drag must not choose the filter, however it ended.
+    if (reason === 'cancel') return
+    swallowClick()
+    if (reason === 'drop' && finished?.marker) {
+      emit('move', finished.id, finished.target)
+      void focusFilter(finished.id)
+    }
+  },
+})
 
 function onPointerDown(id: string, event: PointerEvent): void {
   if (event.button !== 0 || id === allFilterId) return
-  // The button keeps the pointer, so that a release outside of the app window still ends the drag.
-  if (!(event.currentTarget instanceof HTMLElement)) return
-  event.currentTarget.setPointerCapture(event.pointerId)
-  press = {
+  pointerDrag.begin(event, {
     id,
     from: props.filters.findIndex((each) => each.id === id),
-    pointerId: event.pointerId,
     x: event.clientX,
     y: event.clientY,
-  }
-  window.addEventListener('pointermove', onPointerMove)
-  window.addEventListener('pointerup', onPointerUp)
-  window.addEventListener('pointercancel', stopDrag)
-  window.addEventListener('keydown', onDragKey, true)
-}
-
-function onPointerMove(event: PointerEvent): void {
-  if (!press || event.pointerId !== press.pointerId) return
-  if (!drag.value && Math.hypot(event.clientX - press.x, event.clientY - press.y) < dragThreshold) {
-    return
-  }
-  const chips = [...(bar.value?.querySelectorAll<HTMLElement>('.chip') ?? [])]
-  const boxes = chips.map((chip) => chip.getBoundingClientRect())
-  const slot = slotAt(boxes, event.clientX, event.clientY, firstPlace.value)
-  const target = placeAfterDrop(press.from, slot)
-  const row = bar.value?.querySelector('.filters')?.getBoundingClientRect()
-  // Before the chip that the filter would go in front of; after the last chip at the very end.
-  const next = boxes[slot]
-  const before = boxes[slot - 1]
-  const line = next ?? before
-  const marker =
-    target === press.from || !row || !line
-      ? null
-      : { left: (next ? next.left - 3 : line.right + 3) - row.left, top: line.top - row.top, height: line.height }
-  drag.value = { id: press.id, target, marker }
-}
-
-function onPointerUp(): void {
-  const finished = drag.value
-  const id = press?.id
-  stopDrag()
-  if (!finished || id === undefined) return
-  swallowClick()
-  if (finished.marker) {
-    emit('move', id, finished.target)
-    void focusFilter(id)
-  }
+  })
 }
 
 /**
@@ -144,25 +134,7 @@ function swallowClick(): void {
   window.addEventListener('keydown', end, true)
 }
 
-/** Escape cancels a drag that has started, and does not close the window. */
-function onDragKey(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || !drag.value) return
-  event.preventDefault()
-  event.stopPropagation()
-  stopDrag()
-  swallowClick()
-}
 
-function stopDrag(): void {
-  window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerup', onPointerUp)
-  window.removeEventListener('pointercancel', stopDrag)
-  window.removeEventListener('keydown', onDragKey, true)
-  press = null
-  drag.value = null
-}
-
-onBeforeUnmount(stopDrag)
 
 /** Escape empties the box; only with it empty already, Escape closes the window. */
 function clearSearch(event: KeyboardEvent): void {
@@ -218,7 +190,7 @@ function closeMenu(back: boolean): void {
       <span
         v-for="filter in filters"
         :key="filter.id"
-        class="chip"
+        class="filter-item"
         :class="{ active: filter.id === activeId, lifted: drag?.id === filter.id }"
       >
         <button
@@ -265,7 +237,7 @@ function closeMenu(back: boolean): void {
     <input
       v-model="search"
       type="search"
-      class="search"
+      class="field search"
       :placeholder="t('jira.filterBar.searchPlaceholder')"
       :aria-label="t('jira.filterBar.searchLabel')"
       autocomplete="off"
@@ -306,11 +278,11 @@ function closeMenu(back: boolean): void {
   cursor: grabbing;
 }
 
-.chip.lifted {
+.filter-item.lifted {
   opacity: 0.55;
 }
 
-/* Where the dragged filter lands: a line in the gap in front of the chip it goes before. */
+/* Where the dragged filter lands: a line in the gap in front of the filter it goes before. */
 .drop-marker {
   position: absolute;
   width: 3px;
@@ -332,10 +304,7 @@ function closeMenu(back: boolean): void {
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-pill);
-  color: inherit;
-  font: inherit;
   font-size: var(--font-size-small);
-  cursor: pointer;
 }
 
 .filter:hover {
@@ -353,14 +322,14 @@ function closeMenu(back: boolean): void {
   color: var(--color-text-secondary);
 }
 
-/* The active chip and its edit button read as one piece. */
-.chip {
+/* The active filter and its edit button read as one piece. */
+.filter-item {
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
 }
 
-.chip.active .filter {
+.filter-item.active .filter {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -371,15 +340,12 @@ function closeMenu(back: boolean): void {
   place-items: center;
   width: 26px;
   height: 26px;
-  padding: 0;
   background: var(--color-selection);
   border: 1px solid var(--color-accent);
   border-left-color: var(--color-line-strong);
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   color: var(--color-text-secondary);
-  font: inherit;
   font-size: var(--font-size-small);
-  cursor: pointer;
 }
 
 .edit:hover {
@@ -387,13 +353,4 @@ function closeMenu(back: boolean): void {
   color: var(--color-text);
 }
 
-.search {
-  min-height: var(--control-height);
-  padding: 0 var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  font: inherit;
-}
 </style>

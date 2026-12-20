@@ -98,7 +98,7 @@ function readMore(): void {
         :dismissible="false"
         data-testid="git-log-failed"
       >
-        <button type="button" @click="retry">{{ t('git.retry') }}</button>
+        <button type="button" class="button" @click="retry">{{ t('git.retry') }}</button>
       </AppNotice>
       <p v-else-if="view.kind === 'empty'" class="hint">
         {{
@@ -130,7 +130,7 @@ function readMore(): void {
           :dismissible="false"
           data-testid="git-log-more-failed"
         >
-          <button type="button" @click="readMore">{{ t('git.retry') }}</button>
+          <button type="button" class="button" @click="readMore">{{ t('git.retry') }}</button>
         </AppNotice>
         <p class="hint note" data-testid="git-log-note">{{ noteText(page.info) }}</p>
         <LogDetail

@@ -133,7 +133,7 @@ watch(
       v-if="compact"
       ref="more"
       type="button"
-      class="plain"
+      class="icon-button dismiss"
       :aria-expanded="open"
       :aria-label="t('common.notice.showAll')"
       :title="t('common.notice.showAll')"
@@ -154,17 +154,17 @@ watch(
         <p tabindex="0">{{ text }}</p>
         <pre v-if="details" tabindex="0">{{ details }}</pre>
         <div class="full-actions">
-          <button type="button" class="push" @click="copy">
+          <button type="button" class="button" @click="copy">
             {{ copied ? t('common.notice.copied') : t('common.copy') }}
           </button>
-          <button type="button" class="push" @click="toggle">{{ t('common.close') }}</button>
+          <button type="button" class="button" @click="toggle">{{ t('common.close') }}</button>
         </div>
       </div>
     </Teleport>
     <button
       v-if="dismissible"
       type="button"
-      :class="dismissLabel ? 'push' : 'plain'"
+      :class="dismissLabel ? 'button' : 'icon-button dismiss'"
       :aria-label="dismissLabel ?? t('common.notice.dismiss')"
       :title="dismissLabel ?? t('common.notice.dismiss')"
       data-testid="notice-dismiss"
@@ -239,39 +239,10 @@ pre {
   gap: var(--space-2);
 }
 
-button,
-.actions :slotted(button) {
-  flex: none;
-  font: inherit;
-  cursor: pointer;
-}
-
-/* The × and the three dots: no frame, the color of the text. */
-.plain {
-  min-width: var(--control-height-s);
-  min-height: var(--control-height-s);
-  padding: 0 var(--space-1);
-  background: none;
-  border: 0;
-  border-radius: var(--radius-small);
+/* The × and the three dots: the color of the text. The buttons with a word on it are `.button`s,
+   in the ground color of the app, so that they stay readable on the color of the notice. */
+.dismiss {
   color: inherit;
-}
-
-.plain:hover {
-  background: var(--color-hover);
-}
-
-/* A button with a word on it, in the ground color of the app so that it stays readable. */
-.push,
-.actions :slotted(button) {
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  font-weight: 500;
-  white-space: nowrap;
 }
 
 /* In the status bar: one line, no frame; the whole text is one click away. */

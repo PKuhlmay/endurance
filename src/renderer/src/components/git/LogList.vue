@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import type { LogCommit } from '../../../../shared/git-log'
 import type { Project } from '../../../../shared/projects'
 import {
@@ -14,6 +14,7 @@ import {
 import { t } from '../../i18n'
 import { useGitLogStore, type GitLogProjectState } from '../../stores/git-log'
 import { buildGraph } from '../../git/log-graph'
+import { useVirtualRows } from '../../composables/use-virtual-rows'
 import { rowHeights } from '../../row-heights'
 import { everyWhileVisible } from '../../while-visible'
 import RefLabels from './RefLabels.vue'
@@ -50,8 +51,6 @@ const overscan = 6
 const readAhead = 10
 
 const viewport = useTemplateRef<HTMLElement>('viewport')
-const scrollTop = ref(props.state.scrollTop)
-const height = ref(0)
 /** The row that is in the tab order. */
 const current = ref<string | null>(props.state.detail?.commit ?? null)
 
@@ -62,21 +61,29 @@ const currentIndex = computed(() => {
   return Math.max(index, 0)
 })
 
-const drawn = computed(() => {
-  const count = props.commits.length
-  const first = Math.max(Math.floor(scrollTop.value / rowHeight) - overscan, 0)
-  const end = Math.min(Math.ceil((scrollTop.value + height.value) / rowHeight) + overscan, count)
-  const indexes: number[] = []
-  for (let index = first; index < end; index++) indexes.push(index)
-  const kept = currentIndex.value
-  // In the order of the list, which is also the order for screen readers.
-  if (kept < first) indexes.unshift(kept)
-  else if (kept >= end && kept < count) indexes.push(kept)
-  return indexes.flatMap((index) => {
+const { scrollTop, height, indexes, onScroll } = useVirtualRows({
+  viewport,
+  count: () => props.commits.length,
+  kept: () => currentIndex.value,
+  rowHeight,
+  overscan,
+  initialScrollTop: props.state.scrollTop,
+  onResize: () => {
+    if (revealed && Date.now() < revealed.until) centerOn(revealed.commit)
+    readMoreIfNeeded()
+  },
+  onScroll: (top) => {
+    log.setScroll(props.project.id, top)
+    readMoreIfNeeded()
+  },
+})
+
+const drawn = computed(() =>
+  indexes.value.flatMap((index) => {
     const commit = props.commits[index]
     return commit ? [{ index, commit }] : []
-  })
-})
+  }),
+)
 
 function readMoreIfNeeded(): void {
   const below = props.commits.length * rowHeight - (scrollTop.value + height.value)
@@ -97,28 +104,6 @@ function centerOn(commit: string): void {
   const index = props.commits.findIndex((each) => each.id === commit)
   if (!element || index < 0) return
   element.scrollTop = Math.max(index * rowHeight - (element.clientHeight - rowHeight) / 2, 0)
-}
-
-let observer: ResizeObserver | undefined
-onMounted(() => {
-  const element = viewport.value
-  if (!element) return
-  element.scrollTop = props.state.scrollTop
-  observer = new ResizeObserver(() => {
-    height.value = element.clientHeight
-    if (revealed && Date.now() < revealed.until) centerOn(revealed.commit)
-    readMoreIfNeeded()
-  })
-  observer.observe(element)
-  height.value = element.clientHeight
-  readMoreIfNeeded()
-})
-onBeforeUnmount(() => observer?.disconnect())
-
-function onScroll(): void {
-  scrollTop.value = viewport.value?.scrollTop ?? 0
-  log.setScroll(props.project.id, scrollTop.value)
-  readMoreIfNeeded()
 }
 
 const rowOf = (id: string): HTMLElement | undefined =>

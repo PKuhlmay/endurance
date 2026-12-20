@@ -12,6 +12,14 @@ import { refText, refWord, refsHint, splitRefs } from '../../git/log-text'
  */
 const props = defineProps<{ refs: readonly LogRef[]; limit?: number }>()
 
+/** The tone of a label: the kind of the ref, and the branch that HEAD is on is filled. */
+function refTone({ kind, head }: LogRef): string {
+  if (kind === 'tag') return 'chip--waiting'
+  if (kind === 'branch') return head ? 'chip--accent' : 'chip--info'
+  if (kind === 'remote') return 'chip--outline'
+  return ''
+}
+
 const split = computed(() => splitRefs(props.refs, props.limit))
 </script>
 
@@ -20,8 +28,8 @@ const split = computed(() => splitRefs(props.refs, props.limit))
     <span
       v-for="each in split.shown"
       :key="`${each.kind}:${each.name}`"
-      class="ref"
-      :class="[`ref--${each.kind}`, { 'ref--head': each.head && each.kind === 'branch' }]"
+      class="chip ref"
+      :class="[refTone(each), { 'ref--tag': each.kind === 'tag', 'ref--detached': each.kind === 'detached' }]"
       :data-kind="each.kind"
       role="img"
       :aria-label="refWord(each)"
@@ -58,7 +66,7 @@ const split = computed(() => splitRefs(props.refs, props.limit))
       </svg>
       <span class="text" data-ref-text>{{ refText(each) }}</span>
     </span>
-    <span v-if="split.hidden > 0" class="ref ref--more" data-ref-more>+{{ split.hidden }}</span>
+    <span v-if="split.hidden > 0" class="chip chip--outline ref ref--more" data-ref-more>+{{ split.hidden }}</span>
   </span>
 </template>
 
@@ -74,20 +82,11 @@ const split = computed(() => splitRefs(props.refs, props.limit))
 }
 
 .ref {
-  display: inline-flex;
   flex: 0 1 auto;
-  align-items: center;
-  gap: var(--space-1);
-  box-sizing: border-box;
   min-width: 0;
   max-width: 160px;
-  min-height: 18px;
   padding: 0 var(--space-15);
-  border: 1px solid transparent;
-  border-radius: var(--radius-large);
-  font-size: var(--font-size-small);
   line-height: 1.3;
-  white-space: nowrap;
 }
 
 .icon {
@@ -100,27 +99,8 @@ const split = computed(() => splitRefs(props.refs, props.limit))
   text-overflow: ellipsis;
 }
 
-/* The colors are those of the Claude status and the Jira window, which have light and dark. */
 .ref--tag {
   border-radius: var(--radius-small);
-  background: var(--color-waiting-surface);
-  color: var(--color-waiting);
-}
-
-.ref--branch {
-  background: var(--color-info-surface);
-  color: var(--color-info);
-}
-
-.ref--head {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-weight: 500;
-}
-
-.ref--remote {
-  border-color: var(--color-line-strong);
-  color: var(--color-text-muted);
 }
 
 .ref--detached {
@@ -131,8 +111,5 @@ const split = computed(() => splitRefs(props.refs, props.limit))
 
 .ref--more {
   flex: none;
-  padding: 0 var(--space-15);
-  border-color: var(--color-line-strong);
-  color: var(--color-text-muted);
 }
 </style>

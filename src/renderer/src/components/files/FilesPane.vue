@@ -38,7 +38,7 @@ const activeFile = computed((): string | null => {
     <span class="title">{{ t('files.pane.title') }}</span>
     <button
       type="button"
-      class="action"
+      class="icon-button"
       :aria-label="t('files.pane.newFile')"
       :title="t('files.pane.newFile')"
       :disabled="!isReady"
@@ -50,7 +50,7 @@ const activeFile = computed((): string | null => {
     </button>
     <button
       type="button"
-      class="action"
+      class="icon-button"
       :aria-label="t('files.pane.newFolder')"
       :title="t('files.pane.newFolder')"
       :disabled="!isReady"
@@ -62,7 +62,7 @@ const activeFile = computed((): string | null => {
     </button>
     <button
       type="button"
-      class="action"
+      class="icon-button"
       :aria-label="t('files.pane.reveal')"
       :title="t('files.pane.reveal')"
       :disabled="!isReady || activeFile === null"
@@ -90,40 +90,4 @@ const activeFile = computed((): string | null => {
   flex: 1;
 }
 
-.action {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-height-s);
-  height: var(--control-height-s);
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.action:hover:enabled {
-  background: var(--color-hover);
-}
-
-.action:focus-visible {
-  outline-offset: var(--focus-offset-inset);
-}
-
-.action:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 </style>

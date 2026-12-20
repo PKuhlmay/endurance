@@ -56,7 +56,9 @@ const retryLabel = computed(() =>
     @dismiss="emit('close')"
   >
     <!-- The way on first, so that it is where the keyboard arrives. -->
-    <button type="button" @click="emit('restart', 'resume')">{{ retryLabel }}</button>
-    <button type="button" @click="emit('restart', startOver.mode)">{{ startOver.label }}</button>
+    <button type="button" class="button" @click="emit('restart', 'resume')">{{ retryLabel }}</button>
+    <button type="button" class="button" @click="emit('restart', startOver.mode)">
+      {{ startOver.label }}
+    </button>
   </AppNotice>
 </template>

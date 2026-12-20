@@ -45,7 +45,7 @@ function open(): void {
   <button
     v-if="shown"
     type="button"
-    class="problem-count"
+    class="statusbar-button"
     :class="`problem-count--${tone}`"
     data-testid="problem-count"
     :title="t('problems.show')"
@@ -56,30 +56,11 @@ function open(): void {
 </template>
 
 <style scoped>
-.problem-count {
-  flex: none;
-  min-height: var(--control-height-xs);
-  white-space: nowrap;
-  /* The padding is taken back, so that the text stays where it was. */
-  margin: 0 -6px;
-  padding: 0 var(--space-15);
-  background: none;
-  border: 0;
-  border-radius: var(--radius-small);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
 .problem-count--error {
   color: var(--color-error);
 }
 
 .problem-count--warning {
   color: var(--color-waiting);
-}
-
-.problem-count:hover {
-  background: var(--color-hover);
 }
 </style>

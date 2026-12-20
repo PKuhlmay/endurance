@@ -50,6 +50,16 @@ const lastSyncText = computed(() => {
   return t('git.sync.lastSync', { time })
 })
 
+/** The tone of a chip: something to fetch, something to send, or nothing to do. */
+const chipTone: Record<SyncChip['kind'], string> = {
+  pull: 'chip--waiting',
+  // The state after a fetch that failed: a count may be out of date. Like "something to fetch".
+  unsure: 'chip--waiting',
+  push: 'chip--info',
+  create: 'chip--info',
+  synced: 'chip--plain chip--success',
+}
+
 /** The tooltip and the description of a chip: what a click does, and how current the count is. */
 function chipHint(chip: SyncChip): string {
   const parts = [`${chip.action === 'pull' ? pullHint.value : pushHint.value}.`]
@@ -123,8 +133,8 @@ function dismiss(): void {
       v-for="chip in chips"
       :key="chip.kind"
       type="button"
-      class="chip"
-      :class="`chip--${chip.kind}`"
+      class="chip chip--action"
+      :class="chipTone[chip.kind]"
       :aria-disabled="(chip.action === 'pull' ? !canPull : !canPush) ? true : undefined"
       :title="chipHint(chip)"
       :aria-label="`${chip.text}. ${chipHint(chip)}`"
@@ -175,7 +185,7 @@ function dismiss(): void {
     <button
       v-if="isRunning"
       type="button"
-      class="chip chip--cancel"
+      class="chip chip--action chip--plain"
       :aria-label="t('git.sync.cancelLabel', { name: runningName })"
       data-testid="git-sync-cancel"
       @click="cancel"
@@ -194,68 +204,8 @@ function dismiss(): void {
 }
 
 .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: 18px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-large);
-  font: inherit;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-/* Pull: something to fetch. */
-.chip--pull {
-  background: var(--color-waiting-surface);
-  color: var(--color-waiting);
-}
-
-/* Push, and creating the branch on the server: something to send. */
-.chip--push,
-.chip--create {
-  background: var(--color-info-surface);
-  color: var(--color-info);
-}
-
-/* Nothing to do: plain, and it still pulls. */
-.chip--synced {
-  background: none;
-  color: var(--color-success);
-}
-
-/* The hover is a line in the colour of the text: it shows on the dark surfaces as well. */
-.chip:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1px currentcolor;
-}
-
-.chip--synced:hover:not(:disabled) {
-  background: var(--color-hover);
-}
-
-.chip:disabled,
-.chip[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* The state after a fetch that failed: a count may be out of date. Like "something to fetch". */
-.chip--unsure {
-  background: var(--color-waiting-surface);
-  color: var(--color-waiting);
-}
-
-/* Ends the running push or pull; plain, like the one that is in sync. */
-.chip--cancel {
-  background: none;
-  color: var(--color-text-secondary);
-}
-
-.chip--cancel:hover {
-  background: var(--color-hover);
 }
 
 .icon {

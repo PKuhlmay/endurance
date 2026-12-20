@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import { sessionTitleLimit } from '../../../../shared/claude'
 import { sessionMark } from '../../claude/status-summary'
 import { claudeStatusText } from '../../claude/status-text'
+import { useInlineRename } from '../../composables/use-inline-rename'
+import { useTabStrip } from '../../composables/use-tab-strip'
 import { t } from '../../i18n'
 import { useClaudeStore, type ClaudeTab } from '../../stores/claude'
 
@@ -35,58 +37,19 @@ function hoverText(tab: ClaudeTab): string {
   return status === undefined ? hint : t('claude.tab.hover', { status, hint })
 }
 
-watch(
-  () => state.value?.activeId,
-  () =>
-    strip.value
-      ?.querySelector('.tab--active')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
-  { flush: 'post' },
-)
+const tabStrip = useTabStrip(strip)
+const rename = useInlineRename({ strip, focusTab: tabStrip.focusTab }, (id, name) => {
+  void claude.rename(props.projectId, id, name)
+})
 
-const buttons = (): HTMLElement[] => [
-  ...(strip.value?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
-]
-
-// --- Renaming ------------------------------------------------------------------------------
-
-const renaming = ref<string | null>(null)
-const draft = ref('')
-
-async function beginRename({ id, title }: ClaudeTab): Promise<void> {
-  renaming.value = id
-  draft.value = title
-  await nextTick()
-  const field = strip.value?.querySelector('input')
-  field?.focus()
-  field?.select()
-}
-
-/** Takes the new name, or drops it. Whatever comes after the first call for a field is ignored. */
-function endRename(id: string, keep: boolean): boolean {
-  // Removing the field takes its focus away, which would arrive here a second time.
-  if (renaming.value !== id) return false
-  renaming.value = null
-  if (keep) void claude.rename(props.projectId, id, draft.value)
-  return true
-}
-
-async function onFieldKeydown(event: KeyboardEvent, id: string, index: number): Promise<void> {
-  if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
-  event.preventDefault()
-  if (!endRename(id, event.key === 'Enter')) return
-  await nextTick()
-  buttons()[index]?.focus()
-}
-
-// --- Keys ----------------------------------------------------------------------------------
+watch(() => state.value?.activeId, tabStrip.scrollActiveIntoView, { flush: 'post' })
 
 /** The keys of a tab list: arrows, Home and End choose, Delete closes, F2 renames. */
 function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
   if (event.key === 'F2') {
     event.preventDefault()
-    void beginRename(tab)
+    void rename.begin(tab.id, tab.title)
     return
   }
   if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -94,25 +57,15 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
     emit('close', tab.id)
     return
   }
-  const count = tabs.value.length
-  const targets: Partial<Record<string, number>> = {
-    ArrowLeft: (index - 1 + count) % count,
-    ArrowRight: (index + 1) % count,
-    Home: 0,
-    End: count - 1,
-  }
-  const targetIndex = targets[event.key] ?? -1
-  const target = tabs.value[targetIndex]
-  if (!target) return
-  event.preventDefault()
-  // The cursor stays on the tabs, so that the keys go on working.
-  claude.activate(props.projectId, target.id, { focus: false })
-  buttons()[targetIndex]?.focus()
+  tabStrip.navigate(event, index, tabs.value.length, (target) => {
+    const next = tabs.value[target]
+    if (next) claude.activate(props.projectId, next.id, { focus: false })
+  })
 }
 </script>
 
 <template>
-  <div ref="strip" class="strip" role="tablist" :aria-label="t('claude.tabs.label')">
+  <div ref="strip" class="tab-strip" role="tablist" :aria-label="t('claude.tabs.label')">
     <div
       v-for="(tab, index) in tabs"
       :key="tab.id"
@@ -121,21 +74,21 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
       role="presentation"
     >
       <input
-        v-if="renaming === tab.id"
-        v-model="draft"
+        v-if="rename.renaming.value === tab.id"
+        v-model="rename.draft.value"
         type="text"
-        class="field"
+        class="field field--compact field--inset rename"
         :aria-label="t('claude.tab.nameField')"
         :maxlength="sessionTitleLimit"
         autocomplete="off"
         spellcheck="false"
-        @keydown="onFieldKeydown($event, tab.id, index)"
-        @blur="endRename(tab.id, true)"
+        @keydown="rename.onFieldKeydown($event, tab.id, index)"
+        @blur="rename.end(tab.id, true)"
       />
       <template v-else>
         <button
           type="button"
-          class="select"
+          class="tab__select select"
           role="tab"
           :aria-selected="tab.id === state?.activeId"
           :aria-description="activityText(tab)"
@@ -144,7 +97,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
           :title="hoverText(tab)"
           aria-keyshortcuts="F2"
           @click="claude.activate(projectId, tab.id)"
-          @dblclick="beginRename(tab)"
+          @dblclick="rename.begin(tab.id, tab.title)"
           @keydown="onKeydown($event, index, tab)"
         >
           <!-- The shape tells the status, the color only helps. -->
@@ -160,7 +113,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
              because a tab list may only contain tabs. -->
         <button
           type="button"
-          class="close"
+          class="tab__close"
           tabindex="-1"
           aria-hidden="true"
           :title="t('claude.tab.close', { title: tab.title })"
@@ -175,47 +128,13 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
 </template>
 
 <style scoped>
-.strip {
-  display: flex;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tab {
-  display: flex;
-  flex: none;
-  align-items: center;
-  border-right: 1px solid var(--color-line);
-  color: var(--color-text-secondary);
-  font-weight: 400;
-}
-
 .tab:first-child {
   border-left: 1px solid var(--color-line);
-}
-
-.tab--active {
-  background: var(--color-sidebar);
-  box-shadow: inset 0 2px 0 var(--color-accent);
-  color: var(--color-text);
-  font-weight: 500;
-}
-
-button {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
 }
 
 .select {
   display: flex;
   align-items: center;
-  align-self: stretch;
-  padding: 0 var(--space-1) 0 var(--space-3);
   white-space: pre;
 }
 
@@ -277,33 +196,8 @@ button {
   font-weight: 400;
 }
 
-.close {
-  width: 16px;
-  height: 16px;
-  margin-right: var(--space-15);
-  border-radius: var(--radius-small);
-  color: var(--color-text-muted);
-  line-height: 1;
-}
-
-.close:hover {
-  background: var(--color-hover);
-}
-
-.field {
+.rename {
   width: 140px;
-  min-height: var(--control-height-s);
   margin: 0 var(--space-15);
-  padding: 0 var(--space-15);
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  font: inherit;
-}
-
-button:focus-visible,
-.field:focus-visible {
-  outline-offset: var(--focus-offset-inset);
 }
 </style>

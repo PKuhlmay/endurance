@@ -118,7 +118,7 @@ const subline = computed(() => {
         <span class="name">{{ name }}</span>
         <template v-if="worktree">
           <code class="branch">{{ worktree.branch ?? t('git.worktree.noBranch') }}</code>
-          <span v-if="worktree.here" class="chip chip--here">{{ t('git.worktree.here') }}</span>
+          <span v-if="worktree.here" class="chip chip--chosen">{{ t('git.worktree.here') }}</span>
           <span v-if="indicator" class="chip" :class="`chip--${indicator}`">
             {{ projectIndicatorText[indicator] }}
           </span>
@@ -306,59 +306,17 @@ code,
   background: var(--color-size-foreign);
 }
 
-.chip {
-  flex: none;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-large);
-  font-size: var(--font-size-small);
-}
-
-.chip--here {
-  background: var(--color-selection);
+.link,
+.actions button {
   color: var(--color-accent);
-}
-
-.chip--working {
-  background: var(--color-working-surface);
-  color: var(--color-working);
-}
-
-.chip--waiting {
-  background: var(--color-waiting-surface);
-  color: var(--color-waiting);
-}
-
-.chip--muted {
-  background: var(--color-rail);
-  color: var(--color-text-secondary);
-}
-
-.link {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--color-accent);
-  font: inherit;
   font-size: var(--font-size-small);
   font-weight: 500;
-  cursor: pointer;
 }
 
 .actions {
   display: flex;
-  gap: 14px;
+  gap: var(--space-3);
   margin-top: var(--space-1);
-}
-
-.actions button {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--color-accent);
-  font: inherit;
-  font-size: var(--font-size-small);
-  font-weight: 500;
-  cursor: pointer;
 }
 
 .actions .danger {

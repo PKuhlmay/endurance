@@ -251,13 +251,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 .copy {
   flex: none;
   padding: 0 6px;
-  background: none;
   border: 1px solid var(--color-line-strong);
   border-radius: 5px;
-  color: inherit;
-  font: inherit;
   font-size: var(--font-size-small);
-  cursor: pointer;
 }
 
 .who {
@@ -283,12 +279,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   top: 2px;
   right: 6px;
   padding: 0 var(--space-15);
-  background: none;
-  border: 0;
   border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
 }
 
 .message {
@@ -326,13 +317,8 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   width: 100%;
   min-height: var(--row-height);
   padding: 0 var(--space-3);
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
   text-align: left;
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .file:hover {

@@ -66,7 +66,7 @@ async function jump(projectId: string, sessionId: string): Promise<void> {
       v-if="text !== ''"
       ref="trigger"
       type="button"
-      class="trigger"
+      class="statusbar-button trigger"
       :title="text"
       aria-haspopup="dialog"
       @click="show"
@@ -101,20 +101,9 @@ async function jump(projectId: string, sessionId: string): Promise<void> {
 .trigger {
   display: block;
   max-width: 100%;
-  min-height: var(--control-height-xs);
-  padding: 0 var(--space-15);
+  /* This one sits at the left of its area, so the padding is not taken back. */
+  margin: 0;
   overflow: hidden;
-  background: none;
-  border: 0;
-  border-radius: var(--radius-small);
-  color: inherit;
-  font: inherit;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.trigger:hover {
-  background: var(--color-hover);
 }
 </style>

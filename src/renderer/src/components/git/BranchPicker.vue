@@ -4,9 +4,9 @@ import type { Project } from '../../../../shared/projects'
 import { announceHits } from '../../a11y/hits'
 import { entriesOf, filterBranches } from '../../git/branch-list'
 import { nameOf } from '../../git/change-text'
+import { useModalDialog } from '../../composables/use-modal-dialog'
 import { show, t } from '../../i18n'
 import { useBranchSwitch } from '../../git/use-branch-switch'
-import { isCloseOf, isOutside } from '../../modal'
 import { useGitBranchesStore } from '../../stores/git-branches'
 import { useProjectsStore } from '../../stores/projects'
 import type { BranchListing } from '../../../../shared/git-branches'
@@ -103,11 +103,6 @@ function close(): void {
   emit('close')
 }
 
-// Chromium reports a closed dialog a moment later.
-function onClose(event: Event): void {
-  if (isCloseOf(event.target, dialog.value)) close()
-}
-
 // Escape answers the question with "Abbrechen", or ends the dialog. Nothing while git works.
 function onCancel(): void {
   if (busy.value) return
@@ -115,13 +110,7 @@ function onCancel(): void {
   else close()
 }
 
-// A press on the backdrop has the dialog as its target, and so has one on its border: only a
-// press outside of its rectangle is a click outside.
-function onMouseDown(event: MouseEvent): void {
-  const element = dialog.value
-  if (event.target !== element || !element) return
-  if (isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) onCancel()
-}
+const modal = useModalDialog(dialog, { close, cancel: onCancel })
 
 function createBranch(): Promise<void> {
   if (busy.value) return Promise.resolve()
@@ -171,23 +160,19 @@ watch(() => projects.activeId, (id) => {
 
 const left = computed(() => Math.max(8, Math.min(props.anchor, window.innerWidth - dialogWidth - 16)))
 
-onMounted(() => {
-  dialog.value?.showModal()
-  void load()
-})
-onBeforeUnmount(() => dialog.value?.close())
+onMounted(() => void load())
 </script>
 
 <template>
   <dialog
     ref="dialog"
-    class="branch-picker"
+    class="dialog dialog--popup branch-picker"
     data-testid="branch-picker"
     :aria-label="t('git.branch.dialog')"
     :style="{ left: `${left}px`, width: `${dialogWidth}px` }"
-    @cancel.prevent="onCancel"
-    @close="onClose"
-    @mousedown="onMouseDown"
+    @cancel="modal.onCancel"
+    @close="modal.onClose"
+    @mousedown="modal.onMouseDown"
   >
     <BranchQuestion
       v-if="pending"
@@ -271,6 +256,7 @@ onBeforeUnmount(() => dialog.value?.close())
           <!-- `aria-disabled`: a button that is inactive keeps the focus (IDE-171). -->
           <button
             type="submit"
+            class="button"
             :aria-disabled="busy || newName.trim() === '' ? true : undefined"
           >{{
             t('git.branch.create')
@@ -302,18 +288,7 @@ onBeforeUnmount(() => dialog.value?.close())
   max-width: calc(100vw - var(--dialog-inset-x));
   max-height: calc(100vh - var(--dialog-inset-y));
   margin: 0;
-  padding: 0;
   overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow-popup);
-  color: var(--color-text);
-  -webkit-app-region: no-drag;
-}
-
-.branch-picker::backdrop {
-  background: var(--color-scrim-soft);
 }
 
 .panel {
@@ -325,13 +300,6 @@ onBeforeUnmount(() => dialog.value?.close())
 .field {
   flex: 1;
   min-width: 0;
-  min-height: 30px;
-  padding: 0 10px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
 }
 
 .panel > .field {
@@ -424,23 +392,5 @@ onBeforeUnmount(() => dialog.value?.close())
   padding: 0 var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
-}
-
-button {
-  min-height: 30px;
-  padding: 0 14px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  white-space: nowrap;
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-button[aria-disabled='true'] {
-  color: var(--color-text-muted);
-  cursor: default;
 }
 </style>

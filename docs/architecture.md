@@ -193,6 +193,25 @@ terminal draws on a canvas, so it notes the ground of its theme in `data-ground`
   menu entry have their own rules. **Less motion:** `style.css` shortens every animation and
   transition; the terminal cursor is a script's (`reduced-motion.ts`) and follows the setting live,
   the cursor of the editor is a CSS animation and follows the guard. `media-settings.spec.ts`.
+- **One building block, one place (IDE-162).** The controls are global classes in
+  `styles/controls.css`: `.button` (`--small` 24 px, `--large` 38 px, `--primary`), `.icon-button`,
+  `.statusbar-button`, `.field` (`--compact`, `--large`, `--inset`), the tab strip (`.tab-strip`,
+  `.tab`, `.tab__select`, `.tab__close`, `--compact` in a slim header), `.chip` with a tone
+  (`--waiting`, `--info`, `--working`, `--chosen`, `--accent`, `--muted`, `--outline`, `--plain`,
+  `--success`; `--action` for a chip that is a button) and `.dialog` (`--popup` for a picker or a
+  window that floats). A component adds a width, a flex share or a place in its layout, never a
+  size, a border or a color of the control itself. Notices are `AppNotice.vue`. `style.css` resets
+  buttons once (`button { … }`) and draws the one focus ring (`--focus-ring`, `--focus-offset`);
+  a control that sits inside its neighbours only moves it in (`--focus-offset-inset`). Inactive
+  buttons are `aria-disabled`, so that they keep the focus (IDE-171); a button with `disabled`
+  looks the same.
+- **Hover is `--color-hover`, chosen is `--color-selection`.** `--color-rail` is the background of
+  the rail and of nothing else. The two are the same in every list, tab and button, in light and
+  dark.
+- **Shared behavior is in composables** (`composables/`): `useTabStrip` (the tab buttons, the keys of
+  a tab list, the active tab in sight), `useInlineRename` (a tab that turns into a field), and
+  `useModalDialog` (open as modal, Escape, a click on the backdrop, the late `close` event).
+  Each has a unit test in `tests/unit/use-*.test.ts`.
 
 ### Pane sizes
 

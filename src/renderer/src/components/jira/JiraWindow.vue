@@ -267,6 +267,7 @@ function refresh(): void {
           ref="siteField"
           v-model="site"
           type="text"
+          class="field"
           :placeholder="t('jira.signIn.sitePlaceholder')"
           autocomplete="off"
           :aria-invalid="jira.signInError !== null"
@@ -278,6 +279,7 @@ function refresh(): void {
         <input
           v-model="email"
           type="email"
+          class="field"
           :placeholder="t('jira.signIn.emailPlaceholder')"
           autocomplete="off"
           :aria-invalid="jira.signInError !== null"
@@ -290,6 +292,7 @@ function refresh(): void {
           ref="tokenField"
           v-model="token"
           type="password"
+          class="field"
           autocomplete="off"
           :aria-invalid="jira.signInError !== null"
           :aria-describedby="jira.signInError ? 'jira-sign-in-error' : undefined"
@@ -304,10 +307,15 @@ function refresh(): void {
         :dismissible="false"
         data-testid="jira-sign-in-error"
       />
-      <button type="submit" class="primary wide" :aria-disabled="jira.signingIn">
+      <button type="submit" class="button button--primary wide" :aria-disabled="jira.signingIn">
         {{ t('jira.signIn.submit') }}
       </button>
-      <button v-if="jira.signingAgain" type="button" class="wide" @click="cancelSignInAgain">
+      <button
+        v-if="jira.signingAgain"
+        type="button"
+        class="button wide"
+        @click="cancelSignInAgain"
+      >
         {{ t('jira.signIn.cancel') }}
       </button>
 
@@ -332,13 +340,19 @@ function refresh(): void {
         <span class="account-actions">
           <button
             type="button"
+            class="button button--small"
             data-testid="jira-refresh"
             :aria-disabled="jira.refreshing || jira.list.kind === 'loading'"
             @click="refresh"
           >
             {{ jira.refreshing ? t('jira.window.refreshing') : t('jira.window.refresh') }}
           </button>
-          <button ref="signOutButton" type="button" @click="askSignOut">
+          <button
+            ref="signOutButton"
+            type="button"
+            class="button button--small"
+            @click="askSignOut"
+          >
             {{ t('jira.window.signOut') }}
           </button>
         </span>
@@ -353,10 +367,12 @@ function refresh(): void {
       >
         <p>{{ t('jira.window.signOutWarning') }}</p>
         <span class="confirm-actions">
-          <button ref="keepSignedIn" type="button" @click="stayAsIs">
+          <button ref="keepSignedIn" type="button" class="button button--small" @click="stayAsIs">
             {{ t('jira.window.signOutCancel') }}
           </button>
-          <button type="button" @click="signOut">{{ t('jira.window.signOutConfirm') }}</button>
+          <button type="button" class="button button--small" @click="signOut">
+            {{ t('jira.window.signOutConfirm') }}
+          </button>
         </span>
       </div>
       <p role="status" class="visually-hidden">
@@ -370,10 +386,15 @@ function refresh(): void {
         :dismissible="false"
         data-testid="jira-refresh-failed"
       >
-        <button v-if="jira.refreshError.needsSignIn" type="button" @click="jira.beginSignInAgain()">
+        <button
+          v-if="jira.refreshError.needsSignIn"
+          type="button"
+          class="button"
+          @click="jira.beginSignInAgain()"
+        >
           {{ t('jira.window.signInAgain') }}
         </button>
-        <button v-else type="button" :aria-disabled="jira.refreshing" @click="refresh">
+        <button v-else type="button" class="button" :aria-disabled="jira.refreshing" @click="refresh">
           {{ t('jira.window.retry') }}
         </button>
       </AppNotice>
@@ -385,13 +406,14 @@ function refresh(): void {
             ref="keyField"
             v-model="keyText"
             type="text"
+            class="field"
             :placeholder="t('jira.window.projectKeyPlaceholder')"
             autocomplete="off"
             :aria-invalid="jira.keyError !== null"
             :aria-describedby="jira.keyError ? 'jira-key-error' : undefined"
           />
         </label>
-        <button type="submit">{{ t('jira.window.apply') }}</button>
+        <button type="submit" class="button button--small">{{ t('jira.window.apply') }}</button>
       </form>
       <AppNotice
         v-if="jira.keyError"
@@ -413,10 +435,15 @@ function refresh(): void {
         data-testid="jira-list-problem"
       >
         <!-- A token that is not taken stays not taken: only a new sign-in helps (IDE-194). -->
-        <button v-if="jira.list.needsSignIn" type="button" @click="jira.beginSignInAgain()">
+        <button
+          v-if="jira.list.needsSignIn"
+          type="button"
+          class="button"
+          @click="jira.beginSignInAgain()"
+        >
           {{ t('jira.window.signInAgain') }}
         </button>
-        <button v-else-if="!jira.list.needsKey" type="button" @click="retry">
+        <button v-else-if="!jira.list.needsKey" type="button" class="button" @click="retry">
           {{ t('jira.window.retry') }}
         </button>
       </AppNotice>
@@ -523,21 +550,8 @@ function refresh(): void {
   color: var(--color-text-secondary);
 }
 
-.signin input {
-  min-height: var(--control-height-l);
-  padding: 0 10px;
-  font-size: var(--font-size-ui);
-}
-
-.signin input::placeholder {
-  color: var(--color-text-muted);
-}
-
 .signin .wide {
   width: 100%;
-  min-height: var(--control-height-l);
-  font-size: var(--font-size-ui);
-  font-weight: 600;
 }
 
 .help {
@@ -599,35 +613,6 @@ function refresh(): void {
   min-width: 0;
 }
 
-input {
-  min-height: var(--control-height);
-  padding: 0 var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  font: inherit;
-}
-
-button {
-  min-height: 26px;
-  padding: 0 10px;
-  white-space: nowrap;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-size: var(--font-size-small);
-  cursor: pointer;
-}
-
-.primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-}
-
 .account {
   display: flex;
   align-items: baseline;
@@ -647,12 +632,6 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-button:disabled,
-button[aria-disabled='true'] {
-  cursor: default;
-  opacity: 0.6;
 }
 
 .note,

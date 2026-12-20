@@ -8,8 +8,9 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
+import { useModalDialog } from '../../composables/use-modal-dialog'
 import { t } from '../../i18n'
-import { isCloseOf, isInnermost, isOutside } from '../../modal'
+import { isInnermost } from '../../modal'
 import WindowSizeButton from './WindowSizeButton.vue'
 
 /**
@@ -64,19 +65,16 @@ function close(): void {
 }
 defineExpose({ close })
 
-// Chromium reports a closed dialog a moment later.
-function onClose(event: Event): void {
-  if (isCloseOf(event.target, dialog.value)) close()
-}
+// Opening is its own here: modal or not (below).
+const modal = useModalDialog(dialog, { close, mounted: false })
 
 /**
  * A press on the backdrop has the dialog as its target, and so has one on the dialog's border
  * and on its resize handle. Only a press outside of the dialog's rectangle is a click outside.
  */
 function onMouseDown(event: MouseEvent): void {
-  const element = dialog.value
-  if (event.target !== element || !element) return
-  if (!isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) {
+  if (event.target !== dialog.value) return
+  if (!modal.pressedOutside(event)) {
     // On the border, where the resize handle is: the size changes while the button is held.
     holding = true
     return
@@ -159,13 +157,13 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <dialog
       ref="dialog"
-      class="floating-window"
+      class="dialog dialog--popup floating-window"
       :class="{ 'floating-window--resizable': resizable }"
       :data-testid="testid"
       :aria-labelledby="titleId"
       :style="{ ...anchor, width: `${width}px`, ...(height ? { height: `${height}px` } : {}) }"
-      @cancel.prevent="close"
-      @close="onClose"
+      @cancel="modal.onCancel"
+      @close="modal.onClose"
       @mousedown="onMouseDown"
       @keydown.esc="onEscape"
     >
@@ -178,7 +176,7 @@ onBeforeUnmount(() => {
             v-if="pinnable"
             ref="pin"
             type="button"
-            class="pin"
+            class="icon-button"
             :aria-label="t('layout.window.pin')"
             :title="floating ? t('layout.window.unpinTitle') : t('layout.window.pinTitle')"
             :aria-pressed="floating"
@@ -189,7 +187,7 @@ onBeforeUnmount(() => {
               <path d="M12 14v7" />
             </svg>
           </button>
-          <button type="button" class="close" @click="close">{{ t('common.close') }}</button>
+          <button type="button" class="button button--small" @click="close">{{ t('common.close') }}</button>
         </span>
       </header>
       <div class="body">
@@ -214,17 +212,10 @@ onBeforeUnmount(() => {
   max-width: calc(100vw - var(--dialog-inset-x));
   max-height: calc(100vh - var(--dialog-inset-y));
   margin: 0;
-  padding: 0;
   overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow-popup);
-  color: var(--color-text);
   font-size: var(--font-size-ui);
   /* The status bar does not wrap; the dialog would inherit that from it. */
   white-space: normal;
-  -webkit-app-region: no-drag;
 }
 
 /* The browser draws the handle at the bottom right; `overflow` is hidden already. */
@@ -237,10 +228,6 @@ onBeforeUnmount(() => {
 /* A dialog that is not open must not show, whatever `display` says. */
 .floating-window:not([open]) {
   display: none;
-}
-
-.floating-window::backdrop {
-  background: var(--color-scrim-soft);
 }
 
 .head {
@@ -281,52 +268,11 @@ h2 {
   border-top: 1px solid var(--color-line);
 }
 
-.close {
-  min-height: 26px;
-  padding: 0 10px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-size: var(--font-size-small);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
 .actions {
   display: flex;
   align-items: center;
   gap: var(--space-15);
   /* Pushes the buttons to the right edge, whatever is beside the title. */
   margin-left: auto;
-}
-
-.pin {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.pin svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.pin[aria-pressed='true'] {
-  background: var(--color-selection);
-  border-color: var(--color-accent);
-  color: var(--color-accent);
 }
 </style>

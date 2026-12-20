@@ -7,13 +7,6 @@ export const projectTabId = (projectId: string): string => `project-tab-${projec
 /** How far the pointer has to move, at least, before a press on a tab is a drag. */
 export const dragThreshold = 4
 
-export function hasDragStarted(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-): boolean {
-  return Math.hypot(to.x - from.x, to.y - from.y) >= dragThreshold
-}
-
 export interface TabBox {
   id: string
   left: number

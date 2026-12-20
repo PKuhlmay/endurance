@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   dragThreshold,
-  hasDragStarted,
   projectMenuItems,
   slotBefore,
 } from '../../src/renderer/src/components/projects/tab-order'
@@ -28,12 +27,9 @@ describe('where a dragged project tab lands (IDE-127)', () => {
 })
 
 describe('when a press on a project tab becomes a drag (IDE-127)', () => {
-  it('needs a move past the threshold in any direction', () => {
+  // The move itself is `usePointerDrag` (tests/unit/use-pointer-drag.test.ts).
+  it('needs a move of 4 px, a little less than the filters of the Jira window', () => {
     expect(dragThreshold).toBe(4)
-    expect(hasDragStarted({ x: 10, y: 10 }, { x: 12, y: 11 })).toBe(false)
-    expect(hasDragStarted({ x: 10, y: 10 }, { x: 14, y: 10 })).toBe(true)
-    expect(hasDragStarted({ x: 10, y: 10 }, { x: 10, y: 3 })).toBe(true)
-    expect(hasDragStarted({ x: 10, y: 10 }, { x: 13, y: 13 })).toBe(true)
   })
 })
 

@@ -6,11 +6,12 @@ import { t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
 import { useEditorStore } from '../../stores/editor'
 import { useProjectsStore } from '../../stores/projects'
+import { usePointerDrag } from '../../composables/use-pointer-drag'
 import ContextMenu from '../files/ContextMenu.vue'
 import ProjectChooser from '../start/ProjectChooser.vue'
 import ProjectTab from './ProjectTab.vue'
 import {
-  hasDragStarted,
+  dragThreshold,
   projectMenuItems,
   projectTabId,
   slotBefore,
@@ -96,10 +97,7 @@ watch(parkedStrip, (now, before) => {
   if (before) observer?.unobserve(before)
   if (now) observer?.observe(now)
 })
-onBeforeUnmount(() => {
-  observer?.disconnect()
-  stopPress()
-})
+onBeforeUnmount(() => observer?.disconnect())
 
 /** A mouse wheel only turns up and down; here that moves along the tabs. */
 function scrollAlong(event: WheelEvent, group: HTMLElement | null): void {
@@ -216,8 +214,6 @@ interface Drag {
 }
 
 const drag = ref<Drag | null>(null)
-/** A press on a tab that may turn into a drag. */
-let press: { id: string; x: number; y: number } | null = null
 /** After a drag, the click that ends it must not activate the tab. Held until the next one. */
 let justDragged = false
 /** What had the focus before the last press: a right click moves it to the tab. */
@@ -228,38 +224,42 @@ const markDragging = (on: boolean): void => {
   document.documentElement.toggleAttribute('data-project-tab-drag', on)
 }
 
+const pointerDrag = usePointerDrag<{ id: string; x: number; y: number }>({
+  threshold: dragThreshold,
+  endOnLostPointer: true,
+  start(event, press) {
+    const project = projects.find(press.id)
+    if (!project) return false
+    drag.value = {
+      id: project.id,
+      name: project.name,
+      x: event.clientX,
+      y: event.clientY,
+      drop: null,
+      marker: null,
+    }
+    markDragging(true)
+    return true
+  },
+  move(event) {
+    if (drag.value) aim(drag.value, event)
+  },
+  end(reason, dragged) {
+    const finished = drag.value ? { ...drag.value } : null
+    drag.value = null
+    markDragging(false)
+    // Whether a drag ran, the click that follows is not meant to activate.
+    if (dragged) justDragged = true
+    if (reason === 'drop' && finished?.drop) projects.place(finished.id, finished.drop.parked, finished.drop.before)
+  },
+})
+
 function onPress(event: PointerEvent, project: Project): void {
   const focused = document.activeElement
   focusBeforePress = focused instanceof HTMLElement ? focused : null
   justDragged = false
   if (event.button !== 0 || !event.isPrimary) return
-  press = { id: project.id, x: event.clientX, y: event.clientY }
-  if (event.currentTarget instanceof HTMLElement) {
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId)
-    } catch {
-      // Without capture, the listeners on the window still see the pointer.
-    }
-  }
-  window.addEventListener('pointermove', onPointerMove)
-  window.addEventListener('pointerup', onPointerUp)
-  window.addEventListener('pointercancel', cancelDrag)
-  // A release that the page never sees, for example after a switch to another app.
-  window.addEventListener('lostpointercapture', cancelDrag)
-  window.addEventListener('blur', cancelDrag)
-  window.addEventListener('keydown', onWindowKey, true)
-}
-
-function stopPress(): void {
-  press = null
-  drag.value = null
-  markDragging(false)
-  window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerup', onPointerUp)
-  window.removeEventListener('pointercancel', cancelDrag)
-  window.removeEventListener('lostpointercapture', cancelDrag)
-  window.removeEventListener('blur', cancelDrag)
-  window.removeEventListener('keydown', onWindowKey, true)
+  pointerDrag.begin(event, { id: project.id, x: event.clientX, y: event.clientY })
 }
 
 function boxesOf(root: HTMLElement | null): TabBox[] {
@@ -305,58 +305,6 @@ function aim(current: Drag, event: PointerEvent): void {
         ? (parkedBox?.left ?? 0) + 8
         : (strip.value?.getBoundingClientRect().left ?? 0)
   current.marker = { left, top: (own?.top ?? 0) + 6, height: (own?.height ?? 36) - 8 }
-}
-
-function onPointerMove(event: PointerEvent): void {
-  if (!press) return
-  // The button was let go where the page did not see it.
-  if (event.buttons === 0) {
-    cancelDrag()
-    return
-  }
-  if (!drag.value) {
-    if (!hasDragStarted(press, { x: event.clientX, y: event.clientY })) return
-    const project = projects.find(press.id)
-    if (!project) {
-      stopPress()
-      return
-    }
-    drag.value = {
-      id: project.id,
-      name: project.name,
-      x: event.clientX,
-      y: event.clientY,
-      drop: null,
-      marker: null,
-    }
-    markDragging(true)
-  }
-  if (drag.value) aim(drag.value, event)
-}
-
-/** Ends the press. Whether a drag ran, the click that follows is not meant to activate. */
-function endDrag(): void {
-  const dragged = drag.value !== null
-  stopPress()
-  if (dragged) justDragged = true
-}
-
-function onPointerUp(): void {
-  const finished = drag.value ? { ...drag.value } : null
-  endDrag()
-  if (finished?.drop) projects.place(finished.id, finished.drop.parked, finished.drop.before)
-}
-
-function cancelDrag(): void {
-  endDrag()
-}
-
-function onWindowKey(event: KeyboardEvent): void {
-  // Only a drag that runs is cancelled; before that, Escape is for whoever asked.
-  if (event.key !== 'Escape' || !drag.value) return
-  event.preventDefault()
-  event.stopPropagation()
-  cancelDrag()
 }
 
 function choose(project: Project): void {
@@ -483,12 +431,6 @@ html[data-project-tab-drag] * {
 
 <style scoped>
 button {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
 }
 
 /* The active group. Tabs shrink to their minimum first, then the strip scrolls; it never gets

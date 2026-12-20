@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
+import { useModalDialog } from '../../composables/use-modal-dialog'
 import { t } from '../../i18n'
-import { isCloseOf, isOutside } from '../../modal'
 import { useUsageStore } from '../../stores/usage'
 import {
   areaPaths,
@@ -97,40 +97,24 @@ function close(): void {
   emit('close')
 }
 
-/**
- * A press on the backdrop has the dialog as its target, and so has one on its scroll bar and its
- * border. Only a press outside of the dialog's rectangle is a click outside.
- */
-function onMouseDown(event: MouseEvent): void {
-  const element = dialog.value
-  if (!element || event.target !== element) return
-  if (isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) close()
-}
-
-// Chromium reports a closed dialog a moment later.
-function onClose(event: Event): void {
-  if (isCloseOf(event.target, dialog.value)) close()
-}
-
-onMounted(() => dialog.value?.showModal())
-onBeforeUnmount(() => dialog.value?.close())
+const modal = useModalDialog(dialog, { close })
 </script>
 
 <template>
   <dialog
     ref="dialog"
-    class="usage-popover"
+    class="dialog dialog--popup usage-popover"
     data-testid="usage-popover"
     aria-labelledby="usage-popover-title"
     :style="{ right: `${right}px` }"
-    @cancel.prevent="close"
-    @close="onClose"
-    @mousedown="onMouseDown"
+    @cancel="modal.onCancel"
+    @close="modal.onClose"
+    @mousedown="modal.onMouseDown"
   >
     <div class="content">
       <header class="head">
         <h2 id="usage-popover-title">{{ t('usage.popover.title') }}</h2>
-        <button type="button" class="close" @click="close">{{ t('common.close') }}</button>
+        <button type="button" class="button button--small" @click="close">{{ t('common.close') }}</button>
       </header>
 
       <template v-if="usage">
@@ -213,22 +197,11 @@ onBeforeUnmount(() => dialog.value?.close())
   max-width: calc(100vw - var(--dialog-inset-x));
   max-height: calc(100vh - var(--dialog-inset-y));
   margin: 0;
-  padding: 0;
   overflow: auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow-popup);
-  color: var(--color-text);
   font-size: var(--font-size-ui);
   font-variant-numeric: tabular-nums;
   /* The status bar does not wrap; the dialog inherits that from it. */
   white-space: normal;
-  -webkit-app-region: no-drag;
-}
-
-.usage-popover::backdrop {
-  background: var(--color-scrim-soft);
 }
 
 .content {
@@ -378,19 +351,5 @@ h3 {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
-}
-
-.close {
-  min-height: 26px;
-  padding: 0 10px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-size: var(--font-size-small);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
 }
 </style>

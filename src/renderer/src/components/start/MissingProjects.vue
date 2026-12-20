@@ -18,7 +18,7 @@ defineEmits<{ remove: [root: string] }>()
         </span>
         <button
           type="button"
-          class="start-button"
+          class="button"
           :aria-label="t('start.missing.removeLabel', { name: project.name })"
           @click="$emit('remove', project.root)"
         >
@@ -76,11 +76,5 @@ li {
 .path {
   font-family: var(--font-code);
   font-size: var(--font-size-code);
-}
-
-button {
-  min-height: 30px;
-  white-space: nowrap;
-  font-size: var(--font-size-ui);
 }
 </style>

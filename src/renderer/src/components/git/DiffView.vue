@@ -21,8 +21,6 @@ const DiffEditors = defineAsyncComponent(() => import('./DiffEditors.vue'))
  */
 const props = defineProps<{
   project: Project
-  /** Whether this project is in front. */
-  active: boolean
 }>()
 
 const diffs = useGitDiffStore()
@@ -121,6 +119,7 @@ function scrolled(top: number): void {
       <template v-if="sides">
         <button
           type="button"
+          class="button button--small"
           :title="t('git.diff.previousHint', { shortcut: shortcutLabel('⇧F7') })"
           @click="editors?.go(-1)"
         >
@@ -128,6 +127,7 @@ function scrolled(top: number): void {
         </button>
         <button
           type="button"
+          class="button button--small"
           :title="t('git.diff.nextHint', { shortcut: shortcutLabel('F7') })"
           @click="editors?.go(1)"
         >
@@ -136,6 +136,7 @@ function scrolled(top: number): void {
         <button
           v-if="collapsible || expanded"
           type="button"
+          class="button button--small"
           :aria-pressed="expanded"
           :title="t('git.diff.expandHint')"
           data-testid="git-diff-expand"
@@ -146,6 +147,7 @@ function scrolled(top: number): void {
       </template>
       <button
         type="button"
+        class="button button--small"
         :disabled="!canOpen"
         :title="canOpen ? t('git.diff.openHint') : t('git.diff.openHintMissing')"
         @click="openFile"
@@ -215,25 +217,6 @@ function scrolled(top: number): void {
 .path {
   flex: 1;
   min-width: 0;
-}
-
-button {
-  flex: none;
-  min-height: 22px;
-  padding: 0 10px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  white-space: nowrap;
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .notes {

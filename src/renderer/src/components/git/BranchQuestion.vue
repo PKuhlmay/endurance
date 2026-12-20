@@ -50,8 +50,10 @@ defineExpose({ focusAbort: () => abort.value?.focus() })
       {{ t('git.branchQuestion.uncommitted', { count: warning.uncommitted }) }}
     </p>
     <div class="actions">
-      <button ref="abort" type="button" @click="emit('abort')">{{ t('git.cancel') }}</button>
-      <button type="button" class="primary" @click="emit('confirm')">
+      <button ref="abort" type="button" class="button" @click="emit('abort')">
+        {{ t('git.cancel') }}
+      </button>
+      <button type="button" class="button button--primary" @click="emit('confirm')">
         {{ t('git.branchQuestion.confirm') }}
       </button>
     </div>
@@ -80,25 +82,5 @@ h2 {
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-4);
-}
-
-button {
-  min-height: 30px;
-  padding: 0 14px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  white-space: nowrap;
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-  font-weight: 600;
 }
 </style>

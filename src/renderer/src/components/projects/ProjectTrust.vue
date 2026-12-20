@@ -56,14 +56,9 @@ function ask(): void {
   /* The padding is taken back, so that the text stays where it was. */
   margin: 0 -6px;
   padding: 0 var(--space-15);
-  background: none;
-  border: 0;
   border-radius: var(--radius-small);
-  color: inherit;
-  font: inherit;
   text-decoration: underline;
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .project-trust__button:hover {

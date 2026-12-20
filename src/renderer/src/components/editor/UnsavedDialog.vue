@@ -28,7 +28,7 @@ function onClose(): void {
 <template>
   <dialog
     ref="dialog"
-    class="unsaved"
+    class="dialog unsaved"
     aria-labelledby="unsaved-title"
     aria-describedby="unsaved-message"
     @cancel.prevent="editor.answer('cancel')"
@@ -44,19 +44,23 @@ function onClose(): void {
         <button
           v-if="!editor.prompt.proceed"
           type="button"
-          class="discard"
+          class="button discard"
           @click="editor.answer('discard')"
         >
           {{ t('editor.unsaved.discard') }}
         </button>
-        <span class="space" />
-        <button type="button" :autofocus="!editor.prompt.canSave" @click="editor.answer('cancel')">
+        <button
+          type="button"
+          class="button"
+          :autofocus="!editor.prompt.canSave"
+          @click="editor.answer('cancel')"
+        >
           {{ t('editor.unsaved.cancel') }}
         </button>
         <button
           v-if="editor.prompt.canSave"
           type="button"
-          class="primary"
+          class="button button--primary"
           autofocus
           @click="editor.answer('save')"
         >
@@ -71,16 +75,6 @@ function onClose(): void {
 .unsaved {
   width: 420px;
   max-width: calc(100vw - var(--dialog-inset-x));
-  padding: var(--space-5);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-large);
-  background: var(--color-surface);
-  color: var(--color-text);
-  -webkit-app-region: no-drag;
-}
-
-.unsaved::backdrop {
-  background: var(--color-scrim);
 }
 
 h2 {
@@ -104,35 +98,13 @@ ul {
 
 .actions {
   display: flex;
+  justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-5);
 }
 
-.space {
-  flex: 1;
-}
-
-button {
-  min-height: 30px;
-  padding: 0 14px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
 .discard {
+  margin-right: auto;
   color: var(--color-error);
-}
-
-.primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-  font-weight: 600;
 }
 </style>

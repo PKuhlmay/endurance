@@ -11,7 +11,7 @@ defineEmits<{ open: [] }>()
 <template>
   <button
     type="button"
-    class="browser-button"
+    class="icon-button"
     :aria-label="t('editor.browserButton')"
     :title="t('editor.browserButton')"
     @click="$emit('open')"
@@ -22,39 +22,3 @@ defineEmits<{ open: [] }>()
     </svg>
   </button>
 </template>
-
-<style scoped>
-.browser-button {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-height-s);
-  height: var(--control-height-s);
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: var(--radius);
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.browser-button:hover {
-  background: var(--color-hover);
-  color: var(--color-text);
-}
-
-.browser-button:focus-visible {
-  outline-offset: var(--focus-offset-inset);
-}
-
-svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-</style>

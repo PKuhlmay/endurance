@@ -144,7 +144,7 @@ function retry(): void {
       <p>{{ t('git.conflicts.banner', { what: activityWord }) }}</p>
       <button
         type="button"
-        class="activity-abort"
+        class="button button--small"
         :aria-disabled="conflictState?.busy ? true : undefined"
         data-testid="git-abort-activity"
         @click="abortActivity"
@@ -168,7 +168,7 @@ function retry(): void {
       :dismissible="false"
       data-testid="git-status-error"
     >
-      <button type="button" @click="retry">{{ t('git.retry') }}</button>
+      <button type="button" class="button" @click="retry">{{ t('git.retry') }}</button>
     </AppNotice>
     <template v-else>
       <p v-if="changes.length === 0" class="hint">{{ t('git.changes.empty') }}</p>
@@ -242,28 +242,4 @@ function retry(): void {
   margin: 0;
 }
 
-.activity-abort {
-  flex: none;
-  padding: 3px 10px;
-  border: 1px solid var(--color-line-strong);
-}
-
-.activity-abort[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: default;
-}
-
-button {
-  padding: 0 var(--space-15);
-  background: none;
-  border: 0;
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-button:focus-visible {
-  outline-offset: var(--focus-offset-inset);
-}
 </style>

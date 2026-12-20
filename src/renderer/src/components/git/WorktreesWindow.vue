@@ -553,7 +553,7 @@ watch(
 
         <div class="branches-head">
           <h3 id="branches-heading">{{ t('git.worktree.branches') }}</h3>
-          <label class="search">
+          <label class="search field field--compact">
             <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
               <circle cx="11" cy="11" r="6.5" />
               <path d="m20 20-4.2-4.2" />
@@ -636,6 +636,7 @@ watch(
           ref="created"
           v-model="newName"
           type="text"
+          class="field field--compact"
           :aria-label="t('git.branch.newName')"
           :placeholder="t('git.branch.newName')"
           :readonly="busy"
@@ -645,18 +646,28 @@ watch(
         <!-- `aria-disabled`: an inactive button keeps the focus (IDE-171). -->
         <button
           type="submit"
+          class="button button--small"
           :aria-disabled="busy || newName.trim() === '' ? true : undefined"
         >
           {{ t('git.branch.create') }}
         </button>
-        <button type="button" @click="closeCreating">{{ t('git.cancel') }}</button>
+        <button type="button" class="button button--small" @click="closeCreating">
+          {{ t('git.cancel') }}
+        </button>
       </form>
       <div class="foot">
-        <button type="button" aria-haspopup="true" :aria-expanded="creating" @click="openCreating">
+        <button
+          type="button"
+          class="button button--small"
+          aria-haspopup="true"
+          :aria-expanded="creating"
+          @click="openCreating"
+        >
           {{ t('git.worktree.newBranch') }}
         </button>
         <button
           type="button"
+          class="button button--small"
           data-testid="new-copy"
           aria-haspopup="true"
           :aria-expanded="copying"
@@ -673,6 +684,7 @@ watch(
           </span>
           <button
             type="button"
+            class="button button--small"
             data-testid="sizes-remeasure"
             :aria-disabled="snapshot?.measuring === true ? true : undefined"
             @click="measureAgain"
@@ -728,10 +740,6 @@ ul {
   align-items: center;
   gap: var(--space-15);
   min-width: 120px;
-  min-height: 26px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
   color: var(--color-text-muted);
 }
 
@@ -882,30 +890,5 @@ ul {
 .create input {
   flex: 1;
   min-width: 0;
-  min-height: 26px;
-  padding: 0 var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-}
-
-button {
-  min-height: 26px;
-  padding: 0 var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:disabled,
-button[aria-disabled='true'] {
-  color: var(--color-text-muted);
-  cursor: default;
 }
 </style>

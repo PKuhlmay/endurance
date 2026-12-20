@@ -72,7 +72,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
     v-if="status"
     ref="trigger"
     type="button"
-    class="branch-name"
+    class="statusbar-button branch-name"
     data-testid="git-branch"
     :title="hint"
     aria-haspopup="dialog"
@@ -108,29 +108,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
 
 <style scoped>
 .branch-name {
-  flex: none;
   max-width: 280px;
-  min-height: var(--control-height-xs);
-  margin: 0 -6px;
-  padding: 0 var(--space-15);
   overflow: hidden;
-  background: none;
-  border: 0;
-  border-radius: var(--radius-small);
-  color: inherit;
-  font: inherit;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
 }
 
 /* Inline, not flex, so that a long name still ends in an ellipsis. */
 .icon {
   margin-right: var(--space-1);
   vertical-align: -2px;
-}
-
-.branch-name:hover {
-  background: var(--color-hover);
 }
 </style>

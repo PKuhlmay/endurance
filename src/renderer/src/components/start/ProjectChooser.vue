@@ -53,12 +53,8 @@ watch(dialog, (element) => element?.showModal(), { flush: 'post' })
   width: 32px;
   height: 34px;
   margin-bottom: 1px;
-  padding: 0;
-  background: none;
-  border: 0;
   border-radius: var(--radius);
   color: var(--color-text-secondary);
-  cursor: pointer;
 }
 
 .chooser-button:hover {

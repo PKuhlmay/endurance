@@ -68,6 +68,7 @@ defineExpose({ cancel })
         ref="field"
         v-model="name"
         type="text"
+        class="field"
         :maxlength="copyNameLimit"
         :readonly="busy"
         :aria-invalid="error !== null"
@@ -89,8 +90,10 @@ defineExpose({ cancel })
     <!-- Said by `announce` when it appears, so that no region is created together with its text. -->
     <p v-if="busy" class="hint">{{ t('claude.copyForm.busy') }}</p>
     <div class="actions">
-      <button type="submit" :aria-disabled="busy">{{ t('claude.copyForm.submit') }}</button>
-      <button type="button" :aria-disabled="busy" @click="cancel">
+      <button type="submit" class="button" :aria-disabled="busy">
+        {{ t('claude.copyForm.submit') }}
+      </button>
+      <button type="button" class="button" :aria-disabled="busy" @click="cancel">
         {{ t('claude.copyForm.cancel') }}
       </button>
     </div>
@@ -126,14 +129,7 @@ input {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-height);
   margin-top: var(--space-1);
-  padding: 0 var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  font: inherit;
 }
 
 .hint {
@@ -150,28 +146,6 @@ input {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-button {
-  min-height: var(--control-height);
-  padding: 0 14px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:hover {
-  background: var(--color-hover);
-}
-
-button[aria-disabled='true'] {
-  color: var(--color-text-muted);
-  cursor: default;
 }
 
 button:focus-visible,

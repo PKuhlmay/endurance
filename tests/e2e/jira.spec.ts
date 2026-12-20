@@ -647,7 +647,8 @@ test('cuts long account, filter and status names short with "…" without pushin
   expect(account).toMatchObject({ ellipsis: true, cut: true })
   const signOut = await window.getByRole('button', { name: 'Abmelden' }).boundingBox()
   expect((signOut?.x ?? 0) + (signOut?.width ?? 0)).toBeLessThanOrEqual(bounds.x + bounds.width)
-  expect(signOut?.height).toBe(26)
+  // One line of the small button (24 px), not two.
+  expect(signOut?.height).toBe(24)
 
   // The filter keeps its height of one line and stays inside the window.
   const filter = await cut(window.getByTestId('jira-filter').filter({ hasText: 'Alle Tickets' }))

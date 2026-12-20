@@ -13,8 +13,9 @@ import ContextMenu from './ContextMenu.vue'
 import FileIcon from './FileIcon.vue'
 import NameField from './NameField.vue'
 import { pathKinds, pathMenuItems, pathTargetOf, type PathMenuAction } from './path-menu'
-import { mainKey, otherKey, shortcutLabel } from '../../platform'
+import { shortcutLabel } from '../../platform'
 import { fileManagerName } from '../../platform'
+import { treeKey } from '../../composables/use-tree-keyboard'
 import { rowHeights } from '../../row-heights'
 
 /**
@@ -327,34 +328,29 @@ function choose(action: MenuAction): void {
 
 /** The keys of a tree view, and those for renaming and deleting. */
 function onKeydown(event: KeyboardEvent, row: TreeRow): void {
-  if (otherKey(event) || event.altKey) return
-  const { key } = event
-  const isDelete = key === 'Delete' || key === 'Backspace'
-  // Everything else with ⌘ belongs to the app and its menu.
-  if (mainKey(event) && !isDelete) return
+  const action = treeKey(event)
+  if (action === null) return
 
   const { rows } = props.state
   const index = rows.findIndex((each) => each.path === row.path)
-  if (isDelete) void trash(row)
-  else if (key === 'F2' || (key === 'F6' && event.shiftKey)) {
-    files.startRename(props.project.id, row.path)
-  } else if (key === 'ContextMenu' || (key === 'F10' && event.shiftKey)) {
+  if (action === 'delete') void trash(row)
+  else if (action === 'rename') files.startRename(props.project.id, row.path)
+  else if (action === 'menu') {
     const box = rowElement(row.path)?.getBoundingClientRect()
     openMenu(row, (box?.left ?? 0) + 24, box?.bottom ?? 0)
-  } else if (key === 'ArrowDown') focusRow(rows[index + 1]?.path)
-  else if (key === 'ArrowUp') focusRow(rows[index - 1]?.path)
-  else if (key === 'Home') focusRow(rows[0]?.path)
-  else if (key === 'End') focusRow(rows.at(-1)?.path)
-  else if (key === 'ArrowRight') {
+  } else if (action === 'next') focusRow(rows[index + 1]?.path)
+  else if (action === 'previous') focusRow(rows[index - 1]?.path)
+  else if (action === 'first') focusRow(rows[0]?.path)
+  else if (action === 'last') focusRow(rows.at(-1)?.path)
+  else if (action === 'right') {
     if (row.expanded) {
       const next = rows[index + 1]
       if (next?.parent === row.path) focusRow(next.path)
     } else if (row.kind === 'folder') toggle(row)
-  } else if (key === 'ArrowLeft') {
+  } else if (action === 'left') {
     if (row.expanded) toggle(row)
     else focusRow(row.parent)
-  } else if (key === 'Enter' || key === ' ') activate(row)
-  else return
+  } else activate(row)
   event.preventDefault()
 }
 

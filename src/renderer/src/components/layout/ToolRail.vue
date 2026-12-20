@@ -186,12 +186,8 @@ button {
   justify-content: center;
   width: var(--control-height-l);
   height: var(--control-height-l);
-  padding: 0;
-  background: none;
-  border: 0;
   border-radius: var(--radius);
   color: var(--color-text-secondary);
-  cursor: pointer;
 }
 
 button:hover {

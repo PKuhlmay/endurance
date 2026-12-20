@@ -166,7 +166,7 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
       :dismissible="false"
       data-testid="claude-not-installed"
     >
-      <button type="button" @click="create">{{ t('claude.pane.retry') }}</button>
+      <button type="button" class="button" @click="create">{{ t('claude.pane.retry') }}</button>
     </AppNotice>
     <AppNotice
       v-else-if="state?.error"
@@ -186,7 +186,7 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
         {{ t('claude.pane.copyName', { name: inCopy.name, branch: branchText(inCopy.branch) }) }}
       </p>
       <p class="copy-hint">{{ t('claude.pane.copyHint') }}</p>
-      <button type="button" class="action" @click="claude.openCopy(project.id, inCopy.id)">
+      <button type="button" class="button" @click="claude.openCopy(project.id, inCopy.id)">
         {{ t('claude.pane.openCopy') }}
       </button>
     </div>
@@ -210,8 +210,8 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
       <div v-if="sessions.length === 0 && !state?.notInstalled" class="empty">
         <p>{{ t('claude.pane.empty') }}</p>
         <div class="empty-actions">
-          <button type="button" class="action" @click="create">{{ t('claude.pane.start') }}</button>
-          <button type="button" class="action" @click="chooseCopy">
+          <button type="button" class="button" @click="create">{{ t('claude.pane.start') }}</button>
+          <button type="button" class="button" @click="chooseCopy">
             {{ t('claude.pane.startInCopy') }}
           </button>
         </div>
@@ -243,14 +243,6 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
   padding: 0 var(--space-3);
 }
 
-button {
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
 .add {
   flex: none;
   width: 34px;
@@ -261,20 +253,6 @@ button {
 }
 
 .add:hover {
-  background: var(--color-hover);
-}
-
-.action {
-  min-height: var(--control-height);
-  padding: 0 14px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.action:hover {
   background: var(--color-hover);
 }
 

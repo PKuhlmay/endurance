@@ -134,7 +134,7 @@ function onClose(): void {
 <template>
   <dialog
     ref="dialog"
-    class="clone"
+    class="dialog clone"
     aria-labelledby="clone-title"
     @cancel="onCancelKey"
     @close="onClose"
@@ -146,7 +146,7 @@ function onClose(): void {
       <input
         id="clone-address"
         v-model="address"
-        class="start-field"
+        class="field field--large start-field"
         :placeholder="t('start.clone.addressPlaceholder')"
         autocomplete="off"
         spellcheck="false"
@@ -167,7 +167,7 @@ function onClose(): void {
         </span>
         <button
           type="button"
-          class="start-button"
+          class="button button--large"
           :aria-label="t('start.clone.chooseLabel')"
           :aria-disabled="start.cloning"
           @click="chooseDestination"
@@ -180,7 +180,7 @@ function onClose(): void {
       <input
         id="clone-name"
         v-model="folderName"
-        class="start-field"
+        class="field field--large start-field"
         autocomplete="off"
         spellcheck="false"
         :readonly="start.cloning"
@@ -205,21 +205,21 @@ function onClose(): void {
         <button
           ref="keepButton"
           type="button"
-          class="start-button"
+          class="button button--large"
           @click="askingAbort = false"
         >
           {{ t('start.clone.keepCloning') }}
         </button>
-        <button type="button" class="start-button" @click="cancel">
+        <button type="button" class="button button--large" @click="cancel">
           {{ t('start.clone.abortYes') }}
         </button>
       </div>
 
       <div class="buttons">
-        <button type="button" class="start-button" @click="cancel">
+        <button type="button" class="button button--large" @click="cancel">
           {{ start.cloning ? t('start.clone.abort') : t('common.cancel') }}
         </button>
-        <button type="submit" class="start-button start-button--primary" :aria-disabled="!canClone">
+        <button type="submit" class="button button--large button--primary" :aria-disabled="!canClone">
           {{ t('start.clone.submit') }}
         </button>
       </div>
@@ -231,16 +231,6 @@ function onClose(): void {
 .clone {
   width: min(560px, calc(100% - 48px));
   padding: var(--space-5) var(--space-6);
-  border: 1px solid var(--color-line);
-  background: var(--color-surface);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow-popup);
-  color: var(--color-text);
-  -webkit-app-region: no-drag;
-}
-
-.clone::backdrop {
-  background: var(--color-scrim);
 }
 
 form {

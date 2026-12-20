@@ -39,7 +39,7 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
   <button
     type="button"
-    class="size"
+    class="icon-button"
     data-testid="window-size"
     :aria-label="t('layout.window.size')"
     :aria-description="t('layout.window.sizeHint')"
@@ -51,26 +51,3 @@ function onKeydown(event: KeyboardEvent): void {
     </svg>
   </button>
 </template>
-
-<style scoped>
-.size {
-  display: grid;
-  place-items: center;
-  width: var(--control-height-s);
-  height: var(--control-height-s);
-  padding: 0;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.size svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-</style>

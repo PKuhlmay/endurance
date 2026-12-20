@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { onUnmounted, ref, useTemplateRef } from 'vue'
 import { jiraKinds, type JiraFilter, type JiraKind } from '../../../../shared/jira'
+import { useModalDialog } from '../../composables/use-modal-dialog'
 import { t } from '../../i18n'
-import { isOutside } from '../../modal'
 import AppNotice from '../app/AppNotice.vue'
 
 /**
@@ -34,23 +34,18 @@ const withoutEpic = ref(props.filter?.withoutEpic ?? false)
 const excludeEpics = ref(props.filter?.excludeEpics ?? false)
 const problem = ref<string | null>(null)
 
-onMounted(() => dialog.value?.showModal())
 // The parent removes the dialog. Closing it first lets the browser put the focus back; the
 // opener gets it by hand once the dialog is gone, for the case that the focus had left the dialog.
 const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-onBeforeUnmount(() => dialog.value?.close())
 onUnmounted(() => {
   if (opener?.isConnected) opener.focus()
 })
 
-/**
- * A press on the backdrop has the dialog as its target, and so has one on its padding. Only a
- * press outside of the dialog's rectangle is a click outside.
- */
+const modal = useModalDialog(dialog, { close: () => emit('cancel') })
+
+/** A press on the backdrop cancels. */
 function onMouseDown(event: MouseEvent): void {
-  const element = dialog.value
-  if (!element || event.target !== element) return
-  if (!isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) return
+  if (!modal.pressedOutside(event)) return
   // The press would move the focus to the window behind, after the focus went back to the opener.
   event.preventDefault()
   emit('cancel')
@@ -88,20 +83,21 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
 <template>
   <dialog
     ref="dialog"
-    class="filter-dialog"
+    class="dialog dialog--popup filter-dialog"
     data-testid="jira-filter-dialog"
     aria-labelledby="jira-filter-title"
-    @cancel.prevent="emit('cancel')"
+    @cancel="modal.onCancel"
     @mousedown="onMouseDown"
   >
     <form @submit.prevent="save">
       <h3 id="jira-filter-title">{{ title(mode) }}</h3>
-      <label class="field">
+      <label class="labelled">
         {{ t('jira.dialog.name') }}
         <input
           ref="nameField"
           v-model="name"
           type="text"
+          class="field"
           autocomplete="off"
           autofocus
           :aria-invalid="problem !== null"
@@ -196,8 +192,10 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
         data-testid="jira-filter-problem"
       />
       <div class="actions">
-        <button type="button" @click="emit('cancel')">{{ t('jira.dialog.cancel') }}</button>
-        <button type="submit" class="primary">{{ t('jira.dialog.save') }}</button>
+        <button type="button" class="button" @click="emit('cancel')">
+          {{ t('jira.dialog.cancel') }}
+        </button>
+        <button type="submit" class="button button--primary">{{ t('jira.dialog.save') }}</button>
       </div>
     </form>
   </dialog>
@@ -211,21 +209,12 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
   padding: var(--space-4);
   /* The one place that scrolls, with many statuses and epics. */
   overflow: auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow-popup);
-  color: var(--color-text);
   font-size: var(--font-size-ui);
   white-space: normal;
 }
 
 .filter-dialog:not([open]) {
   display: none;
-}
-
-.filter-dialog::backdrop {
-  background: var(--color-scrim-soft);
 }
 
 form {
@@ -239,22 +228,12 @@ h3 {
   font-size: var(--font-size-ui);
 }
 
-.field {
+.labelled {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   font-size: var(--font-size-small);
   color: var(--color-text-secondary);
-}
-
-input[type='text'] {
-  min-height: var(--control-height);
-  padding: 0 var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  font: inherit;
 }
 
 fieldset {
@@ -295,24 +274,5 @@ legend {
   display: flex;
   gap: var(--space-2);
   justify-content: flex-end;
-}
-
-button {
-  min-height: 26px;
-  padding: 0 var(--space-3);
-  white-space: nowrap;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-size: var(--font-size-small);
-  cursor: pointer;
-}
-
-.primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
 }
 </style>

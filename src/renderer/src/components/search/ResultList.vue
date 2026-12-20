@@ -260,13 +260,9 @@ h3 {
   width: 100%;
   height: 22px;
   padding: 0 var(--space-3);
-  background: none;
-  border: 0;
-  color: inherit;
   font-family: var(--font-code);
   font-size: var(--font-size-small);
   text-align: left;
-  cursor: pointer;
 }
 
 .hit:hover {

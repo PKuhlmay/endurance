@@ -59,7 +59,7 @@ function onCancel(): void {
 <template>
   <dialog
     ref="dialog"
-    class="update"
+    class="dialog update"
     aria-modal="true"
     :aria-labelledby="offer ? 'update-title' : 'update-notice'"
     data-testid="update-dialog"
@@ -77,7 +77,7 @@ function onCancel(): void {
 
       <div v-if="offer.blockReason !== null" class="hint" data-testid="update-blocked">
         <span>{{ show(offer.blockReason) }}</span>
-        <button type="button" data-testid="update-open-page" @click="store.openReleasePage()">
+        <button type="button" class="button" data-testid="update-open-page" @click="store.openReleasePage()">
           {{ t('app.update.openPage') }}
         </button>
       </div>
@@ -95,15 +95,15 @@ function onCancel(): void {
       </div>
 
       <div class="actions">
-        <button type="button" class="skip" :disabled="working" @click="store.skip()">
+        <button type="button" class="button skip" :disabled="working" @click="store.skip()">
           {{ t('app.update.skip') }}
         </button>
-        <button type="button" :disabled="working" :autofocus="offer.blockReason !== null" @click="store.dismiss()">
+        <button type="button" class="button" :disabled="working" :autofocus="offer.blockReason !== null" @click="store.dismiss()">
           {{ t('app.update.later') }}
         </button>
         <button
           type="button"
-          class="primary"
+          class="button button--primary"
           :disabled="working || offer.blockReason !== null"
           :title="offer.blockReason === null ? undefined : show(offer.blockReason)"
           :autofocus="offer.blockReason === null"
@@ -125,7 +125,7 @@ function onCancel(): void {
         {{ show(notice.text) }}
       </p>
       <div class="actions">
-        <button type="button" class="primary" autofocus data-testid="update-ok" @click="store.dismiss()">
+        <button type="button" class="button button--primary" autofocus data-testid="update-ok" @click="store.dismiss()">
           {{ t('app.update.ok') }}
         </button>
       </div>
@@ -137,16 +137,6 @@ function onCancel(): void {
 .update {
   width: 460px;
   max-width: calc(100vw - var(--dialog-inset-x));
-  padding: var(--space-5);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-large);
-  background: var(--color-surface);
-  color: var(--color-text);
-  -webkit-app-region: no-drag;
-}
-
-.update::backdrop {
-  background: var(--color-scrim);
 }
 
 h2 {
@@ -241,37 +231,5 @@ progress {
 
 .skip {
   margin-right: auto;
-}
-
-button {
-  min-height: 30px;
-  padding: 0 14px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:disabled {
-  color: var(--color-text-muted);
-  cursor: default;
-  opacity: 0.6;
-}
-
-.primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-  font-weight: 600;
-}
-
-.primary:disabled {
-  background: transparent;
-  color: var(--color-text-muted);
-  border-color: var(--color-line);
 }
 </style>

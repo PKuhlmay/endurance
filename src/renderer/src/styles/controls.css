@@ -1,0 +1,359 @@
+/*
+ * The controls that every view builds from (IDE-162): the same class on the same kind of control,
+ * instead of a copy in each component. A component adds only what is its own (a width, a flex
+ * share, a place in its layout), never a size, a border or a colour of the control itself.
+ *
+ *   .button        a text button; --small, --large (start screen and its dialogs), --primary
+ *   .icon-button   a symbol on a blank square, 24 px
+ *   .statusbar-button  a button in the status bar
+ *   .field         a text field; --compact, --large, --inset
+ *   .tab-strip     a strip of tabs with .tab, .tab__select and .tab__close
+ *   .chip          a small pill with a state: --waiting, --info, --working, --chosen, --accent,
+ *                  --muted, --outline, --plain, --success; --action for a chip that is a button
+ *   .dialog        a modal dialog; --popup for one that floats and does not ask a question
+ */
+
+/* A button with a word on it. */
+.button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.button:hover {
+  background: var(--color-hover);
+}
+
+/* A button that stays down: a filter, a switch. */
+.button[aria-pressed='true'] {
+  background: var(--color-selection);
+  box-shadow: var(--mark-chosen-ring);
+}
+
+.button--small {
+  min-height: var(--control-height-s);
+  padding: 0 var(--space-2);
+}
+
+.button--large {
+  min-height: var(--control-height-xl);
+  padding: 0 var(--space-4);
+}
+
+/* The one action that a view or dialog is about. */
+.button--primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 600;
+}
+
+.button--primary:hover {
+  background: var(--color-accent);
+  filter: brightness(0.92);
+}
+
+/* `aria-disabled` keeps the focus on the button (IDE-171), `disabled` does not: both look the same. */
+.button:disabled,
+.button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button:disabled:hover,
+.button[aria-disabled='true']:hover {
+  background: var(--color-surface);
+  filter: none;
+}
+
+.button--primary:disabled:hover,
+.button--primary[aria-disabled='true']:hover {
+  background: var(--color-accent);
+}
+
+/* A symbol on a blank square: the actions in the header of a pane, the buttons at the edge of a view. */
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-s);
+  height: var(--control-height-s);
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.icon-button:disabled,
+.icon-button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.icon-button[aria-pressed='true'] {
+  background: var(--color-selection);
+  box-shadow: var(--mark-chosen-ring);
+  color: var(--color-text);
+}
+
+.icon-button:focus-visible {
+  outline-offset: var(--focus-offset-inset);
+}
+
+.icon-button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A button that sits in the status bar: the branch, the problems. */
+.statusbar-button {
+  flex: none;
+  min-height: var(--control-height-s);
+  /* The padding is taken back, so that the text stays where it was. */
+  margin: 0 calc(-1 * var(--space-15));
+  padding: 0 var(--space-15);
+  border-radius: var(--radius-small);
+  white-space: nowrap;
+}
+
+.statusbar-button:hover {
+  background: var(--color-hover);
+}
+
+/*
+ * A text field, or a text area: `.field--compact` where it sits in a strip or a header (renaming a
+ * tab), `.field--large` on the start screen and in its dialogs. A field is as wide as its
+ * container makes it; a component sets only that.
+ */
+.field {
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.field::placeholder {
+  color: var(--color-text-muted);
+}
+
+.field--compact {
+  min-height: var(--control-height-s);
+  padding: 0 var(--space-15);
+}
+
+.field--large {
+  min-height: var(--control-height-xl);
+  padding: 0 var(--space-3);
+}
+
+/* A field in a space that would cut an outer ring off: the ring moves inside. */
+.field--inset:focus-visible {
+  outline-offset: var(--focus-offset-inset);
+}
+
+/*
+ * A strip of tabs: the files of the editor, the sessions of Claude, the terminals. The tab is a
+ * `div` with `role="presentation"`; the button with `role="tab"` is `.tab__select`, and the × for
+ * the mouse is `.tab__close`. `.tab-strip--compact` is the strip in a slim header: the tabs are
+ * pills, and the chosen one has a frame.
+ */
+.tab-strip {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-right: 1px solid var(--color-line);
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.tab--active {
+  background: var(--color-surface);
+  box-shadow: inset 0 2px 0 var(--color-accent);
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.tab__select {
+  align-self: stretch;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  white-space: nowrap;
+}
+
+.tab__select:focus-visible {
+  outline-offset: var(--focus-offset-inset);
+}
+
+.tab__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-height-s);
+  height: var(--control-height-s);
+  margin-right: var(--space-1);
+  border-radius: var(--radius-small);
+  color: var(--color-text-muted);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.tab__close:hover {
+  background: var(--color-hover);
+}
+
+.tab-strip--compact {
+  gap: var(--space-1);
+}
+
+.tab-strip--compact .tab {
+  height: var(--control-height-s);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.tab-strip--compact .tab--active {
+  border-color: var(--color-line);
+  box-shadow: none;
+}
+
+.tab-strip--compact .tab__select {
+  padding-left: var(--space-2);
+}
+
+/*
+ * A modal dialog (`<dialog>` opened with `showModal`): the box and the veil behind it. A dialog
+ * that asks something dims the window; `.dialog--popup` is a picker, a window or a popover that
+ * floats over it and dims it less, and has no padding of its own. A component sets its width and
+ * what it holds.
+ */
+.dialog {
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-popup);
+  color: var(--color-text);
+  -webkit-app-region: no-drag;
+}
+
+.dialog::backdrop {
+  background: var(--color-scrim);
+}
+
+.dialog--popup {
+  padding: 0;
+}
+
+.dialog--popup::backdrop {
+  background: var(--color-scrim-soft);
+}
+
+/*
+ * A chip: a small pill that says a state (a branch is here, a Claude is working, two commits to
+ * push). The tone is a modifier; a chip that is a button also has `.chip--action`.
+ */
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-height: 18px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-large);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
+.chip--waiting {
+  background: var(--color-waiting-surface);
+  color: var(--color-waiting);
+}
+
+.chip--info {
+  background: var(--color-info-surface);
+  color: var(--color-info);
+}
+
+.chip--working {
+  background: var(--color-working-surface);
+  color: var(--color-working);
+}
+
+.chip--chosen {
+  background: var(--color-selection);
+  color: var(--color-accent);
+}
+
+.chip--accent {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 500;
+}
+
+.chip--muted {
+  background: var(--color-hover);
+  color: var(--color-text-secondary);
+}
+
+/* A frame and no fill: a reference to something elsewhere. */
+.chip--outline {
+  border-color: var(--color-line-strong);
+  color: var(--color-text-muted);
+}
+
+/* No fill: nothing to do, or nothing to say. */
+.chip--plain {
+  color: var(--color-text-secondary);
+}
+
+.chip--success {
+  color: var(--color-success);
+}
+
+/* The hover is a line in the colour of the text: it shows on the dark surfaces as well. */
+.chip--action {
+  cursor: pointer;
+}
+
+.chip--action:hover {
+  box-shadow: inset 0 0 0 1px currentcolor;
+}
+
+.chip--plain.chip--action:hover {
+  background: var(--color-hover);
+  box-shadow: none;
+}
+
+.chip--action[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}

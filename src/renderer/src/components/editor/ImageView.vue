@@ -192,6 +192,7 @@ watch([scale, size], () => void nextTick(measure))
       <div class="zoom" role="group" :aria-label="t('editor.image.zoom')">
         <button
           type="button"
+          class="button button--small"
           :title="t('editor.image.zoomOut')"
           :aria-label="t('editor.image.zoomOut')"
           @click="zoomTo(zoomOut(scale))"
@@ -201,6 +202,7 @@ watch([scale, size], () => void nextTick(measure))
         <span class="level" data-testid="image-zoom" aria-live="polite">{{ percentOf(scale) }}</span>
         <button
           type="button"
+          class="button button--small"
           :title="t('editor.image.zoomIn')"
           :aria-label="t('editor.image.zoomIn')"
           @click="zoomTo(zoomIn(scale))"
@@ -209,6 +211,7 @@ watch([scale, size], () => void nextTick(measure))
         </button>
         <button
           type="button"
+          class="button button--small"
           :title="t('editor.image.fitHint')"
           :aria-pressed="manual === null"
           @click="fit"
@@ -217,6 +220,7 @@ watch([scale, size], () => void nextTick(measure))
         </button>
         <button
           type="button"
+          class="button button--small"
           :title="t('editor.image.originalHint')"
           :aria-pressed="manual === 1"
           @click="zoomTo(1)"
@@ -311,24 +315,5 @@ watch([scale, size], () => void nextTick(measure))
   min-width: 48px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-}
-
-button {
-  min-height: 22px;
-  min-width: 26px;
-  padding: 0 var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button[aria-pressed='true'] {
-  background: var(--color-selection);
-  box-shadow: var(--mark-chosen-ring);
-  font-weight: 500;
 }
 </style>

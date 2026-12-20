@@ -156,6 +156,7 @@ const label = (problem: Problem): string => {
         v-for="option in filters"
         :key="option.value"
         type="button"
+        class="button button--small"
         :aria-pressed="filter === option.value"
         :data-testid="`problem-filter-${option.value}`"
         @click="problems.setFilter(project.id, option.value)"
@@ -252,28 +253,6 @@ p {
   padding: 0 var(--space-2);
 }
 
-.filter button {
-  min-height: 26px;
-  white-space: nowrap;
-  padding: 0 10px;
-  background: none;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  color: var(--color-text-secondary);
-  font: inherit;
-  cursor: pointer;
-}
-
-.filter button:hover {
-  background: var(--color-hover);
-}
-
-.filter button[aria-pressed='true'] {
-  background: var(--color-selection);
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
 .summary,
 .empty {
   flex-shrink: 0;
@@ -353,12 +332,7 @@ h3 {
   align-items: flex-start;
   width: 100%;
   padding: var(--space-1) var(--space-3) var(--space-1) var(--space-5);
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .problem:hover {

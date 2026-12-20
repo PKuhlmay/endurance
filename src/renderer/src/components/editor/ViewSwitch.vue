@@ -37,11 +37,8 @@ const emit = defineEmits<{ choose: [rendered: boolean] }>()
 button {
   padding: 0 10px;
   background: var(--color-surface);
-  border: 0;
   color: var(--color-text-secondary);
-  font: inherit;
   font-size: var(--font-size-small);
-  cursor: pointer;
 }
 
 button + button {
