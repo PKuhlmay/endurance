@@ -163,7 +163,8 @@ function onClick(event: MouseEvent): void {
   max-width: 820px;
   margin: 0 auto;
   padding: 24px 32px 64px;
-  overflow-wrap: anywhere;
+  /* Not `anywhere`: that one also lowers the minimum width of table cells (IDE-158). */
+  overflow-wrap: break-word;
 }
 
 /* What the document brings is not made by this component, so the rules reach into it. */
@@ -238,6 +239,15 @@ function onClick(event: MouseEvent): void {
   margin-top: 0.25em;
 }
 
+/* A loose list wraps its items in paragraphs: they keep the rhythm of a tight one, more or less. */
+.markdown :deep(li > p) {
+  margin: 0 0 0.5em;
+}
+
+.markdown :deep(li > p:last-child) {
+  margin-bottom: 0;
+}
+
 .markdown :deep(li > ul),
 .markdown :deep(li > ol) {
   margin: 0.25em 0 0;
@@ -287,17 +297,50 @@ function onClick(event: MouseEvent): void {
   padding: 0.15em 0.35em;
   background: var(--color-ground);
   border-radius: 4px;
-  font-size: 0.9em;
+  font-size: 0.875em;
 }
 
+/* The same size as inline code (14px at the size of the text). */
 .markdown :deep(pre) {
   padding: 12px 16px;
   overflow: auto;
   background: var(--color-ground);
   border: 1px solid var(--color-line);
   border-radius: 6px;
-  font-size: 14px;
+  font-size: 0.875em;
   line-height: 1.5;
+}
+
+.markdown :deep(mark) {
+  padding: 0.05em 0.2em;
+  background: var(--color-waiting-surface);
+  border-radius: 3px;
+  color: var(--color-text);
+}
+
+.markdown :deep(kbd) {
+  padding: 0.1em 0.4em;
+  background: var(--color-ground);
+  border: 1px solid var(--color-line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: var(--color-text);
+  font-family: var(--font-code);
+  font-size: 0.875em;
+}
+
+.markdown :deep(details) {
+  margin: 0 0 1em;
+}
+
+.markdown :deep(summary) {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.markdown :deep(summary:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .markdown :deep(pre code) {
@@ -322,6 +365,8 @@ function onClick(event: MouseEvent): void {
 .markdown :deep(td) {
   padding: 6px 13px;
   border: 1px solid var(--color-line);
+  /* A cell does not break inside of a word: a wide table scrolls instead (IDE-158). */
+  overflow-wrap: normal;
 }
 
 .markdown :deep(th) {
@@ -329,8 +374,15 @@ function onClick(event: MouseEvent): void {
   font-weight: 600;
 }
 
+/* Headers stand like the cells below them unless the column says otherwise. */
+.markdown :deep(th:not([data-align])) {
+  text-align: left;
+}
+
+/* A smaller picture keeps its proportions when width and height are given as attributes. */
 .markdown :deep(img) {
   max-width: 100%;
+  height: auto;
 }
 
 .markdown :deep(.image-alt) {

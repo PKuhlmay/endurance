@@ -429,6 +429,69 @@ test('cleans raw HTML: no scripts, no event attributes, no iframes', async ({ en
   expect(errors.filter((error) => !error.startsWith('Executing inline event handler'))).toEqual([])
 })
 
+test('lays out wide tables, wide pictures, long words, mark and kbd sensibly (IDE-158)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const columns = Array.from({ length: 12 }, (_, index) => `Spalte${index + 1}`)
+  const table = [
+    `| ${columns.join(' | ')} |`,
+    `|${columns.map(() => '---').join('|')}|`,
+    `| ${columns.map((_, index) => `Wert${index + 1}`).join(' | ')} |`,
+  ].join('\n')
+  await projectWith(endurance, {
+    'layout.md': [
+      '# Layout',
+      '',
+      table,
+      '',
+      '<img src="wide.png" width="1600" height="400" alt="Breit">',
+      '',
+      `Ein sehr langes Wort: ${'Donaudampfschifffahrt'.repeat(8)} bricht um.`,
+      '',
+      'Das ist <mark>markiert</mark> und <kbd>⌘S</kbd> drücken.',
+      '',
+    ].join('\n'),
+    'wide.png': png(1600, 400),
+  })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await openPreview(page, 'layout.md')
+  const picture = article(page).getByRole('img', { name: 'Breit' })
+  await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1600)
+
+  // The table is as wide as its words need and scrolls; no cell breaks inside of a word.
+  const grid = article(page).locator('table')
+  const sizes = await grid.evaluate((element) => ({
+    scroll: element.scrollWidth,
+    client: element.clientWidth,
+    header: element.querySelector('th')?.getBoundingClientRect().height ?? 0,
+  }))
+  expect(sizes.scroll).toBeGreaterThan(sizes.client)
+  expect(sizes.header, 'the header is one line').toBeLessThan(45)
+
+  // The picture shrinks with its proportions, and the long word breaks inside of the column.
+  const box = await picture.boundingBox()
+  const column = await article(page).boundingBox()
+  expect(box?.width).toBeLessThanOrEqual((column?.width ?? 0) + 1)
+  expect(box?.height).toBeCloseTo((box?.width ?? 0) / 4, 0)
+  expect(await preview(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+
+  // mark and kbd are made of the palette, and follow it.
+  const looks = (): Promise<string[]> =>
+    article(page).evaluate((element) => {
+      const style = (selector: string) => getComputedStyle(element.querySelector(selector) as Element)
+      return [style('mark').backgroundColor, style('kbd').backgroundColor, style('kbd').borderTopColor]
+    })
+  const light = await looks()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const dark = await looks()
+  expect(light[0]).not.toBe('rgb(255, 255, 0)')
+  expect(light[2]).not.toBe('rgb(0, 0, 0)')
+  expect(dark).not.toEqual(light)
+  expect(dark[0]).not.toBe(light[0])
+  expect(errors).toEqual([])
+})
+
 declare global {
   // In the main process of the app under test.
   var requestedUrls: string[]
