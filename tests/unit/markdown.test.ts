@@ -93,6 +93,20 @@ describe('what the preview shows', () => {
     ])
     expect(slugOf('  A_b - C?  ')).toBe('a_b---c')
   })
+
+  it('never gives two headings the same id, also when a heading is named like a counted one (IDE-149)', () => {
+    const box = render('# Foo\n\n# Foo\n\n# Foo 1\n\n# Foo\n\n# Foo 1\n')
+
+    const ids = [...box.querySelectorAll('h1')].map((heading) => heading.id)
+    expect(ids).toEqual([
+      'user-content-foo',
+      'user-content-foo-1',
+      'user-content-foo-1-1',
+      'user-content-foo-2',
+      'user-content-foo-1-2',
+    ])
+    expect(new Set(ids).size).toBe(ids.length)
+  })
 })
 
 describe('what the preview does not show', () => {

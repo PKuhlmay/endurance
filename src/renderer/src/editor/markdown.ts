@@ -113,15 +113,20 @@ export const slugOf = (text: string): string =>
 
 /** Gives every heading an id, like GitHub does; the same text a second time gets "-1". */
 function headingIds(state: StateCore): void {
-  const used = new Map<string, number>()
+  const counts = new Map<string, number>()
+  const taken = new Set<string>()
   state.tokens.forEach((token, index) => {
     if (token.type !== 'heading_open') return
     const inline = state.tokens[index + 1]
     const slug = slugOf(inline?.children?.map((child) => child.content).join('') ?? '')
     if (slug === '') return
-    const count = used.get(slug) ?? 0
-    used.set(slug, count + 1)
-    token.attrSet('id', count === 0 ? slug : `${slug}-${count}`)
+    // A heading named like a counted one ("Foo 1" after two "Foo") must not take its id (IDE-149).
+    let id = slug
+    let count = counts.get(slug) ?? 0
+    while (taken.has(id)) id = `${slug}-${++count}`
+    counts.set(slug, count)
+    taken.add(id)
+    token.attrSet('id', id)
   })
 }
 
