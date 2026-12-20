@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { filterOverrides } from '../../src/main/git/repository'
+import { filterOverrides, parseConfig } from '../../src/main/git/repository'
 import { operationEnvironment, readEnvironment, withConfig } from '../../src/main/git/environment'
 import type { GitOperation } from '../../src/main/git/operations'
 import { runGitCommand, type GitRunResult } from '../../src/main/git/run'
@@ -182,10 +182,10 @@ describe('running git', () => {
       ['local', 'filter.taken.clean\nrun-other'],
       ['worktree', 'filter.lfs2.smudge\ngit-lfs smudge -- %f; run-other'],
     ]
-      .map(([scope, setting]) => `${scope}\0${setting}\0`)
+      .map(([scope, setting]) => `${scope}\0file:.git/config\0${setting}\0`)
       .join('')
 
-    expect(filterOverrides(output).map(([key, value]) => `${key}=${value}`)).toEqual(
+    expect(filterOverrides(parseConfig(output)).map(([key, value]) => `${key}=${value}`)).toEqual(
       ['taken', 'lfs2'].flatMap((name) => [
         `filter.${name}.clean=`,
         `filter.${name}.smudge=`,

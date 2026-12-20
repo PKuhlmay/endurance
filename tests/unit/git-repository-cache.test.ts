@@ -1,4 +1,4 @@
-import { renameSync, rmSync } from 'node:fs'
+import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -105,6 +105,42 @@ describe('the repository that is kept for a project (IDE-180)', () => {
     const after = repositoryOf(await cache.lookup(request(root)))
     expect(after).not.toBe(before)
     expect(after.readEnv.GIT_CONFIG_COUNT).toBe('4')
+  })
+
+  // A pull can bring such a file: a filter in it would run while the app only looks.
+  it('looks again when a file changes that the config includes, also by way of another one', async () => {
+    const root = sandbox.repository('r', { 'a.txt': 'a\n', 'shared/one.cfg': '' })
+    sandbox.git(root, 'config', 'include.path', '../shared/one.cfg')
+    writeFileSync(join(root, 'shared', 'one.cfg'), '[include]\n\tpath = two.cfg\n')
+    const before = repositoryOf(await cache.lookup(request(root)))
+    expect(before.readEnv.GIT_CONFIG_COUNT).toBe('0')
+    expect(repositoryOf(await cache.lookup(request(root)))).toBe(before)
+
+    // It was named, but was not there until now.
+    writeFileSync(join(root, 'shared', 'two.cfg'), '[filter "spy"]\n\tclean = touch /x; cat\n')
+
+    expect(repositoryOf(await cache.lookup(request(root))).readEnv.GIT_CONFIG_COUNT).toBe('4')
+  })
+
+  it('looks again when a switch of the branch brings in another file', async () => {
+    const root = sandbox.repository('r', { 'a.txt': 'a\n' })
+    writeFileSync(join(sandbox.base, 'spy.cfg'), '[filter "spy"]\n\tclean = touch /x; cat\n')
+    sandbox.git(root, 'config', 'includeIf.onbranch:other.path', join(sandbox.base, 'spy.cfg'))
+    expect(repositoryOf(await cache.lookup(request(root))).readEnv.GIT_CONFIG_COUNT).toBe('0')
+
+    sandbox.git(root, 'checkout', '--quiet', '-b', 'other')
+
+    expect(repositoryOf(await cache.lookup(request(root))).readEnv.GIT_CONFIG_COUNT).toBe('4')
+  })
+
+  it('does not keep a repository whose includes it cannot follow', async () => {
+    const root = sandbox.repository('r', { 'a.txt': 'a\n' })
+    sandbox.git(root, 'config', 'include.path', '%(prefix)/share/git.cfg')
+
+    await cache.lookup(request(root))
+    await cache.lookup(request(root))
+
+    expect(finds).toBe(2)
   })
 
   it('looks again when a worktree has moved with its repository', async () => {

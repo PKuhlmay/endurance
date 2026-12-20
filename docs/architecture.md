@@ -1867,10 +1867,13 @@ of git processes:
   (so a `git init` in a folder in between, a removed or replaced `.git`, or a worktree that was
   made anew is seen), who the git folders are (a moved repository is gone from the old place),
   and size, time and identity of the repository's `config`, `config.worktree` and the user's
-  global and system config. A change looks the repository up again. A file written less than a
-  second ago is never trusted (git's own "racy" rule); a folder without a repository is not
-  kept, so a new `git init` shows at once. It is thrown away when the project closes. Limit:
-  an `[include]` that a config file names is not watched.
+  global and system config, and of every file that one of them includes, there or not
+  (`Repository.includes`; with `includeIf "onbranch:…"` also `HEAD`): a pull can change such a
+  file, and a filter in it must not run while the app only looks. A change looks the repository
+  up again. A file written less than a second ago is never trusted (git's own "racy" rule), and a
+  repository that includes a place only git knows (`%(prefix)/…`) is never kept; a folder
+  without a repository is not kept, so a new `git init` shows at once. It is thrown away when the
+  project closes.
 - **Objects come through one `git cat-file --batch` per repository** (`main/git/object-reader.ts`,
   `repository.objects`). It starts with the first request, is the only process of its kind per
   repository, and ends with the project (the signal of the repository), with the app

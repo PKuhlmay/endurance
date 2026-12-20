@@ -5,12 +5,17 @@
  * moved, or whose config changed, is looked up again, and nothing here has to be told.
  */
 import { lstat, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isSamePath } from '../../shared/paths'
 import type { Env } from '../environment/shell-env'
 import { currentPlatform } from '../platform'
-import { findRepository, type LookupRequest, type Repository, type RepositoryLookup } from './repository'
+import {
+  findRepository,
+  homeOf,
+  type LookupRequest,
+  type Repository,
+  type RepositoryLookup,
+} from './repository'
 
 /** A file that changed within this time before it was looked at may change again unnoticed. */
 const racyMs = 1000
@@ -36,7 +41,7 @@ async function describe(path: string, follow: boolean): Promise<{ text: string; 
 
 /** The config files that git reads besides the repository's own, as far as the environment names them. */
 function userConfigFiles(env: Readonly<Env>): string[] {
-  const home = env.HOME ?? env.USERPROFILE ?? homedir()
+  const home = homeOf(env)
   const global =
     env.GIT_CONFIG_GLOBAL !== undefined
       ? [env.GIT_CONFIG_GLOBAL]
@@ -68,6 +73,7 @@ export async function fingerprintOf(
   places.push([repository.gitDir, true], [repository.commonDir, true])
   places.push([join(repository.commonDir, 'config'), true], [join(repository.gitDir, 'config.worktree'), true])
   for (const file of userConfigFiles(env)) places.push([file, true])
+  for (const file of repository.includes ?? []) places.push([file, true])
 
   const seen = await Promise.all(places.map(([path, follow]) => describe(path, follow)))
   return {
@@ -78,7 +84,7 @@ export async function fingerprintOf(
 
 interface Entry {
   repository: Repository
-  /** Null while a file of it is too young to tell. */
+  /** Null while a file of it is too young to tell, or if its config includes an unknown place. */
   fingerprint: string | null
   request: LookupRequest
 }
@@ -134,7 +140,7 @@ export function createRepositoryCache(
       if (!own) entries.set(projectId, (own = new Map()))
       own.set(place, {
         repository: found.repository,
-        fingerprint: racy ? null : fingerprint.text,
+        fingerprint: racy || found.repository.includes === null ? null : fingerprint.text,
         request,
       })
       return found
