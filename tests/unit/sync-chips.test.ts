@@ -11,18 +11,26 @@ describe('syncChips', () => {
     expect(chipsOf({})).toEqual([{ kind: 'synced', action: 'pull', icon: 'check', text: 'Synchron' }])
   })
 
+  it('does not claim "Synchron" when the last fetch failed (IDE-193)', () => {
+    expect(chipsOf({ fetchFailed: true })).toEqual([
+      { kind: 'unsure', action: 'pull', icon: 'cloud', text: 'Stand unklar' },
+    ])
+    // A count that is known stays: it is what the last fetch that worked found.
+    expect(texts({ behind: 2, fetchFailed: true })).toEqual(['2 zum Holen'])
+  })
+
   it('shows only the chip of the side that has commits', () => {
-    expect(chipsOf({ behind: 2 })).toEqual([{ kind: 'pull', action: 'pull', icon: 'down', text: '2 Pull' }])
-    expect(chipsOf({ ahead: 3 })).toEqual([{ kind: 'push', action: 'push', icon: 'up', text: '3 Push' }])
+    expect(chipsOf({ behind: 2 })).toEqual([{ kind: 'pull', action: 'pull', icon: 'down', text: '2 zum Holen' }])
+    expect(chipsOf({ ahead: 3 })).toEqual([{ kind: 'push', action: 'push', icon: 'up', text: '3 zum Senden' }])
   })
 
   it('shows pull before push when both have commits', () => {
-    expect(texts({ ahead: 1, behind: 4 })).toEqual(['4 Pull', '1 Push'])
+    expect(texts({ ahead: 1, behind: 4 })).toEqual(['4 zum Holen', '1 zum Senden'])
   })
 
   it('offers to create the branch while it has no counterpart on the server', () => {
     expect(chipsOf({ ahead: undefined, behind: undefined, creates: true })).toEqual([
-      { kind: 'create', action: 'push', icon: 'cloud', text: 'Anlegen' },
+      { kind: 'create', action: 'push', icon: 'cloud', text: 'Auf dem Server anlegen' },
     ])
   })
 
@@ -44,6 +52,6 @@ describe('syncChips', () => {
 
   it('shows the running chip even when its side has nothing left to count', () => {
     expect(texts({ running: 'pull' })).toEqual(['Pull …'])
-    expect(texts({ ahead: 2, behind: 1, running: 'pull' })).toEqual(['Pull …', '2 Push'])
+    expect(texts({ ahead: 2, behind: 1, running: 'pull' })).toEqual(['Pull …', '2 zum Senden'])
   })
 })

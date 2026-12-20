@@ -6,6 +6,7 @@ export const gitSyncChannels = {
   push: 'git:sync-push',
   pull: 'git:sync-pull',
   fetch: 'git:sync-fetch',
+  cancel: 'git:sync-cancel',
 } as const
 
 /** How often the quiet fetch looks at the project in front. */
@@ -30,6 +31,18 @@ export type SyncProblem =
   | 'network'
   | 'other'
 
+/** What a pull that was stopped half-way left in the repository, and what was done about it. */
+export interface PullLeftovers {
+  /** The merge or rebase that the pull had begun and that was still going on; else null. */
+  activity: GitActivity | null
+  /** Whether it was taken back (`rebase --abort`, `merge --abort`), which also brings the parked changes back. */
+  undone: boolean
+  /** The changes that the pull parked are in the stash, and not back in the files. */
+  stashed: boolean
+  /** What git said when taking it back did not work. */
+  detail: LocalizedText | null
+}
+
 export type SyncResult =
   | {
       ok: true
@@ -48,6 +61,8 @@ export type SyncResult =
     }
   /** A merge, rebase or the like is going on, which has to be ended in the terminal first. */
   | { ok: false; reason: 'in-progress'; activity: GitActivity }
+  /** A pull that the user stopped after it had begun to change the repository (IDE-193). */
+  | { ok: false; reason: 'cancelled'; left: PullLeftovers }
   | {
       ok: false
       reason: 'git'
@@ -72,4 +87,10 @@ export interface GitSyncApi {
   pull(projectId: string, branch: string): Promise<SyncResult>
   /** Fetches quietly, so that "behind" is right. A failure is not reported, only returned. */
   fetch(projectId: string): Promise<FetchOutcome>
+  /**
+   * Stops the push or pull that runs for the project, if one does. Its own call then ends with
+   * `cancelled`. A pull that had begun to change the repository is taken back as far as it can
+   * be, and what is left is told in `left`.
+   */
+  cancelSync(projectId: string): Promise<void>
 }

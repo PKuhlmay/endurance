@@ -1,7 +1,7 @@
 /** Push, pull, "Commit und Push" and the quiet fetch (IDE-35). */
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, watch } from 'vue'
-import { fetchIntervalMs, type SyncResult } from '../../../shared/git-sync'
+import { fetchIntervalMs, type FetchOutcome, type SyncResult } from '../../../shared/git-sync'
 import { failureOf, noticeOf, type SyncAction } from '../git/sync-text'
 import { t } from '../i18n'
 import { useGitStore } from './git'
@@ -18,6 +18,10 @@ export interface GitSyncState {
   failure: CommitFailure | null
   /** After one that worked. */
   notice: string | null
+  /** When the last comparison with the server worked (fetch, push or pull); null since the start. */
+  lastSyncAt: number | null
+  /** The last quiet fetch failed: "behind" may be out of date, and "Synchron" would be a claim. */
+  fetchFailed: boolean
 }
 
 export const useGitSyncStore = defineStore('git-sync', () => {
@@ -26,7 +30,14 @@ export const useGitSyncStore = defineStore('git-sync', () => {
   const projects = useProjectsStore()
 
   const states = createProjectStates((): GitSyncState =>
-    reactive({ running: null, afterCommit: false, failure: null, notice: null }),
+    reactive({
+      running: null,
+      afterCommit: false,
+      failure: null,
+      notice: null,
+      lastSyncAt: null,
+      fetchFailed: false,
+    }),
   )
 
   const stateOf = (projectId: string): GitSyncState | undefined => states.of(projectId)
@@ -105,6 +116,10 @@ export const useGitSyncStore = defineStore('git-sync', () => {
     // The project may have been closed, or closed and opened again.
     if (states.of(projectId) !== state) return result
     state.running = null
+    if (result.ok) {
+      state.lastSyncAt = Date.now()
+      state.fetchFailed = false
+    }
     if (report) {
       if (result.ok) state.notice = noticeOf(action, result.changed, created)
       else state.failure = failureOf(action, result, target.branch, created)
@@ -184,10 +199,27 @@ export const useGitSyncStore = defineStore('git-sync', () => {
   /** Asks for a fetch that nobody sees: whatever comes of it, nothing is shown. */
   async function fetchQuietly(projectId: string): Promise<void> {
     lastFetch.set(projectId, Date.now())
+    let outcome: FetchOutcome
     try {
-      await window.endurance.git.fetch(projectId)
+      outcome = await window.endurance.git.fetch(projectId)
     } catch {
-      // Quiet by design: "N zurück" is then as old as the last fetch that worked.
+      outcome = 'failed'
+    }
+    // Quiet by design, but "Synchron" is not said over a fetch that failed (IDE-193): "N zurück"
+    // is as old as the last fetch that worked. Skipped says nothing either way.
+    const state = states.of(projectId)
+    if (!state || outcome === 'skipped') return
+    state.fetchFailed = outcome === 'failed'
+    if (outcome === 'done') state.lastSyncAt = Date.now()
+  }
+
+  /** Stops the push or pull that runs for the project; its own call then ends as cancelled. */
+  async function cancel(projectId: string): Promise<void> {
+    if (states.of(projectId)?.running == null) return
+    try {
+      await window.endurance.git.cancelSync(projectId)
+    } catch (cause) {
+      console.error(cause)
     }
   }
 
@@ -221,5 +253,6 @@ export const useGitSyncStore = defineStore('git-sync', () => {
     pull,
     commitAndPush,
     dismiss,
+    cancel,
   }
 })

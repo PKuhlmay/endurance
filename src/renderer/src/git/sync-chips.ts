@@ -2,7 +2,7 @@
 import { t } from '../i18n'
 import type { SyncAction } from './sync-text'
 
-export type SyncChipKind = 'pull' | 'push' | 'create' | 'synced'
+export type SyncChipKind = 'pull' | 'push' | 'create' | 'synced' | 'unsure'
 export type SyncChipIcon = 'down' | 'up' | 'cloud' | 'check' | 'refresh'
 
 export interface SyncChip {
@@ -20,6 +20,8 @@ export interface SyncChipInput {
   /** The branch has no counterpart on the server yet: a push creates it there. */
   creates: boolean
   running: SyncAction | null
+  /** The last quiet fetch failed: with nothing to do, "Synchron" would be a claim without ground. */
+  fetchFailed?: boolean
 }
 
 function pullChip({ behind, running }: SyncChipInput): SyncChip | null {
@@ -53,5 +55,8 @@ function pushChip({ ahead, creates, running }: SyncChipInput): SyncChip | null {
 export function syncChips(input: SyncChipInput): SyncChip[] {
   const chips = [pullChip(input), pushChip(input)].filter((chip): chip is SyncChip => chip !== null)
   if (chips.length > 0) return chips
+  if (input.fetchFailed) {
+    return [{ kind: 'unsure', action: 'pull', icon: 'cloud', text: t('git.chip.unsure') }]
+  }
   return [{ kind: 'synced', action: 'pull', icon: 'check', text: t('git.chip.synced') }]
 }

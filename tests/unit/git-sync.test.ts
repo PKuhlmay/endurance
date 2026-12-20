@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -432,6 +432,86 @@ describe('pull', () => {
     git('switch', '--quiet', '--create', 'elsewhere')
     expect(await pull('main')).toEqual({ ok: false, reason: 'head-moved' })
     expect(git('log', '-1', '--format=%s')).toBe('init')
+  })
+})
+
+const cancel = (): Promise<unknown> => app.invoke(gitSyncChannels.cancel, project.id)
+
+describe('stopping a push or pull (IDE-193)', () => {
+  it('stops a push that the user cancels, and leaves the server and the repository as they were', async () => {
+    const started = sandbox.folder('started')
+    hook('pre-push', `touch '${started}/hook'; sleep 30`)
+    localCommit('a.txt', 'a: local\n')
+    const remote = sandbox.git(bare, 'rev-parse', 'main')
+
+    const pending = push()
+    await vi.waitFor(() => expect(existsSync(join(started, 'hook'))).toBe(true))
+    await cancel()
+    const result = await pending
+
+    expect(result).toEqual({ ok: false, reason: 'cancelled' })
+    expect(sandbox.git(bare, 'rev-parse', 'main')).toBe(remote)
+    expect(git('status', '--porcelain')).toBe('')
+    // The next push is not held back by the one that was stopped.
+    rmSync(at('.git/hooks/pre-push'))
+    expect(await push()).toMatchObject({ ok: true, changed: true })
+  })
+
+  it('does nothing when nothing runs', async () => {
+    await expect(cancel()).resolves.toBeUndefined()
+  })
+
+  it('takes back a pull that was stopped inside the rebase, with the changes it had parked', async () => {
+    const started = sandbox.folder('started')
+    // The rebase has parked the changes and begins to check out the server's commits: this is
+    // where the user's "Abbrechen" arrives. A second run of the hook (taking the rebase back) is
+    // quick.
+    hook(
+      'post-checkout',
+      `if [ ! -e '${started}/hook' ]; then touch '${started}/hook'; sleep 30; fi`,
+    )
+    remoteCommit('b.txt', 'b: remote\n', 'remote change')
+    localCommit('sub/c.txt', 'c: local\n', 'local change')
+    sandbox.write(at('a.txt'), 'a: not committed\n')
+    const head = git('rev-parse', 'HEAD')
+
+    const pending = pull()
+    await vi.waitFor(() => expect(existsSync(join(started, 'hook'))).toBe(true))
+    expect(existsSync(at('.git/rebase-merge'))).toBe(true)
+    await cancel()
+    const result = await pending
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'cancelled',
+      left: { activity: 'rebase', undone: true, stashed: false, detail: null },
+    })
+    // Nothing is half done: the branch is where it was, the changes are in the file, not parked.
+    expect(existsSync(at('.git/rebase-merge'))).toBe(false)
+    expect(git('rev-parse', 'HEAD')).toBe(head)
+    expect(git('symbolic-ref', '--short', 'HEAD')).toBe('main')
+    expect(readFileSync(at('a.txt'), 'utf8')).toBe('a: not committed\n')
+    expect(git('stash', 'list')).toBe('')
+    expect(git('status', '--porcelain')).toBe(' M a.txt')
+  })
+
+  it('says nothing was left when the pull was stopped while it fetched', async () => {
+    const started = sandbox.folder('started')
+    // `git pull` runs `git fetch` first, and the server's upload-pack is where it waits.
+    const slow = script('slow-upload-pack', `touch '${started}/fetching'; sleep 30`)
+    git('config', 'remote.origin.uploadpack', slow)
+    remoteCommit('b.txt', 'b: remote\n')
+    sandbox.write(at('a.txt'), 'a: not committed\n')
+
+    const pending = pull()
+    await vi.waitFor(() => expect(existsSync(join(started, 'fetching'))).toBe(true))
+    await cancel()
+    const result = await pending
+
+    expect(result).toEqual({ ok: false, reason: 'cancelled' })
+    expect(readFileSync(at('a.txt'), 'utf8')).toBe('a: not committed\n')
+    expect(git('stash', 'list')).toBe('')
+    expect(existsSync(at('.git/rebase-merge'))).toBe(false)
   })
 })
 

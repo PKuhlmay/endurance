@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { t } from '../../i18n'
+import { locale, t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { useGitSyncStore } from '../../stores/git-sync'
 import { useProjectsStore } from '../../stores/projects'
-import { syncChips } from '../../git/sync-chips'
+import { syncChips, type SyncChip } from '../../git/sync-chips'
 import SyncMessage from './SyncMessage.vue'
 
 /**
@@ -36,8 +36,35 @@ const chips = computed(() =>
     behind: upstream.value?.behind,
     creates: creates.value,
     running: state.value?.running ?? null,
+    fetchFailed: state.value?.fetchFailed ?? false,
   }),
 )
+
+/** When the branch was last compared with the server, as the tooltip says it. */
+const lastSyncText = computed(() => {
+  const at = state.value?.lastSyncAt
+  if (at === null || at === undefined) return t('git.sync.neverSynced')
+  const time = new Intl.DateTimeFormat(locale.value, { timeStyle: 'short' }).format(at)
+  return t('git.sync.lastSync', { time })
+})
+
+/** The tooltip and the description of a chip: what a click does, and how current the count is. */
+function chipHint(chip: SyncChip): string {
+  const parts = [chip.action === 'pull' ? pullHint.value : pushHint.value]
+  if (chip.kind === 'unsure') parts.push(t('git.sync.fetchFailed'))
+  parts.push(lastSyncText.value)
+  if (chip.kind === 'synced' || chip.kind === 'unsure') parts.push(t('git.sync.clickPulls'))
+  return parts.join(' ')
+}
+
+const isRunning = computed(() => state.value?.running ?? null)
+const runningName = computed(() =>
+  isRunning.value === 'push' ? t('git.sync.push') : t('git.sync.pull'),
+)
+
+function cancel(): void {
+  if (project.value) void sync.cancel(project.value.id)
+}
 
 const pullHint = computed(() => {
   const behind = upstream.value?.behind
@@ -56,11 +83,13 @@ const pushHint = computed(() => {
   return t('git.sync.pushCommits', { count: ahead, upstream: name })
 })
 
+// The chips are aria-disabled, not disabled: the one that has the focus when its action starts
+// keeps it (IDE-171).
 function pull(): void {
-  if (project.value) void sync.pull(project.value.id)
+  if (project.value && canPull.value) void sync.pull(project.value.id)
 }
 function push(): void {
-  if (project.value) void sync.push(project.value.id)
+  if (project.value && canPush.value) void sync.push(project.value.id)
 }
 function dismiss(): void {
   if (project.value) sync.dismiss(project.value.id)
@@ -75,9 +104,9 @@ function dismiss(): void {
       type="button"
       class="chip"
       :class="`chip--${chip.kind}`"
-      :disabled="chip.action === 'pull' ? !canPull : !canPush"
-      :title="chip.action === 'pull' ? pullHint : pushHint"
-      :aria-label="chip.action === 'pull' ? pullHint : pushHint"
+      :aria-disabled="(chip.action === 'pull' ? !canPull : !canPush) ? true : undefined"
+      :title="chipHint(chip)"
+      :aria-label="`${chip.text}. ${chipHint(chip)}`"
       :aria-busy="state?.running === chip.action"
       :data-testid="chip.action === 'pull' ? 'git-pull' : 'git-push'"
       @click="chip.action === 'pull' ? pull() : push()"
@@ -121,6 +150,16 @@ function dismiss(): void {
         </template>
       </svg>
       {{ chip.text }}
+    </button>
+    <button
+      v-if="isRunning"
+      type="button"
+      class="chip chip--cancel"
+      :aria-label="t('git.sync.cancelLabel', { name: runningName })"
+      data-testid="git-sync-cancel"
+      @click="cancel"
+    >
+      {{ t('git.sync.cancel') }}
     </button>
   </span>
   <SyncMessage :failure="state?.failure ?? null" :notice="state?.notice ?? null" @dismiss="dismiss" />
@@ -175,9 +214,26 @@ function dismiss(): void {
   filter: none;
 }
 
-.chip:disabled {
+.chip:disabled,
+.chip[aria-disabled='true'] {
   opacity: 0.5;
   cursor: default;
+}
+
+/* The state after a fetch that failed: a count may be out of date. Like "something to fetch". */
+.chip--unsure {
+  background: var(--color-waiting-surface);
+  color: var(--color-waiting);
+}
+
+/* Ends the running push or pull; plain, like the one that is in sync. */
+.chip--cancel {
+  background: none;
+  color: var(--color-text-secondary);
+}
+
+.chip--cancel:hover {
+  background: var(--color-selection);
 }
 
 .chip:focus-visible {

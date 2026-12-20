@@ -1,6 +1,6 @@
 /** What push and pull tell the user, in German. git's own words go below, as it said them. */
 import type { GitActivity } from '../../../shared/git-commit'
-import type { SyncResult } from '../../../shared/git-sync'
+import type { PullLeftovers, SyncResult } from '../../../shared/git-sync'
 import type { LocalizedText } from '../../../shared/i18n'
 import { t } from '../i18n'
 import { secretStoreWord } from '../platform'
@@ -47,6 +47,22 @@ export function noticeOf(action: SyncAction, changed: boolean, created = false):
   return changed ? t('git.sync.notice.pulled') : t('git.sync.notice.upToDate')
 }
 
+/** A pull that was stopped after it had changed things: what it left, and what was done about it. */
+function cancelledHalfway(name: string, left: PullLeftovers): string {
+  const what =
+    left.activity === 'rebase'
+      ? t('git.sync.left.rebase')
+      : left.activity === 'merge'
+        ? t('git.sync.left.merge')
+        : t('git.sync.left.other')
+  const lines = [t('git.sync.cancelledHalfway', { name })]
+  if (left.activity !== null) {
+    lines.push(left.undone ? t('git.sync.left.undone', { what }) : t('git.sync.left.open', { what }))
+  }
+  if (left.stashed) lines.push(t('git.sync.left.stash'))
+  return lines.join(' ')
+}
+
 /**
  * What the user is told after a push or pull that did not. `branch` is the one the user saw.
  * `created`: the push was the one that creates the branch on the server.
@@ -61,7 +77,10 @@ export function failureOf(
   const none = { detail: null }
   switch (result.reason) {
     case 'cancelled':
-      return { text: t('git.sync.cancelled', { name }), ...none }
+      return {
+        text: 'left' in result ? cancelledHalfway(name, result.left) : t('git.sync.cancelled', { name }),
+        ...none,
+      }
     case 'unavailable':
       return { text: t('git.sync.unavailable', { name }), ...none }
     case 'head-moved':

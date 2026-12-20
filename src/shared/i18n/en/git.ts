@@ -94,7 +94,7 @@ export const git: Translated<typeof german> = {
   'git.branch.serverOnly': 'on the server only',
   'git.branch.new': 'New branch',
   'git.branch.newName': 'Name of the new branch',
-  'git.branch.create': 'Create',
+  'git.branch.create': 'Create branch',
   'git.branch.startsAtCommit': 'Starts at the current commit.',
   'git.branch.startsAtBranch': 'Starts at “{branch}” as it is now.',
   'git.branch.working': 'git is working …',
@@ -145,7 +145,7 @@ export const git: Translated<typeof german> = {
     other:
       '{list} are partly staged: Only the staged part is committed, the rest stays in the files.',
   },
-  'git.commitForm.commitAndCreate': 'Commit and create',
+  'git.commitForm.commitAndCreate': 'Commit and create on server',
   'git.commitForm.commitAndPush': 'Commit and push',
 
   // --- The result of a commit ---------------------------------------------------------------
@@ -217,6 +217,22 @@ export const git: Translated<typeof german> = {
   'git.sync.notice.pulled': 'Pull finished.',
   'git.sync.notice.upToDate': 'Already up to date.',
   'git.sync.cancelled': '{name} was cancelled.',
+  'git.sync.cancelledHalfway': '{name} was cancelled after it had begun to change the files.',
+  'git.sync.left.rebase': 'The rebase',
+  'git.sync.left.merge': 'The merge',
+  'git.sync.left.other': 'The operation',
+  'git.sync.left.undone': '{what} was taken back: the branch and your files are as before.',
+  'git.sync.left.open':
+    '{what} is still going on and could not be taken back. “Cancel” in the “Changes” area tries again and brings your changes back.',
+  'git.sync.left.stash':
+    'The changes that the pull parked are still in the stash. “git stash pop” in the terminal brings them back.',
+  'git.sync.cancel': 'Cancel',
+  'git.sync.cancelLabel': 'Cancel: {name}',
+  'git.sync.lastSync': 'Last in sync at {time}.',
+  'git.sync.neverSynced': 'Not in sync yet since the start.',
+  'git.sync.fetchFailed':
+    'The last comparison with the server failed. Endurance does not know whether there is anything to pull.',
+  'git.sync.clickPulls': 'A click pulls new commits.',
   'git.sync.unavailable': 'The repository isn’t reachable right now. {name} wasn’t started.',
   'git.sync.headMoved':
     'The branch has changed in the meantime. {name} wasn’t started. Look at the current state, then try again.',
@@ -268,13 +284,14 @@ export const git: Translated<typeof german> = {
 
   // --- The chips of the status bar ----------------------------------------------------------
   'git.chip.pulling': 'Pull …',
-  'git.chip.behind': '{count} Pull',
+  'git.chip.behind': '{count} to pull',
   'git.chip.pushing': 'Push …',
   'git.chip.creating': 'Creating …',
-  'git.chip.create': 'Create',
+  'git.chip.create': 'Create on server',
   'git.chip.push': 'Push',
-  'git.chip.ahead': '{count} Push',
+  'git.chip.ahead': '{count} to push',
   'git.chip.synced': 'In sync',
+  'git.chip.unsure': 'State unclear',
 
   // --- The comparison -----------------------------------------------------------------------
   'git.diff.label': 'Comparison',

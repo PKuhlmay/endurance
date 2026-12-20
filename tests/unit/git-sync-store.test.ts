@@ -62,6 +62,7 @@ let bridge: {
   push: Mock<GitSyncApi['push']>
   pull: Mock<GitSyncApi['pull']>
   fetch: Mock<GitSyncApi['fetch']>
+  cancelSync: Mock<GitSyncApi['cancelSync']>
   commit: Mock<GitCommitApi['commit']>
   commitTemplate: Mock<GitCommitApi['commitTemplate']>
   setCommitTemplate: Mock<GitCommitApi['setCommitTemplate']>
@@ -78,6 +79,7 @@ beforeEach(() => {
     pull: vi.fn<GitSyncApi['pull']>(async () => synced),
     fetch: vi.fn<GitSyncApi['fetch']>(async () => 'done' as FetchOutcome),
     commit: vi.fn<GitCommitApi['commit']>(async () => committed),
+    cancelSync: vi.fn<GitSyncApi['cancelSync']>(async () => {}),
     commitTemplate: vi.fn<GitCommitApi['commitTemplate']>(async () => true),
     setCommitTemplate: vi.fn<GitCommitApi['setCommitTemplate']>(async () => {}),
   }
@@ -178,6 +180,44 @@ describe('push and pull', () => {
     await first
     expect(state.running).toBeNull()
     expect(sync.canSync(app.id)).toBe(true)
+  })
+
+  it('can be cancelled while they run, and say it plainly (IDE-193)', async () => {
+    let finish: (result: SyncResult) => void = () => {}
+    bridge.push.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    const { sync, state } = await opened()
+    // Nothing runs: nothing to ask the main process to stop.
+    await sync.cancel(app.id)
+    expect(bridge.cancelSync).not.toHaveBeenCalled()
+
+    const running = sync.push(app.id)
+    await sync.cancel(app.id)
+    expect(bridge.cancelSync).toHaveBeenCalledWith(app.id)
+    finish({ ok: false, reason: 'cancelled' })
+    await running
+
+    expect(state.running).toBeNull()
+    expect(state.failure?.text).toBe('Push wurde abgebrochen.')
+  })
+
+  it('tells what a pull that was stopped half-way left, and what was taken back', async () => {
+    const left = { activity: 'rebase', undone: true, stashed: false, detail: null } as const
+    bridge.pull.mockResolvedValue({ ok: false, reason: 'cancelled', left })
+    const { sync, state } = await opened()
+
+    await sync.pull(app.id)
+    expect(state.failure?.text).toContain('abgebrochen, nachdem er schon begonnen hatte')
+    expect(state.failure?.text).toContain('Der Rebase wurde zurückgenommen')
+
+    bridge.pull.mockResolvedValue({
+      ok: false,
+      reason: 'cancelled',
+      left: { activity: 'rebase', undone: false, stashed: true, detail: null },
+    })
+    await sync.pull(app.id)
+    expect(state.failure?.text).toContain('läuft noch')
+    expect(state.failure?.text).toContain('liegen noch im Stash')
+    expect(state.failure?.text).not.toContain('wurde zurückgenommen')
   })
 
   it('need a branch, and pull needs a counterpart on the server', async () => {
@@ -405,6 +445,36 @@ describe('the quiet fetch', () => {
     await vi.advanceTimersByTimeAsync(fetchIntervalMs)
     expect(bridge.fetch).toHaveBeenCalledTimes(3)
     expect(bridge.fetch.mock.calls.every(([id]) => id === app.id)).toBe(true)
+  })
+
+  it('notes when the last fetch worked, and says so when it failed (IDE-193)', async () => {
+    vi.setSystemTime(new Date('2026-12-20T10:00:00'))
+    const { sync } = await opened()
+    expect(sync.stateOf(app.id)).toMatchObject({
+      fetchFailed: false,
+      lastSyncAt: new Date('2026-12-20T10:00:00').getTime(),
+    })
+
+    bridge.fetch.mockResolvedValue('failed')
+    await vi.advanceTimersByTimeAsync(fetchIntervalMs)
+    expect(sync.stateOf(app.id)?.fetchFailed).toBe(true)
+    // The time of the last fetch that worked stays.
+    expect(sync.stateOf(app.id)?.lastSyncAt).toBe(new Date('2026-12-20T10:00:00').getTime())
+
+    bridge.fetch.mockResolvedValue('skipped')
+    await vi.advanceTimersByTimeAsync(fetchIntervalMs)
+    expect(sync.stateOf(app.id)?.fetchFailed).toBe(true)
+
+    bridge.fetch.mockResolvedValue('done')
+    await vi.advanceTimersByTimeAsync(fetchIntervalMs)
+    expect(sync.stateOf(app.id)?.fetchFailed).toBe(false)
+  })
+
+  it('counts a fetch that threw as a failed one', async () => {
+    bridge.fetch.mockRejectedValue(new Error('ipc'))
+    const { sync } = await opened()
+    expect(sync.stateOf(app.id)?.fetchFailed).toBe(true)
+    expect(sync.stateOf(app.id)?.lastSyncAt).toBeNull()
   })
 
   it('is for the project in front only, and takes up the other when it comes to the front', async () => {

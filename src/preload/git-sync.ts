@@ -6,4 +6,5 @@ export const gitSyncBridge: GitSyncApi = {
     ipcRenderer.invoke(gitSyncChannels.push, projectId, branch, createOnServer),
   pull: (projectId, branch) => ipcRenderer.invoke(gitSyncChannels.pull, projectId, branch),
   fetch: (projectId) => ipcRenderer.invoke(gitSyncChannels.fetch, projectId),
+  cancelSync: (projectId) => ipcRenderer.invoke(gitSyncChannels.cancel, projectId),
 }

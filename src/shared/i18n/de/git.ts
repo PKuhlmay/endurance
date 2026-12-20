@@ -92,7 +92,7 @@ export const git = {
   'git.branch.serverOnly': 'nur auf dem Server',
   'git.branch.new': 'Neuer Zweig',
   'git.branch.newName': 'Name des neuen Zweigs',
-  'git.branch.create': 'Anlegen',
+  'git.branch.create': 'Zweig anlegen',
   'git.branch.startsAtCommit': 'Startet beim aktuellen Commit.',
   'git.branch.startsAtBranch': 'Startet bei „{branch}“, so wie es jetzt ist.',
   'git.branch.working': 'git arbeitet …',
@@ -143,7 +143,7 @@ export const git = {
     other:
       '{list} sind teilweise vorgemerkt: Committet wird nur der vorgemerkte Stand, der Rest bleibt in den Dateien.',
   },
-  'git.commitForm.commitAndCreate': 'Commit und anlegen',
+  'git.commitForm.commitAndCreate': 'Commit und auf dem Server anlegen',
   'git.commitForm.commitAndPush': 'Commit und Push',
 
   // --- The result of a commit ---------------------------------------------------------------
@@ -216,6 +216,23 @@ export const git = {
   'git.sync.notice.pulled': 'Pull abgeschlossen.',
   'git.sync.notice.upToDate': 'Schon auf dem neuesten Stand.',
   'git.sync.cancelled': '{name} wurde abgebrochen.',
+  'git.sync.cancelledHalfway': '{name} wurde abgebrochen, nachdem er schon begonnen hatte, die Dateien zu ändern.',
+  'git.sync.left.rebase': 'Der Rebase',
+  'git.sync.left.merge': 'Der Merge',
+  'git.sync.left.other': 'Der Vorgang',
+  'git.sync.left.undone':
+    '{what} wurde zurückgenommen: Der Zweig und deine Dateien sind wie vorher.',
+  'git.sync.left.open':
+    '{what} läuft noch und konnte nicht zurückgenommen werden. „Abbrechen“ im Bereich „Änderungen“ versucht es noch einmal und bringt deine Änderungen zurück.',
+  'git.sync.left.stash':
+    'Deine Änderungen, die der Pull geparkt hat, liegen noch im Stash. Im Terminal holt „git stash pop“ sie zurück.',
+  'git.sync.cancel': 'Abbrechen',
+  'git.sync.cancelLabel': 'Abbrechen: {name}',
+  'git.sync.lastSync': 'Zuletzt abgeglichen um {time}.',
+  'git.sync.neverSynced': 'Seit dem Start noch nicht abgeglichen.',
+  'git.sync.fetchFailed':
+    'Der letzte Abgleich mit dem Server ist fehlgeschlagen. Ob noch etwas zu holen ist, weiß Endurance nicht.',
+  'git.sync.clickPulls': 'Ein Klick holt neue Commits.',
   'git.sync.unavailable': 'Das Repository ist gerade nicht erreichbar. {name} wurde nicht gestartet.',
   'git.sync.headMoved':
     'Der Zweig hat sich inzwischen geändert. {name} wurde nicht gestartet. Sieh dir den Stand an und versuche es dann erneut.',
@@ -267,13 +284,14 @@ export const git = {
 
   // --- The chips of the status bar ----------------------------------------------------------
   'git.chip.pulling': 'Pull …',
-  'git.chip.behind': '{count} Pull',
+  'git.chip.behind': '{count} zum Holen',
   'git.chip.pushing': 'Push …',
   'git.chip.creating': 'Wird angelegt …',
-  'git.chip.create': 'Anlegen',
+  'git.chip.create': 'Auf dem Server anlegen',
   'git.chip.push': 'Push',
-  'git.chip.ahead': '{count} Push',
+  'git.chip.ahead': '{count} zum Senden',
   'git.chip.synced': 'Synchron',
+  'git.chip.unsure': 'Stand unklar',
 
   // --- The comparison -----------------------------------------------------------------------
   'git.diff.label': 'Vergleich',

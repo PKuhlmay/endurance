@@ -7,13 +7,15 @@
 import {
   gitSyncChannels,
   type FetchOutcome,
+  type PullLeftovers,
   type SyncProblem,
   type SyncResult,
 } from '../../shared/git-sync'
+import type { LocalizedText } from '../../shared/i18n'
 import type { Env } from '../environment/shell-env'
 import { activityOf, plainText } from './commit'
 import type { GitContext, RegisterGitPart } from './context'
-import type { GitOperation } from './operations'
+import type { GitOperation, OperationOutcome } from './operations'
 import { errorDetail, type GitRunResult } from './run'
 
 const isString = (value: unknown): value is string => typeof value === 'string'
@@ -148,11 +150,50 @@ async function remoteForNewBranch(
   return { remote: remote !== null && names.includes(remote) ? remote : null }
 }
 
+/** The commit that the stash is at, or null if there is none. */
+async function stashOf(git: GitOperation['git']): Promise<string | null> {
+  const stash = await git(['rev-parse', '--verify', '--quiet', 'refs/stash'])
+  return stash.failure === null && stash.code === 0 ? stash.stdout.trim() : null
+}
+
+/** What a pull knew before it began, to tell what it left behind. */
+interface PullStart {
+  stash: string | null
+}
+
+/** How long taking a stopped pull back may take: a hook may run again, but nobody waits for ever. */
+const tidyTimeoutMs = 60_000
+
+/**
+ * What a pull that the user stopped has left (IDE-193). `git pull --rebase --autostash` parks the
+ * changes in a stash, and a rebase or merge that is not finished is still going on: git was only
+ * told to end. Both are taken back if git lets them be (`rebase --abort` and `merge --abort`
+ * put the parked changes back); what is left is returned, to be told to the user. Null if the
+ * pull had not touched anything, as when it was still fetching.
+ */
+async function tidyAfterPull(
+  { repository, git }: GitOperation,
+  start: PullStart,
+): Promise<PullLeftovers | null> {
+  const activity = await activityOf(repository.gitDir)
+  let undone = false
+  let detail: LocalizedText | null = null
+  if (activity === 'rebase' || activity === 'merge') {
+    const result = await git([activity, '--abort'], { env: english, timeoutMs: tidyTimeoutMs })
+    undone = result.failure === null && result.code === 0 && (await activityOf(repository.gitDir)) === null
+    if (!undone) detail = errorDetail(result)
+  }
+  const stashed = (await stashOf(git)) !== start.stash
+  if (activity === null && !stashed) return null
+  return { activity, undone, stashed, detail }
+}
+
 async function syncTask(
   kind: 'push' | 'pull',
   branch: string,
   createOnServer: boolean,
   { repository, signal, git }: GitOperation,
+  start: PullStart,
 ): Promise<SyncResult> {
   const head = await headOf(git)
   if (signal.aborted) return cancelled
@@ -180,6 +221,7 @@ async function syncTask(
   }
 
   const before = await commitOf(git)
+  if (kind === 'pull') start.stash = await stashOf(git)
   // Pull follows the user's configuration (rebase or merge); the changes that are not committed
   // are parked while it runs, and put back after it.
   const result = await git(kind === 'push' ? pushArgs : ['pull', '--autostash'], { env: english })
@@ -201,6 +243,9 @@ async function syncTask(
   }
 }
 
+/** The push or pull that runs for a project: what the user's "Abbrechen" ends. */
+const running = new Map<string, AbortController>()
+
 async function sync(
   git: GitContext,
   kind: 'push' | 'pull',
@@ -210,29 +255,66 @@ async function sync(
 ): Promise<SyncResult> {
   // Rejects if the project is not open.
   await git.status.lookup(projectId)
-  const outcome = await git.operations.run(projectId, async (operation) => {
-    try {
-      return await syncTask(kind, branch, createOnServer, operation)
-    } catch (error) {
-      if (operation.signal.aborted) return cancelled
-      console.error(error)
-      return {
-        ok: false,
-        reason: 'git',
-        problem: 'other',
-        detail: error instanceof Error ? error.message : null,
-        activity: null,
-      } satisfies SyncResult
-    }
-  })
+  const own = new AbortController()
+  running.set(projectId, own)
+  const start: PullStart = { stash: null }
+  let outcome: OperationOutcome<SyncResult>
+  try {
+    outcome = await git.operations.run(
+      projectId,
+      async (operation) => {
+        try {
+          return await syncTask(kind, branch, createOnServer, operation, start)
+        } catch (error) {
+          if (operation.signal.aborted) return cancelled
+          console.error(error)
+          return {
+            ok: false,
+            reason: 'git',
+            problem: 'other',
+            detail: error instanceof Error ? error.message : null,
+            activity: null,
+          } satisfies SyncResult
+        }
+      },
+      { signal: own.signal },
+    )
+  } finally {
+    if (running.get(projectId) === own) running.delete(projectId)
+  }
   switch (outcome.status) {
     case 'done':
-      return outcome.value
+      return outcome.value.ok === false && outcome.value.reason === 'cancelled' && own.signal.aborted
+        ? withLeftovers(git, projectId, kind, start, outcome.value)
+        : outcome.value
     case 'cancelled':
       return cancelled
     default:
       return { ok: false, reason: 'unavailable' }
   }
+}
+
+/**
+ * A cancelled pull, with what it left behind. Only for a stop that the user asked for: a project
+ * that is closed, or an app that quits, has nobody to tell, and git is not started again then.
+ */
+async function withLeftovers(
+  git: GitContext,
+  projectId: string,
+  kind: 'push' | 'pull',
+  start: PullStart,
+  result: SyncResult,
+): Promise<SyncResult> {
+  if (kind !== 'pull') return result
+  try {
+    const outcome = await git.operations.run(projectId, (operation) => tidyAfterPull(operation, start))
+    if (outcome.status === 'done' && outcome.value !== null) {
+      return { ok: false, reason: 'cancelled', left: outcome.value }
+    }
+  } catch (error) {
+    console.error(error)
+  }
+  return result
 }
 
 // --- The quiet fetch ------------------------------------------------------------------------
@@ -386,4 +468,7 @@ export const registerGitSync: RegisterGitPart = (git) => {
     sync(git, 'pull', projectId, branch, false),
   )
   git.ipc.handle(gitSyncChannels.fetch, [isString], (projectId) => quietFetch(git, projectId))
+  git.ipc.handle(gitSyncChannels.cancel, [isString], (projectId) => {
+    running.get(projectId)?.abort()
+  })
 }
