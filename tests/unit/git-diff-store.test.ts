@@ -52,6 +52,7 @@ beforeEach(() => {
       },
       editor: {
         watch: async () => {},
+        focus: () => {},
         read: async () => ({ kind: 'missing' }),
         onChanged: () => () => {},
         onCloseTab: (listener: () => void) => {
