@@ -6,6 +6,7 @@ import { editor } from './editor'
 import { files } from './files'
 import { git } from './git'
 import { jira } from './jira'
+import { keyboard } from './keyboard'
 import { language } from './language'
 import { layout } from './layout'
 import { menu } from './menu'
@@ -28,6 +29,7 @@ export const areas = {
   files,
   git,
   jira,
+  keyboard,
   language,
   layout,
   menu,
@@ -50,6 +52,7 @@ export const de = {
   ...files,
   ...git,
   ...jira,
+  ...keyboard,
   ...language,
   ...layout,
   ...menu,
