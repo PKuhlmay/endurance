@@ -374,6 +374,8 @@ function dotStyle(index: number): Record<string, string> {
   gap: 10px;
   height: var(--row-height);
   padding: 0 var(--space-3);
+  /* Cut, not run into the next row, if a style sheet of the user asks for more line height (IDE-175). */
+  overflow: hidden;
   white-space: nowrap;
   cursor: pointer;
 }

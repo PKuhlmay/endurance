@@ -175,7 +175,11 @@ terminal draws on a canvas, so it notes the ground of its theme in `data-ground`
   corners `--radius*`, controls `--control-height*`, fonts `--font-size-*`, dialog margins
   `--dialog-inset-*`. Row heights come from one constant (`row-heights.ts`), which also sets
   `--row-height*`, so the lists that need the number in script read the same source. A row has
-  `min-height`, `align-items: center` and a `line-height` without unit.
+  `min-height`, `align-items: center` and a `line-height` without unit. The rows of the two lists
+  that are drawn by index (changes, history) have a fixed `--row-height` and `overflow: hidden`:
+  at the line height of WCAG 1.4.12 (1.5) a row of 24 px holds its text, and a style sheet that
+  asks for more cuts the text at the edge instead of running it into the next row
+  (`tests/e2e/text-spacing.spec.ts`).
 - **Layers:** `--z-raised` (1, above its neighbours in an area), `--z-floating` (20, the
   windows), `--z-menu` (30, a context menu lies over a pinned window) and `--z-drag` (40, what is
   being dragged). No other `z-index` is written out.
