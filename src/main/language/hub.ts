@@ -1,4 +1,3 @@
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { ServerConnection, type ConnectionHandlers } from './connection'
 import {
@@ -11,6 +10,7 @@ import {
   mergeReferences,
   mergeRename,
 } from './merge'
+import type { ServerProcess } from './server-process'
 import type { LaunchSpec } from './servers'
 import { peekMessage, type Rpc } from './wire'
 
@@ -112,7 +112,7 @@ export class LanguageHub implements Endpoint {
 
   constructor(
     spec: LaunchSpec,
-    private readonly launch: (spec: LaunchSpec) => ChildProcessWithoutNullStreams,
+    private readonly launch: (spec: LaunchSpec) => ServerProcess,
     private readonly handlers: ConnectionHandlers,
     options: HubOptions = {},
   ) {

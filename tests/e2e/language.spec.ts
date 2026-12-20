@@ -1,11 +1,11 @@
 // The TypeScript server in a project: it starts with the first file it takes, shows its errors
 // in the editor, starts again when it ends, and goes with the project tab. The real vtsls runs.
 import type { Locator, Page } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test, type Endurance } from './harness'
 import { documentEnd, documentStart } from './platform'
+import { processTable } from './process-table'
 
 interface StoresOfTheApp {
   get(name: 'projects'): { projects: { id: string; root: string }[] }
@@ -57,12 +57,7 @@ interface Process {
 
 /** What the app has started and not ended: its children, and theirs. */
 function descendants(rootPid: number): Process[] {
-  const table = execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' })
-    .split('\n')
-    .flatMap((line): { pid: number; ppid: number; command: string }[] => {
-      const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
-      return match ? [{ pid: Number(match[1]), ppid: Number(match[2]), command: match[3] ?? '' }] : []
-    })
+  const table = processTable()
   const found: Process[] = []
   const queue = [rootPid]
   for (let parent = queue.shift(); parent !== undefined; parent = queue.shift()) {
@@ -77,9 +72,11 @@ function descendants(rootPid: number): Process[] {
 const pidOf = (endurance: Endurance): number => endurance.app.process().pid ?? 0
 const servers = (
   endurance: Endurance,
-  program: 'vtsls.js' | 'tsserver.js' | 'some-sass-language-server',
+  program: 'vtsls.js' | 'some-sass-language-server',
 ): Process[] =>
-  descendants(pidOf(endurance)).filter(({ command }) => command.includes(program))
+  // tsserver is a thread of vtsls now, no process of its own. A server is found by the variable
+  // that the main process puts into its environment (`process-table.ts`).
+  descendants(pidOf(endurance)).filter(({ command }) => command.includes(`ENDURANCE_LANGUAGE_SERVER=${program}`))
 
 test('shows a type error as an underline, and takes it away once it is fixed', async ({
   endurance,
@@ -130,11 +127,9 @@ test('starts with the first file it takes and ends with the project tab', async 
 
   await openFile(page, root, 'src/a.ts')
   await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 30_000 }).toBe(1)
-  await expect.poll(() => servers(endurance, 'tsserver.js').length, { timeout: 30_000 }).toBeGreaterThan(0)
 
   await page.getByTitle('demo schließen').click()
   await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 15_000 }).toBe(0)
-  await expect.poll(() => servers(endurance, 'tsserver.js').length, { timeout: 15_000 }).toBe(0)
 })
 
 test('starts again after it ended, and says so when it keeps ending', async ({ endurance }) => {

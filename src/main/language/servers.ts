@@ -22,11 +22,13 @@ export interface ServerPaths {
 }
 
 /**
- * The folder whose `node_modules` hold the servers. They run outside of `app.asar` (a process
- * that Node starts cannot rely on the archive), so a packaged app looks next to it.
+ * The folder whose `node_modules` hold the servers. They are no part of `app.asar`: tsserver
+ * turns the archive off for itself and reads its libraries as files, and the other servers read
+ * their own folders the same way. A packaged app has them in `Resources/language-servers`, next
+ * to the archive (`scripts/package-app.mts`).
  */
 export const serverRoot = (appPath: string, packaged: boolean): string =>
-  packaged ? `${appPath}.unpacked` : appPath
+  packaged ? join(dirname(appPath), 'language-servers') : appPath
 
 export function resolveServerPaths(root: string): ServerPaths {
   const require = createRequire(join(root, 'package.json'))

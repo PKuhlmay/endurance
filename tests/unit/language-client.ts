@@ -2,12 +2,36 @@
 // through the manager, as the LSP client of the page sends and gets them. No UI library, so a
 // test says exactly what the editor says.
 import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, vi } from 'vitest'
 import type { HubOptions } from '../../src/main/language/hub'
 import { createLanguageManager, type LanguageManager } from '../../src/main/language/manager'
 import { launchSpec, type LaunchSpec, type ServerPaths } from '../../src/main/language/servers'
+import { UtilityServer, type UtilityRuntime } from '../../src/main/language/utility-process'
 import type { LanguageServerId, LanguageServerStatus } from '../../src/shared/language'
+
+/** The program every script server runs through in the app, and the Node flag that refuses `fork`. */
+export const serverHost = resolve(__dirname, '../../src/main/language/server-host.ts')
+const refuseFork = pathToFileURL(resolve(__dirname, 'refuse-fork.mjs')).href
+
+/**
+ * What the app has in `utilityProcess.fork`, made of a Node process: the host with `fork` refused
+ * as in the packaged app, so that a server that still forks tsserver by itself cannot start it.
+ */
+export const hostRuntime = (onStart: (pid: number) => void): UtilityRuntime => ({
+  fork: (module, args, options) => {
+    const child = spawn(process.execPath, ['--import', refuseFork, module, ...args], {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: 'pipe',
+    })
+    if (child.pid !== undefined) onStart(child.pid)
+    return child
+  },
+  host: serverHost,
+  platform: process.platform,
+})
 
 export interface Rpc {
   id?: number | string
@@ -75,6 +99,8 @@ export class LanguageClient {
       server?: LanguageServerId
       /** The times that the hub of a pair waits, for tests that do not want to wait 30 s. */
       hub?: HubOptions
+      /** Start the servers as the app does: through the server host, over a pipe (IDE-140). */
+      viaHost?: boolean
     } = {},
   ) {
     this.server = options.server ?? 'typescript'
@@ -89,6 +115,10 @@ export class LanguageClient {
       },
       environment: () => Promise.resolve({ PATH: process.env.PATH }),
       launch: (spec, env) => {
+        if (options.viaHost) {
+          const onStart = (pid: number): number => this.started.push({ label: spec.label, pid })
+          return new UtilityServer(spec, { ...env, ...options.childEnv?.(spec.label) }, hostRuntime(onStart))
+        }
         const child = spawn(process.execPath, [spec.script, ...spec.args], {
           cwd: spec.cwd,
           env: { ...env, ELECTRON_RUN_AS_NODE: '1', ...options.childEnv?.(spec.label) },

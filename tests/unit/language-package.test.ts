@@ -38,8 +38,8 @@ describe('the paths of the servers', () => {
     expect(existsSync(join(paths.pluginLocation, 'node_modules/@vue/typescript-plugin'))).toBe(true)
   })
 
-  it('are looked for outside of the archive in a packaged app', () => {
-    expect(serverRoot('/A/Resources/app.asar', true)).toBe('/A/Resources/app.asar.unpacked')
+  it('are looked for next to the archive in a packaged app, not inside of it', () => {
+    expect(serverRoot('/A/Resources/app.asar', true)).toBe('/A/Resources/language-servers')
     expect(serverRoot('/work/endurance', false)).toBe('/work/endurance')
   })
 

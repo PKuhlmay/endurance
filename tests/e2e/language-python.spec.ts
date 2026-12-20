@@ -3,11 +3,11 @@
 // definition, usages and renaming to the editor. The real pyright runs, on the small project of
 // `tests/python-project.ts`, whose `.venv` is a real environment with one package in it.
 import type { Locator, Page } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { greeterPy, mainPy, writePythonProject } from '../python-project'
 import { expect, test, type Endurance } from './harness'
+import { processTable } from './process-table'
 
 interface StoresOfTheApp {
   get(name: 'projects'): { projects: { id: string; root: string }[] }
@@ -86,12 +86,7 @@ interface Process {
 
 /** What the app has started and not ended: its children, and theirs. */
 function descendants(rootPid: number): Process[] {
-  const table = execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' })
-    .split('\n')
-    .flatMap((line): { pid: number; ppid: number; command: string }[] => {
-      const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
-      return match ? [{ pid: Number(match[1]), ppid: Number(match[2]), command: match[3] ?? '' }] : []
-    })
+  const table = processTable()
   const found: Process[] = []
   const queue = [rootPid]
   for (let parent = queue.shift(); parent !== undefined; parent = queue.shift()) {
@@ -105,7 +100,7 @@ function descendants(rootPid: number): Process[] {
 
 const pyrights = (endurance: Endurance): Process[] =>
   descendants(endurance.app.process().pid ?? 0).filter(({ command }) =>
-    command.includes('pyright/langserver.index.js'),
+    command.includes('ENDURANCE_LANGUAGE_SERVER=langserver.index.js'),
   )
 
 async function projectWith(endurance: Endurance, withEnvironment = true): Promise<string> {

@@ -1,4 +1,3 @@
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type {
   LanguageMessage,
   LanguageServerId,
@@ -8,13 +7,14 @@ import { message, type LocalizedText } from '../../shared/i18n'
 import { ServerConnection, type ConnectionHandlers } from './connection'
 import { LanguageHub, type Endpoint, type HubOptions } from './hub'
 import { LanguageSetupError, watchState, type Prepared, type StateWatch } from './prepare'
+import type { ServerProcess } from './server-process'
 import type { LaunchSpec } from './servers'
 
 /** Starts the process of a server. The real one is `spawnServer`; tests bring their own. */
 export type ServerLauncher = (
   spec: LaunchSpec,
   env: Readonly<Record<string, string | undefined>>,
-) => ChildProcessWithoutNullStreams
+) => ServerProcess
 
 export interface RestartPolicy {
   /** A server that ends more often than this within `windowMs` is not started again. */

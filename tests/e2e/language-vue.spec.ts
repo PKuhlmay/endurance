@@ -83,7 +83,6 @@ test('runs the Vue server only for .vue files, starts both again when one ends, 
 
   await openFile(page, root, 'src/composables/useCounter.ts')
   await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 60_000 }).toBe(1)
-  await expect.poll(() => servers(endurance, 'tsserver.js').length, { timeout: 60_000 }).toBeGreaterThan(0)
   // Long enough for a Vue server that was started too early to be there: it waits for tsserver.
   await page.waitForTimeout(4000)
   expect(servers(endurance, 'vue-language-server.js')).toHaveLength(0)
@@ -118,5 +117,4 @@ test('runs the Vue server only for .vue files, starts both again when one ends, 
   await page.getByTitle('demo schließen').click()
   await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 15_000 }).toBe(0)
   await expect.poll(() => servers(endurance, 'vue-language-server.js').length, { timeout: 15_000 }).toBe(0)
-  await expect.poll(() => servers(endurance, 'tsserver.js').length, { timeout: 15_000 }).toBe(0)
 })

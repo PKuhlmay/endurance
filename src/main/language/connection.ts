@@ -1,6 +1,6 @@
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { DocumentMirror, type ContentChange } from './documents'
+import type { ServerProcess } from './server-process'
 import { settingFor, type LaunchSpec } from './servers'
 import { frame, MessageFrames, peekMessage, type Rpc } from './wire'
 
@@ -57,7 +57,7 @@ export class ServerConnection {
   private readonly openRequests = new Set<number | string>()
 
   constructor(
-    private readonly child: ChildProcessWithoutNullStreams,
+    private readonly child: ServerProcess,
     private readonly spec: LaunchSpec,
     private readonly handlers: ConnectionHandlers,
   ) {
