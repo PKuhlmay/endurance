@@ -23,6 +23,7 @@ import { useDataFolder } from './user-data'
 import { readAppearance, saveAppearance, windowBackground, type Appearance } from './window/appearance'
 import { applyPolicyToDevServer, registerAppScheme, serveApp } from './window/app-scheme'
 import { readLanguageChoice, saveLanguageChoice, systemLanguagesOf } from './window/language-choice'
+import { refusedSwitch } from './window/launch-switches'
 import { createMainWindow } from './window/main-window'
 import {
   readScreenReaderChoice,
@@ -33,6 +34,15 @@ import {
 import { isSamePage, pageUrl } from './window/page-url'
 import { hardenWebContents, restrictPermissions } from './window/security'
 import { isHiddenTestRun } from './window/test-run'
+
+// First of all, before a window, a data folder or a second instance: an installed app that was
+// started with a switch that lets another program drive it or run code in it ends here (IDE-140).
+// Only the Playwright tests and `pnpm dev`, which are not packaged, may use them.
+const refused = refusedSwitch(process.argv, app.isPackaged, process.platform)
+if (refused !== null) {
+  console.error(`Endurance does not start with ${refused}.`)
+  process.exit(1)
+}
 
 // Has to happen before the app is ready, or Chromium already uses the default folder.
 useDataFolder(app, process.env)
