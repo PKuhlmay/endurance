@@ -2687,6 +2687,25 @@ the connection). A message that waits in the `inbox` for the `didOpen` check goe
 it was sent for; if that was replaced while it waited, it is dropped, so it never reaches a new
 process before its `initialize`.
 
+**What the page may send (IDE-142, `guard.ts`).** `language:send` is the less trusted side of the
+bridge, and a server loads code from its settings (`typescript.tsdk`, `python.pythonPath`) and
+runs commands. `screenUiMessage` therefore lets through only what the editor's client sends: the
+methods `initialize`, `initialized`, `$/cancelRequest`, `textDocument/{didOpen,didChange,didClose,
+completion,hover,signatureHelp,definition,declaration,typeDefinition,implementation,references,
+rename,formatting}`, `completionItem/resolve`, answers to requests of the server, and
+`workspace/executeCommand` for exactly one command, `typescript.goToSourceDefinition` (the only
+one `editor/lsp/definition.ts` uses). Everything else is dropped with a log line, among it
+`workspace/didChangeConfiguration` (the settings of a server are what the main process answers
+`workspace/configuration` with, `servers.ts`), `workspace/applyEdit` and `shutdown`. A message
+about a document must name a `file:` URI at or below the project folder (a `..` that leaves it,
+however it is escaped, does not pass; links inside the project that lead outside are the
+editor's own business, as for the file tree); the editor never opens another file, so this cuts
+nothing that works: a definition outside the project is announced, not opened, and a file that
+the SERVER opens by itself in a package or an SDK is not a message of the page. `initialize` must
+have the project as its only root and loses `initializationOptions` (the editor sends none). No
+message is longer than four times `maxOpenBytes` characters. Log lines of the servers (their
+error output can quote a file) are cut off after 300 characters.
+
 **Crashes.** The manager notices that a process ended (exit or failed spawn) when nobody asked
 it to. It sends `restarting`, waits 500 ms, starts a new process and sends `running` with the
 next `generation`. A process that ended more than 3 times within 60 s is not started again: the

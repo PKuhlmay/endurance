@@ -2,6 +2,7 @@ import { isLanguageServerId, languageChannels, type LanguageServerId } from '../
 import type { MainContext } from '../domain'
 import { createLanguageManager, type LanguageManager, type ServerLauncher } from './manager'
 import { pythonWatchOptions } from './python'
+import { screenUiMessage } from './guard'
 import { createWatchedFilesForwarder } from './scss'
 import { launchSpec, type ServerPaths } from './servers'
 import { currentPlatform } from '../platform'
@@ -17,6 +18,15 @@ export interface LanguageDeps {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
+
+/** The longest log line: a server's error output can quote the text of a file. */
+export const maxLogChars = 300
+
+/** One line for the console, cut off where it is long. */
+function log(line: string): void {
+  const text = line.length > maxLogChars ? `${line.slice(0, maxLogChars)}… (${line.length} characters)` : line
+  console.error(`[language] ${text}`)
+}
 
 /** Connects the servers to the UI, and ends them with their project. Returns the manager. */
 export function registerLanguageHandlers(
@@ -38,16 +48,24 @@ export function registerLanguageHandlers(
     launch,
     sendMessage: (message) => send(languageChannels.message, message),
     sendStatus: (status) => send(languageChannels.status, status),
-    log: (line) => console.error(`[language] ${line}`),
+    log,
   })
 
   ipc.handle(languageChannels.start, [isString, isLanguageServerId], (projectId, server) =>
     manager.start(projectId, server),
   )
   ipc.handle(languageChannels.stop, [isString], (projectId) => manager.stopProject(projectId))
-  ipc.on(languageChannels.send, [isString, isLanguageServerId, isString], (projectId, server, message) =>
-    manager.send(projectId, server, message),
-  )
+  ipc.on(languageChannels.send, [isString, isLanguageServerId, isString], (projectId, server, message) => {
+    const root = projectRoot(projectId)
+    if (root === undefined) return
+    // The page is the less trusted side: only what the editor's client sends goes on (IDE-142).
+    const screened = screenUiMessage(message, root)
+    if (!screened.ok) {
+      log(`[${server} ${projectId}] dropped a message of the page: ${screened.reason}`)
+      return
+    }
+    manager.send(projectId, server, screened.raw)
+  })
   projects.onDidClose(({ id }) => {
     void manager.stopProject(id)
   })

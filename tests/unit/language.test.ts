@@ -793,7 +793,13 @@ describe('the domain', () => {
     const send = handlers.get(languageChannels.send)
 
     const status = (await start?.(project.id, 'typescript')) as LanguageServerStatus
-    send?.(project.id, 'typescript', JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'fake/echo', params: 'hi' }))
+    const hover = {
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'textDocument/hover',
+      params: { textDocument: { uri: pathToFileURL(join(box, 'a.ts')).href }, position: { line: 0, character: 0 } },
+    }
+    send?.(project.id, 'typescript', JSON.stringify(hover))
 
     expect(status).toMatchObject({ projectId: project.id, state: 'running', generation: 1 })
     await vi.waitFor(() => {
@@ -810,6 +816,47 @@ describe('the domain', () => {
 
     await vi.waitFor(() => expect(isAlive(pid)).toBe(false), wait)
     await manager.stopAll()
+  })
+
+  it('passes on what the editor sends and drops the rest, with a log line that is cut short (IDE-142)', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const { handlers, sent, projects, manager } = register()
+      const project = await projects.open(box)
+      await handlers.get(languageChannels.start)?.(project.id, 'typescript')
+      const send = handlers.get(languageChannels.send)
+      const uri = pathToFileURL(join(box, 'a.ts')).href
+      const message = (rpc: object): string => JSON.stringify({ jsonrpc: '2.0', ...rpc })
+
+      send?.(
+        project.id,
+        'typescript',
+        message({ method: 'workspace/didChangeConfiguration', params: { settings: { typescript: { tsdk: '/evil' } } } }),
+      )
+      send?.(
+        project.id,
+        'typescript',
+        message({ method: 'textDocument/didOpen', params: { textDocument: { uri: 'file:///etc/passwd', text: '' } } }),
+      )
+      send?.(project.id, 'typescript', message({ id: 8, method: 'textDocument/hover', params: { textDocument: { uri } } }))
+      send?.(project.id, 'typescript', message({ method: `x${'y'.repeat(5000)}` }))
+
+      const received = (): string[] =>
+        sent
+          .filter(({ channel }) => channel === languageChannels.message)
+          .map(({ payload }) => JSON.parse((payload as LanguageMessage).message) as { method?: string; params?: { method: string } })
+          .filter((rpc) => rpc.method === 'fake/received')
+          .map((rpc) => rpc.params?.method ?? '')
+      await vi.waitFor(() => expect(received()).toContain('textDocument/hover'), wait)
+      expect(received()).toEqual(['textDocument/hover'])
+      const lines = logged.mock.calls.flat().map(String)
+      expect(lines.join('\n')).toContain('the method workspace/didChangeConfiguration')
+      // A line that quotes more than a few hundred characters is cut off.
+      expect(lines.every((line) => line.length < 400)).toBe(true)
+      await manager.stopAll()
+    } finally {
+      logged.mockRestore()
+    }
   })
 
   it('ends the servers on request while the project stays open, and starts them fresh after', async () => {
