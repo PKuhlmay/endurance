@@ -3213,11 +3213,28 @@ already. `/usr/bin/python3` (3.9.6) is enough for it (it is started as `#!/usr/b
 sourcekit-lsp with the user's `PATH`; checked with the system Python). Absolute path of the tool:
 `buildServer.json` records it as it was called, so the app calls it by the path it found.
 
+**A build server file of the project is a program of the project (IDE-132).** sourcekit-lsp
+starts whatever `argv` of a `buildServer.json`, or of a `.bsp/*.json`, in its working folder
+names, for a plain package as well as for an Xcode project, as soon as the first Swift file is open.
+`prepareSwift` therefore looks (`foreignBuildServers`, `xcode.ts`) at these files in the project
+folder and in the folder of the package or `.xcodeproj` before the server starts, and refuses the
+start (`LanguageSetupError`, status bar: "Die buildServer.json des Projekts stammt nicht von
+Endurance …") unless each of them is a regular file of at most 64 KiB whose `argv[0]` is
+`xcode-build-server`, by name or as a path that has the same real path as the one on the user's
+`PATH`. Anything else counts as foreign, also a file nobody can read, a folder of that name, and
+every file if the user has no xcode-build-server. This holds in a trusted folder as well: trust
+says that the user may run the code of the folder, not that a file the folder brings along may
+choose the program that the server starts. The cost: a hand-written `buildServer.json` for another
+build server (for example one made by `swift package`-based tools) is not used; the user deletes it
+or points `argv` at xcode-build-server. Not checked against the real tool here (not installed on the
+development machine): that `xcode-build-server config` writes `argv` as its own path, as its
+documentation says.
+
 **buildServer.json.** It is looked for in the folder with the `.xcodeproj` (not in the project
 folder: sourcekit-lsp finds it from there, measured with the project one level below the opened
 folder). If it is there it is used unchanged, and no tool is needed (it may be the user's own, with
-another scheme, from an earlier run, or a different build server; the app does not check what it
-launches). Otherwise, in that folder: `xcodebuild -list -json -project X.xcodeproj` (0.6 s; this
+another scheme, or from an earlier run), **provided it starts the user's own xcode-build-server**
+(IDE-132, below). Otherwise, in that folder: `xcodebuild -list -json -project X.xcodeproj` (0.6 s; this
 lists the shared schemes and the ones Xcode makes on its own, which XcodeGen projects have), then
 `xcode-build-server config -project X.xcodeproj -scheme S` (1.5 to 3 s). The scheme (`pickScheme`)
 is the one named like the project, else the first of the list (alphabetical). The build server

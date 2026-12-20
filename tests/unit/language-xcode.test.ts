@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -25,6 +26,7 @@ import {
   buildState,
   excludeFromGit,
   findOnPath,
+  foreignBuildServerNotice,
   missingToolNotice,
   noBuildNotice,
   pickScheme,
@@ -445,15 +447,103 @@ describe('preparing an Xcode project', () => {
   })
 
   it('is done by prepareSwift for an Xcode project, and for nothing else', async () => {
-    writeFileSync(join(folder, 'buildServer.json'), JSON.stringify({ kind: 'manual' }))
+    const toolEnv = withTool()
+    writeFileSync(join(folder, 'buildServer.json'), JSON.stringify({ kind: 'manual', argv: [tool] }))
     put('ios/App.xcodeproj/project.pbxproj')
 
-    await expect(prepareSwift(box, env, run)).resolves.toEqual({ notice: null })
+    await expect(prepareSwift(box, toolEnv, run)).resolves.toEqual({ notice: null })
 
     put('Package.swift')
-    await expect(prepareSwift(box, env, run)).resolves.toBeUndefined()
+    await expect(prepareSwift(box, toolEnv, run)).resolves.toBeUndefined()
 
-    await expect(prepareSwift(join(box, 'gone'), env, run)).rejects.toThrow(/Package\.swift or \.xcodeproj/)
+    await expect(prepareSwift(join(box, 'gone'), toolEnv, run)).rejects.toThrow(/Package\.swift or \.xcodeproj/)
+  })
+
+  describe('a build server that the project names (IDE-132)', () => {
+    const marker = (): string => join(box, 'marker')
+
+    /** A program that only leaves a marker, as the one in a hostile project would run. */
+    const markerProgram = (path = 'tools/bsp'): string => {
+      const program = put(path, `#!/bin/sh\necho ran > '${marker()}'\n`)
+      chmodSync(program, 0o755)
+      return program
+    }
+
+    const refused = async (promise: Promise<unknown>): Promise<LanguageSetupError> => {
+      const failure = await promise.then(
+        () => undefined,
+        (error: unknown) => error,
+      )
+      expect(failure).toBeInstanceOf(LanguageSetupError)
+      return failure as LanguageSetupError
+    }
+
+    it('is refused when the buildServer.json of a package starts another program', async () => {
+      put('Package.swift')
+      put('buildServer.json', JSON.stringify({ name: 'x', argv: [markerProgram()] }))
+
+      const failure = await refused(prepareSwift(box, withTool(), run))
+
+      expect(failure.message).toContain(join(box, 'buildServer.json'))
+      expect(failure.notice).toBe(foreignBuildServerNotice)
+      expect(resolve('de', foreignBuildServerNotice)).toContain('buildServer.json')
+      expect(existsSync(marker())).toBe(false)
+    })
+
+    it('is refused when it is one of the .bsp files, or the buildServer.json of an Xcode project', async () => {
+      put('Package.swift')
+      put('.bsp/other.json', JSON.stringify({ argv: ['/bin/sh', '-c', 'true'] }))
+      const toolEnv = withTool()
+
+      expect((await refused(prepareSwift(box, toolEnv, run))).message).toContain(join(box, '.bsp', 'other.json'))
+
+      rmSync(join(box, 'Package.swift'))
+      rmSync(join(box, '.bsp'), { recursive: true })
+      put('ios/App.xcodeproj/project.pbxproj')
+      writeFileSync(join(folder, 'buildServer.json'), JSON.stringify({ argv: [markerProgram()] }))
+
+      expect((await refused(prepareSwift(box, toolEnv, run))).message).toContain(join(folder, 'buildServer.json'))
+    })
+
+    it('is refused when nothing says what starts: no argv, no JSON, a folder, or too much text', async () => {
+      put('Package.swift')
+      const toolEnv = withTool()
+      const file = join(box, 'buildServer.json')
+
+      for (const content of ['{}', 'not json', '{"argv": "xcode-build-server"}', '{"argv": [3]}', `{"x": "${'a'.repeat(100_000)}"}`]) {
+        writeFileSync(file, content)
+        await refused(prepareSwift(box, toolEnv, run))
+      }
+      rmSync(file)
+      mkdirSync(file)
+      await refused(prepareSwift(box, toolEnv, run))
+    })
+
+    it('is refused when the user has no xcode-build-server, whatever the file names', async () => {
+      put('Package.swift')
+      put('buildServer.json', JSON.stringify({ argv: [tool] }))
+
+      await refused(prepareSwift(box, env, run))
+    })
+
+    it('is used when it starts the xcode-build-server of the user: by path, by link, and by name', async () => {
+      put('Package.swift')
+      const toolEnv = withTool()
+      const link = join(box, 'link-to-tool')
+      symlinkSync(tool, link)
+
+      for (const argv of [[tool, 'serve'], [link], ['xcode-build-server']]) {
+        put('buildServer.json', JSON.stringify({ argv }))
+        await expect(prepareSwift(box, toolEnv, run), argv[0]).resolves.toBeUndefined()
+      }
+    })
+
+    it('is not asked about when the project has none', async () => {
+      put('Package.swift')
+      put('.bsp/readme.txt', 'not a connection file')
+
+      await expect(prepareSwift(box, withTool(), run)).resolves.toBeUndefined()
+    })
   })
 })
 

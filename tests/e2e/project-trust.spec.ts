@@ -4,10 +4,11 @@
 // test's own folder. Without trust, no server starts and no marker appears; once the user trusts
 // the folder, the servers start without a reload, which proves that the markers can appear at all.
 import type { Locator, Page } from '@playwright/test'
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { writeVueProject } from '../vue-project'
 import { expect, test, type Endurance } from './harness'
+import { code, serverNotice, servers, xcodeInstalled } from './swift-support'
 import { descendants, openFile } from './vue-support'
 
 test.skip(process.platform === 'win32', 'the markers are shell scripts')
@@ -102,4 +103,38 @@ test('a folder that is not trusted starts no server and runs nothing it names, u
   await openFile(page, root, 'src/App.vue')
   await expect.poll(() => existsSync(markers.vuePlugin), { timeout: 90_000 }).toBe(true)
   expect(errors).toEqual([])
+})
+
+// IDE-132: sourcekit-lsp starts what a `buildServer.json` in the package names. The folder is
+// trusted (the harness says yes to the question), and still the program of a file that is not
+// the user's own xcode-build-server is not started.
+test.describe('a build server that the project names', () => {
+  test.skip(!xcodeInstalled, 'Xcode (sourcekit-lsp) is not installed')
+
+  test('is not started, also in a folder that is trusted', async ({ endurance }) => {
+    const { page, errors } = endurance
+    const marker = join(endurance.tempDir, 'build-server-marker')
+    const [root = ''] = await endurance.openProjects('demo')
+    cpSync(resolve(__dirname, '../fixtures/swift-package'), root, {
+      recursive: true,
+      filter: (source) => !source.includes('/.build'),
+    })
+    mkdirSync(join(root, 'tools'))
+    const program = join(root, 'tools', 'bsp')
+    writeFileSync(program, `#!/bin/sh\necho ran > '${marker}'\nexit 1\n`)
+    chmodSync(program, 0o755)
+    writeFileSync(
+      join(root, 'buildServer.json'),
+      JSON.stringify({ name: 'project', version: '0.1', bspVersion: '2.0.0', languages: ['swift'], argv: [program] }),
+    )
+
+    await openFile(page, root, 'Sources/Greeter/Welcome.swift')
+
+    await expect(code(page, 'Welcome.swift')).toBeVisible()
+    await expect(serverNotice(page)).toContainText('buildServer.json', { timeout: 30_000 })
+    await page.waitForTimeout(3000)
+    expect(existsSync(marker), 'the program of the project ran').toBe(false)
+    expect(servers(endurance)).toHaveLength(0)
+    expect(errors).toEqual([])
+  })
 })

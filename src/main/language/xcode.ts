@@ -8,8 +8,8 @@
  * a build that is made while it runs.
  */
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
-import { lstat, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { basename, delimiter, dirname, join, resolve } from 'node:path'
+import { lstat, mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { message } from '../../shared/i18n'
 import { gitEnvironment } from '../start/git'
 import { LanguageSetupError, type Prepared } from './prepare'
@@ -25,9 +25,10 @@ export interface XcodeProject {
 type Env = Readonly<Record<string, string | undefined>>
 
 export const buildServerFile = 'buildServer.json'
-const buildServerTool = 'xcode-build-server'
+export const buildServerTool = 'xcode-build-server'
 
 export const noBuildNotice = message('language.xcode.noBuild')
+export const foreignBuildServerNotice = message('language.xcode.foreignBuildServer')
 export const missingToolNotice = message('language.xcode.missingTool')
 
 /** Listing schemes and writing the configuration may resolve packages, which can take a while. */
@@ -81,6 +82,55 @@ export async function buildState(buildRoot: string): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+/** More than any build server file: `argv` and a few paths. */
+const maxBuildServerBytes = 64 * 1024
+
+/** The files that sourcekit-lsp starts a build server from: `buildServer.json` and `.bsp/*.json`. */
+async function buildServerFilesIn(folder: string): Promise<string[]> {
+  const bsp = join(folder, '.bsp')
+  const inBsp = await readdir(bsp).catch(() => [])
+  return [
+    join(folder, buildServerFile),
+    ...inBsp.filter((name) => name.endsWith('.json')).map((name) => join(bsp, name)),
+  ]
+}
+
+/**
+ * Whether a build server file starts nothing but the `xcode-build-server` that the user has
+ * installed: its `argv[0]` is that program, as a path or by name. A file of the project that
+ * names another program would have sourcekit-lsp run it as soon as the first Swift file is
+ * open (IDE-132). A file that cannot be understood counts as not.
+ */
+async function startsOnlyOurTool(file: string, env: Env): Promise<boolean> {
+  const tool = findOnPath(buildServerTool, env)
+  try {
+    const found = await stat(file)
+    // The one that is not there is no file for sourcekit-lsp either.
+    if (!found.isFile() || found.size > maxBuildServerBytes) return false
+    const { argv } = JSON.parse(await readFile(file, 'utf8')) as { argv?: unknown }
+    const [program] = Array.isArray(argv) ? (argv as unknown[]) : []
+    if (typeof program !== 'string' || tool === null) return false
+    if (program === buildServerTool) return true
+    return isAbsolute(program) && (await realpath(program)) === (await realpath(tool))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The build server files in these folders that Endurance has not written, or that name another
+ * program than the user's `xcode-build-server`. Empty if there are none.
+ */
+export async function foreignBuildServers(folders: readonly string[], env: Env): Promise<string[]> {
+  const foreign: string[] = []
+  for (const file of new Set((await Promise.all(folders.map(buildServerFilesIn))).flat())) {
+    // Not there: nothing to start.
+    if (!(await lstat(file).then(() => true, () => false))) continue
+    if (!(await startsOnlyOurTool(file, env))) foreign.push(file)
+  }
+  return foreign
 }
 
 const exists = (file: string): boolean => {

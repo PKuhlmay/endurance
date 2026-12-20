@@ -8,10 +8,16 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { fileChangeType, type WatchedFileChange } from './scss'
-import type { Prepared } from './prepare'
+import { LanguageSetupError, type Prepared } from './prepare'
 import type { LaunchSpec } from './servers'
 import { findOnPath, type Platform } from '../platform'
-import { prepareXcodeProject, type XcodeProject } from './xcode'
+import {
+  buildServerTool,
+  foreignBuildServerNotice,
+  foreignBuildServers,
+  prepareXcodeProject,
+  type XcodeProject,
+} from './xcode'
 
 /** How far below the project folder a package is looked for: `ios/Packages/Core` is level 3. */
 const maxDepth = 3
@@ -286,6 +292,15 @@ export async function prepareSwift(
   const found = findSwiftProject(projectRoot, platform)
   if (found === null) {
     throw new Error(`no Package.swift or .xcodeproj in ${projectRoot} or the folders below it`)
+  }
+  // sourcekit-lsp starts what a `buildServer.json` or `.bsp/*.json` in its folder names, also
+  // for a plain package. Only the user's own xcode-build-server may be started that way (IDE-132).
+  const foreign = await foreignBuildServers([projectRoot, found.folder], env)
+  if (foreign.length > 0) {
+    throw new LanguageSetupError(
+      `not started: ${foreign.join(', ')} names a program other than ${buildServerTool}`,
+      foreignBuildServerNotice,
+    )
   }
   if (found.kind === 'package') return undefined
   return prepareXcodeProject(found, env, run)
