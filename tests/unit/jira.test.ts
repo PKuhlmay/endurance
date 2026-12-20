@@ -317,6 +317,37 @@ describe('the Jira client', () => {
       for (const call of fetchMock.mock.calls) expect(String(call[0]).length).toBeLessThan(2000)
     })
 
+    it('asks for the groups of one kind side by side, not one after the other (IDE-187)', async () => {
+      const total = 120
+      const keys = Array.from({ length: total }, (_, index) => index + 1)
+      let running = 0
+      let peak = 0
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const jql = jqlOf(input)
+        running++
+        peak = Math.max(peak, running)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        running--
+        if (jql.startsWith('project'))
+          return answer(200, { issues: keys.map((n) => child(`IDE-${n}`, `IDE-${1000 + n}`)) })
+        if (jql.startsWith('key in'))
+          return answer(200, { issues: keysOf(jql).map((key) => epicIssue(key)) })
+        return answer(200, { issues: keysOf(jql).map((key) => child(`X-${key}`, key, 'done')) })
+      })
+
+      const { issues, doneChildren } = await clientWith(fetchMock).openIssues(credentials, 'IDE')
+
+      // The parents come in three groups, the done children of 240 epics in five.
+      expect(peak).toBeGreaterThanOrEqual(3)
+      // The result is the same as when they come one by one, and in the same order.
+      expect(issues.map(({ key }) => key).slice(total, total + 3)).toEqual([
+        'IDE-1001',
+        'IDE-1002',
+        'IDE-1003',
+      ])
+      expect(Object.keys(doneChildren)).toHaveLength(total)
+    })
+
     it('does not ask again for a parent it was told it cannot have', async () => {
       const fetchMock = vi.fn(async (input: string | URL | Request) => {
         const jql = jqlOf(input)
@@ -460,6 +491,29 @@ describe('the Jira store', () => {
 
     expect(readFileSync(file, 'utf8')).not.toContain('s3cret')
     expect(openJiraStore(file, cipher).account()).toEqual(credentials)
+  })
+
+  it('decrypts the token once, not for every request (IDE-187)', () => {
+    openJiraStore(file, cipher).signIn(credentials)
+    const decrypt = vi.spyOn(cipher, 'decrypt')
+    const store = openJiraStore(file, cipher)
+
+    for (let call = 0; call < 20; call++) expect(store.account()).toEqual(credentials)
+    expect(store.unusableAccount()).toBeNull()
+
+    expect(decrypt).toHaveBeenCalledTimes(1)
+  })
+
+  it('decrypts again for another account, and does not hold on to one that signed out (IDE-187)', () => {
+    const store = openJiraStore(file, cipher)
+    store.signIn(credentials)
+    expect(store.account()).toEqual(credentials)
+
+    store.signIn({ ...credentials, token: 'another' })
+    expect(store.account()?.token).toBe('another')
+
+    store.signOut()
+    expect(store.account()).toBeNull()
   })
 
   it('forgets everything about the account on sign-out, and keeps the project keys', () => {

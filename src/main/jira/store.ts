@@ -90,6 +90,13 @@ function unbind(plain: string): { site: string; token: string } | null {
 export function openJiraStore(file: string, cipher: TokenCipher) {
   const stored = read(file)
   const save = (): void => writeFileAtomically(file, `${JSON.stringify(stored, null, 2)}\n`)
+  /**
+   * What the keychain gave for the account that `stored.account` is now. Every request asks for
+   * the account, and a keychain is slow to answer; a new account is a new object, so it is not
+   * mistaken for this one. Only a good answer is kept: a keychain that was locked may be open
+   * the next time.
+   */
+  let decrypted: { of: StoredAccount; credentials: JiraCredentials } | null = null
 
   return {
     /**
@@ -98,12 +105,18 @@ export function openJiraStore(file: string, cipher: TokenCipher) {
      */
     account(): JiraCredentials | null {
       if (stored.account === null) return null
+      if (decrypted?.of === stored.account) return decrypted.credentials
       const { site, email } = stored.account
       if (parseSite(site) !== site) return null
       const plain = cipher.decrypt(stored.account.token)
       if (plain === null) return null
       const bound = unbind(plain)
-      if (bound !== null) return bound.site === site ? { site, email, token: bound.token } : null
+      if (bound !== null) {
+        if (bound.site !== site) return null
+        const credentials = { site, email, token: bound.token }
+        decrypted = { of: stored.account, credentials }
+        return credentials
+      }
       // Stored by an older version: it goes on working, and is tied to its site from now on.
       try {
         stored.account = { site, email, token: cipher.encrypt(bind(site, plain)) }
@@ -111,7 +124,9 @@ export function openJiraStore(file: string, cipher: TokenCipher) {
       } catch (error) {
         console.error(error)
       }
-      return { site, email, token: plain }
+      const credentials = { site, email, token: plain }
+      decrypted = { of: stored.account, credentials }
+      return credentials
     },
     /**
      * An account that is in the file and cannot be used, for the sign-in to say so: its e-mail,

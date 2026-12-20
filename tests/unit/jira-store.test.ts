@@ -169,6 +169,37 @@ describe('what comes back late or goes wrong (IDE-152)', () => {
     expect(jira.view.collapsed).toEqual(['B-1'])
   })
 
+  it('asks Jira for the statuses while it is still reading the tickets (IDE-187)', async () => {
+    const jira = useJiraStore()
+    let reply: (result: JiraIssuesResult) => void = () => {}
+    issues.mockImplementationOnce(() => new Promise((resolve) => (reply = resolve)))
+    const asked = vi.fn(async () => ['In Arbeit'])
+    bridge().statuses = asked
+
+    const loading = jira.open('p1')
+    await vi.waitFor(() => expect(issues).toHaveBeenCalled())
+
+    // Two requests to Jira, one round trip of time: the second does not wait for the first.
+    expect(asked).toHaveBeenCalledTimes(1)
+    reply(answer(issue('IDE-1', 'In Arbeit')))
+    await loading
+    expect(jira.projectStatuses).toEqual(['In Arbeit'])
+  })
+
+  it('leaves the statuses out when the tickets could not be read (IDE-187)', async () => {
+    const jira = useJiraStore()
+    issues.mockResolvedValueOnce({
+      ok: false,
+      problem: 'offline',
+      message: message('jira.unreachable'),
+    })
+
+    await jira.open('p1')
+
+    expect(jira.list.kind).toBe('problem')
+    expect(jira.projectStatuses).toEqual([])
+  })
+
   it('keeps the list when the statuses cannot be had', async () => {
     const jira = useJiraStore()
     bridge().statuses = async () => {

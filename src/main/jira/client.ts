@@ -48,6 +48,15 @@ interface SearchPage {
   nextPageToken?: unknown
 }
 
+/** The keys in groups of what one query may name. */
+function chunksOf(keys: string[]): string[][] {
+  const chunks: string[][] = []
+  for (let from = 0; from < keys.length; from += keysPerQuery) {
+    chunks.push(keys.slice(from, from + keysPerQuery))
+  }
+  return chunks
+}
+
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 const ticketKey = /^[A-Z][A-Z0-9_]+-\d+$/
@@ -198,11 +207,9 @@ export function createJiraClient(
             return [...(await group(some.slice(0, middle))), ...(await group(some.slice(middle)))]
           }
         }
-        const found: RawIssue[] = []
-        for (let from = 0; from < keys.length; from += keysPerQuery) {
-          found.push(...(await group(keys.slice(from, from + keysPerQuery))))
-        }
-        return found
+        // Side by side: there are ten groups at most (`maxPages` pages of tickets), and each one
+        // is a round trip to Jira. The order of the groups is kept.
+        return (await Promise.all(chunksOf(keys).map(group))).flat()
       }
 
       const first = await search(
@@ -225,11 +232,12 @@ export function createJiraClient(
 
       const doneChildren: Record<string, number> = {}
       const epics = issues.filter(({ kind }) => kind === 'epic').map(({ key }) => key)
-      for (let from = 0; from < epics.length; from += keysPerQuery) {
-        const { found } = await search(
-          `parent in (${epics.slice(from, from + keysPerQuery).join(', ')}) AND statusCategory = Done ORDER BY key ASC`,
-          'parent',
-        )
+      const doneOfEpics = await Promise.all(
+        chunksOf(epics).map((some) =>
+          search(`parent in (${some.join(', ')}) AND statusCategory = Done ORDER BY key ASC`, 'parent'),
+        ),
+      )
+      for (const { found } of doneOfEpics) {
         for (const { fields: each } of found) {
           const parent = text(each?.parent?.key)
           if (parent !== '') doneChildren[parent] = (doneChildren[parent] ?? 0) + 1

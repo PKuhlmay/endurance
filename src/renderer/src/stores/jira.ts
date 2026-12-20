@@ -150,13 +150,17 @@ export const useJiraStore = defineStore('jira', () => {
       viewRequest++
       view.value = kept
       search.value = ''
+      // Both go to Jira: asked together, they take one round trip of time and not two. The
+      // list does not wait for the statuses, which are only for the filter dialog.
+      const statuses = askStatuses(projectId)
       const result = await window.endurance.jira.issues(projectId)
       if (mine !== request) return
       list.value = listOf(result)
       if (result.ok) {
         listProjectId.value = projectId
         loadedAt.value = Date.now()
-        await loadStatuses(projectId, mine)
+        const all = await statuses
+        if (mine === request && all !== null) projectStatuses.value = all
       }
     } catch (cause) {
       console.error(cause)
@@ -171,14 +175,14 @@ export const useJiraStore = defineStore('jira', () => {
     }
   }
 
-  /** Asks for the statuses of the project; the list is already shown, so this never blocks it. */
-  async function loadStatuses(projectId: string, mine: number): Promise<void> {
+  /** Asks for the statuses of the project. Never rejects: null if they could not be had. */
+  async function askStatuses(projectId: string): Promise<string[] | null> {
     try {
-      const all = await window.endurance.jira.statuses(projectId)
-      if (mine === request) projectStatuses.value = all
+      return await window.endurance.jira.statuses(projectId)
     } catch (cause) {
       // The filter dialog falls back to the statuses of the tickets; the list stays.
       console.error(cause)
+      return null
     }
   }
 
