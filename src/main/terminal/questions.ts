@@ -16,14 +16,19 @@ export interface OpenWork {
   claude: readonly ClaudeAtRisk[]
 }
 
+/**
+ * What is about to end. Quitting and the update restart say, from outside, whether the next
+ * start reopens the projects of this run (the setting "restoreOnStart"), since only then do
+ * their Claude sessions come back (IDE-194); this file knows nothing of that state.
+ */
 export type Closing =
   | { what: 'terminal' }
   | { what: 'session' }
   | { what: 'project'; name: string }
-  | { what: 'quit' }
+  | { what: 'quit'; restoresOnStart: boolean }
   | { what: 'reload' }
   /** The restart that installs an update (IDE-188). */
-  | { what: 'update' }
+  | { what: 'update'; restoresOnStart: boolean }
 
 /** The answer "go ahead"; every other one keeps things as they are. */
 export const proceedResponse = 1
@@ -82,7 +87,14 @@ function describeSessions(closing: Closing, sessions: readonly ClaudeAtRisk[]): 
     case 'project':
       return t('terminal.main.sessionsForgotten', values)
     case 'reload':
+      // The main process keeps the sessions of this run, whatever the setting says.
       return t('terminal.main.sessionsReload', values)
+    case 'quit':
+    case 'update':
+      return t(
+        closing.restoresOnStart ? 'terminal.main.sessions' : 'terminal.main.sessionsNotRestored',
+        values,
+      )
     default:
       return t('terminal.main.sessions', values)
   }

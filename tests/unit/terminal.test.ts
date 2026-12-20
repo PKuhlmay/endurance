@@ -297,9 +297,13 @@ describe('the questions before a running job ends', () => {
   it.each([
     [{ what: 'terminal' } as const, 'Terminal schließen?', 'Schließen'],
     [{ what: 'project', name: 'weather' } as const, '„weather“ schließen?', 'Schließen'],
-    [{ what: 'quit' } as const, 'Endurance beenden?', 'Beenden'],
+    [{ what: 'quit', restoresOnStart: true } as const, 'Endurance beenden?', 'Beenden'],
     [{ what: 'reload' } as const, 'Fenster neu laden?', 'Neu laden'],
-    [{ what: 'update' } as const, 'Endurance für das Update neu starten?', 'Neu starten'],
+    [
+      { what: 'update', restoresOnStart: true } as const,
+      'Endurance für das Update neu starten?',
+      'Neu starten',
+    ],
   ])('asks for %o, and keeping things is the default', (closing, message, proceed) => {
     const question = closeQuestion(closing, { jobs: ['pnpm'], claude: [] })
 
@@ -316,7 +320,10 @@ describe('the questions before a running job ends', () => {
 
   it('names every job', () => {
     expect(
-      closeQuestion({ what: 'quit' }, { jobs: ['pnpm', 'vim', 'sleep'], claude: [] }).detail,
+      closeQuestion(
+        { what: 'quit', restoresOnStart: true },
+        { jobs: ['pnpm', 'vim', 'sleep'], claude: [] },
+      ).detail,
     ).toBe(
       'In 3 Terminals laufen noch Prozesse: „pnpm“, „vim“, „sleep“. Sie werden dabei beendet.',
     )

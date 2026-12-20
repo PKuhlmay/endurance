@@ -655,17 +655,24 @@ describe('the window and the app', () => {
     }
   }
 
-  function guard(open: OpenWork, proceed: boolean, restarting: () => boolean = () => false) {
+  function guard(
+    open: OpenWork,
+    proceed: boolean,
+    restarting: () => boolean = () => false,
+    restoresOnStart: () => boolean = () => true,
+    asking?: ReturnType<typeof vi.fn<ConfirmNow>>,
+  ) {
     const listeners = new Map<string, (event: { preventDefault(): void }) => void>()
     const on = (name: string, listener: (event: { preventDefault(): void }) => void): void => {
       listeners.set(name, listener)
     }
     const guarded = fakeHost(open)
-    const confirm = vi.fn<ConfirmNow>(() => proceed)
+    const confirm = asking ?? vi.fn<ConfirmNow>(() => proceed)
     guardWindow(
       { on, webContents: { on } } as unknown as Parameters<typeof guardWindow>[0],
       guarded,
       confirm,
+      restoresOnStart,
       restarting,
     )
     const preventDefault = vi.fn()
@@ -710,14 +717,14 @@ describe('the window and the app', () => {
   it('asks before the restart for an update only while a job runs', () => {
     const confirm = vi.fn<ConfirmNow>(() => false)
 
-    expect(mayRestartForUpdate(fakeHost(noWork), confirm)).toBe(true)
+    expect(mayRestartForUpdate(fakeHost(noWork), confirm, () => true)).toBe(true)
     expect(confirm).not.toHaveBeenCalled()
-    expect(mayRestartForUpdate(fakeHost(work(['vim'])), confirm)).toBe(false)
+    expect(mayRestartForUpdate(fakeHost(work(['vim'])), confirm, () => true)).toBe(false)
     expect(confirm.mock.calls[0]?.[0]).toMatchObject({
       message: 'Endurance für das Update neu starten?',
       buttons: ['Abbrechen', 'Neu starten'],
     })
-    expect(mayRestartForUpdate(fakeHost(work([], ['Sitzung 1'])), () => true)).toBe(true)
+    expect(mayRestartForUpdate(fakeHost(work([], ['Sitzung 1'])), () => true, () => true)).toBe(true)
   })
 
   it.each(['did-navigate', 'render-process-gone'])(
@@ -755,15 +762,53 @@ describe('the window and the app', () => {
     expect(mayReload(fakeHost(work([], ['Sitzung 1'])), () => false)).toBe(false)
   })
 
-  it('says what becomes of the sessions in each case (IDE-191)', () => {
+  describe('what becomes of the sessions (IDE-191, IDE-194)', () => {
     const claude = [{ title: 'Sitzung 1', project: 'weather' }]
-    const detail = (what: 'quit' | 'reload' | 'update'): string | undefined =>
-      closeQuestion({ what }, { jobs: [], claude }).detail
+    const two = [...claude, { title: 'Tests', project: 'weather' }]
     const start = 'Die Claude-Sitzung „Sitzung 1“ (weather) läuft noch. Sie wird dabei beendet'
+    const detailOf = (closing: Parameters<typeof closeQuestion>[0], sessions = claude) =>
+      closeQuestion(closing, { jobs: [], claude: sessions }).detail
 
-    expect(detail('quit')).toBe(`${start} und beim nächsten Start fortgesetzt.`)
-    expect(detail('update')).toBe(`${start} und beim nächsten Start fortgesetzt.`)
-    expect(detail('reload')).toBe(`${start} und danach fortgesetzt.`)
+    it('says that they continue at the next start, while the projects are reopened', () => {
+      expect(detailOf({ what: 'quit', restoresOnStart: true })).toBe(
+        `${start} und beim nächsten Start fortgesetzt.`,
+      )
+      expect(detailOf({ what: 'update', restoresOnStart: true })).toBe(
+        `${start} und beim nächsten Start fortgesetzt.`,
+      )
+    })
+
+    it('says that they do not come back with the switch off, for quitting and for the update', () => {
+      const notBack = `${start} und beim nächsten Start nicht wiederhergestellt: Dann werden die Projekte vom letzten Mal nicht wieder geöffnet.`
+      expect(detailOf({ what: 'quit', restoresOnStart: false })).toBe(notBack)
+      expect(detailOf({ what: 'update', restoresOnStart: false })).toBe(notBack)
+      expect(detailOf({ what: 'quit', restoresOnStart: false }, two)).toBe(
+        '2 Claude-Sitzungen laufen noch: „Sitzung 1“ (weather), „Tests“ (weather). ' +
+          'Sie werden dabei beendet und beim nächsten Start nicht wiederhergestellt: ' +
+          'Dann werden die Projekte vom letzten Mal nicht wieder geöffnet.',
+      )
+    })
+
+    it('keeps the reload as it is: the main process holds the sessions, whatever the switch says', () => {
+      expect(detailOf({ what: 'reload' })).toBe(`${start} und danach fortgesetzt.`)
+    })
+  })
+
+  it('reads the switch when the question is asked, for the window and for the update', () => {
+    let restores = true
+    const claude = [{ title: 'Sitzung 1', project: 'weather' }]
+    const confirm = vi.fn<ConfirmNow>(() => true)
+    const { fire } = guard(work([], ['Sitzung 1']), true, () => false, () => restores, confirm)
+
+    fire('close')
+    restores = false
+    fire('close')
+    mayRestartForUpdate(fakeHost({ jobs: [], claude }), confirm, () => restores)
+
+    const details = confirm.mock.calls.map(([question]) => question.detail ?? '')
+    expect(details[0]).toContain('beim nächsten Start fortgesetzt.')
+    expect(details[1]).toContain('nicht wiederhergestellt')
+    expect(details[2]).toContain('nicht wiederhergestellt')
   })
 
   function quitting(busy: boolean, shutDown: () => Promise<void> = async () => {}) {

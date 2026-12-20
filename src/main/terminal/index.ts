@@ -42,7 +42,10 @@ const confirmNow =
  * Returns the terminals of the UI. A domain that runs another program in a terminal starts it
  * with `start`, from main-process code only.
  */
-export function registerTerminalIpc(context: MainContext): TerminalHost {
+export function registerTerminalIpc(
+  context: MainContext,
+  restoresOnStart: () => boolean,
+): TerminalHost {
   const host = registerTerminalHandlers(context, {
     pty: createPtyService({
       spawn,
@@ -58,7 +61,7 @@ export function registerTerminalIpc(context: MainContext): TerminalHost {
     externalOpener(isHiddenTestRun(app, process.env), (url) => shell.openExternal(url)),
   )
   app.on('browser-window-created', (_event, window) =>
-    guardWindow(window, host, confirmNow(window), () => restartingForUpdate),
+    guardWindow(window, host, confirmNow(window), restoresOnStart, () => restartingForUpdate),
   )
   endTerminalsBeforeQuit(app, host)
   return host
@@ -72,8 +75,12 @@ let restartingForUpdate = false
  * "Neu starten" the window no longer asks when it closes; if the restart then does not happen,
  * `cancelRestartForUpdate` takes that back.
  */
-export function confirmRestartForUpdate(window: BrowserWindow, host: TerminalHost): boolean {
-  if (!mayRestartForUpdate(host, confirmNow(window))) return false
+export function confirmRestartForUpdate(
+  window: BrowserWindow,
+  host: TerminalHost,
+  restoresOnStart: () => boolean,
+): boolean {
+  if (!mayRestartForUpdate(host, confirmNow(window), restoresOnStart)) return false
   restartingForUpdate = true
   return true
 }

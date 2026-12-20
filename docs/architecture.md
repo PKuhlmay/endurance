@@ -1108,7 +1108,11 @@ question. It is asynchronous. Only the window's `close`, "Neu laden" and the upd
 use `openWorkNow`, which waits for `ps` (on Windows PowerShell, about a second): Electron needs
 their answer in the same turn. The text about sessions says what becomes of them (IDE-191):
 closing a session tab and closing a project forget it ("nicht wiederhergestellt"), quitting and
-the update restart continue it at the next start, a reload right after.
+the update restart continue it at the next start, a reload right after. Quitting and the update
+restart carry `restoresOnStart` in `Closing` (read from `SessionStore.restoresOnStart()` when the
+question is asked; `questions.ts` holds no state): with the setting off the next start reopens no
+project, so the question says "nicht wiederhergestellt" (IDE-194). A reload is true either way,
+since the main process keeps the records of the run.
 
 | Moment | What happens |
 |---|---|

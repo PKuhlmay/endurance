@@ -33,10 +33,12 @@ export function registerDomains(
   registerSearchIpc(context)
   registerStartIpc(context)
   registerStateIpc(context, session)
-  const terminals = registerTerminalIpc(context)
+  // The questions before quitting say whether the sessions come back at the next start (IDE-194).
+  const restoresOnStart = (): boolean => session.restoresOnStart()
+  const terminals = registerTerminalIpc(context, restoresOnStart)
   registerClaudeIpc(context, terminals, session)
   // After the terminals: the restart asks about what runs in them.
-  const updates = registerUpdateIpc(context, terminals)
+  const updates = registerUpdateIpc(context, terminals, restoresOnStart)
   registerUsageIpc(context)
   return { terminals, updates }
 }

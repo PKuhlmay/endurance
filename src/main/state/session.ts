@@ -49,6 +49,8 @@ export interface SessionStore {
   load(): Promise<LoadedSession>
   report(session: Session): void
   setRestoreOnStart(restore: boolean): void
+  /** Whether the next start reopens the projects of this run, and with them their sessions. */
+  restoresOnStart(): boolean
   /** Writes now what is waiting. For closing the window and quitting. */
   flush(): void
 }
@@ -316,5 +318,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       restoreOnStart = next
       flush()
     },
+
+    restoresOnStart: () => restoreOnStart,
   }
 }

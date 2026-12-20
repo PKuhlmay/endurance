@@ -19,7 +19,11 @@ const startDelayMs = 5000
  * needs: "Nach Updates suchen…" and the switch for the automatic check. Only an installed app
  * contacts GitHub; the unpackaged app of `pnpm dev` and of the tests never does.
  */
-export function registerUpdateIpc({ ipc, send, window }: MainContext, terminals: TerminalHost): Updater {
+export function registerUpdateIpc(
+  { ipc, send, window }: MainContext,
+  terminals: TerminalHost,
+  restoresOnStart: () => boolean,
+): Updater {
   const file = join(app.getPath('userData'), 'update.json')
   const openExternal = externalOpener(isHiddenTestRun(app, process.env), (url) => shell.openExternal(url))
   const updater = createUpdater({
@@ -29,7 +33,7 @@ export function registerUpdateIpc({ ipc, send, window }: MainContext, terminals:
     check: createReleaseChecker(cancelRestartForUpdate),
     confirmRestart: () => {
       const main = window()
-      return main !== null && confirmRestartForUpdate(main, terminals)
+      return main !== null && confirmRestartForUpdate(main, terminals, restoresOnStart)
     },
     now: () => Date.now(),
     settings: readUpdateSettings(file),

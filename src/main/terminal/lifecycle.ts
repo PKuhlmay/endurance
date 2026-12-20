@@ -22,32 +22,42 @@ export function mayReload(
   return !hasOpenWork(work) || confirm(closeQuestion({ what: 'reload' }, work))
 }
 
-/** Whether the app may restart to install an update (IDE-188): it ends all terminals. */
+/**
+ * Whether the app may restart to install an update (IDE-188): it ends all terminals.
+ * `restoresOnStart` says whether the next start reopens the projects, and with them the Claude
+ * sessions (IDE-194); it is read when the question is asked.
+ */
 export function mayRestartForUpdate(
   host: Pick<TerminalHost, 'openWorkNow'>,
   confirm: ConfirmNow,
+  restoresOnStart: () => boolean,
 ): boolean {
   const work = host.openWorkNow()
-  return !hasOpenWork(work) || confirm(closeQuestion({ what: 'update' }, work))
+  return (
+    !hasOpenWork(work) ||
+    confirm(closeQuestion({ what: 'update', restoresOnStart: restoresOnStart() }, work))
+  )
 }
 
 /**
  * Closing the window quits the app and ends the terminals, so it asks first while jobs or
  * Claude sessions run, unless the app quits to install an update (`restarting`): the question
- * for that came before.
+ * for that came before. `restoresOnStart` is as for `mayRestartForUpdate`.
  * A page that has been loaded anew cannot reach the terminals of the old one: they end.
  */
 export function guardWindow(
   window: Pick<BrowserWindow, 'on' | 'webContents'>,
   host: Pick<TerminalHost, 'openWorkNow' | 'closeAll'>,
   confirm: ConfirmNow,
+  restoresOnStart: () => boolean,
   restarting: () => boolean = () => false,
 ): void {
   // Before the page is asked whether it may go. Nothing ends here, so it can still say no.
   window.on('close', (event) => {
     if (restarting()) return
     const work = host.openWorkNow()
-    if (hasOpenWork(work) && !confirm(closeQuestion({ what: 'quit' }, work))) event.preventDefault()
+    const question = closeQuestion({ what: 'quit', restoresOnStart: restoresOnStart() }, work)
+    if (hasOpenWork(work) && !confirm(question)) event.preventDefault()
   })
   const pageGone = (): void => void host.closeAll()
   window.webContents.on('did-navigate', pageGone)

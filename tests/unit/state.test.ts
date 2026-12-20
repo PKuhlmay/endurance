@@ -903,6 +903,17 @@ describe('session: saving', () => {
     expect((await session.load()).restoreOnStart).toBe(false)
   })
 
+  it('tells at once whether the next start reopens the projects (IDE-194)', async () => {
+    const { session } = await running()
+    expect(session.restoresOnStart()).toBe(true)
+
+    session.setRestoreOnStart(false)
+    expect(session.restoresOnStart()).toBe(false)
+
+    session.setRestoreOnStart(true)
+    expect(session.restoresOnStart()).toBe(true)
+  })
+
   it('shows the UI what it had again, as after a reload of the page', async () => {
     const { session, opened } = await running('weather', 'cash')
     const [weather, cash] = opened as [Project, Project]
@@ -933,6 +944,7 @@ describe('the IPC of the state', () => {
       load: vi.fn(),
       report: vi.fn(),
       setRestoreOnStart: vi.fn(),
+      restoresOnStart: vi.fn(() => true),
       flush: vi.fn(),
     }
     registerStateHandlers(

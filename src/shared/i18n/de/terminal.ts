@@ -46,12 +46,18 @@ export const terminal = {
   'terminal.main.sessionNameIn': '„{title}“ ({project})',
   'terminal.main.sessionRuns':
     '{names} läuft noch. Claude wird dabei beendet, die Sitzung wird nicht wiederhergestellt.',
-  // Was aus den Sitzungen wird, ist verschieden: Nach Beenden, Neustart fürs Update und Neuladen
-  // kommen sie wieder, nach dem Schließen des Projekts nicht (IDE-191).
+  // What becomes of the sessions differs: after a quit and a restart for an update they come back
+  // if the projects are reopened (below: they do not), after a reload they do, and after the
+  // project is closed they do not (IDE-191, IDE-194).
   'terminal.main.sessions': {
     one: 'Die Claude-Sitzung {names} läuft noch. Sie wird dabei beendet und beim nächsten Start fortgesetzt.',
     other:
       '{count} Claude-Sitzungen laufen noch: {names}. Sie werden dabei beendet und beim nächsten Start fortgesetzt.',
+  },
+  'terminal.main.sessionsNotRestored': {
+    one: 'Die Claude-Sitzung {names} läuft noch. Sie wird dabei beendet und beim nächsten Start nicht wiederhergestellt: Dann werden die Projekte vom letzten Mal nicht wieder geöffnet.',
+    other:
+      '{count} Claude-Sitzungen laufen noch: {names}. Sie werden dabei beendet und beim nächsten Start nicht wiederhergestellt: Dann werden die Projekte vom letzten Mal nicht wieder geöffnet.',
   },
   'terminal.main.sessionsReload': {
     one: 'Die Claude-Sitzung {names} läuft noch. Sie wird dabei beendet und danach fortgesetzt.',
