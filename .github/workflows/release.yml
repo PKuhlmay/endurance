@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: package.json
+          node-version-file: .nvmrc
       - name: The commit is on main
         run: |
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
@@ -108,7 +108,7 @@ jobs:
       # No cache, and no package manager: nothing but the files of this commit runs here.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: package.json
+          node-version-file: .nvmrc
       - name: The signing secrets are set
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}

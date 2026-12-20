@@ -135,6 +135,21 @@ what the run is for before approving: the tag, the commit, and that it is on `ma
 The workflow cannot see whether the environment has its reviewer set; step 2 above is the one
 thing it takes on trust.
 
+## Keeping the build current
+
+- **Node:** `.nvmrc` holds one exact version, which every workflow sets up. Raise it on purpose,
+  in a commit of its own, when a new LTS patch comes out; `engines.node` in `package.json` stays
+  the lowest version the app accepts.
+- **Electron:** take a new patch of the major version within a week of its release; patches carry
+  the Chromium security fixes, and an installed app only gets them with a new release of Endurance.
+  Dependabot opens the pull request on Mondays, CI and the package workflow try it, then release.
+- **Packages and actions:** `.github/dependabot.yml` opens a pull request weekly for each. A
+  version has to be a day old before pnpm takes it (`minimumReleaseAge`). Every action is pinned
+  by its full commit SHA, read from the repository of the action itself; Dependabot keeps the
+  comment with the version in step.
+- **License list:** `pnpm notices` after a change of a dependency, and commit the result. CI on
+  macOS fails if the committed list differs.
+
 ## The same build on your own Mac
 
 ```sh

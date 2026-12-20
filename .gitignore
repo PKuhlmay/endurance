@@ -3,6 +3,17 @@ dist/
 out/
 test-results/
 playwright-report/
+# Signing keys, certificates and environment files: `git add .` must never take them, and
+# gitleaks does not see inside a binary .p12 (docs/release.md)
+*.p12
+*.p8
+*.pem
+*.key
+*.cer
+*.mobileprovision
+.env
+.env.*
+!.env.example
 .idea/
 .DS_Store
 # SwiftPM build output, also of the Swift test fixture

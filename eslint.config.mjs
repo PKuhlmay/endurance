@@ -12,6 +12,37 @@ export default defineConfig(
   tseslint.configs.strict,
   pluginVue.configs['flat/essential'],
   {
+    // Rules that need the types of the program (IDE-202). The typecheck configs are the source of
+    // the types: `tsconfig.json` only points to them, and the type service follows it.
+    files: ['**/*.{ts,mts,vue}'],
+    languageOptions: {
+      parserOptions: {
+        // Files that no tsconfig lists: this config and the two programs the unit tests start.
+        projectService: { allowDefaultProject: ['*.mjs', 'tests/unit/fake-*.mts'] },
+        tsconfigRootDir: import.meta.dirname,
+        extraFileExtensions: ['.vue'],
+      },
+    },
+    rules: {
+      // IPC handlers and event callbacks are async: a promise nobody awaits loses its error.
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
+  {
+    // Five places that break these rules today, in files that other changes are working on; each
+    // is a one-line fix (`void`, or a `.catch`). Remove this block when they are fixed.
+    files: [
+      'src/main/files/index.ts',
+      'tests/unit/claude-resume.test.ts',
+      'tests/unit/claude-store.test.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'off',
+      '@typescript-eslint/no-misused-promises': 'off',
+    },
+  },
+  {
     files: ['**/*.vue'],
     languageOptions: {
       parser: vueParser,

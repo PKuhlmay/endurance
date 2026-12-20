@@ -10,5 +10,9 @@ export default defineConfig({
     include: ['tests/unit/**/*.test.ts'],
     testTimeout: onWindows ? 30_000 : 5_000,
     hookTimeout: onWindows ? 30_000 : 10_000,
+    // Tests that start real shells, git and language servers fail now and then on a loaded
+    // runner (three red macOS runs on 14 December, IDE-126). One more try in CI; a test that
+    // only passes on it shows as retried in the output. Never locally, where it would hide a flake.
+    retry: process.env['CI'] ? 1 : 0,
   },
 })

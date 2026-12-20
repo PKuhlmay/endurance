@@ -3507,6 +3507,20 @@ output. The macOS leg is unsigned (ad hoc, as `pnpm build` makes it); the signed
 again in the signing job of the release. What these start checks cannot show: the Chromium
 sandbox, a real desktop, FUSE, and a signature that only Gatekeeper rejects.
 
+**The rest of CI (IDE-199, IDE-202).** `ci.yml` runs on every push to `main`, on pull requests,
+by hand and once a week (Monday, the newest commit of `main`). A run is cancelled by a later
+push only in a pull request; on `main` every commit has a group of its own, since the release
+asks for a finished green run of its commit (`scripts/release-gate.mts`). Every job reads the
+version of Node from `.nvmrc` (one exact version; `engines.node` in `package.json` is the lowest
+the app accepts), runs on a named runner image and picks the newest `Xcode_26.*` of the image.
+Lint, types and unit tests run on macOS, Ubuntu and Windows, the E2E specs on the same three
+(`tests/e2e/windows-gaps.ts` lists what Windows skips). In CI Playwright fails on a committed
+`test.only` (`forbidOnly`) and Vitest tries a failed test once more (`retry`), never on a
+developer's machine. ESLint runs with the type information of the program
+(`@typescript-eslint/no-floating-promises` and `no-misused-promises`; the type service reads
+the three tsconfig files through `tsconfig.json`). The macOS leg checks that `pnpm notices`
+leaves the license list unchanged.
+
 **Signing is separate from building (IDE-141).** `release.yml` runs the package workflow for all
 three systems with no secret, then the job `sign` on macOS, which is the only job with the
 environment `release` and so the only one that sees the `APPLE_*` secrets: it unpacks the zip of

@@ -10,6 +10,9 @@
   },
   "include": [
     "tests/**/*.ts",
+    // Imported by tests/unit/repo-settings.test.ts, which checks what they set in CI.
+    "playwright.config.ts",
+    "vitest.config.mts",
     "scripts/**/*.mts",
     "src/main/**/*.ts",
     "src/preload/**/*.ts",

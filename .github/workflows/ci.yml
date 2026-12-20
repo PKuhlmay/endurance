@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Once a week, Monday morning: a changed runner image or a new patch of a tool shows without
+  # waiting for the next push (the newest commit of main is run).
+  schedule:
+    - cron: '17 4 * * 1'
   # By hand, to run only some E2E specs on the runner, e.g. `terminal.spec`.
   workflow_dispatch:
     inputs:
@@ -39,14 +43,16 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # "engines.node" in package.json
-          node-version-file: package.json
+          # One exact version, the same in every workflow (.nvmrc); "engines.node" in package.json
+          # is the lowest the app accepts.
+          node-version-file: .nvmrc
           cache: pnpm
       # With the default Xcode of the image (16.4) sourcekit-lsp never built its index there, so
-      # hover, usages and rename of the Swift tests failed (IDE-126).
+      # hover, usages and rename of the Swift tests failed (IDE-126). The newest Xcode 26 the image
+      # has, so that the job does not fail when a minor version leaves the image.
       - name: Select a newer Xcode (macOS)
         if: ${{ runner.os == 'macOS' }}
-        run: sudo xcode-select -s /Applications/Xcode_26.3.app
+        run: sudo xcode-select -s "$(find /Applications -maxdepth 1 -name 'Xcode_26.*[0-9].app' | sort -V | tail -n 1)"
       # Quick open and the project search run the installed ripgrep.
       - name: Install ripgrep (macOS)
         if: ${{ runner.os == 'macOS' }}
@@ -64,6 +70,14 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # The license texts in the app are made from the installed packages; a new or changed
+      # dependency without `pnpm notices` would ship an outdated list. On a Mac, like the one
+      # that makes it (the script does not run on Windows, and the list depends on the system).
+      - name: The notices of the licenses are up to date (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          pnpm notices
+          git diff --exit-code -- src/renderer/public/licenses
 
   # The installer of every system, built as the release builds it, and started once (IDE-200).
   package:
@@ -71,7 +85,7 @@ jobs:
 
   secrets:
     name: Secret scan (gitleaks)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,13 +112,13 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: package.json
+          node-version-file: .nvmrc
           cache: pnpm
       # With the default Xcode of the image (16.4) sourcekit-lsp never built its index there, so
       # hover, usages and rename of the Swift tests failed (IDE-126).
       - name: Select a newer Xcode (macOS)
         if: ${{ runner.os == 'macOS' }}
-        run: sudo xcode-select -s /Applications/Xcode_26.3.app
+        run: sudo xcode-select -s "$(find /Applications -maxdepth 1 -name 'Xcode_26.*[0-9].app' | sort -V | tail -n 1)"
       - name: Install ripgrep (macOS)
         if: ${{ runner.os == 'macOS' }}
         run: brew install ripgrep
