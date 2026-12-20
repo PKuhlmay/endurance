@@ -30,7 +30,7 @@ const errorCode = (error: unknown): string =>
 /** What `link` says on a file system that cannot make hard links. */
 const noHardLinks = new Set(['EPERM', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP'])
 
-const versionOfBytes =(bytes: Uint8Array): string =>
+const versionOfBytes = (bytes: Uint8Array): string =>
   createHash('sha256').update(bytes).digest('hex')
 
 /** `location` is a path that the registry has checked. */
