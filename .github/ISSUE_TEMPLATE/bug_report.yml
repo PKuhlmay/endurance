@@ -1,0 +1,66 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. For a security problem please do not use this form: see
+        [SECURITY.md](https://github.com/PKuhlmay/endurance/blob/main/SECURITY.md).
+        Do not paste tokens or passwords.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Endurance
+      description: The number of the release you installed, or the commit if you built it yourself.
+      placeholder: "1.8.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - macOS (Apple Silicon)
+        - Windows (x64)
+        - Linux (x64)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: system-version
+    attributes:
+      label: Version of the system
+      placeholder: "macOS 15.2, Windows 11 24H2, Ubuntu 24.04"
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Installed from a release
+        - Built myself (pnpm build or pnpm release)
+        - pnpm dev
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a project
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Messages or screenshots
+      description: Text from a dialog or from the terminal you started Endurance in. Remove paths and names you do not want to share.
+      render: shell

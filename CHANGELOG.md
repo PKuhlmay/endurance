@@ -19,13 +19,15 @@ One section per version; the text of a version is what the release notes on GitH
 
 ### English
 
-- Endurance looks for new versions: at the start, at most once a day (switch it off with "Check for Updates Automatically" in the Endurance menu, on Windows and Linux under "Help"), or at once with "Check for Updates…". A new version shows its release notes; "Install and Restart" downloads it, installs it and starts Endurance again, after asking if something still runs in a terminal or a Claude session. "Skip This Version" keeps automatic checks quiet about it.
+- Endurance looks for new versions: at the start, at most once a day (the interface was German only then; switch it off with "Automatisch nach Updates suchen" in the Endurance menu, on Windows and Linux under "Hilfe"), or at once with "Nach Updates suchen…". A new version shows its release notes; "Installieren und neu starten" downloads it, installs it and starts Endurance again, after asking if something still runs in a terminal or a Claude session. "Diese Version überspringen" keeps automatic checks quiet about it.
 - This works from 1.8.0 on: update from 1.7.0 or older once by hand. The Mac app and the Windows installer update themselves, on Linux the AppImage does; the releases carry a zip of the Mac app and the update files `latest-mac.yml`, `latest.yml` and `latest-linux.yml` for this.
+- Correction, added later: 1.8.0 and 1.8.1 find a new version but cannot download it, because the app lacks a file that the updater reads first. Install the version after 1.8.1 by hand once. From then on only the Mac app installs updates itself; the Windows installer and the AppImage are not signed, so there the notice opens the download page.
 
 ### Deutsch
 
 - Endurance sucht nach neuen Versionen: beim Start, höchstens einmal am Tag (abschaltbar mit „Automatisch nach Updates suchen“ im Endurance-Menü, unter Windows und Linux unter „Hilfe“), oder sofort mit „Nach Updates suchen…“. Eine neue Version zeigt ihre Versionshinweise; „Installieren und neu starten“ lädt sie, installiert sie und startet Endurance neu, nachdem es gefragt hat, falls in einem Terminal oder einer Claude-Sitzung noch etwas läuft. „Diese Version überspringen“ lässt die automatische Suche zu ihr schweigen.
 - Das geht ab 1.8.0: von 1.7.0 oder älter einmal von Hand aktualisieren. Die Mac-App und der Windows-Installer aktualisieren sich selbst, unter Linux das AppImage; dafür liegen den Releases ein Zip der Mac-App und die Update-Dateien `latest-mac.yml`, `latest.yml` und `latest-linux.yml` bei.
+- Korrektur, nachträglich: 1.8.0 und 1.8.1 finden eine neue Version, können sie aber nicht herunterladen, weil der App eine Datei fehlt, die der Updater zuerst liest. Die Version nach 1.8.1 einmal von Hand installieren. Danach installiert nur die Mac-App Updates selbst; der Windows-Installer und das AppImage sind nicht signiert, dort öffnet der Hinweis die Download-Seite.
 
 ## 1.7.0 - 2026-12-14
 
