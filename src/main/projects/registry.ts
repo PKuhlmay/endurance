@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { lstatSync, statSync } from 'node:fs'
+import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, isAbsolute, relative } from 'node:path'
 import { isNetworkPath } from '../../shared/paths'
 import type { Project } from '../../shared/projects'
 import {
@@ -85,6 +85,14 @@ type Listener = (project: Project) => void
 const projectId = (root: string): string =>
   createHash('sha256').update(root).digest('hex').slice(0, 16)
 
+function realpathOrSelf(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
+}
+
 function identifyNow(path: string): FileIdentity | null {
   try {
     const { dev, ino } = statSync(path, { bigint: true })
@@ -109,7 +117,25 @@ function notify(listeners: Set<Listener>, project: Project): void {
   }
 }
 
-export function createProjectRegistry(trust: ProjectTrust = createMemoryTrust()): ProjectRegistry {
+export interface RegistryOptions {
+  /**
+   * The data folder of the app. Nothing in it is a project's file, and it is no project: it holds
+   * what the next start opens without asking (IDE-142). A project that contains it, a user's
+   * home folder say, still opens, without this part.
+   */
+  dataFolder?: string
+}
+
+export function createProjectRegistry(
+  trust: ProjectTrust = createMemoryTrust(),
+  { dataFolder }: RegistryOptions = {},
+): ProjectRegistry {
+  const realData = dataFolder === undefined ? null : realpathOrSelf(dataFolder)
+  const isData = (path: string): boolean => {
+    if (realData === null) return false
+    const way = relative(realData, path)
+    return way === '' || (!way.startsWith('..') && !isAbsolute(way))
+  }
   const entries = new Map<string, Entry>()
   const allowed = new Set<string>()
   const opened = new Set<Listener>()
@@ -135,6 +161,7 @@ export function createProjectRegistry(trust: ProjectTrust = createMemoryTrust())
 
   /** Synchronous, so that two calls at the same time cannot add the same folder twice. */
   function admit(root: string): Project {
+    if (isData(root)) throw new Error('Not a project: the data folder of the app')
     // Without following links: `root` was resolved, so a link here has just taken its place.
     const stats = lstatSync(root, { bigint: true })
     if (!stats.isDirectory()) throw new Error(`Not a folder: ${root}`)
@@ -171,6 +198,7 @@ export function createProjectRegistry(trust: ProjectTrust = createMemoryTrust())
     // The project may have been closed while the file system was answering.
     if (entries.get(id) !== entry) throw new Error(`Project is not open: ${id}`)
     if (location === null) throw new Error(`Path is outside of the project: ${path}`)
+    if (isData(location)) throw new Error(`Path is in the data folder of the app: ${path}`)
     return location
   }
 

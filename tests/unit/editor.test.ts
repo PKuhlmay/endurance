@@ -26,7 +26,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decodeText, encodeText } from '../../src/main/editor/codec'
 import { readProjectFile, writeProjectFile } from '../../src/main/editor/disk'
-import { registerEditorIpc } from '../../src/main/editor'
+import { maxWatchedFiles, registerEditorIpc } from '../../src/main/editor'
 import { applicationMenuTemplate } from '../../src/main/editor/menu'
 import { renameEntry } from '../../src/main/files/operations'
 import { askBeforeDiscarding } from '../../src/main/editor/unload'
@@ -43,6 +43,7 @@ import { detectIndent, languageOf } from '../../src/renderer/src/editor/language
 import { isUnsaved, useEditorStore, type FileBuffer } from '../../src/renderer/src/stores/editor'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
 import { maxOpenBytes, type EditorApi, type FileText, type WatchedFile } from '../../src/shared/editor'
+import { stateLimits } from '../../src/shared/state'
 import type { FileResult } from '../../src/shared/files'
 import type { Project } from '../../src/shared/projects'
 import { onWindows } from './mac-only'
@@ -753,6 +754,16 @@ describe('the IPC of the editor', () => {
     expect(accepts('editor:watch', [{ projectId: 'id' }])).toBe(false)
     expect(accepts('editor:watch', [null])).toBe(false)
   })
+
+  // Every watched file is looked up and stat-ed every 300 ms (IDE-142).
+  it('watches a bounded number of files, with paths that can exist', () => {
+    const { accepts } = register()
+    const file = { projectId: 'id', path: '/p/a' }
+
+    expect(accepts('editor:watch', Array.from({ length: maxWatchedFiles }, () => file))).toBe(true)
+    expect(accepts('editor:watch', Array.from({ length: maxWatchedFiles + 1 }, () => file))).toBe(false)
+    expect(accepts('editor:watch', [{ ...file, path: `/${'a'.repeat(stateLimits.pathLength)}` }])).toBe(false)
+  })
 })
 
 const noAppearance = { current: 'system' as const, choose: () => {} }
@@ -778,7 +789,7 @@ describe('the application menu', () => {
   it('has the developer tools only for the app that is built, not for the packaged one (IDE-142)', () => {
     const roles = (developerTools: boolean): (string | undefined)[] =>
       items(
-        applicationMenuTemplate(() => {}, () => {}, noAppearance, undefined, 'darwin', undefined, undefined, developerTools),
+        applicationMenuTemplate(() => {}, () => {}, noAppearance, undefined, 'darwin', undefined, undefined, undefined, developerTools),
       ).map((item) => item.role)
 
     expect(roles(true)).toContain('toggleDevTools')

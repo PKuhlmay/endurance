@@ -388,6 +388,68 @@ describe('project registry', () => {
   })
 })
 
+// The data folder holds state.json, jira.json and recent-projects.json, from which the next start
+// opens folders without asking. A project that contains it would let the page write there (IDE-142).
+describe('the data folder of the app', () => {
+  let registry: ProjectRegistry
+  let data: string
+
+  beforeEach(() => {
+    data = folder('home', 'Library', 'data')
+    registry = createProjectRegistry(undefined, { dataFolder: data })
+    writeFileSync(join(data, 'state.json'), '{}')
+    writeFileSync(join(base, 'home', 'notes.txt'), 'notes')
+  })
+
+  it('is out of reach for a project that has it inside, and the rest of the project is not', async () => {
+    const project = await registry.open(join(base, 'home'))
+
+    await expect(registry.resolvePath(project.id, join(base, 'home', 'notes.txt'))).resolves.toBe(
+      join(base, 'home', 'notes.txt'),
+    )
+    await expect(registry.resolvePath(project.id, join(data, 'state.json'))).rejects.toThrow(/data folder/)
+    await expect(registry.resolveEntry(project.id, join(data, 'state.json'))).rejects.toThrow(/data folder/)
+    await expect(registry.resolvePath(project.id, data)).rejects.toThrow(/data folder/)
+    await expect(
+      registry.resolveEntry(project.id, join(data, 'new.json')),
+      'a file that is not there yet',
+    ).rejects.toThrow(/data folder/)
+  })
+
+  it.skipIf(process.platform === 'win32')('is out of reach through a link, too', async () => {
+    const project = await registry.open(join(base, 'home'))
+    symlinkSync(data, join(base, 'home', 'shortcut'))
+
+    await expect(
+      registry.resolvePath(project.id, join(base, 'home', 'shortcut', 'state.json')),
+    ).rejects.toThrow()
+  })
+
+  it('is no project, and nothing in it is', async () => {
+    await expect(registry.open(data)).rejects.toThrow(/data folder/)
+    const inside = join(data, 'sub')
+    mkdirSync(inside)
+    await expect(registry.open(inside)).rejects.toThrow(/data folder/)
+    expect(registry.list()).toEqual([])
+  })
+
+  it('is no folder that a start can reopen', async () => {
+    registry.allow(data)
+
+    await expect(registry.openAllowed(data)).rejects.toThrow()
+  })
+
+  it('does not change a registry that was told nothing', async () => {
+    const plain = createProjectRegistry()
+
+    const project = await plain.open(join(base, 'home'))
+
+    await expect(plain.resolvePath(project.id, join(data, 'state.json'))).resolves.toBe(
+      join(data, 'state.json'),
+    )
+  })
+})
+
 describe('projects domain, IPC', () => {
   function setup(
     chooseFolders: ChooseFolders = async () => [],

@@ -1,4 +1,4 @@
-import { stateChannels, type Session } from '../../shared/state'
+import { stateChannels, stateLimits, type Session } from '../../shared/state'
 import type { IpcRegistrar } from '../ipc/handle'
 import type { SessionStore } from './session'
 
@@ -7,17 +7,26 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean'
-const isPath = (value: unknown): boolean => value === null || isString(value)
+/** No path of the file system is longer, and one that is cannot be saved. */
+const isPathText = (value: unknown): boolean => isString(value) && value.length <= stateLimits.pathLength
+const isPath = (value: unknown): boolean => value === null || isPathText(value)
 
 const hasNumbers = (value: unknown, ...names: string[]): boolean =>
   isRecord(value) && names.every((name) => typeof value[name] === 'number')
 
-const isListOf = (value: unknown, isItem: (item: unknown) => boolean): boolean =>
-  Array.isArray(value) && value.every(isItem)
+/**
+ * The session keeps the first `stateLimits.*` of everything. A report far beyond that is no
+ * session, and walking through it is work for nothing (IDE-142), so it is turned down
+ * at ten times the limit; between the two it is cut by the session as before.
+ */
+const reportFactor = 10
+
+const isListOf = (value: unknown, isItem: (item: unknown) => boolean, limit: number): boolean =>
+  Array.isArray(value) && value.length <= limit * reportFactor && value.every(isItem)
 
 const isFile = (value: unknown): boolean =>
   isRecord(value) &&
-  isString(value.path) &&
+  isPathText(value.path) &&
   (value.cursor === null || hasNumbers(value.cursor, 'line', 'column')) &&
   (value.scroll === null || hasNumbers(value.scroll, 'line', 'offset')) &&
   (value.rendered === undefined || value.rendered === true)
@@ -25,7 +34,7 @@ const isFile = (value: unknown): boolean =>
 const isProject = (value: unknown): boolean =>
   isRecord(value) &&
   isString(value.projectId) &&
-  isListOf(value.files, isFile) &&
+  isListOf(value.files, isFile, stateLimits.files) &&
   isPath(value.activeFile) &&
   (value.parked === undefined || value.parked === true)
 
@@ -33,7 +42,7 @@ const isProject = (value: unknown): boolean =>
 const isSession = (value: unknown): value is Session =>
   isRecord(value) &&
   isPath(value.activeProjectId) &&
-  isListOf(value.projects, isProject) &&
+  isListOf(value.projects, isProject, stateLimits.projects) &&
   (value.panes === null || hasNumbers(value.panes, 'left', 'right', 'bottom')) &&
   (value.bottomShown === undefined ||
     (isRecord(value.bottomShown) &&

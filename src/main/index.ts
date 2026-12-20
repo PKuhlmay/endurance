@@ -17,6 +17,7 @@ import { createProjectTrust, rootsOfSavedProjects } from './projects/trust'
 import { registerDomains } from './register-domains'
 import { openSavedWindow, openSession } from './state'
 import { cancelRestartForUpdate, reloadWindow } from './terminal'
+import { bringToFront, claimDataFolder } from './single-instance'
 import { useDataFolder } from './user-data'
 import { readAppearance, saveAppearance, windowBackground, type Appearance } from './window/appearance'
 import { applyPolicyToDevServer, registerAppScheme, serveApp } from './window/app-scheme'
@@ -37,6 +38,11 @@ useDataFolder(app, process.env)
 // Before the app is ready too, or the Dock shows it for a moment. It cannot become the active
 // app this way.
 const hiddenTestRun = isHiddenTestRun(app, process.env)
+// A second start on the same data folder ends here and brings this window forward (IDE-142). A
+// test run keeps its window out of sight, so it only counts the event.
+claimDataFolder(app, () => {
+  if (!hiddenTestRun) bringToFront(mainWindow)
+})
 // Only a Mac has the activation policy; elsewhere the unseen window is all there is to it.
 if (hiddenTestRun && currentPlatform() === 'darwin') app.setActivationPolicy('prohibited')
 
@@ -93,6 +99,7 @@ const projects = createProjectRegistry(
     ...rootsOfSavedProjects(join(dataFolder, 'recent-projects.json')),
     ...rootsOfSavedProjects(join(dataFolder, 'state.json')),
   ]),
+  { dataFolder },
 )
 
 function screenReaderChanged(): void {

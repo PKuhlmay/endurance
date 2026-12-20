@@ -1,9 +1,10 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { productName } from '../../package.json'
 import { useDataFolder } from '../../src/main/user-data'
+import { onWindows } from './mac-only'
 
 describe('data folder', () => {
   let temp: string
@@ -51,6 +52,35 @@ describe('data folder', () => {
     const setPath = apply({ ENDURANCE_USER_DATA: relative(process.cwd(), folder) })
 
     expect(setPath).toHaveBeenCalledExactlyOnceWith('userData', folder)
+  })
+
+  // What is in it: the Jira account, the open projects, the paths of the user (IDE-142).
+  it.skipIf(onWindows)('is closed to other users, a new folder and one that was open', () => {
+    const fresh = join(temp, 'fresh')
+    const old = join(temp, 'old')
+    mkdirSync(old, { mode: 0o755 })
+    chmodSync(old, 0o755)
+
+    apply({ ENDURANCE_USER_DATA: fresh })
+    apply({ ENDURANCE_USER_DATA: old })
+
+    expect((statSync(fresh).mode & 0o777).toString(8)).toBe('700')
+    expect((statSync(old).mode & 0o777).toString(8)).toBe('700')
+  })
+
+  it('goes on when the mode of the folder cannot be changed, as on a share or a folder of another user', () => {
+    const setPath = vi.fn()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    expect(() =>
+      useDataFolder({ getPath: () => appData, setPath }, { ENDURANCE_USER_DATA: join(temp, 'x') }, () => {
+        throw new Error('EPERM')
+      }),
+    ).not.toThrow()
+
+    expect(setPath).toHaveBeenCalledOnce()
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
   })
 
   it('treats an empty ENDURANCE_USER_DATA as unset', () => {

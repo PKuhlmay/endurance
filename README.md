@@ -100,7 +100,8 @@ The app keeps its data in `~/Library/Application Support/Endurance IDE/`. The fo
 `Endurance/` next to it belongs to an older, unrelated app and is never written to. That is why
 `productName` in `package.json` is "Endurance IDE", while the app itself is called "Endurance".
 `ENDURANCE_USER_DATA=<folder>` replaces the data folder. Every E2E test uses its own temporary
-one.
+one. One instance runs per data folder: starting Endurance again on the same folder brings the
+first window to the front, and an instance with a folder of its own runs next to it.
 
 Architecture and interfaces are described in [docs/architecture.md](docs/architecture.md); the
 layout this app follows ("Werkbank") is in [docs/design/](docs/design/).

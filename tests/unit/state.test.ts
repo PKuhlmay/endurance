@@ -1006,6 +1006,29 @@ describe('the IPC of the state', () => {
     }
   })
 
+  // The session keeps the first `stateLimits.*`; what is far beyond is not a session but work for
+  // the main process to do for nothing (IDE-142).
+  it('takes no session of absurd size', () => {
+    const [one] = good.projects
+    const file = { path: '/p/a', cursor: null, scroll: null }
+    const projectsOf = (count: number) => ({ ...good, projects: Array.from({ length: count }, () => one) })
+    const filesOf = (count: number) => ({
+      ...good,
+      projects: [{ ...one, files: Array.from({ length: count }, () => file) }],
+    })
+
+    expect(accepts(stateChannels.report, projectsOf(stateLimits.projects * 10))).toBe(true)
+    expect(accepts(stateChannels.report, projectsOf(stateLimits.projects * 10 + 1))).toBe(false)
+    expect(accepts(stateChannels.report, filesOf(stateLimits.files * 10))).toBe(true)
+    expect(accepts(stateChannels.report, filesOf(stateLimits.files * 10 + 1))).toBe(false)
+    const long = `/${'a'.repeat(stateLimits.pathLength)}`
+    expect(accepts(stateChannels.report, { ...good, projects: [{ ...one, activeFile: long }] })).toBe(false)
+    expect(accepts(stateChannels.report, filesOf(1))).toBe(true)
+    expect(
+      accepts(stateChannels.report, { ...good, projects: [{ ...one, files: [{ ...file, path: long }] }] }),
+    ).toBe(false)
+  })
+
   it('takes only a boolean for the switch', () => {
     expect(accepts(stateChannels.setRestoreOnStart, false)).toBe(true)
     expect(accepts(stateChannels.setRestoreOnStart, 'false')).toBe(false)

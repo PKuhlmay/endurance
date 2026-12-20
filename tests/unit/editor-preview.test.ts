@@ -4,7 +4,13 @@ import { join } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readProjectFile } from '../../src/main/editor/disk'
-import { openWebAddress, webAddress } from '../../src/main/editor/link'
+import {
+  createExternalOpener,
+  maxAddressLength,
+  openLimit,
+  openWebAddress,
+  webAddress,
+} from '../../src/main/editor/link'
 import { createProjectRegistry } from '../../src/main/projects/registry'
 import { renderedViewOf } from '../../src/renderer/src/editor/rendered-view'
 import { useEditorStore } from '../../src/renderer/src/stores/editor'
@@ -44,6 +50,45 @@ describe('opening a link of the preview in the browser', () => {
     expect(await openWebAddress('file:///Applications')).toBe(false)
     expect(await openWebAddress('zoommtg://zoom.us/join')).toBe(false)
     expect(electron.openExternal).toHaveBeenCalledOnce()
+  })
+})
+
+// A page that does what it should needs a link now and then. One that is taken over could carry
+// what it has read out in the address, so the way is narrow (IDE-142).
+describe('how often and how much the page may open in the browser', () => {
+  const opener = (clock: { now: number }) => {
+    const open = vi.fn(async () => undefined)
+    return { open, openWebAddress: createExternalOpener(open, () => clock.now) }
+  }
+
+  it('lets the page open a few addresses, then waits, then lets it go on', async () => {
+    const clock = { now: 0 }
+    const { open, openWebAddress: opens } = opener(clock)
+
+    for (let index = 0; index < openLimit.count; index++) {
+      expect(await opens(`https://example.com/${index}`), `${index}`).toBe(true)
+    }
+    expect(await opens('https://example.com/more')).toBe(false)
+    expect(open).toHaveBeenCalledTimes(openLimit.count)
+
+    clock.now += openLimit.windowMs
+    expect(await opens('https://example.com/later')).toBe(true)
+  })
+
+  it('does not count what was refused for another reason', async () => {
+    const { open, openWebAddress: opens } = opener({ now: 0 })
+
+    for (let index = 0; index < openLimit.count * 2; index++) await opens('file:///etc/passwd')
+    expect(await opens('https://example.com/')).toBe(true)
+    expect(open).toHaveBeenCalledOnce()
+  })
+
+  it('refuses an address that is long enough to carry a file', async () => {
+    const { open, openWebAddress: opens } = opener({ now: 0 })
+
+    expect(await opens(`https://example.com/?d=${'a'.repeat(maxAddressLength)}`)).toBe(false)
+    expect(open).not.toHaveBeenCalled()
+    expect(await opens(`https://example.com/?d=${'a'.repeat(100)}`)).toBe(true)
   })
 })
 

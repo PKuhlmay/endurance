@@ -3742,6 +3742,41 @@ watches (`fs.inotify.max_user_watches`).
   itself; the rest is denied in the request and in the check handler of the session
   (`restrictPermissions`). Electron grants everything otherwise.
 - The developer tools are in the menu of the unpackaged app only.
+- **One instance per data folder** (IDE-142, `src/main/single-instance.ts`): a second start on a
+  folder that another instance holds ends at once (`app.exit(0)`, before the app is ready) and the
+  first window comes to the front (not in a test run, whose window stays out of sight). Two
+  instances would write `state.json`, `recent-projects.json` and `jira.json` against each other.
+  Electron keeps the lock in the data folder, so `pnpm dev:own`, the E2E tests and the installed
+  app, each with its own folder, run side by side.
+- **The data folder is private** (IDE-142): the folder is made `0700`, also when an older version
+  left it open (where that fails, on a share or Windows, the app goes on), and
+  `writeFileAtomically` writes `0600` files under a temporary name that cannot be guessed, created
+  with `wx` so that a link put there is not followed; the rename replaces a file that was open
+  to others with a closed one. The project registry gets the data folder
+  (`createProjectRegistry({ dataFolder })`): it is no project, nothing in it can be reopened from a
+  list, and `resolvePath` / `resolveEntry` refuse its files for a project that contains it (the
+  home folder, say). `state:report` and `editor:watch` turn down lists of absurd length
+  (ten times the limit of what is kept; 5000 watched files) and paths longer than any path.
+- **Links to the browser** (`editor:openExternal`, IDE-142): http and https only, at most 2048
+  characters and ten a minute. A question each time was left out: a README's links are followed
+  all day, and the answer would be a reflex.
+- **Accepted, with the reason** (IDE-142):
+  - `ENDURANCE_USER_DATA` also works in the packaged app. The README documents it, and the
+    release checks start the packaged app with it (`scripts/smoke-start.mts`, the installed app
+    in `package.yml`): a variable that cannot start the app on another data folder would break
+    them. Whoever sets the environment of the app can run code as the user anyway; the folders
+    that open at the start still come from that folder's own lists, never from the page.
+  - OSC 7501 is read for every output of a Claude terminal. What it can do is a wrong phase or
+    a notification that did not happen; it reads no data and starts nothing, the main process
+    parses and bounds what arrives, and the protocol has no secret for claude to prove itself with.
+  - Operations that the user starts in the git panel (commit, pull, switch) run what the
+    repository's own configuration says: `core.fsmonitor`, filters and hooks, as the `git` command
+    in the terminal does. The reads that run on their own are hardened (`src/main/git/`). Showing
+    each repository's hooks once would be a question the user cannot weigh.
+  - After a failed clone, the folder the user chose for it is still chosen (see "Clone and new
+    project" under "Start screen"). Taking it back would send every typo in an address through the
+    folder dialog again; what the page can do with it is clone a repository that passes the
+    address checks into a new, empty folder below the one the user chose.
 - The origin changed from `file://` to `endurance://app`. Nothing of the UI lives in the page's
   storage (no `localStorage`, no IndexedDB, no cookies; everything is kept by the main process),
   so no update loses data. What Chromium keeps per origin, the zoom level of "Darstellung", starts at

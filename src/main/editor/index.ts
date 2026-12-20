@@ -1,4 +1,5 @@
 import { editorChannels, type FileText, type WatchedFile } from '../../shared/editor'
+import { stateLimits } from '../../shared/state'
 import type { RegisterDomain } from '../domain'
 import { readProjectFile, writeProjectFile } from './disk'
 import { readProjectImage } from './image'
@@ -19,9 +20,22 @@ const isFileText = (value: unknown): value is FileText =>
   typeof value.bom === 'boolean' &&
   ['lf', 'crlf', 'cr', 'mixed'].includes(value.eol as string)
 
+/**
+ * Every watched file is looked up and stat-ed every 300 ms, so a list is bounded (IDE-142): well
+ * above what a person has open at once, far below what would keep the main process busy.
+ */
+export const maxWatchedFiles = 5000
+
 const isWatchedFiles = (value: unknown): value is WatchedFile[] =>
   Array.isArray(value) &&
-  value.every((file) => isObject(file) && isString(file.projectId) && isString(file.path))
+  value.length <= maxWatchedFiles &&
+  value.every(
+    (file) =>
+      isObject(file) &&
+      isString(file.projectId) &&
+      isString(file.path) &&
+      file.path.length <= stateLimits.pathLength,
+  )
 
 /** Reading, writing and watching the files of the editor. */
 export const registerEditorIpc: RegisterDomain = ({ ipc, projects, send }) => {
