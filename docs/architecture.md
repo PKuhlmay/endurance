@@ -1961,7 +1961,7 @@ changed meanwhile, nothing happens.
 
 | Change | What happens |
 |---|---|
-| Modified, deleted | `restore --source=HEAD --staged --worktree` |
+| Modified, deleted | `restore --source=HEAD --staged --worktree`; a modified file is first moved to the Trash with its changed content (IDE-193), and stays where it is if the Trash fails |
 | New (untracked, staged, `add -N`, copy) | Out of the index; the file goes to the Trash |
 | New in the index, gone from disk | Out of the index only |
 | Renamed | New name out of the index and into the Trash, old name restored |
@@ -1973,6 +1973,13 @@ It refuses (`in-the-way`) whatever could reach anything else: the old name of a 
 where a folder on the way should be, another change lies below or on the way to a path that is
 restored, or the file at the path is spelled differently (case). Restoring runs the filters and
 hooks of the repository, as in a terminal.
+
+`discardMany` (`git:discard-many`, `shared/git-discard.ts`; the menu of a folder in the change
+list and ⌘⌫ on it, IDE-193) discards several paths after **one** question that counts what goes
+to the Trash and what is lost. It plans all paths again under the lock and does nothing at all
+if any path differs from what the question was about (`changed`); it stops at the first file
+that fails. Limit: content that was only staged (staged differs from the worktree, or staged
+and then deleted) is not saved to the Trash; the question says so.
 
 #### Adding to .gitignore (IDE-85)
 
@@ -2082,9 +2089,20 @@ type DiffRequest = // shared/git-diff.ts
   | { kind: 'commit'; projectId; commit: string; path; originalPath: string | null }
 ```
 
-In the list, the checkboxes are the keyboard's stops (one in the tab order): arrows, Home and
-End move, Space checks, Enter shows, Delete or ⌘⌫ discards, Shift+F10 opens the menu. A box
-that cannot be checked is `aria-disabled`, so it keeps the focus.
+The list is an APG tree with checkboxes (IDE-173): the rows (`role="treeitem"`) are the
+keyboard's stops, one in the tab order (roving `tabindex`), and carry `aria-checked` (`mixed`
+for a folder with some below it checked) and the name of the file with its state. The `input`
+inside is for the mouse only (`tabindex="-1"`, `aria-hidden`). Arrows, Home and End move, Space
+checks, Enter shows, Delete or ⌘⌫ discards, Shift+F10 opens the menu. A row that cannot be
+checked is `aria-disabled`, so it keeps the focus.
+
+Live regions of the git views (`role="status"`/`"alert"`: the list's error, the commit and sync
+messages, the branch and worktree windows) stay mounted and only their text comes and goes: a
+region that is created together with its text is not announced (IDE-171/172). Buttons that
+cannot act are `aria-disabled` with a visible reason (`aria-describedby`), never `disabled`, and
+a button that disappears after its action hands the focus on with `keepFocus` from
+`a11y/focus.ts`. The hit count of the branch search, the start of a commit and the progress of a
+push or pull go through `announce` from `a11y/announcer.ts`, delayed, not on every key.
 
 **The list is a tree of folders** (IDE-74). `git/change-tree.ts` is pure: `buildChangeTree`
 (paths below the project's folder; folders before files, each by name, except that the files of
@@ -2097,7 +2115,8 @@ among siblings and parent, for `role="tree"`, `aria-level`, `aria-expanded`) and
 first, nothing is kept across restarts). Virtualization works on the visible rows. The same
 keys as above, plus: → opens a folder or goes to its first row, ← closes it or goes up to the
 folder, Enter on a folder opens or closes it. A folder has a checkbox for everything below it;
-it has no menu and Delete does nothing on it.
+its menu offers "Alles in diesem Ordner verwerfen …" (and, for new files only, the entry for
+.gitignore), the same as ⌘⌫; Delete does nothing on it.
 
 **Tests.** `tests/unit/git-fixtures.ts` (`createSandbox`: real repositories without the user's
 config; `createGitApp`: the domain with stand-ins) and `tests/e2e/git-fixtures.ts` (the same
@@ -2548,7 +2567,10 @@ or ⇧F10; `files/ContextMenu.vue`, whose items got an optional `title` for the 
 `CommitForm` (`project`) holds type (`[FEATURE]`, `[TASK]`, `[BUGFIX]`), ticket and message;
 `CommitFeedback` shows why a commit failed (git's and the hook's words in plain text, colors
 removed) or what was made. ⌘↩ in the ticket or the message commits too. The button is
-`disabled` without a message or a checked file, and its `title` says which. The draft lives in
+`aria-disabled` (so the focus stays on it) without a message or a checked file, and a visible
+line beside it says which (`aria-describedby`, IDE-173). The template `[TYPE] TICKET - …` is a
+setting per folder (`git:commit-template`, `main/git/commit-template.ts`), off for a new folder
+(IDE-193). The draft lives in
 `useGitCommitStore()` (`stores/git-commit.ts`, one per project via `createProjectStates`): it
 survives tab switches, not restarts, and **a failed commit never touches it**.
 
@@ -2620,6 +2642,22 @@ not committed and not noticed.
 when a commit exists, the draft is cleared by then, and a failure is already shown.
 `CommitResult.ok` carries the new `commit` id.
 
+#### Conflicts, copying a commit id, questions (IDE-193)
+
+`shared/git-conflicts.ts`, `preload/git-conflicts.ts`, `main/git/conflicts.ts`,
+`stores/git-conflicts.ts`. While a merge, rebase, cherry-pick, revert or `am` is going on, the
+change list shows a banner (`activity`) with "… abbrechen". `git:conflicts-resolve` marks a
+conflicted file as solved (`git --literal-pathspecs add`) only if the path is a conflict in a
+fresh status and the file has no conflict markers left (`hasConflictMarkers`); otherwise the
+user is asked natively. `git:conflicts-abort` asks, checks the activity again and runs
+`<activity> --abort`. Questions of the main process go through `AskUser` (`questions.ts`, one
+`GitQuestion` per kind, texts in `question-dialog.ts`); `GitDependencies.ask` is the native
+dialog, and tests answer through the fixture. `git:copy-commit-id` (`main/git/copy.ts`) writes
+the id of a commit to the clipboard after checking that it is a full hash that names a commit
+(`GitDependencies.writeClipboard`). A failed switch or new branch says what did not happen and
+what usually stands in the way, then git's own words (`failureText` with `'switch'` or
+`'create'`).
+
 #### Push and pull (IDE-35)
 
 `main/git/sync.ts`, `shared/git-sync.ts`, `stores/git-sync.ts`, `git/sync-text.ts` (the German
@@ -2642,7 +2680,7 @@ one did). The "Commit und Push" button is in `CommitForm.vue`; the flow is `comm
   the words to add one in the terminal. A server branch of that name with other commits is
   `rejected`, and the text says so (Pull is disabled without an upstream, so it cannot send
   the user there). The status bar button then reads "Auf dem Server anlegen" and "Commit und
-  Push" reads "Commit und anlegen"; the notice is "Der Zweig ist jetzt auf dem Server." The
+  Push" reads "Commit und auf dem Server anlegen"; the notice is "Der Zweig ist jetzt auf dem Server." The
   button is offered whenever the branch has no upstream, also in a repository without a remote:
   the status does not know the remotes, and the answer is the `no-remote` message. A plain
   `git push` without `createOnServer` still ends as `no-upstream` where git is not set up to
@@ -2672,8 +2710,14 @@ one did). The "Commit und Push" button is in `CommitForm.vue`; the flow is `comm
   is disabled without an upstream. `SyncMessage` is in the top layer (`popover="manual"`; the
   status bar clips what overflows it) and takes no focus: a failure stays until it is closed, a
   notice goes after 6 s. While push or pull runs, "Commit" and "Commit und Push" are disabled
-  (the pull may be parking the very changes that would be committed). No cancel button: a run
-  ends with the project, the app, or after 10 min.
+  (the pull may be parking the very changes that would be committed). While a run goes, the
+  chip shows "Abbrechen" (`git:sync-cancel`, `cancelSync`; IDE-193): the signal of the queued
+  task ends git. A run also ends with the project, the app, or after 10 min. A pull that was
+  stopped is tidied up under the lock (`tidyAfterPull`): a rebase or merge it left is
+  aborted (which also puts the parked changes back); what could not be undone comes back as
+  `left` (`PullLeftovers`) with the words for it. A stopped push changes nothing locally. The
+  chips are `aria-disabled`, not `disabled`, and say "N zum Holen" / "N zum Senden"; after a
+  failed quiet fetch the counts are marked as unsure.
 - **"Commit und Push"** commits, and pushes only if a commit exists. A push that fails leaves
   the commit and the (cleared) draft as they are and writes into `state.failure` of the commit
   form: "Der Commit abcdef0 ist da, aber der Push hat nicht geklappt." plus the reason and git's
