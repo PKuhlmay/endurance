@@ -301,8 +301,16 @@ test('takes a new font size from the menu, fits its columns again and tells the 
   // Wider cells, so fewer columns in the same pane; the shell is told the same number.
   await expect.poll(async () => (await terminalState(page)).cols).toBeLessThan(before.cols)
   const larger = await terminalState(page)
-  await enter(page, 'stty size > size.txt')
-  await written(join(weather, 'size.txt'), `${larger.rows} ${larger.cols}\n`)
+  // The pty hears of a size at most every 100 ms (IDE-183): the shell may learn the second step a
+  // moment after the cells change, so it is asked until it answers with the new size.
+  const sizeFile = join(weather, 'size.txt')
+  await expect
+    .poll(async () => {
+      await enter(page, 'stty size > size.txt')
+      await page.waitForTimeout(200)
+      return existsSync(sizeFile) ? readFileSync(sizeFile, 'utf8') : ''
+    })
+    .toBe(`${larger.rows} ${larger.cols}\n`)
   // The terminal font is the one that changed here, and the focus is still in the terminal.
   const editorSize = await page.evaluate(() =>
     document.documentElement.style.getPropertyValue('--font-size-editor'),
