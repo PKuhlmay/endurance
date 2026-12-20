@@ -65,7 +65,7 @@ export function registerGitHandlers(
     commitTemplates = createMemoryCommitTemplates(),
     watchTree = watchRecursively,
   }: GitDependencies,
-): { git: GitContext; dispose: () => void } {
+): { git: GitContext; dispose: () => void; runningProjects: () => string[] } {
   const { ipc, send, projects, window } = context
   const status = createStatusService(context, environment, watchTree)
   const operations = createGitOperations({
@@ -104,6 +104,8 @@ export function registerGitHandlers(
 
   return {
     git,
+    // For the question before closing (IDE-192): the projects with a push, pull or commit under way.
+    runningProjects: () => operations.running(),
     dispose: () => {
       operations.dispose()
       status.dispose()

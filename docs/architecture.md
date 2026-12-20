@@ -450,8 +450,10 @@ the project open. A guard that wants to ask the user may `activate` the project 
 resolve in every case: until then, further requests to close that project get the same answer.
 Then the tab goes, the state of the project is dropped, and last the main process ends the
 access. Calls that the cleanup sends therefore still reach an open project. Guards only cover
-closing a tab. **Quitting, closing the window and reloading do not ask them**; unsaved text is
-protected there by the page's `beforeunload`, see "Editor". The tab to come to the front after
+closing a tab. **Quitting, closing the window and reloading do not ask them**; the window's
+`close` asks on its own (see "Terminal"), and unsaved text the page protects with its
+`beforeunload`, see "Editor". The one guard that matters for a project is `stores/closing.ts`
+(IDE-192). The tab to come to the front after
 closing is the right neighbour as the tabs are shown (the active group, then the parked one), else
 the left one.
 
@@ -785,12 +787,23 @@ refuses (`tab-in-the-way`) if a tab at the new path, whose file is gone, holds u
 A file counts as unsaved while its text differs from the disk (`isUnsaved`: typed changes
 only, IDE-189). A buffer without typed changes never counts, also if its file was deleted or
 changed outside: closing it, closing the project, quitting and switching branches do not ask
-about it (the notice above the editor still tells). Closing a file tab asks, closing a project tab asks through a close guard (both with the dialog
-`components/editor/UnsavedDialog.vue`, which also calls `connect()`). Closing the window,
-quitting and reloading go through `beforeunload`; Electron then reports `will-prevent-unload`,
-and `main/editor/unload.ts` asks "Abbrechen" or "Verwerfen". Unlike a browser, Electron asks
-also if nobody has interacted with the page yet, which matters for restored tabs
-(`tests/e2e/state.spec.ts`).
+about it (the notice above the editor still tells). Closing a file tab asks with the dialog
+`components/editor/UnsavedDialog.vue`, which also calls `connect()`. **Closing a project, the
+window and quitting ask one native question** (IDE-192): the main process builds it
+(`closeQuestion`), with the unsaved files, the jobs and Claude sessions and a git operation under
+way, and with a third button "Alle speichern und schließen/beenden". For a project the page sends
+the file names with `confirmCloseProject(projectId, unsaved)`; `stores/closing.ts` is the close
+guard, saves everything on the answer `save` and keeps the project open if one file stays
+unsaved (the file in the way is shown). For the window and quitting the main process cannot ask
+the page in the same turn, so the page reports its unsaved files whenever they change
+(`editor:report-unsaved`, `main/editor/unsaved.ts`); "Alle speichern" asks the page back
+(`editor:save-all`, answered with `editor:saved-all`, 60 s limit) and the window stays open if
+that fails. After "Ohne Speichern" `approveDiscarding` tells `main/editor/unload.ts` for five
+seconds not to ask again. Reloading goes through `beforeunload`; Electron then reports
+`will-prevent-unload`, and `main/editor/unload.ts` asks "Abbrechen" or "Verwerfen". Unlike a
+browser, Electron asks also if nobody has interacted with the page yet, which matters for
+restored tabs (`tests/e2e/state.spec.ts`). A project tab with unsaved text shows a dot, also in
+the background.
 
 **Menu.** `main/editor/menu.ts` is the application menu: ⌘W is "Tab schließen" and sends
 `editor:close-tab`, ⇧⌘W closes the window. "Neu laden" goes through the app (see "Terminal").
@@ -1202,7 +1215,7 @@ Three layers. Others (IDE-25, IDE-26) reuse all of them.
 | `write(id, data)`, `resize(id, size)`, `acknowledge(id, length)` | One-way |
 | `runScript(projectId, id, size, packageJson, script)` | A script of a package.json of the project (IDE-79): `main/terminal/scripts.ts` checks the path with `resolvePath` (it has to be named `package.json`), reads the saved file, requires `script` to be an own entry of its `"scripts"` with a text as command (and no leading `-`), and runs `<manager> run <script>` in the file's folder. The manager is the file's `packageManager` field, else the nearest lockfile up to the project root (pnpm, yarn, bun, npm), else npm. The editor's gutter icons (`editor/package-scripts.ts`) only send the file and the name |
 | `close(id)` | Asks first if a job is in the foreground, or a Claude session runs in it; `false` if the user keeps it |
-| `confirmCloseProject(projectId)` | One question for all jobs and Claude sessions of a project; ends nothing |
+| `confirmCloseProject(projectId, unsaved)` | One question for all jobs and Claude sessions of a project, its unsaved files (named by the page) and a git operation under way (`GitOperations.running()`); ends nothing. Resolves to `'cancel'`, `'close'` or `'save'` (IDE-192) |
 | `onData`, `onExit` | Events with the `id` |
 
 The page names a project, never a command or a folder: the program is chosen and the working
@@ -1238,7 +1251,7 @@ const session = await terminals.start({ projectId, id, size }, (user) => ({
 - After that, `write`, `resize`, `acknowledge` and `close` of the terminal bridge work for it,
   and it ends with its project, with the page and with the app. A second `confirmCloseProject`
   or close guard of one's own is not needed, neither for foreground jobs nor for Claude
-  sessions. `terminals.close(id)` is the same as the bridge's `close`.
+  sessions (the guard of a project is `stores/closing.ts`). `terminals.close(id)` is the same as the bridge's `close`.
 - **Observing:** `session.onData` gets all output, as it is read, before it is
   collected and sent to the page; `session.onExit` reports `{ exitCode, signal }`, also if
   subscribed late. Subscribe right after `await`, without another `await` in between, so that
@@ -1291,8 +1304,8 @@ since the main process keeps the records of the run.
 | Moment | What happens |
 |---|---|
 | Closing a terminal or session tab | `close(id)` asks if a job or claude runs, then ends the processes without waiting for them |
-| Closing a project tab | The close guard asks (`confirmCloseProject`); `projects.onDidClose` ends the processes |
-| Closing the window, quitting | The window's `close` asks while jobs or Claude sessions run, before the page's `beforeunload` (unsaved text). `will-quit` is held back until all processes have ended |
+| Closing a project tab | The close guard asks (`confirmCloseProject`, with the unsaved files); `projects.onDidClose` ends the processes |
+| Closing the window, quitting | The window's `close` asks while jobs, Claude sessions, unsaved text or a git operation are at risk (one question, three buttons with unsaved text), before the page's `beforeunload`, which does not ask again after "Ohne Speichern". `will-quit` is held back until all processes have ended |
 | Menu "Neu laden" | `reloadWindow` asks while jobs or Claude sessions run |
 | The page is loaded anew or its process is gone | All terminals end; a new page cannot take them over |
 

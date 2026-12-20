@@ -80,4 +80,19 @@ export const terminal: Translated<typeof german> = {
     other:
       '{count} Claude sessions are still running: {names}. They will be ended and not restored.',
   },
+  'terminal.main.unsaved': {
+    one: 'Not saved: {names}. The text is lost unless it is saved.',
+    other: '{count} files are not saved: {names}. The text is lost unless it is saved.',
+  },
+  'terminal.main.unsavedName': '{file}',
+  'terminal.main.unsavedNameIn': '{file} ({project})',
+  'terminal.main.git': {
+    one: 'A git operation (push, pull or commit) is running in {names}. It will be cancelled; a pull that is cut off can leave the repository in the middle of a rebase.',
+    other:
+      'Git operations (push, pull or commit) are running in {count} projects: {names}. They will be cancelled; a pull that is cut off can leave a repository in the middle of a rebase.',
+  },
+  'terminal.main.proceed.discardClose': 'Close without saving',
+  'terminal.main.proceed.discardQuit': 'Quit without saving',
+  'terminal.main.proceed.saveClose': 'Save all and close',
+  'terminal.main.proceed.saveQuit': 'Save all and quit',
 }

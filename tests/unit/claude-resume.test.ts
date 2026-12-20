@@ -1315,7 +1315,7 @@ describe('claude store: sessions from before', () => {
       onCopyNotice: vi.fn(() => () => {}),
     } as Bridge<ClaudeApi>
     const terminal: Partial<TerminalApi> = {
-      confirmCloseProject: async () => true,
+      confirmCloseProject: async () => 'close',
       write: () => {},
       resize: () => {},
       acknowledge: () => {},

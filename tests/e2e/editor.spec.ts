@@ -17,7 +17,13 @@ import { documentStart } from './platform'
 
 declare global {
   // In the main process of the app under test.
-  var messageBoxStub: { answer: number; asked: Electron.MessageBoxSyncOptions[] }
+  var messageBoxStub: {
+    answer: number
+    asked: Electron.MessageBoxSyncOptions[]
+    /** The questions that do not block the app, and the button they get. */
+    askedLater: Electron.MessageBoxOptions[]
+    answerLater: number
+  }
 }
 
 /** The buttons of the native question before the page is unloaded. */
@@ -30,13 +36,31 @@ const discard = 1
  */
 async function stubMessageBox(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ dialog }, answer) => {
-    globalThis.messageBoxStub = { answer, asked: [] }
+    globalThis.messageBoxStub = { answer, asked: [], askedLater: [], answerLater: 0 }
     dialog.showMessageBoxSync = ((...args: unknown[]) => {
       globalThis.messageBoxStub.asked.push(args.at(-1) as Electron.MessageBoxSyncOptions)
       return globalThis.messageBoxStub.answer
     }) as typeof dialog.showMessageBoxSync
+    // The question before a project closes does not block the app (IDE-192).
+    const harnessStub = dialog.showMessageBox as (...args: unknown[]) => Promise<unknown>
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      const question = args.at(-1) as Electron.MessageBoxOptions
+      // The other questions (trusting a folder) stay with the harness.
+      if (!question.message?.endsWith('schließen?')) return harnessStub(...args)
+      globalThis.messageBoxStub.askedLater.push(question)
+      return { response: globalThis.messageBoxStub.answerLater, checkboxChecked: false }
+    }) as typeof dialog.showMessageBox
   }, discard)
 }
+
+/** Which button the question before a project closes gets: 0 cancel, 1 without saving, 2 save all. */
+const answerProjectQuestion = (app: ElectronApplication, answer: number): Promise<void> =>
+  app.evaluate((_electron, chosen) => {
+    globalThis.messageBoxStub.answerLater = chosen
+  }, answer)
+
+const projectQuestions = (app: ElectronApplication): Promise<Electron.MessageBoxOptions[]> =>
+  app.evaluate(() => globalThis.messageBoxStub.askedLater)
 
 const answerMessageBox = (app: ElectronApplication, answer: number): Promise<void> =>
   app.evaluate((_electron, chosen) => {
@@ -495,11 +519,12 @@ test('closes the tabs of what the tree moves to the Trash, and keeps typed text'
       fs.renameSync(path, `${folder}/${++count}`)
     }
   }, bin)
+  // Only the Trash questions: this stub also gets the one about trusting the folder.
   const questions = (): Promise<Electron.MessageBoxOptions[]> =>
-    app.evaluate(
-      () =>
-        (globalThis as unknown as { trashQuestions: Electron.MessageBoxOptions[] })
-          .trashQuestions,
+    app.evaluate(() =>
+      (
+        globalThis as unknown as { trashQuestions: Electron.MessageBoxOptions[] }
+      ).trashQuestions.filter((question) => question.message?.includes('Papierkorb')),
     )
   const root = await projectWith(endurance, {
     'a.ts': 'one\n',
@@ -798,24 +823,82 @@ test('asks before a project tab with unsaved text closes', async ({ endurance })
   await projectTab('second').click()
   await expect(projectTab('second')).toHaveAttribute('aria-selected', 'true')
   expect(second).not.toBe('')
+  // IDE-192: the tab of a project in the background shows that it holds unsaved text.
+  await expect(projectTab('first')).toHaveAccessibleDescription(/Ungespeicherte Änderungen/)
+  await expect(projectTab('second')).not.toHaveAccessibleDescription(/Ungespeicherte Änderungen/)
 
+  // IDE-192: the one native question, with the files, instead of a dialog of the page.
+  await answerProjectQuestion(endurance.app, 0)
   await page.getByTitle('first schließen').click()
 
-  await expect(unsavedDialog(page)).toContainText('Ungespeicherte Änderungen in „first“')
-  await expect(unsavedDialog(page).getByRole('listitem')).toHaveText(['a.ts', 'b.ts'])
+  await expect.poll(async () => (await projectQuestions(endurance.app)).length).toBe(1)
+  const [question] = await projectQuestions(endurance.app)
+  expect(question?.message).toBe('„first“ schließen?')
+  expect(question?.detail).toContain('2 Dateien sind nicht gespeichert: a.ts, b.ts.')
+  expect(question?.buttons).toEqual([
+    'Abbrechen',
+    'Ohne Speichern schließen',
+    'Alle speichern und schließen',
+  ])
+  await expect(unsavedDialog(page), 'the page asks nothing itself').toHaveCount(0)
   await expect(projectTab('first'), 'the project comes to the front').toHaveAttribute(
     'aria-selected',
     'true',
   )
-  await unsavedDialog(page).getByRole('button', { name: 'Abbrechen' }).click()
   await expect(projectTab('first')).toBeVisible()
   await expect(unsavedTab(page, 'a.ts')).toBeVisible()
 
+  await answerProjectQuestion(endurance.app, 2)
   await page.getByTitle('first schließen').click()
-  await unsavedDialog(page).getByRole('button', { name: 'Speichern' }).click()
   await expect(projectTab('first')).toHaveCount(0)
   expect(readFileSync(join(first, 'a.ts'), 'utf8')).toBe('1a\n')
   expect(readFileSync(join(first, 'b.ts'), 'utf8')).toBe('2b\n')
+  expect(errors).toEqual([])
+})
+
+test('quits after "Alle speichern und beenden" with the text on disk, without a second question', async ({
+  endurance,
+}) => {
+  const { app, page } = endurance
+  const root = await projectWith(endurance, { 'a.ts': 'base\n' })
+  await dirty(page, root, 'a.ts', 'saved ')
+  await answerMessageBox(app, 2)
+
+  const closed = app.waitForEvent('close')
+  void app.evaluate(({ app }) => void setImmediate(() => app.quit()))
+
+  // A second question of the page would get the same "2", which is no "Verwerfen": the app
+  // would stay.
+  await closed
+  expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe('saved base\n')
+})
+
+test('saves all and closes the window with one answer, and keeps it if saving fails', async ({
+  endurance,
+}) => {
+  const { app, page, errors } = endurance
+  const root = await projectWith(endurance, { 'a.ts': 'base\n', 'b.ts': 'b\n' })
+  await dirty(page, root, 'a.ts', '1')
+  await dirty(page, root, 'b.ts', '2')
+  // The file changed on disk meanwhile: it cannot be saved without a decision.
+  writeFileSync(join(root, 'b.ts'), 'theirs\n')
+  await answerMessageBox(app, 2)
+
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
+  await expect.poll(() => timesAsked(app)).toBe(1)
+  await expect.poll(() => readFileSync(join(root, 'a.ts'), 'utf8')).toBe('1base\n')
+  await page.waitForTimeout(500)
+  expect(await windowCount(app), 'one file could not be saved: the window stays').toBe(1)
+  expect(readFileSync(join(root, 'b.ts'), 'utf8')).toBe('theirs\n')
+  const question = await app.evaluate(() => globalThis.messageBoxStub.asked[0])
+  expect(question?.buttons).toEqual([
+    'Abbrechen',
+    'Ohne Speichern beenden',
+    'Alle speichern und beenden',
+  ])
+  expect(question?.detail).toContain('a.ts (demo), b.ts (demo)')
+  // Or closing the app after the test would save again, and wait.
+  await answerMessageBox(app, discard)
   expect(errors).toEqual([])
 })
 

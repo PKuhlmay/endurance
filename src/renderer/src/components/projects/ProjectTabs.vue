@@ -4,6 +4,7 @@ import type { Project } from '../../../../shared/projects'
 import { projectIndicatorDescription, projectStatus } from '../../claude/status-summary'
 import { t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
+import { useEditorStore } from '../../stores/editor'
 import { useProjectsStore } from '../../stores/projects'
 import ContextMenu from '../files/ContextMenu.vue'
 import ProjectChooser from '../start/ProjectChooser.vue'
@@ -23,6 +24,7 @@ import {
  */
 const projects = useProjectsStore()
 const claude = useClaudeStore()
+const editor = useEditorStore()
 const strip = useTemplateRef<HTMLElement>('strip')
 const parkedStrip = useTemplateRef<HTMLElement>('parkedStrip')
 
@@ -31,6 +33,7 @@ const tabsOf = (list: readonly Project[]) =>
   list.map((project) => ({
     project,
     status: projectStatus(claude.stateOf(project.id)?.tabs ?? []),
+    unsaved: editor.unsavedPathsOf(project.id).length > 0,
   }))
 const unparkedTabs = computed(() => tabsOf(projects.unparked))
 const parkedTabs = computed(() => tabsOf(projects.parked))
@@ -71,8 +74,8 @@ watch(
     () => projects.activeId,
     () =>
       [...unparkedTabs.value, ...parkedTabs.value]
-        .map(({ project, status }) => {
-          return `${project.id}:${status ? projectIndicatorDescription(status) : ''}`
+        .map(({ project, status, unsaved }) => {
+          return `${project.id}:${status ? projectIndicatorDescription(status) : ''}:${unsaved}`
         })
         .join(),
     () => projects.unparked.map((each) => each.id).join(),
@@ -380,10 +383,11 @@ function openMenu(event: MouseEvent, project: Project): void {
     @wheel.passive="scrollAlong($event, strip)"
   >
     <ProjectTab
-      v-for="{ project, status } in unparkedTabs"
+      v-for="{ project, status, unsaved } in unparkedTabs"
       :key="project.id"
       :project="project"
       :status="status"
+      :unsaved="unsaved"
       :active="project.id === projects.activeId"
       :parked="false"
       :ghost="drag?.id === project.id"
@@ -419,10 +423,11 @@ function openMenu(event: MouseEvent, project: Project): void {
     @wheel.passive="scrollAlong($event, parkedStrip)"
   >
     <ProjectTab
-      v-for="{ project, status } in parkedTabs"
+      v-for="{ project, status, unsaved } in parkedTabs"
       :key="project.id"
       :project="project"
       :status="status"
+      :unsaved="unsaved"
       :active="project.id === projects.activeId"
       :parked="true"
       :ghost="drag?.id === project.id"

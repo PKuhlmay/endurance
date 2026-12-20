@@ -11,9 +11,13 @@ import { confirmDiscard } from './dialog'
 import { askNative } from './question-dialog'
 import { registerGitHandlers } from './service'
 
-export const registerGitIpc: RegisterDomain = (context) => {
+/**
+ * Registers the git domain. Returns the ids of the projects that have a git operation under way,
+ * for the question before closing.
+ */
+export const registerGitIpc = (context: Parameters<RegisterDomain>[0]): (() => string[]) => {
   const dataFolder = app.getPath('userData')
-  const { dispose } = registerGitHandlers(context, {
+  const { dispose, runningProjects } = registerGitHandlers(context, {
     environment: async () => (await getUserEnvironment()).env,
     confirm: (question) => confirmDiscard(context.window(), question),
     trashItem: (path) => shell.trashItem(path),
@@ -30,4 +34,5 @@ export const registerGitIpc: RegisterDomain = (context) => {
   })
   // Closing a project ends what runs for it; quitting does not close projects.
   app.on('will-quit', dispose)
+  return runningProjects
 }

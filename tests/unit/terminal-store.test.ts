@@ -136,7 +136,7 @@ describe('terminal store', () => {
       resize: vi.fn<TerminalApi['resize']>(),
       acknowledge: vi.fn<TerminalApi['acknowledge']>(),
       close: vi.fn<TerminalApi['close']>(async () => true),
-      confirmCloseProject: vi.fn<TerminalApi['confirmCloseProject']>(async () => true),
+      confirmCloseProject: vi.fn<TerminalApi['confirmCloseProject']>(async () => 'close'),
       openHtml: vi.fn<TerminalApi['openHtml']>(async () => ({ ok: true })),
       onData: vi.fn<TerminalApi['onData']>((listener) => {
         output = listener
@@ -420,15 +420,13 @@ describe('terminal store', () => {
     expect(store().stateOf('a')?.focusRequests).toBe(focused)
   })
 
-  it('asks before a project with terminals closes', async () => {
+  // IDE-192: the question before a project closes is the closing store's (editor.test.ts).
+  it('does not ask itself before a project with terminals closes', async () => {
     await open()
-    bridge.confirmCloseProject.mockResolvedValue(false)
 
-    await expect(useProjectsStore().close('a')).resolves.toBe(false)
+    await expect(useProjectsStore().close('a')).resolves.toBe(true)
 
-    expect(bridge.confirmCloseProject).toHaveBeenCalledExactlyOnceWith('a')
-    expect(tabs()).toHaveLength(1)
-    expect(display().disposed).toBe(false)
+    expect(bridge.confirmCloseProject).not.toHaveBeenCalled()
   })
 
   it('drops the terminals of a closed project, and only those', async () => {

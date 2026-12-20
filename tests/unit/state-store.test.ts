@@ -49,6 +49,9 @@ beforeEach(() => {
       return () => {}
     },
     onCloseTab: () => () => {},
+    reportUnsaved: () => {},
+    onSaveAll: () => () => {},
+    answerSaveAll: () => {},
   }
   projectsBridge = {
     list: vi.fn(async () => [weather, cash, photos]),

@@ -112,6 +112,9 @@ describe('the choice between text and rendered view, in the store', () => {
       watch: async () => {},
       onChanged: () => () => {},
       onCloseTab: () => () => {},
+      reportUnsaved: () => {},
+      onSaveAll: () => () => {},
+      answerSaveAll: () => {},
     }
     setActivePinia(createPinia())
     vi.stubGlobal('document', { querySelector: () => null })

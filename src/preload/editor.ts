@@ -11,4 +11,7 @@ export const editorBridge: EditorApi = {
   watch: (files) => ipcRenderer.invoke(editorChannels.watch, files),
   onChanged: (listener) => subscribe<WatchedFile>(editorChannels.changed, listener),
   onCloseTab: (listener) => subscribe<null>(editorChannels.closeTab, () => listener()),
+  reportUnsaved: (list) => ipcRenderer.send(editorChannels.reportUnsaved, list),
+  onSaveAll: (listener) => subscribe<number>(editorChannels.saveAll, listener),
+  answerSaveAll: (id, saved) => ipcRenderer.send(editorChannels.savedAll, id, saved),
 }

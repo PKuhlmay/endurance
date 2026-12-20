@@ -15,6 +15,9 @@ import {
   guardWindow,
   mayReload,
   mayRestartForUpdate,
+  type AskLater,
+  type AskNow,
+  type ClosingPage,
   type ConfirmLater,
   type ConfirmNow,
 } from '../../src/main/terminal/lifecycle'
@@ -102,6 +105,10 @@ let calls: Map<string, Channel>
 let messages: Map<string, Channel>
 let sent: [string, unknown][]
 let answer: boolean
+/** The button of a question with more than two (IDE-192); null: the first or second by `answer`. */
+let button: number | null
+/** The ids of the projects with a git operation under way. */
+let gitProjects: string[]
 let asked: MessageBoxOptions[]
 let environment: () => Promise<UserEnvironment>
 
@@ -117,6 +124,8 @@ beforeEach(async () => {
   sent = []
   asked = []
   answer = true
+  button = null
+  gitProjects = []
   environment = async () => user
   const register =
     (into: Map<string, Channel>) =>
@@ -137,6 +146,11 @@ beforeEach(async () => {
         asked.push(question)
         return answer
       },
+      ask: async (question) => {
+        asked.push(question)
+        return button ?? (answer ? 1 : 0)
+      },
+      gitRunning: () => gitProjects,
       flow: { pauseAbove: 10, resumeBelow: 5, pieceSize: 1, delayMs: 1 },
     },
   )
@@ -211,8 +225,10 @@ describe('what the page can ask for', () => {
     expect(accepts(terminalChannels.acknowledge, first, Number.NaN)).toBe(false)
     expect(accepts(terminalChannels.close, first)).toBe(true)
     expect(accepts(terminalChannels.close, 'x')).toBe(false)
-    expect(accepts(terminalChannels.confirmCloseProject, 'project')).toBe(true)
-    expect(accepts(terminalChannels.confirmCloseProject, null)).toBe(false)
+    expect(accepts(terminalChannels.confirmCloseProject, 'project', ['a.ts'])).toBe(true)
+    expect(accepts(terminalChannels.confirmCloseProject, 'project')).toBe(false)
+    expect(accepts(terminalChannels.confirmCloseProject, 'project', [1])).toBe(false)
+    expect(accepts(terminalChannels.confirmCloseProject, null, [])).toBe(false)
   })
 })
 
@@ -487,7 +503,7 @@ describe('closing', () => {
     other.job = 'sleep'
     answer = false
 
-    await expect(invoke(terminalChannels.confirmCloseProject, weather.id)).resolves.toBe(false)
+    await expect(invoke(terminalChannels.confirmCloseProject, weather.id, [])).resolves.toBe('cancel')
 
     expect(asked).toMatchObject([{ message: '„weather“ schließen?' }])
     expect(asked[0]?.detail).toContain('„pnpm“, „vim“')
@@ -495,11 +511,41 @@ describe('closing', () => {
     expect(pty.service.running()).toHaveLength(3)
   })
 
+  // IDE-192: unsaved text and a git operation are part of the same question.
+  it('asks once for unsaved files and a git operation, with a button that saves first', async () => {
+    gitProjects = [weather.id]
+    button = 2
+
+    await expect(
+      invoke(terminalChannels.confirmCloseProject, weather.id, ['src/a.ts', 'b.md']),
+    ).resolves.toBe('save')
+
+    expect(asked).toHaveLength(1)
+    expect(asked[0]?.buttons).toEqual([
+      'Abbrechen',
+      'Ohne Speichern schließen',
+      'Alle speichern und schließen',
+    ])
+    expect(asked[0]?.detail).toContain('2 Dateien sind nicht gespeichert: src/a.ts, b.md.')
+    expect(asked[0]?.detail).toContain('Git-Vorgang')
+  })
+
+  it.each([
+    [1, 'close'],
+    [0, 'cancel'],
+  ])('answers button %s of the question with unsaved files with %s', async (pressed, result) => {
+    button = pressed
+
+    await expect(
+      invoke(terminalChannels.confirmCloseProject, weather.id, ['a.ts']),
+    ).resolves.toBe(result)
+  })
+
   it('does not ask about a project without jobs', async () => {
     await openShell()
     answer = false
 
-    await expect(invoke(terminalChannels.confirmCloseProject, weather.id)).resolves.toBe(true)
+    await expect(invoke(terminalChannels.confirmCloseProject, weather.id, [])).resolves.toBe('close')
     expect(asked).toEqual([])
   })
 
@@ -610,7 +656,7 @@ describe('a Claude session', () => {
     await startClaude('44444444-4444-4444-8444-444444444444', () => 'Andere', cash)
     answer = false
 
-    await expect(invoke(terminalChannels.confirmCloseProject, weather.id)).resolves.toBe(false)
+    await expect(invoke(terminalChannels.confirmCloseProject, weather.id, [])).resolves.toBe('cancel')
 
     expect(asked).toHaveLength(1)
     expect(asked[0]).toMatchObject({
@@ -634,7 +680,7 @@ describe('a Claude session', () => {
     await startClaude(first, () => 'Sitzung 1')
     answer = false
 
-    await expect(invoke(terminalChannels.confirmCloseProject, weather.id)).resolves.toBe(false)
+    await expect(invoke(terminalChannels.confirmCloseProject, weather.id, [])).resolves.toBe('cancel')
 
     expect(asked[0]?.detail).toBe(
       'Die Claude-Sitzung „Sitzung 1“ läuft noch. Sie wird dabei beendet und nicht wiederhergestellt.',
@@ -664,15 +710,16 @@ describe('the window and the app', () => {
     proceed: boolean,
     restarting: () => boolean = () => false,
     restoresOnStart: () => boolean = () => true,
-    asking?: ReturnType<typeof vi.fn<ConfirmNow>>,
-    confirmLater?: ReturnType<typeof vi.fn<ConfirmLater>>,
+    asking?: ReturnType<typeof vi.fn<AskNow>>,
+    confirmLater?: ReturnType<typeof vi.fn<AskLater>>,
+    page?: ClosingPage,
   ) {
     const listeners = new Map<string, (event: { preventDefault(): void }) => void>()
     const on = (name: string, listener: (event: { preventDefault(): void }) => void): void => {
       listeners.set(name, listener)
     }
     const guarded = fakeHost(open)
-    const confirm = asking ?? vi.fn<ConfirmNow>(() => proceed)
+    const confirm = asking ?? vi.fn<AskNow>(() => (proceed ? 1 : 0))
     const close = vi.fn()
     guardWindow(
       { on, webContents: { on }, close, isDestroyed: () => false } as unknown as Parameters<
@@ -683,6 +730,7 @@ describe('the window and the app', () => {
       restoresOnStart,
       restarting,
       confirmLater,
+      page,
     )
     const preventDefault = vi.fn()
     const fire = (name: string): void => listeners.get(name)?.({ preventDefault })
@@ -761,7 +809,7 @@ describe('the window and the app', () => {
   })
 
   describe('closing the window on Windows, where reading the processes takes a second (IDE-154)', () => {
-    const later = (answer: boolean) => vi.fn<ConfirmLater>(async () => answer)
+    const later = (answer: boolean) => vi.fn<AskLater>(async () => (answer ? 1 : 0))
     const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
     it('holds the close back, asks without blocking, and closes again after a yes', async () => {
@@ -886,14 +934,17 @@ describe('the window and the app', () => {
     let restores = true
     const claude = [{ title: 'Sitzung 1', project: 'weather' }]
     const confirm = vi.fn<ConfirmNow>(() => true)
-    const { fire } = guard(work([], ['Sitzung 1']), true, () => false, () => restores, confirm)
+    const asking = vi.fn<AskNow>(() => 1)
+    const { fire } = guard(work([], ['Sitzung 1']), true, () => false, () => restores, asking)
 
     fire('close')
     restores = false
     fire('close')
     mayRestartForUpdate(fakeHost({ jobs: [], claude }), confirm, () => restores)
 
-    const details = confirm.mock.calls.map(([question]) => question.detail ?? '')
+    const details = [...asking.mock.calls, ...confirm.mock.calls].map(
+      ([question]) => question.detail ?? '',
+    )
     expect(details[0]).toContain('beim nächsten Start fortgesetzt.')
     expect(details[1]).toContain('nicht wiederhergestellt')
     expect(details[2]).toContain('nicht wiederhergestellt')

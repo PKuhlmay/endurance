@@ -14,6 +14,7 @@ export const projects: Translated<typeof german> = {
   'projects.tabs.keys': 'Backspace or Delete closes the project.',
   'projects.tabs.parkedState': 'parked',
   'projects.tab.close': 'Close {name}',
+  'projects.tab.unsaved': 'Unsaved changes',
   'projects.menu.left': 'Move left',
   'projects.menu.right': 'Move right',
   'projects.menu.atEdge': 'Already at the edge of the group',

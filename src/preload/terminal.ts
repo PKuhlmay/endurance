@@ -18,8 +18,8 @@ export const terminalBridge: TerminalApi = {
   resize: (id, { cols, rows }) => ipcRenderer.send(terminalChannels.resize, id, { cols, rows }),
   acknowledge: (id, length) => ipcRenderer.send(terminalChannels.acknowledge, id, length),
   close: (id) => ipcRenderer.invoke(terminalChannels.close, id),
-  confirmCloseProject: (projectId) =>
-    ipcRenderer.invoke(terminalChannels.confirmCloseProject, projectId),
+  confirmCloseProject: (projectId, unsaved) =>
+    ipcRenderer.invoke(terminalChannels.confirmCloseProject, projectId, unsaved),
   openHtml: (path) => ipcRenderer.invoke(terminalChannels.openHtml, path),
   onData: (listener) => subscribe(terminalChannels.data, listener),
   onExit: (listener) => subscribe(terminalChannels.exit, listener),

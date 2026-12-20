@@ -78,4 +78,22 @@ export const terminal = {
     other:
       '{count} Claude-Sitzungen laufen noch: {names}. Sie werden dabei beendet und nicht wiederhergestellt.',
   },
+  // One question for a project, the window and quitting (IDE-192): unsaved text and a git
+  // operation are in it, too, and "Alle speichern und …" saves before it goes on.
+  'terminal.main.unsaved': {
+    one: 'Nicht gespeichert: {names}. Der Text geht verloren, wenn er nicht gespeichert wird.',
+    other:
+      '{count} Dateien sind nicht gespeichert: {names}. Der Text geht verloren, wenn er nicht gespeichert wird.',
+  },
+  'terminal.main.unsavedName': '{file}',
+  'terminal.main.unsavedNameIn': '{file} ({project})',
+  'terminal.main.git': {
+    one: 'In {names} läuft ein Git-Vorgang (Push, Pull oder Commit). Er wird abgebrochen; ein unterbrochener Pull kann das Repository mitten im Rebase lassen.',
+    other:
+      'In {count} Projekten laufen Git-Vorgänge (Push, Pull oder Commit): {names}. Sie werden abgebrochen; ein unterbrochener Pull kann das Repository mitten im Rebase lassen.',
+  },
+  'terminal.main.proceed.discardClose': 'Ohne Speichern schließen',
+  'terminal.main.proceed.discardQuit': 'Ohne Speichern beenden',
+  'terminal.main.proceed.saveClose': 'Alle speichern und schließen',
+  'terminal.main.proceed.saveQuit': 'Alle speichern und beenden',
 } as const

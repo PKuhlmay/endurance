@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { keepFocus } from './a11y/focus'
 import LiveRegions from './a11y/LiveRegions.vue'
 import { focusTarget } from './components/layout/area-focus'
@@ -31,6 +31,7 @@ import StartScreen from './components/start/StartScreen.vue'
 import StateNotice from './components/state/StateNotice.vue'
 import LinkNotice from './components/terminal/LinkNotice.vue'
 import TerminalPane from './components/terminal/TerminalPane.vue'
+import { useClosingStore } from './stores/closing'
 import { useProjectsStore } from './stores/projects'
 import { useStateStore } from './stores/state'
 
@@ -38,6 +39,12 @@ const projects = useProjectsStore()
 // Opens the projects, those of the last run among them.
 const state = useStateStore()
 onMounted(() => state.start())
+
+// The question before a project, the window or the app closes (IDE-192).
+const closing = useClosingStore()
+let stopClosing: (() => void) | undefined
+onMounted(() => (stopClosing = closing.connect()))
+onBeforeUnmount(() => stopClosing?.())
 
 // The window shows the workbench for the first time, or the first project opens: the start screen
 // with what had the focus is gone, and the focus has fallen to the page (IDE-171). The active

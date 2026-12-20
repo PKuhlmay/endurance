@@ -31,9 +31,9 @@ export function registerDomains(
     (root) => askToTrust(context.window(), root),
     context.send,
   )
-  registerEditorIpc(context)
+  const unsaved = registerEditorIpc(context)
   registerFilesIpc(context)
-  registerGitIpc(context)
+  const gitRunning = registerGitIpc(context)
   registerJiraIpc(context)
   registerLanguageIpc(context)
   registerSearchIpc(context)
@@ -41,7 +41,7 @@ export function registerDomains(
   registerStateIpc(context, session)
   // The questions before quitting say whether the sessions come back at the next start (IDE-194).
   const restoresOnStart = (): boolean => session.restoresOnStart()
-  const terminals = registerTerminalIpc(context, restoresOnStart)
+  const terminals = registerTerminalIpc(context, restoresOnStart, { gitRunning, unsaved })
   registerClaudeIpc(context, terminals, session)
   // After the terminals: the restart asks about what runs in them.
   const updates = registerUpdateIpc(context, terminals, restoresOnStart)

@@ -213,7 +213,7 @@ describe('claude store', () => {
       }),
     } as Bridge<ClaudeApi>
     terminal = {
-      confirmCloseProject: vi.fn<TerminalApi['confirmCloseProject']>(async () => true),
+      confirmCloseProject: vi.fn<TerminalApi['confirmCloseProject']>(async () => 'close'),
     }
     const terminalBridge: Partial<TerminalApi> = {
       ...terminal,
@@ -706,13 +706,13 @@ describe('claude store', () => {
     expect(store().stateOf('a')?.activeId).toBe(one)
   })
 
-  it('leaves one question about a closing project to the terminal domain', async () => {
+  it('asks nothing itself about a closing project: the one question is the closing store’s', async () => {
     await open()
 
     await expect(useProjectsStore().close('a')).resolves.toBe(true)
 
-    // Jobs and Claude sessions are asked about together, by the main process.
-    expect(terminal.confirmCloseProject).toHaveBeenCalledExactlyOnceWith('a')
+    // Jobs, Claude sessions and unsaved text are asked about together, by the main process.
+    expect(terminal.confirmCloseProject).not.toHaveBeenCalled()
     expect(bridge.close).not.toHaveBeenCalled()
     expect(display().disposed).toBe(true)
     expect(projectCalls).toEqual(['a'])

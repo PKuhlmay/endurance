@@ -3,6 +3,7 @@ import type { MessageBoxOptions } from 'electron'
 import {
   terminalChannels,
   terminalSizeLimit,
+  type CloseAnswer,
   type StartedTerminal,
   type TerminalData,
   type TerminalExit,
@@ -13,7 +14,14 @@ import type { UserEnvironment } from '../environment'
 import { createOutputPipe, type FlowLimits, type OutputPipe } from './output'
 import { shellProgram, terminalEnvironment, type Program } from './programs'
 import type { PtyService, PtySession } from './pty-service'
-import { closeQuestion, hasOpenWork, type ClaudeAtRisk, type OpenWork } from './questions'
+import {
+  closeAnswerOf,
+  closeQuestion,
+  hasOpenWork,
+  proceedResponse,
+  type ClaudeAtRisk,
+  type OpenWork,
+} from './questions'
 import { packageScriptProgram } from './scripts'
 
 export interface TerminalRequest {
@@ -69,10 +77,23 @@ export interface TerminalHandlerOptions {
   appVersion: string
   /** Asks the user. True means: go ahead. */
   confirm: (question: MessageBoxOptions) => Promise<boolean>
+  /**
+   * Asks the user and tells the button. The question before a project closes can have a third
+   * one, "Alle speichern und …". Without it, `confirm` answers: "go ahead" is the second button.
+   */
+  ask?: (question: MessageBoxOptions) => Promise<number>
+  /** The ids of the projects with a git operation under way. */
+  gitRunning?: () => string[]
   flow?: FlowLimits
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
+
+/** The names of the unsaved files, for the question before a project closes. */
+const isFileNames = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= 500 &&
+  value.every((name) => isString(name) && name.length <= 500)
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isTerminalId = (value: unknown): value is string => isString(value) && uuid.test(value)
@@ -106,10 +127,13 @@ interface Entry {
 
 export function registerTerminalHandlers(
   { ipc, send, projects }: Pick<MainContext, 'ipc' | 'send' | 'projects'>,
-  { pty, environment, appVersion, confirm, flow }: TerminalHandlerOptions,
+  { pty, environment, appVersion, confirm, ask: askOption, gitRunning = () => [], flow }: TerminalHandlerOptions,
 ): TerminalHost {
   const entries = new Map<string, Entry>()
   let stopped = false
+  const ask =
+    askOption ?? (async (question: MessageBoxOptions): Promise<number> =>
+      (await confirm(question)) ? proceedResponse : 0)
 
   const projectName = (id: string): string =>
     projects.list().find((each) => each.id === id)?.name ?? ''
@@ -219,11 +243,23 @@ export function registerTerminalHandlers(
     return true
   }
 
-  async function confirmCloseProject(projectId: string): Promise<boolean> {
-    const work = await openWork(projectId)
+  /**
+   * The one question before a project closes (IDE-192): what runs in its terminals, a git
+   * operation under way, and the unsaved files that the UI names. Ends nothing.
+   */
+  async function confirmCloseProject(
+    projectId: string,
+    unsaved: readonly string[],
+  ): Promise<CloseAnswer> {
     const project = projects.list().find((each) => each.id === projectId)
-    if (!hasOpenWork(work) || !project) return true
-    return confirm(closeQuestion({ what: 'project', name: project.name }, work))
+    if (!project) return 'close'
+    const work: OpenWork = {
+      ...(await openWork(projectId)),
+      git: gitRunning().includes(projectId) ? [project.name] : [],
+      unsaved: unsaved.length > 0 ? [{ project: project.name, files: unsaved }] : [],
+    }
+    if (!hasOpenWork(work)) return 'close'
+    return closeAnswerOf(await ask(closeQuestion({ what: 'project', name: project.name }, work)))
   }
 
   const endAll = (ids: string[]): Promise<unknown> => Promise.all(ids.map(end))
@@ -277,7 +313,7 @@ export function registerTerminalHandlers(
     entries.get(id)?.running?.output.acknowledge(length),
   )
   ipc.handle(terminalChannels.close, [isTerminalId], close)
-  ipc.handle(terminalChannels.confirmCloseProject, [isString], confirmCloseProject)
+  ipc.handle(terminalChannels.confirmCloseProject, [isString, isFileNames], confirmCloseProject)
 
   return {
     start,

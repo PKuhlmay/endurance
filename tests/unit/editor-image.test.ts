@@ -242,6 +242,9 @@ describe('a picture in the editor store', () => {
         return () => {}
       },
       onCloseTab: () => () => {},
+      reportUnsaved: () => {},
+      onSaveAll: () => () => {},
+      answerSaveAll: () => {},
     }
     setActivePinia(createPinia())
     vi.stubGlobal('document', { querySelector: () => null })

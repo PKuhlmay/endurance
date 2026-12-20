@@ -78,7 +78,6 @@ export const editor: Translated<typeof german> = {
   'editor.prompt.closeAnywayTitle': 'Close “{name}” anyway?',
   'editor.prompt.closeAnywayMessage':
     'The file was changed, deleted or renamed outside. To save, decide in the editor first. Discarding loses the text in the editor.',
-  'editor.prompt.projectTitle': 'Unsaved changes in “{name}”',
   'editor.unsaved.discard': 'Discard',
   'editor.unsaved.cancel': 'Cancel',
   'editor.unsaved.save': 'Save',

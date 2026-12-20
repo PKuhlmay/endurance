@@ -1,5 +1,6 @@
 /** The questions before something with a running job or Claude session goes away. */
 import type { MessageBoxOptions } from 'electron'
+import type { CloseAnswer } from '../../shared/terminal'
 import { t } from '../i18n'
 
 /** A running Claude session that is about to end. */
@@ -9,11 +10,23 @@ export interface ClaudeAtRisk {
   project: string
 }
 
+/** Files with text that is not saved, of one project. */
+export interface UnsavedAtRisk {
+  /** Name of the project. */
+  project: string
+  /** The file names. */
+  files: readonly string[]
+}
+
 /** What would be lost. */
 export interface OpenWork {
   /** The names of the jobs in the foreground of terminals. */
   jobs: readonly string[]
   claude: readonly ClaudeAtRisk[]
+  /** The names of the projects with a push, pull or commit under way (IDE-192). */
+  git?: readonly string[]
+  /** Unsaved text, as far as the question is about the projects that it names (IDE-192). */
+  unsaved?: readonly UnsavedAtRisk[]
 }
 
 /**
@@ -32,6 +45,15 @@ export type Closing =
 
 /** The answer "go ahead"; every other one keeps things as they are. */
 export const proceedResponse = 1
+
+/**
+ * "Alle speichern und …": the third button, only in a question that has unsaved text. The
+ * second one then goes ahead without saving.
+ */
+export const saveResponse = 2
+
+export const closeAnswerOf = (response: number): CloseAnswer =>
+  response === proceedResponse ? 'close' : response === saveResponse ? 'save' : 'cancel'
 
 /** The question and the button that goes ahead, written when the dialog is built. */
 function wordingOf(closing: Closing): { message: string; proceed: string } {
@@ -112,19 +134,59 @@ export function htmlLinkQuestion(path: string): MessageBoxOptions {
   }
 }
 
-export const hasOpenWork = ({ jobs, claude }: OpenWork): boolean =>
-  jobs.length > 0 || claude.length > 0
+export const hasOpenWork = ({ jobs, claude, git = [], unsaved = [] }: OpenWork): boolean =>
+  jobs.length > 0 || claude.length > 0 || git.length > 0 || unsaved.length > 0
 
-export function closeQuestion(closing: Closing, { jobs, claude }: OpenWork): MessageBoxOptions {
+/** The files, with their project where the question is about more than one. */
+function describeUnsaved(closing: Closing, unsaved: readonly UnsavedAtRisk[]): string {
+  const everywhere = closing.what === 'quit'
+  const names = unsaved
+    .flatMap(({ project, files }) =>
+      files.map((file) =>
+        everywhere
+          ? t('terminal.main.unsavedNameIn', { file, project })
+          : t('terminal.main.unsavedName', { file }),
+      ),
+    )
+    .join(', ')
+  return t('terminal.main.unsaved', { count: unsaved.reduce((sum, each) => sum + each.files.length, 0), names })
+}
+
+const describeGit = (names: readonly string[]): string =>
+  t('terminal.main.git', { count: names.length, names: names.map((name) => `„${name}“`).join(', ') })
+
+/**
+ * The one question for a project, the window or quitting (IDE-192). With unsaved text it has a
+ * third button: the second goes ahead without saving, "Alle speichern und …" saves first. Only
+ * a project and quitting have unsaved text in them; for the others it is not asked.
+ */
+export function closeQuestion(closing: Closing, work: OpenWork): MessageBoxOptions {
+  const { jobs, claude, git = [], unsaved = [] } = work
   const { message, proceed } = wordingOf(closing)
+  const withUnsaved = unsaved.length > 0 && (closing.what === 'project' || closing.what === 'quit')
+  const buttons = withUnsaved
+    ? closing.what === 'project'
+      ? [
+          t('common.cancel'),
+          t('terminal.main.proceed.discardClose'),
+          t('terminal.main.proceed.saveClose'),
+        ]
+      : [
+          t('common.cancel'),
+          t('terminal.main.proceed.discardQuit'),
+          t('terminal.main.proceed.saveQuit'),
+        ]
+    : [t('common.cancel'), proceed]
   return {
     type: 'warning',
     message,
     detail: [
+      ...(withUnsaved ? [describeUnsaved(closing, unsaved)] : []),
       ...(jobs.length > 0 ? [describeJobs(jobs)] : []),
       ...(claude.length > 0 ? [describeSessions(closing, claude)] : []),
+      ...(git.length > 0 ? [describeGit(git)] : []),
     ].join('\n\n'),
-    buttons: [t('common.cancel'), proceed],
+    buttons,
     defaultId: 0,
     cancelId: 0,
   }

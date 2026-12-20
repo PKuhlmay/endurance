@@ -12,6 +12,7 @@ export const projects = {
   'projects.tabs.keys': 'Rückschritt- oder Entfernen-Taste schließt das Projekt.',
   'projects.tabs.parkedState': 'geparkt',
   'projects.tab.close': '{name} schließen',
+  'projects.tab.unsaved': 'Ungespeicherte Änderungen',
   'projects.menu.left': 'Nach links verschieben',
   'projects.menu.right': 'Nach rechts verschieben',
   'projects.menu.atEdge': 'Schon am Rand der Gruppe',

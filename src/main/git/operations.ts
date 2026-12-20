@@ -57,6 +57,12 @@ export interface GitOperations {
   ): Promise<OperationOutcome<Value>>
   /** Cancels what runs and what waits for a project. */
   cancel(projectId: string): void
+  /**
+   * The ids of the projects that have an operation running or waiting that somebody asked for
+   * (IDE-192): closing them cancels it, and a pull that is cut off can leave a rebase half done.
+   * A background operation such as a quiet fetch is not counted. Once per operation.
+   */
+  running(): string[]
   /** Cancels everything, for good. git gets its signal before this returns. */
   dispose(): void
 }
@@ -181,6 +187,11 @@ export function createGitOperations({
     },
     cancel(projectId) {
       for (const entry of pending) if (entry.projectId === projectId) entry.abort.abort()
+    },
+    running() {
+      return [...pending]
+        .filter((entry) => !entry.background && !entry.abort.signal.aborted)
+        .map((entry) => entry.projectId)
     },
     dispose() {
       disposed = true

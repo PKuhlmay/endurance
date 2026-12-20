@@ -23,6 +23,9 @@ export const terminalChannels = {
   exit: 'terminal:exit',
 } as const
 
+/** What the user chose in the question before a project closes. */
+export type CloseAnswer = 'cancel' | 'close' | 'save'
+
 export interface TerminalSize {
   cols: number
   rows: number
@@ -89,10 +92,11 @@ export interface TerminalApi {
    */
   close(id: string): Promise<boolean>
   /**
-   * Asks the user, in one question, if foreground jobs or Claude sessions are running in the
-   * project. Ends nothing.
+   * Asks the user one question before the project closes (IDE-192): the unsaved files that the
+   * UI names, foreground jobs and Claude sessions in its terminals, and a git operation under
+   * way. Ends nothing. `save` is "Alle speichern und schließen": the UI saves, then closes.
    */
-  confirmCloseProject(projectId: string): Promise<boolean>
+  confirmCloseProject(projectId: string, unsaved: readonly string[]): Promise<CloseAnswer>
   /**
    * Opens the HTML file at an absolute path from the output of a terminal in the default browser
    * (IDE-95). The main process opens only a file that ends in .html or .htm, as given and with

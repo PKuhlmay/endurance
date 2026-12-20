@@ -7,6 +7,15 @@ export const editorChannels = {
   changed: 'editor:changed',
   /** Event: the user asked to close the active file tab (⌘W). */
   closeTab: 'editor:close-tab',
+  /**
+   * The page says which files hold text that is not saved, whenever that changes (IDE-192), so
+   * that the question before quitting can name them.
+   */
+  reportUnsaved: 'editor:report-unsaved',
+  /** Event: save every unsaved file, then say how it went (`savedAll`). The payload is an id. */
+  saveAll: 'editor:save-all',
+  /** The answer to `saveAll`: the id and whether nothing is left unsaved. */
+  savedAll: 'editor:saved-all',
   /** An image file as a `data:` URL, for the image view and the images of a preview. */
   readImage: 'editor:read-image',
   /** Opens an http(s) link of a Markdown preview in the default browser. */
@@ -80,6 +89,12 @@ export interface WatchedFile {
   path: string
 }
 
+/** The unsaved files of one project, by their names. */
+export interface UnsavedFiles {
+  projectId: string
+  files: string[]
+}
+
 export interface EditorApi {
   read(projectId: string, path: string): Promise<DiskFile>
   /**
@@ -107,4 +122,9 @@ export interface EditorApi {
    */
   onChanged(listener: (file: WatchedFile) => void): () => void
   onCloseTab(listener: () => void): () => void
+  /** Tells the main process which files are not saved (IDE-192). Replaces the list before. */
+  reportUnsaved(list: UnsavedFiles[]): void
+  /** The main process asks to save everything; answer with `answerSaveAll`. */
+  onSaveAll(listener: (id: number) => void): () => void
+  answerSaveAll(id: number, saved: boolean): void
 }

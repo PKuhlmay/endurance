@@ -15,6 +15,8 @@ const props = defineProps<{
   parked: boolean
   /** The tab is being dragged: it stays as a faint place holder. */
   ghost: boolean
+  /** A file of the project holds text that is not saved (IDE-192). */
+  unsaved: boolean
 }>()
 const emit = defineEmits<{
   choose: []
@@ -26,6 +28,7 @@ const emit = defineEmits<{
 
 const nameId = computed(() => `project-tab-name-${props.project.id}`)
 const indicatorId = computed(() => `project-tab-indicator-${props.project.id}`)
+const unsavedId = computed(() => `project-tab-unsaved-${props.project.id}`)
 const description = computed(() => (props.status ? projectIndicatorDescription(props.status) : ''))
 /** More than one waiting session: the pill says how many. */
 const count = computed(() =>
@@ -33,6 +36,7 @@ const count = computed(() =>
 )
 const describedBy = computed(() =>
   [
+    props.unsaved ? unsavedId.value : null,
     props.status ? indicatorId.value : null,
     props.parked ? 'project-tabs-parked' : null,
     'project-tabs-keys',
@@ -70,6 +74,11 @@ const describedBy = computed(() =>
       @pointerdown="emit('press', $event)"
     >
       <span :id="nameId" class="name">{{ project.name }}</span>
+      <!-- IDE-192: text that is not saved, also in a project that is not in front. A dot, and
+           words for screen readers (the tab's description) and for the mouse (the tooltip). -->
+      <span v-if="unsaved" class="unsaved" :title="t('projects.tab.unsaved')">
+        <span :id="unsavedId" class="words">{{ t('projects.tab.unsaved') }}</span>
+      </span>
       <!-- IDE-127: an icon instead of the words. The words are the tooltip, and they are what a
            screen reader gets, through aria-describedby on the tab. -->
       <span
@@ -256,6 +265,16 @@ button {
 .indicator--error {
   background: var(--color-error-surface);
   color: var(--color-error);
+}
+
+/* A dot: a shape, which does not rely on its color alone, next to the name. */
+.unsaved {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
 }
 
 /* Only for screen readers; the tooltip says it to the mouse. */

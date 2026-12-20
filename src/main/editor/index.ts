@@ -4,6 +4,7 @@ import type { RegisterDomain } from '../domain'
 import { readProjectFile, writeProjectFile } from './disk'
 import { readProjectImage } from './image'
 import { openWebAddress } from './link'
+import { registerUnsaved, type UnsavedRegistry } from './unsaved'
 import { createFileWatcher } from './watcher'
 
 const watchIntervalMs = 300
@@ -38,7 +39,8 @@ const isWatchedFiles = (value: unknown): value is WatchedFile[] =>
   )
 
 /** Reading, writing and watching the files of the editor. */
-export const registerEditorIpc: RegisterDomain = ({ ipc, projects, send }) => {
+export const registerEditorIpc = (context: Parameters<RegisterDomain>[0]): UnsavedRegistry => {
+  const { ipc, projects, send } = context
   const watcher = createFileWatcher(
     projects,
     (file) => send(editorChannels.changed, file),
@@ -65,4 +67,5 @@ export const registerEditorIpc: RegisterDomain = ({ ipc, projects, send }) => {
   )
   ipc.handle(editorChannels.openExternal, [isString], (url) => openWebAddress(url))
   ipc.handle(editorChannels.watch, [isWatchedFiles], (files) => watcher.watch(files))
+  return registerUnsaved(context)
 }

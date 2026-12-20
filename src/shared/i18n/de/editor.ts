@@ -75,7 +75,6 @@ export const editor = {
   'editor.prompt.closeAnywayTitle': '„{name}“ trotzdem schließen?',
   'editor.prompt.closeAnywayMessage':
     'Die Datei wurde außerhalb geändert, gelöscht oder umbenannt. Zum Speichern erst im Editor entscheiden. Beim Verwerfen geht der Text des Editors verloren.',
-  'editor.prompt.projectTitle': 'Ungespeicherte Änderungen in „{name}“',
   'editor.unsaved.discard': 'Verwerfen',
   'editor.unsaved.cancel': 'Abbrechen',
   'editor.unsaved.save': 'Speichern',

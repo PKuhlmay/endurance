@@ -1056,21 +1056,13 @@ export const useEditorStore = defineStore('editor', () => {
   const unsavedIn = (projectId: string): FileBuffer[] =>
     [...(states.of(projectId)?.buffers.values() ?? [])].filter(isUnsaved)
 
-  projects.registerCloseGuard(async (project) => {
-    await Promise.all(unsavedIn(project.id).map(settled))
-    const unsaved = unsavedIn(project.id)
-    if (unsaved.length === 0) return true
-    projects.activate(project.id)
-    const choice = await ask({
-      title: t('editor.prompt.projectTitle', { name: project.name }),
-      message: t('editor.prompt.saveMessage'),
-      files: unsaved.map((buffer) => nameOf(buffer.path)),
-      canSave: unsaved.every((buffer) => buffer.disk === null),
-    })
-    if (choice !== 'save') return choice === 'discard'
-    for (const buffer of unsaved) await save(project.id, buffer.path)
-    return unsavedIn(project.id).length === 0
-  })
+  /**
+   * The files of a project that hold typed text which is not saved, as absolute paths. Reactive:
+   * the project tab and the report to the main process follow it. The question before a project
+   * closes is `stores/closing.ts`.
+   */
+  const unsavedPathsOf = (projectId: string): string[] =>
+    unsavedIn(projectId).map(({ path }) => path)
 
   const hasUnsaved = (): boolean => [...live.values()].some(isUnsaved)
 
@@ -1146,6 +1138,7 @@ export const useEditorStore = defineStore('editor', () => {
     closeFile,
     closeActiveFile,
     hasUnsaved,
+    unsavedPathsOf,
     prompt,
     answer,
     connect,

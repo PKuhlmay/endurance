@@ -2,7 +2,7 @@ import { redo, undo } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import { Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import type { MenuItemConstructorOptions } from 'electron'
+import type { MenuItemConstructorOptions, WebContents } from 'electron'
 import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
@@ -29,7 +29,7 @@ import { readProjectFile, writeProjectFile } from '../../src/main/editor/disk'
 import { maxWatchedFiles, registerEditorIpc } from '../../src/main/editor'
 import { applicationMenuTemplate } from '../../src/main/editor/menu'
 import { renameEntry } from '../../src/main/files/operations'
-import { askBeforeDiscarding } from '../../src/main/editor/unload'
+import { approveDiscarding, askBeforeDiscarding } from '../../src/main/editor/unload'
 import { createFileWatcher } from '../../src/main/editor/watcher'
 import type { MainContext } from '../../src/main/domain'
 import { createProjectRegistry, type ProjectRegistry } from '../../src/main/projects/registry'
@@ -40,10 +40,18 @@ import {
   replaceDocument,
 } from '../../src/renderer/src/editor/document'
 import { detectIndent, languageOf } from '../../src/renderer/src/editor/languages'
+import { useClosingStore } from '../../src/renderer/src/stores/closing'
 import { isUnsaved, useEditorStore, type FileBuffer } from '../../src/renderer/src/stores/editor'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
-import { maxOpenBytes, type EditorApi, type FileText, type WatchedFile } from '../../src/shared/editor'
+import {
+  maxOpenBytes,
+  type EditorApi,
+  type FileText,
+  type UnsavedFiles,
+  type WatchedFile,
+} from '../../src/shared/editor'
 import { stateLimits } from '../../src/shared/state'
+import type { CloseAnswer } from '../../src/shared/terminal'
 import type { FileResult } from '../../src/shared/files'
 import type { Project } from '../../src/shared/projects'
 import { onWindows } from './mac-only'
@@ -712,6 +720,9 @@ describe('the IPC of the editor', () => {
         handle: (channel: string, guards: ((value: unknown) => boolean)[]) => {
           channels.set(channel, { guards })
         },
+        on: (channel: string, guards: ((value: unknown) => boolean)[]) => {
+          channels.set(channel, { guards })
+        },
       },
       send: () => {},
       projects: createProjectRegistry(),
@@ -732,9 +743,18 @@ describe('the IPC of the editor', () => {
       'editor:open-external',
       'editor:read',
       'editor:read-image',
+      'editor:report-unsaved',
+      'editor:saved-all',
       'editor:watch',
       'editor:write',
     ])
+    expect(accepts('editor:report-unsaved', [])).toBe(true)
+    expect(accepts('editor:report-unsaved', [{ projectId: 'id', files: ['a.ts'] }])).toBe(true)
+    expect(accepts('editor:report-unsaved', [{ projectId: 'id', files: [1] }])).toBe(false)
+    expect(accepts('editor:report-unsaved', [{ files: [] }])).toBe(false)
+    expect(accepts('editor:saved-all', 7, true)).toBe(true)
+    expect(accepts('editor:saved-all', 7)).toBe(false)
+    expect(accepts('editor:saved-all', '7', true)).toBe(false)
     expect(accepts('editor:read', 'id', '/p')).toBe(true)
     expect(accepts('editor:read', 'id', 7)).toBe(false)
     expect(accepts('editor:read-image', 'id', '/p/a.png')).toBe(true)
@@ -879,7 +899,12 @@ describe('reloading from the menu', () => {
 })
 
 describe('leaving the page with unsaved text', () => {
-  function unload(choice: number, minimized = false, onKept: () => void = () => {}) {
+  function unload(
+    choice: number,
+    minimized = false,
+    onKept: () => void = () => {},
+    approved = false,
+  ) {
     let handler: ((event: { preventDefault(): void }) => void) | undefined
     const window = {
       isMinimized: () => minimized,
@@ -892,10 +917,22 @@ describe('leaving the page with unsaved text', () => {
     }
     electron.showMessageBoxSync.mockReturnValue(choice)
     askBeforeDiscarding(window as unknown as Parameters<typeof askBeforeDiscarding>[0], onKept)
+    // What the question before closing the window said (IDE-192).
+    if (approved) approveDiscarding(window.webContents as unknown as WebContents)
     const preventDefault = vi.fn()
     handler?.({ preventDefault })
     return { preventDefault, restore: window.restore }
   }
+
+  // IDE-192: closing the window asked already, with the files in it; the page must not ask again.
+  it('does not ask a second time after "Ohne Speichern" was chosen for the window', () => {
+    electron.showMessageBoxSync.mockClear()
+
+    const { preventDefault } = unload(0, false, () => {}, true)
+
+    expect(electron.showMessageBoxSync).not.toHaveBeenCalled()
+    expect(preventDefault, 'the page may go').toHaveBeenCalledOnce()
+  })
 
   // IDE-188: an update that restarts the app is called off by this question; the updater learns it.
   it('tells when the user keeps the page', () => {
@@ -928,6 +965,10 @@ describe('editor store with files', () => {
   let box: Sandbox
   let changed: (file: WatchedFile) => void
   let closeTabRequest: () => void
+  let saveAllRequest: (id: number) => void
+  let reported: UnsavedFiles[]
+  let confirmClose: ReturnType<typeof vi.fn<(id: string, unsaved: readonly string[]) => Promise<CloseAnswer>>>
+  let stopClosing: () => void
   let watched: WatchedFile[]
   let unload: ((event: BeforeUnloadEvent) => void) | undefined
   let bridge: EditorApi
@@ -955,11 +996,24 @@ describe('editor store with files', () => {
         closeTabRequest = listener
         return () => {}
       },
+      reportUnsaved: vi.fn((list) => {
+        reported = list
+      }),
+      onSaveAll: (listener) => {
+        saveAllRequest = listener
+        return () => {}
+      },
+      answerSaveAll: vi.fn(),
     }
+    confirmClose = vi.fn(async () => 'cancel' as const)
     setActivePinia(createPinia())
     vi.stubGlobal('document', { querySelector: () => null })
     vi.stubGlobal('window', {
-      endurance: { editor: bridge, projects: { close: async () => {} } },
+      endurance: {
+        editor: bridge,
+        projects: { close: async () => {} },
+        terminal: { confirmCloseProject: confirmClose },
+      },
       addEventListener: (_name: string, listener: typeof unload) => {
         unload = listener
       },
@@ -967,16 +1021,16 @@ describe('editor store with files', () => {
     })
     useProjectsStore().show([box.project])
     useEditorStore().connect()
+    stopClosing = useClosingStore().connect()
   })
   afterEach(() => {
+    stopClosing()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     box.dispose()
   })
 
   const store = () => useEditorStore()
-  const later = <T>(value: T): Promise<T> =>
-    new Promise((resolve) => setTimeout(() => resolve(value), 500))
   const id = (): string => box.project.id
 
   /** Opens a tab and waits until its file is there. */
@@ -1611,19 +1665,20 @@ describe('editor store with files', () => {
     await vi.waitFor(() => expect(store().stateOf(id())?.openPaths).toEqual([]))
   })
 
-  it('takes a second question as "no" and keeps the first one open', async () => {
+  // IDE-192: one question for a project, asked by the main process, with the unsaved files.
+  it('asks the main process before the project closes, and names the unsaved files', async () => {
     box.put('a', 'a')
+    box.put('b', 'b')
+    box.put('c', 'c')
     type(await open('a'), '1', 0)
+    type(await open('b'), '2', 0)
+    await open('c')
 
-    const closingFile = store().closeFile(id(), box.path('a'))
-    await vi.waitFor(() => expect(store().prompt).not.toBeNull())
-    const first = store().prompt
-    const closingProject = useProjectsStore().close(id())
+    await expect(useProjectsStore().close(id())).resolves.toBe(false)
 
-    expect(await Promise.race([closingProject, later('no answer')])).toBe(false)
-    expect(store().prompt).toBe(first)
-    store().answer('cancel')
-    expect(await Promise.race([closingFile, later('no answer')])).toBe(false)
+    expect(confirmClose).toHaveBeenCalledExactlyOnceWith(id(), ['a', 'b'])
+    expect(store().prompt, 'no second question of the page').toBeNull()
+    expect(useProjectsStore().projects).toHaveLength(1)
   })
 
   it('guards closing the project: cancel keeps, save writes all, discard writes none', async () => {
@@ -1634,24 +1689,21 @@ describe('editor store with files', () => {
     type(a, '1', 0)
     type(b, '2', 0)
 
-    let closing = useProjectsStore().close(id())
-    await vi.waitFor(() => expect(store().prompt).toMatchObject({ files: ['a', 'b'] }))
-    store().answer('cancel')
-    expect(await closing).toBe(false)
+    confirmClose.mockResolvedValue('cancel')
+    expect(await useProjectsStore().close(id())).toBe(false)
     expect(useProjectsStore().projects).toHaveLength(1)
+    expect(box.read('a').toString()).toBe('a')
 
-    closing = useProjectsStore().close(id())
-    await answerWith('save')
-    expect(await closing).toBe(true)
+    confirmClose.mockResolvedValue('save')
+    expect(await useProjectsStore().close(id())).toBe(true)
     expect([box.read('a').toString(), box.read('b').toString()]).toEqual(['1a', '2b'])
     expect(watched).toEqual([])
 
     useProjectsStore().show([box.project])
     const again = await open('a')
     type(again, 'x', 0)
-    closing = useProjectsStore().close(id())
-    await answerWith('discard')
-    expect(await closing).toBe(true)
+    confirmClose.mockResolvedValue('close')
+    expect(await useProjectsStore().close(id())).toBe(true)
     expect(box.read('a').toString()).toBe('1a')
   })
 
@@ -1661,13 +1713,42 @@ describe('editor store with files', () => {
     type(await open('a'), '1', 0)
     type(await open('b'), '2', 0)
     box.put('b', 'theirs')
+    confirmClose.mockResolvedValue('save')
 
-    const closing = useProjectsStore().close(id())
-    await answerWith('save')
+    expect(await useProjectsStore().close(id())).toBe(false)
 
-    expect(await closing).toBe(false)
     expect(useProjectsStore().projects).toHaveLength(1)
     expect(box.read('b').toString()).toBe('theirs')
+    // The file that is in the way is shown, so that the user sees why.
+    expect(store().stateOf(id())?.activePath).toBe(box.path('b'))
+  })
+
+  it('tells the main process which files are unsaved, whenever that changes', async () => {
+    box.put('a', 'a')
+    const buffer = await open('a')
+    await vi.waitFor(() => expect(reported).toEqual([]))
+
+    type(buffer, 'x', 0)
+    await vi.waitFor(() => expect(reported).toEqual([{ projectId: id(), files: ['a'] }]))
+
+    await store().save(id(), box.path('a'))
+    await vi.waitFor(() => expect(reported).toEqual([]))
+  })
+
+  it('saves everything when the main process asks, and says whether it all worked', async () => {
+    box.put('a', 'a')
+    box.put('b', 'b')
+    type(await open('a'), '1', 0)
+    type(await open('b'), '2', 0)
+
+    saveAllRequest(7)
+    await vi.waitFor(() => expect(bridge.answerSaveAll).toHaveBeenCalledWith(7, true))
+    expect([box.read('a').toString(), box.read('b').toString()]).toEqual(['1a', '2b'])
+
+    type(await open('a'), '3', 0)
+    box.put('a', 'theirs')
+    saveAllRequest(8)
+    await vi.waitFor(() => expect(bridge.answerSaveAll).toHaveBeenCalledWith(8, false))
   })
 
   it('keeps the page from being unloaded exactly while text is unsaved', async () => {

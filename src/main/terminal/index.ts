@@ -3,6 +3,8 @@ import { app, dialog, shell, type BrowserWindow, type MessageBoxOptions } from '
 import { spawn } from 'node-pty'
 import type { MainContext } from '../domain'
 import { getUserEnvironment } from '../environment'
+import { approveDiscarding } from '../editor/unload'
+import type { UnsavedRegistry } from '../editor/unsaved'
 import { externalOpener } from '../files/system'
 import { currentPlatform } from '../platform'
 import { isHiddenTestRun } from '../window/test-run'
@@ -13,6 +15,7 @@ import {
   guardWindow,
   mayReload,
   mayRestartForUpdate,
+  type AskNow,
   type ConfirmNow,
 } from './lifecycle'
 import { systemProcesses } from './processes'
@@ -24,19 +27,28 @@ export type { TerminalHost } from './host'
 export type { Program } from './programs'
 export type { PtySession } from './pty-service'
 
-async function confirm(window: BrowserWindow | null, question: MessageBoxOptions): Promise<boolean> {
-  if (!window) return false
+/** The button that the user pressed; the first one (the "no") without a window. */
+async function ask(window: BrowserWindow | null, question: MessageBoxOptions): Promise<number> {
+  if (!window) return 0
   const { response } = await dialog.showMessageBox(window, question)
-  return response === proceedResponse
+  return response
 }
 
-const confirmNow =
-  (window: BrowserWindow): ConfirmNow =>
+async function confirm(window: BrowserWindow | null, question: MessageBoxOptions): Promise<boolean> {
+  return (await ask(window, question)) === proceedResponse
+}
+
+const askNow =
+  (window: BrowserWindow): AskNow =>
   (question) => {
     // The question hangs on the window; in a minimized one it would not be seen.
     if (window.isMinimized()) window.restore()
-    return dialog.showMessageBoxSync(window, question) === proceedResponse
+    return dialog.showMessageBoxSync(window, question)
   }
+
+const confirmNow =
+  (window: BrowserWindow): ConfirmNow =>
+  (question) => askNow(window)(question) === proceedResponse
 
 /**
  * Returns the terminals of the UI. A domain that runs another program in a terminal starts it
@@ -45,6 +57,12 @@ const confirmNow =
 export function registerTerminalIpc(
   context: MainContext,
   restoresOnStart: () => boolean,
+  /** What other domains know of what would be lost, for the question before closing (IDE-192). */
+  closing: {
+    /** The ids of the projects with a git operation under way. */
+    gitRunning: () => string[]
+    unsaved: UnsavedRegistry
+  },
 ): TerminalHost {
   const host = registerTerminalHandlers(context, {
     pty: createPtyService({
@@ -55,7 +73,16 @@ export function registerTerminalIpc(
     environment: getUserEnvironment,
     appVersion: app.getVersion(),
     confirm: (question) => confirm(context.window(), question),
+    ask: (question) => ask(context.window(), question),
+    gitRunning: closing.gitRunning,
   })
+  const gitProjects = (): string[] => {
+    const running = new Set(closing.gitRunning())
+    return context.projects
+      .list()
+      .filter((project) => running.has(project.id))
+      .map((project) => project.name)
+  }
   registerHtmlLinkIpc(
     context.ipc,
     externalOpener(isHiddenTestRun(app, process.env), (url) => shell.openExternal(url)),
@@ -71,10 +98,16 @@ export function registerTerminalIpc(
     guardWindow(
       window,
       host,
-      confirmNow(window),
+      askNow(window),
       restoresOnStart,
       () => restartingForUpdate,
-      later ? (question) => confirm(window, question) : undefined,
+      later ? (question) => ask(window, question) : undefined,
+      {
+        unsaved: () => closing.unsaved.unsaved(),
+        gitProjects,
+        saveAll: () => closing.unsaved.saveAll(),
+        discardApproved: () => approveDiscarding(window.webContents),
+      },
     ),
   )
   endTerminalsBeforeQuit(app, host)

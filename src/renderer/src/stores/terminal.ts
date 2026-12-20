@@ -390,8 +390,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     return true
   }
 
-  // The main process knows what runs in the project, also in terminals that are not tabs here.
-  projects.registerCloseGuard((project) => bridge.confirmCloseProject(project.id))
+  // What runs in the project is asked when it closes, together with unsaved text (stores/closing.ts).
 
   return {
     connect,
