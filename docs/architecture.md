@@ -1642,6 +1642,22 @@ what came in between; projects behind are only marked and read when they come to
 the front one also when the window gets the focus. Not noticed until then: a `.gitignore` above
 a subfolder project.
 
+**What git ignores is not watched (IDE-178).** A build or dev server writes into `dist`, `.nuxt`,
+`coverage` all the time, and each report cost a status read (5 git processes at least, with the
+search for untracked and ignored files). The status service keeps what the last read listed as
+ignored (the `ignored` list, below the project's folder, composed form) and hands the watcher
+a lookup: an event at an ignored path, or below an ignored folder, ends there. What git did not
+list yet is reported, and the read that follows teaches the lookup, so the first write into a
+new `dist` costs one read. A `.gitignore` is watched like any file. Measured in a generated
+repository (3000 tracked files, a loop writing 15 files per 100 ms into three ignored folders
+for 30 s, a read after every report): 15 reads and 75 git processes before, 1 read and 5 after.
+The status is not sent again when it is the same: `git:status` takes the `version` the UI
+holds (a hash of the status, set by the main process on every `repository` status) and answers
+`{ kind: 'unchanged' }` if it is the current one; the store then keeps its object, and keeps the
+status shallow (`markRaw`: a list of 30,000 entries is replaced, never changed in place).
+The status is still read in full by git each time: this saves the transfer and the reactive
+copy, not the git processes.
+
 #### Selection
 
 `useGitStore()` (`stores/git.ts`): `stateOf(projectId)` (`status`, `error`), `refresh`,

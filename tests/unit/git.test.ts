@@ -422,9 +422,30 @@ describe('the status of a project', () => {
   it('answers only for open projects, and only takes a project id', async () => {
     const project = await app.open(sandbox.repository('r', base))
 
-    await expect(app.invoke(gitChannels.status, project.id, '/etc')).rejects.toThrow('Invalid')
-    await expect(app.invoke(gitChannels.status, 7)).rejects.toThrow('Invalid')
-    await expect(app.invoke(gitChannels.status, 'unknown')).rejects.toThrow('not open')
+    await expect(app.invoke(gitChannels.status, project.id, '/etc', null)).rejects.toThrow('Invalid')
+    await expect(app.invoke(gitChannels.status, project.id)).rejects.toThrow('Invalid')
+    await expect(app.invoke(gitChannels.status, project.id, 7)).rejects.toThrow('Invalid')
+    await expect(app.invoke(gitChannels.status, 7, null)).rejects.toThrow('Invalid')
+    await expect(app.invoke(gitChannels.status, 'unknown', null)).rejects.toThrow('not open')
+  })
+
+  // IDE-178: the list of a big repository is sent once, and again only when it differs.
+  it('does not send the status again when the caller holds the same version', async () => {
+    const root = sandbox.repository('r', base)
+    const project = await app.open(root)
+
+    const first = await app.statusSince(project, null)
+    if (first.kind !== 'repository' || first.version === undefined) throw new Error('no version')
+    expect(await app.statusSince(project, first.version)).toEqual({ kind: 'unchanged' })
+
+    sandbox.write(join(root, 'a.txt'), 'a: edited\n')
+    const second = await app.statusSince(project, first.version)
+    expect(second).toMatchObject({ kind: 'repository' })
+    if (second.kind !== 'repository') throw new Error('no status')
+    expect(second.changes.map((change) => change.path)).toEqual([join(root, 'a.txt')])
+    expect(second.version).not.toBe(first.version)
+    // What the caller holds is not the current one: it gets the status.
+    expect(await app.statusSince(project, 'something else')).toMatchObject({ kind: 'repository' })
   })
 
   it('says when the project folder is gone or replaced by a link', async () => {

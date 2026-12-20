@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { gitChannels } from '../../shared/git'
 import type { MainContext } from '../domain'
 import type { Env } from '../environment/shell-env'
@@ -28,6 +29,8 @@ export interface GitDependencies extends DiscardActions {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
+const isStringOrNull = (value: unknown): value is string | null =>
+  value === null || typeof value === 'string'
 
 /**
  * Registers the channels of all parts of the git domain. Returns what they share, and the way
@@ -47,11 +50,13 @@ export function registerGitHandlers(
   projects.onDidClose(({ id }) => operations.cancel(id))
   const git: GitContext = { ipc, send, projects, window, status, operations }
 
-  ipc.handle(
-    gitChannels.status,
-    [isString],
-    async (projectId) => (await status.read(projectId)).status,
-  )
+  ipc.handle(gitChannels.status, [isString, isStringOrNull], async (projectId, known) => {
+    const { status: current } = await status.read(projectId)
+    // The list of a big repository is large: it is only sent if the caller does not hold it.
+    if (current.kind !== 'repository') return current
+    const version = createHash('sha1').update(JSON.stringify(current)).digest('hex')
+    return version === known ? ({ kind: 'unchanged' } as const) : { ...current, version }
+  })
   const discard = createDiscard(git, { confirm, trashItem })
   ipc.handle(gitChannels.discard, [isString, isString], discard)
 

@@ -42,7 +42,24 @@ const below = (path: string, folder: string): string => relativePath(folder, pat
 /** The same name can come in composed and decomposed form. */
 const keyOf = (path: string): string => path.normalize('NFC')
 
-function interestIn({ projectRoot, git }: WatchedPlace, root: string, name: string): Interest {
+/**
+ * Whether git ignores a path below the project's folder: the path itself, or a folder above it.
+ * `isIgnored` takes paths below the project's folder, with "/", in composed form.
+ */
+function isIgnoredBelow(name: string, isIgnored: (path: string) => boolean): boolean {
+  const parts = keyOf(name).split('/')
+  for (let length = 1; length <= parts.length; length++) {
+    if (isIgnored(parts.slice(0, length).join('/'))) return true
+  }
+  return false
+}
+
+function interestIn(
+  { projectRoot, git }: WatchedPlace,
+  root: string,
+  name: string,
+  isIgnored: (path: string) => boolean,
+): Interest {
   const path = keyOf(childPath(root, name))
   if (git === null) return name === '.git' || name.startsWith('.git/') ? 'other' : 'none'
   const gitDir = keyOf(git.gitDir)
@@ -54,7 +71,9 @@ function interestIn({ projectRoot, git }: WatchedPlace, root: string, name: stri
   const parts = name.split('/')
   // Installing packages makes thousands of events. Another repository's git folder says
   // nothing about this one.
-  return parts.includes('node_modules') || parts.includes('.git') ? 'none' : 'other'
+  if (parts.includes('node_modules') || parts.includes('.git')) return 'none'
+  // What git ignores is not in the status: a build writes there all the time (IDE-178).
+  return isIgnoredBelow(name, isIgnored) ? 'none' : 'other'
 }
 
 /** The folders to watch, so that each one that matters is below exactly one of them. */
@@ -70,13 +89,16 @@ function foldersOf({ projectRoot, git }: WatchedPlace): string[] {
  * Calls `onChange` after changes that may have changed the status, debounced. Everything else
  * ends here and costs next to nothing. `refs` says whether, since the last report, a ref changed
  * (a commit, a tag, a fetch, a push): the status may not show that, but the history does.
- * Throws if a folder cannot be watched.
+ * `isIgnored` tells what git ignored when the status was last read (a path below the project's
+ * folder, "/" and composed): events there are not reported. Anything it does not know yet is
+ * reported, and the next read teaches it. Throws if a folder cannot be watched.
  */
 export function createRepositoryWatcher(
   place: WatchedPlace,
   onChange: (change: { refs: boolean }) => void,
   onError: (error: Error) => void,
   watchTree: WatchTree = watchRecursively,
+  isIgnored: (path: string) => boolean = () => false,
 ): TreeWatch {
   let timer: ReturnType<typeof setTimeout> | undefined
   let reportedAt = 0
@@ -131,7 +153,7 @@ export function createRepositoryWatcher(
           root,
           // Without a name, anything may have happened.
           (name) => {
-            const interest = name === null ? 'refs' : interestIn(place, root, name)
+            const interest = name === null ? 'refs' : interestIn(place, root, name, isIgnored)
             if (interest !== 'none') onEvent(interest === 'refs')
           },
           onError,

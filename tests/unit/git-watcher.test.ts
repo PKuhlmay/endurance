@@ -102,6 +102,54 @@ describe('what the watcher passes on', () => {
     }
   })
 
+  describe('what git ignores (IDE-178)', () => {
+    /** The watcher of `repository`, told that "dist", "out/app.log" and "dev.log" are ignored. */
+    function watchIgnoring(ignored: string[]) {
+      const trees = fakeTrees()
+      const onChange = vi.fn()
+      const set = new Set(ignored)
+      createRepositoryWatcher(repository, onChange, () => {}, trees.watchTree, (path) => set.has(path))
+      const reports = (filename: string): boolean => {
+        onChange.mockClear()
+        trees.emit('/p/app', filename)
+        vi.advanceTimersByTime(5000)
+        return onChange.mock.calls.length > 0
+      }
+      return { reports }
+    }
+
+    it('does not report what is written in a folder that git ignores, or to a file it ignores', () => {
+      const { reports } = watchIgnoring(['dist', 'packages/web/.nuxt', 'out/app.log', 'dev.log'])
+
+      for (const path of [
+        'dist',
+        'dist/main.js',
+        'dist/assets/chunk-1.js',
+        'packages/web/.nuxt/dev/index.mjs',
+        'out/app.log',
+        'dev.log',
+      ]) {
+        expect(reports(path), path).toBe(false)
+      }
+    })
+
+    it('still reports everything else, also a path that only starts like an ignored one', () => {
+      const { reports } = watchIgnoring(['dist', 'out/app.log'])
+
+      for (const path of ['src/a.ts', 'dist2/a.js', 'distant', 'out/app.log2', 'out', 'sub/dist/a.js']) {
+        expect(reports(path), path).toBe(true)
+      }
+    })
+
+    it('reports the git folder and .gitignore, whatever is ignored', () => {
+      const { reports } = watchIgnoring(['dist'])
+
+      for (const path of ['.gitignore', '.git/index', '.git/HEAD', 'dist/.gitignore']) {
+        expect(reports(path), path).toBe(path !== 'dist/.gitignore')
+      }
+    })
+  })
+
   describe('saying whether refs changed (IDE-69)', () => {
     /** What the one report that this event leads to says, or null if there is none. */
     function reportOf(watched: ReturnType<typeof watch>, root: string, filename: string | null) {

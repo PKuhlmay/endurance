@@ -9,7 +9,12 @@ import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
 import { createProjectRegistry } from '../../src/main/projects/registry'
 import type { DiscardQuestion } from '../../src/main/git/discard'
 import { registerGitHandlers, type GitDependencies } from '../../src/main/git/service'
-import { gitChannels, type DiscardResult, type GitStatus } from '../../src/shared/git'
+import {
+  gitChannels,
+  type DiscardResult,
+  type GitStatus,
+  type GitStatusUnchanged,
+} from '../../src/shared/git'
 import type { Project } from '../../src/shared/projects'
 
 export interface Sandbox {
@@ -147,7 +152,10 @@ export function createGitApp(sandbox: Sandbox, overrides: Partial<GitDependencie
     /** The content of the n-th entry of the stand-in for the Trash. */
     trashFile: (index: number): string => join(trash, `${index}`),
     open: (folder: string): Promise<Project> => projects.open(folder),
-    status: (project: Project) => invoke(gitChannels.status, project.id) as Promise<GitStatus>,
+    status: (project: Project) => invoke(gitChannels.status, project.id, null) as Promise<GitStatus>,
+    /** The status as the UI asks for it, with the version it holds. */
+    statusSince: (project: Project, known: string | null) =>
+      invoke(gitChannels.status, project.id, known) as Promise<GitStatus | GitStatusUnchanged>,
     discard: (project: Project, path: string) =>
       invoke(gitChannels.discard, project.id, path) as Promise<DiscardResult>,
     invoke,

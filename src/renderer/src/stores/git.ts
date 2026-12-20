@@ -1,8 +1,13 @@
 /** The status of the repositories of the open projects, and what is checked for the commit. */
 import { defineStore } from 'pinia'
-import { onScopeDispose, reactive, watch } from 'vue'
+import { markRaw, onScopeDispose, reactive, watch } from 'vue'
 import { isCheckable } from '../../../shared/git'
-import type { DiscardResult, GitChange, GitStatus } from '../../../shared/git'
+import type {
+  DiscardResult,
+  GitChange,
+  GitStatus,
+  GitStatusUnchanged,
+} from '../../../shared/git'
 import { message } from '../../../shared/i18n'
 import { nameOf } from '../git/change-text'
 import { show, t } from '../i18n'
@@ -99,9 +104,12 @@ export const useGitStore = defineStore('git', () => {
     return state
   })
 
-  async function fetchStatus(projectId: string): Promise<GitStatus> {
+  async function fetchStatus(
+    projectId: string,
+    known: string | null,
+  ): Promise<GitStatus | GitStatusUnchanged> {
     try {
-      return await window.endurance.git.status(projectId)
+      return await window.endurance.git.status(projectId, known)
     } catch (cause) {
       console.error(cause)
       return { kind: 'error', detail: message('git.status.unreadable') }
@@ -116,11 +124,16 @@ export const useGitStore = defineStore('git', () => {
     do {
       reading.again = false
       state.stale = false
-      const status = await fetchStatus(projectId)
+      const held = state.status?.kind === 'repository' ? (state.status.version ?? null) : null
+      const status = await fetchStatus(projectId, held)
       // The project may have been closed, or closed and opened again.
       if (states.of(projectId) !== state) return
+      // The main process did not send the list again: it is what the state holds.
+      if (status.kind === 'unchanged') continue
       keepChoices(state, status)
-      state.status = status
+      // The list of a big repository is only ever replaced, never changed: no need to make
+      // every entry of it reactive.
+      state.status = markRaw(status)
     } while (reading.again)
   }
 

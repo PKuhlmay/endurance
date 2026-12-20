@@ -139,7 +139,7 @@ test('lists the commits with dots for the unpushed ones, "N voraus" and the lege
   // The same number as the status says.
   const ahead = await page.evaluate(async () => {
     const [project] = await window.endurance.projects.list()
-    const status = await window.endurance.git.status(project?.id ?? '')
+    const status = await window.endurance.git.status(project?.id ?? '', null)
     return status.kind === 'repository' ? status.upstream?.ahead : null
   })
   expect(ahead).toBe(2)

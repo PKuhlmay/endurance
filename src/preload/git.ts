@@ -13,7 +13,7 @@ import { gitWorktreesBridge } from './git-worktrees'
 import { subscribe } from './subscribe'
 
 const gitStatusBridge: GitStatusApi = {
-  status: (projectId) => ipcRenderer.invoke(gitChannels.status, projectId),
+  status: (projectId, known) => ipcRenderer.invoke(gitChannels.status, projectId, known),
   discard: (projectId, path) => ipcRenderer.invoke(gitChannels.discard, projectId, path),
   onChanged: (listener) => subscribe(gitChannels.changed, listener),
 }

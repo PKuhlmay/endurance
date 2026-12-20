@@ -118,6 +118,29 @@ describe('git store: the status', () => {
     expect(git.stateOf(app.id)?.status).toEqual(repository([change('c.ts')]))
   })
 
+  // IDE-178: the list of a big repository is not sent again when nothing in it has changed.
+  it('hands back the version it holds, and keeps its status when the main process finds it unchanged', async () => {
+    answers.set(app.id, { ...(answers.get(app.id) as GitStatus & { kind: 'repository' }), version: 'v1' })
+    // As the main process does: the same version is not sent again.
+    bridge.status.mockImplementation(async (id, known) => {
+      const answer = answers.get(id) ?? { kind: 'no-repository' as const }
+      return answer.kind === 'repository' && answer.version === known ? { kind: 'unchanged' as const } : answer
+    })
+    const git = await opened()
+    const first = git.stateOf(app.id)?.status
+    expect(first).toMatchObject({ kind: 'repository', version: 'v1' })
+
+    report(app.id)
+    await settled()
+
+    expect(bridge.status).toHaveBeenLastCalledWith(app.id, 'v1')
+    expect(git.stateOf(app.id)?.status).toBe(first)
+
+    await becomes({ ...(repository([change('c.ts')]) as GitStatus & { kind: 'repository' }), version: 'v2' })
+    expect(git.stateOf(app.id)?.status).toMatchObject({ version: 'v2' })
+    expect(git.changesOf(app.id).map((each) => each.path)).toEqual(['/p/app/c.ts'])
+  })
+
   it('reads one at a time, and once more for what came in between', async () => {
     const answered: (() => void)[] = []
     bridge.status.mockImplementation(

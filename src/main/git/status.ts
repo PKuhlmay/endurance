@@ -15,6 +15,7 @@ import type {
   GitStatus,
 } from '../../shared/git'
 import { message } from '../../shared/i18n'
+import { relativePath } from '../../shared/paths'
 import type { MainContext } from '../domain'
 import type { Env } from '../environment/shell-env'
 import type { TreeWatch, WatchTree } from '../files/watcher'
@@ -352,6 +353,11 @@ export function createStatusService(
   /** Aborted when the project closes: ends the git that only looks. */
   const lifetimes = new Map<string, AbortController>()
   const watches = new Map<string, Watch>()
+  /**
+   * What git ignored at the last read of each project, below its folder (IDE-178). The watcher
+   * does not report what happens there: a build writes into such folders all the time.
+   */
+  const ignored = new Map<string, Set<string>>()
   let disposed = false
 
   function lifetimeOf(projectId: string): AbortSignal {
@@ -371,6 +377,7 @@ export function createStatusService(
 
   function end(projectId: string): void {
     unwatch(projectId)
+    ignored.delete(projectId)
     lifetimes.get(projectId)?.abort()
     lifetimes.delete(projectId)
   }
@@ -396,6 +403,7 @@ export function createStatusService(
           unwatch(projectId)
         },
         watchTree,
+        (path) => ignored.get(projectId)?.has(path) ?? false,
       )
       watches.set(projectId, { key, watch })
     } catch (error) {
@@ -428,8 +436,22 @@ export function createStatusService(
     if (found.kind === 'repository') {
       const { projectRoot, gitDir, commonDir } = found.repository
       follow(projectId, { projectRoot, git: { gitDir, commonDir } })
-      return readStatus(found.repository)
+      const reading = await readStatus(found.repository)
+      if (reading.status.kind === 'repository' && !signal.aborted) {
+        const { uiRoot } = found.repository
+        ignored.set(
+          projectId,
+          new Set(
+            reading.status.ignored.flatMap((path) => {
+              const below = relativePath(uiRoot, path)
+              return below === null || below === '' ? [] : [below.normalize('NFC')]
+            }),
+          ),
+        )
+      }
+      return reading
     }
+    ignored.delete(projectId)
     const project = projects.list().find((each) => each.id === projectId)
     if (project) follow(projectId, { projectRoot: project.root, git: null })
     return nothing(found)

@@ -90,6 +90,11 @@ export interface GitRepositoryStatus {
    * Absent counts as none.
    */
   nestedUntracked?: GitNestedUntracked[]
+  /**
+   * A hash of everything above, set by the main process (IDE-178). The UI hands it back with the
+   * next read, and the list is not sent again if it is the same.
+   */
+  version?: string
 }
 
 export interface GitNestedUntracked {
@@ -141,9 +146,17 @@ export interface GitChanged {
   refs: boolean
 }
 
+/** The answer to a read whose `version` is still the current one: the status is not sent again. */
+export interface GitStatusUnchanged {
+  kind: 'unchanged'
+}
+
 export interface GitStatusApi {
-  /** Reads the status. From then on, whatever may change it is reported through `onChanged`. */
-  status(projectId: string): Promise<GitStatus>
+  /**
+   * Reads the status. From then on, whatever may change it is reported through `onChanged`.
+   * `known` is the `version` of the status that the caller holds, or null if it holds none.
+   */
+  status(projectId: string, known: string | null): Promise<GitStatus | GitStatusUnchanged>
   /**
    * Discards the changes of one listed file, after the main process has asked the user. New
    * files go to the Trash.
