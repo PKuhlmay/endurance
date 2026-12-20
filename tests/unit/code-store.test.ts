@@ -275,6 +275,7 @@ describe('going back after "Gehe zu Definition" (IDE-196)', () => {
     expect(code.stateOf(project.id)?.notice).toEqual({
       tone: 'info',
       text: 'Keine frühere Position, zu der es zurückgeht.',
+      details: null,
     })
   })
 
