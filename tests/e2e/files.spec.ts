@@ -28,6 +28,9 @@ async function stubTrash(app: ElectronApplication, bin: string): Promise<void> {
     const fs = process.getBuiltinModule('node:fs')
     globalThis.trashStub = { answer: 0, questions: [], trashed: [] }
     dialog.showMessageBox = (async (...args: unknown[]) => {
+      // The question about trusting a folder (IDE-130) is not one about the Trash.
+      const trust = globalThis.trustStub.answer(args.at(-1) as Electron.MessageBoxOptions)
+      if (trust !== undefined) return { response: trust, checkboxChecked: false }
       globalThis.trashStub.questions.push(args.at(-1) as Electron.MessageBoxOptions)
       return { response: globalThis.trashStub.answer, checkboxChecked: false }
     }) as typeof dialog.showMessageBox

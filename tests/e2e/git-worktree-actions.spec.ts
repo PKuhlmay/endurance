@@ -78,6 +78,9 @@ async function standIns(app: ElectronApplication, answer: number): Promise<void>
     globalThis.testShowInFinder = (path) => globalThis.shownInFinder.push(path)
     dialog.showMessageBox = (async (...args: unknown[]) => {
       const options = args.at(-1) as Electron.MessageBoxOptions
+      // The question about trusting a folder (IDE-130) keeps the answer of the test run.
+      const trust = globalThis.trustStub.answer(options)
+      if (trust !== undefined) return { response: trust, checkboxChecked: false }
       const about = options.message.startsWith('Kopie ')
       if (about) globalThis.worktreeQuestions.asked.push(options)
       return { response: about ? globalThis.worktreeQuestions.answer : 1, checkboxChecked: false }

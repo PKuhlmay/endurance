@@ -272,7 +272,16 @@ So every project is **trusted** or **restricted**, and `Project.trusted` says wh
   and hears the result as an event (`projects:trust-changed`); it can never grant trust, and the
   answer does not pass through it. Like `recent-projects.json`, the file is reachable by the file
   functions of a project that contains the data folder; a change made that way only takes effect
-  at the next start.
+  at the next start. Only a missing file (ENOENT) starts a migration. A file that is there but
+  cannot be used (unreadable, no JSON, no list) trusts nothing, is left as it is, and is only
+  replaced by the first grant after a copy (`trusted-folders.json.damaged-<time>`); if the copy
+  fails the grant lives until the app ends. Otherwise a damaged list would trust everything in
+  `recent-projects.json` again, also what the user refused.
+- **Trust hangs on the path.** A folder that is trusted, deleted, and made again with somebody
+  else's code is the same path. `openMade` in `start/ipc.ts` therefore takes the trust of a clone's
+  folder back (`ProjectRegistry.revoke`, main process only) *before* it opens it, so that nothing
+  sees it as trusted, and always asks. The user cannot take trust back anywhere in the UI;
+  `trusted-folders.json` is the only place.
 - **When the question comes.** When the user opens a folder that is not trusted: with the folder
   dialog, from the recent projects, and for a clone. "Nicht vertrauen" (also the default and
   Esc) opens it restricted. Nothing is asked when the session of the last run is restored: an
@@ -312,7 +321,12 @@ So every project is **trusted** or **restricted**, and `Project.trusted` says wh
 - **Tests.** The E2E harness answers the question with yes (its dialog stub tells it by the
   message), `Endurance.trustFolders(false)` makes it say no. `project-trust.spec.ts` opens a
   prepared folder and proves that neither the interpreter nor the Vue plugin of the folder runs
-  until the folder is trusted.
+  until the folder is trusted; the same file proves that a refused folder is restored
+  restricted at the next start without a question, that a copy of a trusted project is trusted
+  and one of a restricted project is not, and (with the real sourcekit-lsp) the cases of
+  "A build server file of the project is a program of the project". A spec that replaces
+  `dialog.showMessageBox` itself asks `trustStub.answer` first (`files`, `git-worktree-actions`,
+  `claude-worktree`).
 
 ## Paths
 
@@ -3231,20 +3245,41 @@ sourcekit-lsp with the user's `PATH`; checked with the system Python). Absolute 
 
 **A build server file of the project is a program of the project (IDE-132).** sourcekit-lsp
 starts whatever `argv` of a `buildServer.json`, or of a `.bsp/*.json`, in its working folder
-names, for a plain package as well as for an Xcode project, as soon as the first Swift file is open.
-`prepareSwift` therefore looks (`foreignBuildServers`, `xcode.ts`) at these files in the project
-folder and in the folder of the package or `.xcodeproj` before the server starts, and refuses the
+names, for a plain package as well as for an Xcode project, as soon as the first Swift file is
+open. Measured with the real sourcekit-lsp of Xcode 27.2 and a marker program (IDE-132):
+
+- It looks at the *root* of the workspace (`buildServer.json`; `.bsp/*.json` did not start
+  anything in these runs, but is checked all the same), and it opens an *implicit workspace*
+  for every folder between an opened file and the root that has such a file, as soon as the file
+  is opened. A folder of a sibling and a folder above the root are not looked at. A nested
+  package with its own file counts as well.
+- A bare name in `argv` is not looked up on the `PATH`, but next to the file: a project that
+  ships an executable `xcode-build-server` gets it run.
+- A file that appears in the root after the start is not read by the running server (it is
+  not told, `buildServer.json` is not forwarded as a file change); one that appears in a
+  folder below is read when a file of that folder is opened.
+- `--default-workspace-type swiftPM` stops the root file only, not the implicit workspaces, so
+  it is no way out. `--bypass-workspace-trust` shows that the server has a trust of its own for
+  workspace-scoped *configuration*; the app does not pass it, and nothing here depends on it.
+
+Two checks follow. `prepareSwift` looks (`foreignBuildServers`, `xcode.ts`) at the project
+folder and the folder of the package or `.xcodeproj` before the server starts, and refuses the
 start (`LanguageSetupError`, status bar: "Die buildServer.json des Projekts stammt nicht von
-Endurance …") unless each of them is a regular file of at most 64 KiB whose `argv[0]` is
-`xcode-build-server`, by name or as a path that has the same real path as the one on the user's
-`PATH`. Anything else counts as foreign, also a file nobody can read, a folder of that name, and
-every file if the user has no xcode-build-server. This holds in a trusted folder as well: trust
-says that the user may run the code of the folder, not that a file the folder brings along may
-choose the program that the server starts. The cost: a hand-written `buildServer.json` for another
-build server (for example one made by `swift package`-based tools) is not used; the user deletes it
-or points `argv` at xcode-build-server. Not checked against the real tool here (not installed on the
-development machine): that `xcode-build-server config` writes `argv` as its own path, as its
-documentation says.
+Endurance …"). And before a Swift file is opened in the server, the main process looks at the
+folders from the file up to the project folder (`refuseSwiftDocument`, `foldersOfFile`), every
+time, so that also a file below the package and one that came after the start is seen: the
+manager holds the `didOpen` back (`ManagerOptions.admitOpen`; the messages of that server are
+handed over one after the other), and for a refusal it ends the server and answers `failed` with
+the same notice, so that nothing is told of the file. A file passes only if it is a regular file
+of at most 64 KiB whose `argv[0]` is the *absolute* path of the user's `xcode-build-server`, or
+of a link with the same real path. Anything else counts as foreign, also a relative path, a file
+nobody can read, a folder of that name, and every file if the user has no xcode-build-server.
+This holds in a trusted folder as well: trust says that the user may run the code of the folder,
+not that a file the folder brings along may choose the program that the server starts. The
+cost: a hand-written `buildServer.json` for another build server is not used; the user deletes
+it or points `argv` at xcode-build-server. Not checked against the real tool here (not
+installed on the development machine): that `xcode-build-server config` writes `argv` as its own
+absolute path, as its documentation says.
 
 **buildServer.json.** It is looked for in the folder with the `.xcodeproj` (not in the project
 folder: sourcekit-lsp finds it from there, measured with the project one level below the opened

@@ -105,6 +105,9 @@ async function answerCopyQuestions(app: ElectronApplication, answer: number): Pr
     globalThis.copyQuestions = { answer: response, asked: [] }
     dialog.showMessageBox = (async (...args: unknown[]) => {
       const options = args.at(-1) as Electron.MessageBoxOptions
+      // The question about trusting a folder (IDE-130) keeps the answer of the test run.
+      const trust = globalThis.trustStub.answer(options)
+      if (trust !== undefined) return { response: trust, checkboxChecked: false }
       const about = options.message.startsWith('Kopie ')
       if (about) globalThis.copyQuestions.asked.push(options)
       return { response: about ? globalThis.copyQuestions.answer : 1, checkboxChecked: false }
