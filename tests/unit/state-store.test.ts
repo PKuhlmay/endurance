@@ -73,6 +73,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -291,9 +292,10 @@ describe('state store', () => {
     ])
 
     // A later change is reported, too.
+    vi.useFakeTimers()
     const count = reports.length
     projects.unpark(cash.id)
-    await nextTick()
+    await vi.advanceTimersByTimeAsync(1000)
     expect(reports.length).toBeGreaterThan(count)
     expect(last()?.projects.map((each) => [each.projectId, each.parked])).toEqual([
       [photos.id, true],
@@ -324,6 +326,7 @@ describe('state store', () => {
   })
 
   it('reports every change that a restart should keep', async () => {
+    vi.useFakeTimers()
     await store().start()
     await nextTick()
     const projects = useProjectsStore()
@@ -334,7 +337,7 @@ describe('state store', () => {
     async function after(change: () => unknown): Promise<Session | undefined> {
       const count = reports.length
       await change()
-      await nextTick()
+      await vi.advanceTimersByTimeAsync(1000)
       expect(reports.length, String(change)).toBeGreaterThan(count)
       return last()
     }
@@ -355,7 +358,7 @@ describe('state store', () => {
     const buffer = editor.ensureBuffer(cash.id, path('c', cash))
     if (!buffer) throw new Error('no buffer')
     await vi.waitFor(() => expect(buffer.status).toBe('ready'))
-    await nextTick()
+    await vi.advanceTimersByTimeAsync(1000)
     expect(
       (await after(() => editor.scrolled(buffer, { line: 7, offset: 1 })))?.projects[1]?.files[0]
         ?.scroll,
@@ -377,21 +380,112 @@ describe('state store', () => {
     const count = reports.length
     projects.activate(photos.id)
     editor.scrolled(buffer, { line: 7, offset: 1 })
-    await nextTick()
+    await vi.advanceTimersByTimeAsync(1000)
     expect(reports).toHaveLength(count)
   })
 
-  it('never reports after the saved state could not be loaded', async () => {
-    stateBridge.load.mockRejectedValue(new Error('blocked'))
+  describe('when something does not load (IDE-148)', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
 
-    await store().start()
-    useProjectsStore().activate(cash.id)
-    await nextTick()
+    /** Starts and lets every wait of the retries pass. */
+    async function started(): Promise<void> {
+      const starting = store().start()
+      await vi.advanceTimersByTimeAsync(5000)
+      await starting
+    }
 
-    expect(store().ready).toBe(true)
-    expect(useProjectsStore().projects).toHaveLength(3)
-    expect(noticeText()).toBe('Der Zustand vom letzten Mal konnte nicht geladen werden.')
-    expect(reports).toEqual([])
+    it('never reports after the saved state could not be loaded, and tried it three times', async () => {
+      stateBridge.load.mockRejectedValue(new Error('blocked'))
+
+      await started()
+      useProjectsStore().activate(cash.id)
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(stateBridge.load).toHaveBeenCalledTimes(3)
+      expect(store().ready).toBe(true)
+      expect(useProjectsStore().projects).toHaveLength(3)
+      expect(noticeText()).toBe('Der Zustand vom letzten Mal konnte nicht geladen werden.')
+      expect(reports).toEqual([])
+    })
+
+    it('takes the saved state of a second try, and then reports', async () => {
+      stateBridge.load.mockRejectedValueOnce(new Error('busy')).mockResolvedValue(saved)
+
+      await started()
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(stateBridge.load).toHaveBeenCalledTimes(2)
+      expect(useProjectsStore().activeId).toBe(cash.id)
+      expect(noticeText()).toBe('Erstens. Zweitens.')
+      expect(last()?.projects).toEqual(saved.projects)
+    })
+
+    it('does not replace the saved session when the open projects cannot be listed', async () => {
+      stateBridge.load.mockResolvedValue(saved)
+      vi.mocked(projectsBridge.list).mockRejectedValue(new Error('blocked'))
+
+      await started()
+      useLayoutStore().resize('left', 333)
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(store().ready).toBe(true)
+      expect(useProjectsStore().error).not.toBeNull()
+      expect(noticeText()).toContain('nicht gespeichert')
+      expect(reports).toEqual([])
+    })
+
+    it('shows the window and tells so when the saved state cannot be applied', async () => {
+      // A shape that the main process never sends: applying it throws.
+      stateBridge.load.mockResolvedValue({ ...saved, projects: null } as unknown as LoadedSession)
+
+      await started()
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(store().ready).toBe(true)
+      expect(noticeText()).toContain('nicht gespeichert')
+      expect(reports).toEqual([])
+    })
+  })
+
+  describe('how often it reports (IDE-148)', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('sends one report for a burst of changes, and the last state of it', async () => {
+      const starting = store().start()
+      await vi.advanceTimersByTimeAsync(1000)
+      await starting
+      const count = reports.length
+      const layout = useLayoutStore()
+
+      for (const width of [301, 302, 303, 304]) layout.resize('left', width)
+      await vi.advanceTimersByTimeAsync(10)
+      expect(reports.length, 'nothing yet within the quiet time').toBe(count)
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(reports).toHaveLength(count + 1)
+      expect(last()?.panes?.left).toBe(304)
+    })
+
+    it('sends what is waiting when the page goes away', async () => {
+      const listeners = new Map<string, () => void>()
+      vi.stubGlobal('window', {
+        endurance: { editor: editorBridge, projects: projectsBridge, state: stateBridge },
+        addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
+        removeEventListener: () => {},
+      })
+      const starting = store().start()
+      await vi.advanceTimersByTimeAsync(1000)
+      await starting
+      const count = reports.length
+
+      useLayoutStore().resize('left', 305)
+      listeners.get('pagehide')?.()
+
+      expect(reports).toHaveLength(count + 1)
+      expect(last()?.panes?.left).toBe(305)
+    })
   })
 
   it('turns restoring off and on, and back if that cannot be saved', async () => {

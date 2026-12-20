@@ -455,7 +455,8 @@ One section per domain that others build on.
 the latest first, each with `root` and the time it was last opened. The main process reads it
 once at start and is the only writer; it adds every project on `projects.onDidOpen` and calls
 `allow` for what is on the list. The file is replaced as a whole (write, then rename). A missing
-or broken file is an empty list. An entry whose folder is gone, or is reached through a link
+or broken file is an empty list; a broken one is first copied to `recent-projects.unreadable-<time>.json`
+(IDE-148). An entry whose folder is gone, or is reached through a link
 now, stays on the list as `exists: false` until the user removes it.
 
 | `window.endurance.start` | |
@@ -959,14 +960,16 @@ only one to write `state.json` in the app's data folder:
   after a restart"). A missing field gets its default and unknown fields are ignored, so the
   version stays. It only goes up when an old
   field changes its meaning. An app that does not know a field drops it when it saves.
-- **Reading** never fails the start. A file that cannot be read or parsed, or that has a newer
+- **Reading** never fails the start (a byte order mark in front is ignored). A file that cannot be read or parsed, or that has a newer
   version, is not used; from a partly invalid one, the usable parts are. In all of these cases
   the file is first copied (or, if it cannot be read, moved) to
   `state.<unreadable|newer|partly-invalid>-<time>.json`, and the UI says so. If that is not
   possible, nothing is written in this run.
-- **Writing** is atomic, 500 ms after the last change and at the latest 2 s after the first,
+- **Writing** is atomic (`atomic-write.ts`: write next to it, rename, then sync the folder, not on
+  Windows), 500 ms after the last change and at the latest 2 s after the first,
   and at once when the window closes, when the app quits and when the switch changes. Nothing
-  is written before the last run has been restored.
+  is written before the last run has been restored, and no more projects than are read back
+  (`stateLimits.projects`).
 - **Access.** Which folders are saved comes from the registry alone. The UI reports tabs and
   positions by project id; what names no open project, or a path that is not below its root,
   is dropped. Restoring uses `allow` and `openAllowed`, never `open`, and skips a folder that a
@@ -975,7 +978,18 @@ only one to write `state.json` in the app's data folder:
   `projects.list()`. Missing project folders are skipped (and are not kept for later), as are
   files that are gone or lead outside. With `restoreOnStart: false` nothing is restored, the
   window and the pane sizes included; saving goes on.
-- A later `load()`, after a reload of the page, returns what this run has.
+- A later `load()`, after a reload of the page, returns what this run has, and tells the notices
+  only once. A restore that failed is tried again by the next `load()`.
+- **A load that fails never replaces the saved session (IDE-148).** `state.start()` asks for the
+  saved state up to three times (300 ms apart). It starts reporting only after `projects.load()`
+  has worked and `apply` has taken everything over; otherwise it says so in a notice
+  (`state.error.load`, `.projects`, `.apply`), does not report for the rest of the run (the main
+  process writes nothing before its restore either) and still shows the window.
+- **Reporting** is the first report at once, then at most every 250 ms after the first change of
+  a burst (a cursor step does not send an IPC each), and on `pagehide`.
+- **A crashed page** (`render-process-gone`, `main/window/crash.ts`) is loaded again, at most 3
+  times within 30 s. The projects and the state are in the main process, so the new page opens
+  where the old one was; the terminals and Claude sessions of the old page have ended.
 - **Window:** the saved place only counts if enough of the title bar is on one of the current
   displays; the size is limited to the display. A hidden test run never maximizes or goes full
   screen, because both would show the window.

@@ -276,6 +276,16 @@ describe('state file', () => {
     expect(readFileSync(copy, 'utf8')).toBe(content)
   })
 
+  it('reads a file that an editor has put a byte order mark in front of (IDE-148)', () => {
+    put(`\uFEFF${JSON.stringify({ version: 1, ...full })}`)
+
+    const file = openStateFile(stateFile())
+
+    expect(file.initial).toEqual(full)
+    expect(file.notice).toBeNull()
+    expect(dataFiles()).toEqual(['state.json'])
+  })
+
   it('reads a file with less or more than it knows without complaint', () => {
     put(
       JSON.stringify({
@@ -555,6 +565,39 @@ describe('session: restoring', () => {
     expect(loaded.notices).toHaveLength(1)
     expect(said(loaded.notices[0])).toContain('nicht lesbar')
   })
+
+  it('tells what was wrong with the file once, not again after every reload of the page (IDE-148)', async () => {
+    put('{')
+    const { session } = run()
+
+    expect((await session.load()).notices).toHaveLength(1)
+    expect((await session.load()).notices).toEqual([])
+  })
+
+  it('tries to restore again after a failure, and writes nothing until it has worked (IDE-148)', async () => {
+    const weather = project('weather')
+    const id = '11111111-1111-4111-8111-111111111111'
+    const claude = {
+      sessions: [{ id, claudeSessionId: id, title: 'Sitzung', folder: weather }],
+      activeSession: id,
+    }
+    save({ projects: [{ ...savedProject(weather), claude }] })
+    const { session } = run()
+    const restore = vi
+      .fn<(id: string, saved: unknown) => void>()
+      .mockImplementationOnce(() => {
+        throw new Error('not now')
+      })
+    session.keepClaudeSessions({ savedOf: () => undefined, restore })
+    const before = readFileSync(stateFile(), 'utf8')
+
+    await expect(session.load()).rejects.toThrow('not now')
+    session.flush()
+    expect(readFileSync(stateFile(), 'utf8')).toBe(before)
+
+    expect((await session.load()).projects.map((each) => each.projectId)).toHaveLength(1)
+    expect(restore).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('session: saving', () => {
@@ -763,6 +806,16 @@ describe('session: saving', () => {
     expect(files).toHaveLength(stateLimits.files)
     expect(files[0]).toEqual({ path: '0.ts', cursor: null, scroll: null })
     // What was written can be read back without complaint.
+    expect(openStateFile(stateFile()).notice).toBeNull()
+  })
+
+  it('writes no more projects than it takes over when reading (IDE-148)', async () => {
+    const names = Array.from({ length: stateLimits.projects + 3 }, (_, index) => `p${index}`)
+    const { session } = await running(...names)
+
+    session.flush()
+
+    expect(saved().projects).toHaveLength(stateLimits.projects)
     expect(openStateFile(stateFile()).notice).toBeNull()
   })
 

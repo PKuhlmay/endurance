@@ -1,8 +1,9 @@
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { currentPlatform, defaultShell } from '../platform'
+import { currentPlatform } from '../platform'
 import { cacheEnvironment, resolveUserEnvironment, type UserEnvironment } from './resolve'
+import { pickShell } from './shell-env'
 import { resolveWindowsEnvironment } from './windows'
 
 export type { UserEnvironment } from './resolve'
@@ -17,7 +18,7 @@ async function resolve(): Promise<UserEnvironment> {
     currentPlatform() === 'win32'
       ? await resolveWindowsEnvironment(process.env, homedir(), 10_000)
       : await resolveUserEnvironment({
-          shell: userInfo().shell || process.env.SHELL || defaultShell(process.platform),
+          shell: pickShell(() => userInfo().shell, process.env, process.platform),
           baseEnv: process.env,
           systemLocale: app.getSystemLocale(),
           localeExists: (locale) => existsSync(`/usr/share/locale/${locale}`),

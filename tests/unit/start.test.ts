@@ -132,6 +132,27 @@ describe('recent projects file', () => {
     expect(roots()).toEqual([p('cash')])
   })
 
+  it('keeps a copy of a file that cannot be read before it writes a new one (IDE-148)', () => {
+    folder('data')
+    writeFileSync(file(), '{"version": 1, "projects": [')
+
+    const recent = createRecentProjects(file())
+    recent.add(p('cash'), 1000)
+
+    const copies = readdirSync(join(base, 'data')).filter((name) => name.includes('unreadable'))
+    expect(copies).toHaveLength(1)
+    expect(readFileSync(join(base, 'data', copies[0] ?? ''), 'utf8')).toBe(
+      '{"version": 1, "projects": [',
+    )
+    expect(roots()).toEqual([p('cash')])
+  })
+
+  it('writes no copy for a first start', () => {
+    createRecentProjects(file()).add(p('cash'), 1000)
+
+    expect(readdirSync(join(base, 'data'))).toEqual(['recent-projects.json'])
+  })
+
   it('skips entries that are not usable and keeps the rest', () => {
     folder('data')
     const projects = [
@@ -517,6 +538,22 @@ describe('start store', () => {
     expect(store.loaded).toBe(true)
     expect(store.error).toBe('Die zuletzt geöffneten Projekte konnten nicht geladen werden.')
     await store.load()
+    expect(store.error).toBeNull()
+  })
+
+  it('drops the failure of an older request when a newer one has given the list (IDE-148)', async () => {
+    let fail: (error: Error) => void = () => {}
+    bridge.listRecent
+      .mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
+      .mockResolvedValue([entry('cash')])
+    const store = useStartStore()
+
+    const older = store.load()
+    await store.load()
+    fail(new Error('late'))
+    await older
+
+    expect(store.recent).toEqual([entry('cash')])
     expect(store.error).toBeNull()
   })
 

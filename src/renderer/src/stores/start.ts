@@ -45,7 +45,8 @@ export const useStartStore = defineStore('start', () => {
       void loadBranches(request)
     } catch (cause) {
       console.error(cause)
-      error.value = t('start.error.loadRecent')
+      // An older request must not leave its failure next to the list of a newer one.
+      if (request === latest) error.value = t('start.error.loadRecent')
     } finally {
       loaded.value = true
     }

@@ -12,6 +12,7 @@ import {
   cleanLaunchEnv,
   fallbackEnv,
   parseEnvDump,
+  pickShell,
   utf8Locale,
   withLocale,
 } from '../../src/main/environment/shell-env'
@@ -137,6 +138,25 @@ describe('reading the environment dump', () => {
     expect(parseEnvDump('noiseMARKPATH=/a\0', 'MARK')).toBeNull()
     expect(parseEnvDump(dump('HOME=/x\0'), 'MARK')).toBeNull()
     expect(parseEnvDump('', 'MARK')).toBeNull()
+  })
+})
+
+describe('the user shell (IDE-148)', () => {
+  const noEntry = (): string => {
+    throw new Error('ENOENT: no passwd entry for the user')
+  }
+
+  it('is the one of the passwd entry', () => {
+    expect(pickShell(() => '/bin/fish', { SHELL: '/bin/bash' }, 'darwin')).toBe('/bin/fish')
+  })
+
+  it('is SHELL when the user has no passwd entry, as in a container or with LDAP', () => {
+    expect(pickShell(noEntry, { SHELL: '/bin/bash' }, 'linux')).toBe('/bin/bash')
+  })
+
+  it('is the shell of the system when there is nothing else', () => {
+    expect(pickShell(noEntry, {}, 'darwin')).toBe('/bin/zsh')
+    expect(pickShell(() => '', {}, 'linux')).toBe('/bin/bash')
   })
 })
 

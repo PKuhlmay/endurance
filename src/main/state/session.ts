@@ -114,6 +114,8 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
   /** The projects in the parked group, by id (IDE-127). */
   let parked: ReadonlySet<string> = new Set()
   let claudeSessions: ClaudeSessionSource | undefined
+  /** The notices are told once; a reloaded page must not show them again. */
+  let noticesGiven = false
 
   /** The open projects, in tab order; ones that the UI has not named yet come last. */
   function openProjects(): Project[] {
@@ -132,7 +134,8 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
   let deadline: number | undefined
 
   function snapshot(): SavedState {
-    const open = openProjects()
+    // The same limit as when reading: more would be copied aside and reported at every start.
+    const open = openProjects().slice(0, stateLimits.projects)
     return {
       restoreOnStart,
       window,
@@ -217,11 +220,18 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
   let restoring: Promise<string[]> | undefined
   function restore(): Promise<string[]> {
     // Only after it has worked: otherwise what was saved stays as it is.
-    restoring ??= restoreProjects().then((skipped) => {
-      ready = true
-      scheduleSave()
-      return skipped
-    })
+    restoring ??= restoreProjects().then(
+      (skipped) => {
+        ready = true
+        scheduleSave()
+        return skipped
+      },
+      (error: unknown) => {
+        // Not kept: the next try may work, and nothing is written until one has.
+        restoring = undefined
+        throw error
+      },
+    )
     return restoring
   }
 
@@ -272,13 +282,15 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
           ? message('state.main.notRestored', { folders: skipped.join(', ') })
           : null,
       ]
+      const told = noticesGiven ? [] : notices.filter((notice) => notice !== null)
+      noticesGiven = true
       return {
         restoreOnStart,
         activeProjectId: open.some((each) => each.id === activeId) ? activeId : null,
         projects: await Promise.all(open.map(sessionOf)),
         panes,
         ...(bottomShown ? { bottomShown } : {}),
-        notices: notices.filter((notice) => notice !== null),
+        notices: told,
       }
     },
 

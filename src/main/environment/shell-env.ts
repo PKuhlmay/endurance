@@ -1,4 +1,4 @@
-import { installFolders, type Platform } from '../platform'
+import { defaultShell, installFolders, type Platform } from '../platform'
 
 /** Pure parts of the user environment: no processes, no file system. */
 
@@ -103,6 +103,21 @@ export function parseEnvDump(output: string, marker: string): Env | null {
     if (!shellSessionVariables.has(name)) env[name] = entry.slice(separator + 1)
   }
   return env.PATH === undefined ? null : env
+}
+
+/** The shell to run for the environment: the one of the user, else SHELL, else the system's. */
+export function pickShell(
+  passwdShell: () => string | null,
+  env: Readonly<Record<string, string | undefined>>,
+  platform: Platform,
+): string {
+  let own: string | null = null
+  try {
+    own = passwdShell()
+  } catch {
+    // No passwd entry (a container, LDAP): the environment says it as well as it can.
+  }
+  return own || env.SHELL || defaultShell(platform)
 }
 
 /** Used when the login shell fails: the usual install folders, so git, claude and rg are found. */

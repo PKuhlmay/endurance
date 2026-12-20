@@ -260,7 +260,8 @@ type Parsed =
 function parseState(text: string): Parsed {
   let content: unknown
   try {
-    content = JSON.parse(text)
+    // An editor may have put a byte order mark in front; it is not part of the JSON.
+    content = JSON.parse(text.replace(/^\uFEFF/, ''))
   } catch {
     return { kind: 'unreadable' }
   }

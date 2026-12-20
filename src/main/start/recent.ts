@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { constants, copyFileSync, readFileSync } from 'node:fs'
+import { basename, dirname, extname, join } from 'node:path'
 import { writeFileAtomically } from '../atomic-write'
 import { isCleanPath } from '../projects/paths'
 
@@ -28,13 +29,28 @@ const isEntry = (value: unknown): value is RecentEntry =>
   typeof value.openedAt === 'number' &&
   Number.isFinite(value.openedAt)
 
+/** Puts a file aside that cannot be read, so that the next write does not destroy it (IDE-148). */
+function keepCopy(file: string): void {
+  const extension = extname(file)
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const copy = join(dirname(file), `${basename(file, extension)}.unreadable-${stamp}${extension}`)
+  try {
+    copyFileSync(file, copy, constants.COPYFILE_EXCL)
+  } catch (error) {
+    console.error(error)
+  }
+}
+
 function readEntries(file: string): RecentEntry[] {
   let content: unknown
   try {
     content = JSON.parse(readFileSync(file, 'utf8'))
   } catch (error) {
     // No file yet is the normal first start.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error(error)
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.error(error)
+      keepCopy(file)
+    }
     return []
   }
   const list = isRecord(content) && Array.isArray(content.projects) ? content.projects : []

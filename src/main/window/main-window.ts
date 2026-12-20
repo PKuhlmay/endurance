@@ -1,6 +1,7 @@
 import { BrowserWindow, nativeTheme, type BrowserWindowConstructorOptions } from 'electron'
 import { currentPlatform } from '../platform'
 import { windowBackground } from './appearance'
+import { reloadAfterCrash } from './crash'
 import { secureWebPreferences } from './security'
 import { minimumWindowSize } from './size'
 import { unseenWindow } from './test-run'
@@ -27,6 +28,7 @@ export function createMainWindow(
     webPreferences: secureWebPreferences(preload),
   }
   const window = new BrowserWindow(unseen ? unseenWindow(options, currentPlatform()) : options)
-  void window.loadURL(page)
+  reloadAfterCrash(window.webContents)
+  window.loadURL(page).catch((error: unknown) => console.error(error))
   return window
 }
