@@ -1,7 +1,11 @@
 /** German texts of the area "projects". Keys start with "projects.". */
 export const projects = {
   'projects.error.load': 'Die geöffneten Projekte konnten nicht geladen werden.',
-  'projects.error.openFailed': 'Ordner konnte nicht geöffnet werden: {folders}',
+  'projects.error.openFailed': 'Ordner konnte nicht geöffnet werden: {path}. {reason}',
+  'projects.error.reason.missing': 'Es gibt ihn nicht mehr.',
+  'projects.error.reason.not-a-folder': 'Das ist kein Ordner.',
+  'projects.error.reason.denied': 'Der Zugriff ist nicht erlaubt.',
+  'projects.error.reason.failed': 'Der Grund ist nicht bekannt.',
   'projects.error.closeFailed':
     '„{name}“ bleibt offen: Beim Schließen ist ein Fehler aufgetreten.',
   'projects.error.closeIncomplete': '„{name}“ konnte nicht vollständig geschlossen werden.',

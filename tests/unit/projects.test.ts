@@ -600,7 +600,38 @@ describe('projects domain, IPC', () => {
 
     const result = await call(projectChannels.openDialog)
 
-    expect(result).toMatchObject({ opened: [{ root: weather }], failed: [missing] })
+    expect(result).toMatchObject({
+      opened: [{ root: weather }],
+      failed: [{ path: missing, reason: 'missing' }],
+    })
+    error.mockRestore()
+  })
+
+  it('names why a chosen path could not be opened, per path (IDE-195)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const file = join(base, 'plain.txt')
+    writeFileSync(file, 'text')
+    const { call } = setup(async () => [file, join(base, 'gone')])
+
+    const result = await call(projectChannels.openDialog)
+
+    expect(result).toEqual({
+      opened: [],
+      failed: [
+        { path: file, reason: 'not-a-folder' },
+        { path: join(base, 'gone'), reason: 'missing' },
+      ],
+    })
+    error.mockRestore()
+  })
+
+  it('rejects openPath with the reason at the end of the message (IDE-195)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { call } = setup()
+
+    await expect(call(projectChannels.openPath, join(base, 'gone'))).rejects.toThrow(
+      'open-failed:missing',
+    )
     error.mockRestore()
   })
 
@@ -632,9 +663,11 @@ describe('projects domain, IPC', () => {
   })
 
   it('does not let a path from the UI open a folder that is not allowed', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { call, registry } = setup()
 
-    await expect(call(projectChannels.openPath, '/')).rejects.toThrow('not allowed')
+    await expect(call(projectChannels.openPath, '/')).rejects.toThrow('open-failed:denied')
+    error.mockRestore()
     expect(registry.list()).toEqual([])
   })
 

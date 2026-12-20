@@ -175,7 +175,7 @@ describe('projects store: opening', () => {
 
   it('opens several paths as tabs and reports the ones that fail', async () => {
     bridge.openPath.mockImplementation(async (path) => {
-      if (path === '/p/gone') throw new Error('not allowed')
+      if (path === '/p/gone') throw new Error('Error invoking remote method: open-failed:missing')
       return project(path.slice('/p/'.length))
     })
     const store = useProjectsStore()
@@ -185,15 +185,24 @@ describe('projects store: opening', () => {
     expect(failed).toEqual(['/p/gone'])
     expect(ids()).toEqual([weather.id, cash.id])
     expect(store.activeId).toBe(weather.id)
-    expect(store.error).toBe('Ordner konnte nicht geöffnet werden: /p/gone')
+    expect(store.error).toBe('Ordner konnte nicht geöffnet werden: /p/gone. Es gibt ihn nicht mehr.')
   })
 
   it('names the folders that the dialog could not open, until the next success', async () => {
     const store = useProjectsStore()
-    bridge.openDialog.mockResolvedValueOnce({ opened: [], failed: ['/p/a', '/p/b'] })
+    bridge.openDialog.mockResolvedValueOnce({
+      opened: [],
+      failed: [
+        { path: '/p/a', reason: 'not-a-folder' },
+        { path: '/p/b', reason: 'denied' },
+      ],
+    })
 
     await store.openFromDialog()
-    expect(store.error).toBe('Ordner konnte nicht geöffnet werden: /p/a, /p/b')
+    expect(store.error).toBe(
+      'Ordner konnte nicht geöffnet werden: /p/a. Das ist kein Ordner.\n' +
+        'Ordner konnte nicht geöffnet werden: /p/b. Der Zugriff ist nicht erlaubt.',
+    )
 
     bridge.openDialog.mockResolvedValueOnce({ opened: [weather], failed: [] })
     await store.openFromDialog()

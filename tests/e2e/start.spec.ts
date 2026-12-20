@@ -291,7 +291,7 @@ test('says so when a folder vanishes after the list was shown', async ({ enduran
   await row(page, 'weather').dblclick()
 
   await expect(page.locator('[data-notice]')).toContainText(
-    `Ordner konnte nicht geöffnet werden: ${weather}`,
+    `Ordner konnte nicht geöffnet werden: ${weather}. Es gibt ihn nicht mehr.`,
   )
   await expect(rows(page)).toHaveCount(2)
   await expect(startScreen(page).getByRole('list', { name: 'Nicht mehr vorhanden' })).toContainText(

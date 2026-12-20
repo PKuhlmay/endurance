@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-import type { Project } from '../../../shared/projects'
+import {
+  openFailurePrefix,
+  type OpenFailure,
+  type OpenFailureReason,
+  type Project,
+} from '../../../shared/projects'
 import { t } from '../i18n'
 
 /**
@@ -15,8 +20,20 @@ type CloseListener = (project: Project) => void
 /** Told when a project's folder has become trusted: the place to start what waited for it. */
 type TrustListener = (project: Project) => void
 
-const openFailed = (folders: string[]): string =>
-  t('projects.error.openFailed', { folders: folders.join(', ') })
+/** One line per folder, each with its own reason (IDE-195). */
+const openFailed = (failures: readonly OpenFailure[]): string =>
+  failures
+    .map(({ path, reason }) =>
+      t('projects.error.openFailed', { path, reason: t(`projects.error.reason.${reason}`) }),
+    )
+    .join('\n')
+
+/** The reason the main process put at the end of a rejection of `openPath`. */
+function reasonOf(cause: unknown): OpenFailureReason {
+  const text = cause instanceof Error ? cause.message : String(cause)
+  const found = text.match(new RegExp(`${openFailurePrefix}(missing|not-a-folder|denied|failed)`))
+  return (found?.[1] as OpenFailureReason | undefined) ?? 'failed'
+}
 
 function register<T>(set: Set<T>, entry: T): () => void {
   set.add(entry)
@@ -232,18 +249,18 @@ export const useProjectsStore = defineStore('projects', () => {
    */
   async function openPaths(paths: readonly string[]): Promise<string[]> {
     const opened: Project[] = []
-    const failed: string[] = []
+    const failed: OpenFailure[] = []
     for (const path of paths) {
       try {
         opened.push(await window.endurance.projects.openPath(path))
       } catch (cause) {
         console.error(cause)
-        failed.push(path)
+        failed.push({ path, reason: reasonOf(cause) })
       }
     }
     show(opened)
     error.value = failed.length > 0 ? openFailed(failed) : null
-    return failed
+    return failed.map(({ path }) => path)
   }
 
   async function runClose(project: Project): Promise<boolean> {

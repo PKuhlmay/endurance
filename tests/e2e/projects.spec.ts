@@ -94,7 +94,7 @@ test('says which folder could not be opened', async ({ endurance }) => {
 
   await openButton(page).click()
 
-  const message = `Ordner konnte nicht geöffnet werden: ${missing}`
+  const message = `Ordner konnte nicht geöffnet werden: ${missing}. Es gibt ihn nicht mehr.`
   await expect(page.locator('[data-notice]')).toContainText(message)
 
   // The same message in the workbench, until something works again or it is dismissed.

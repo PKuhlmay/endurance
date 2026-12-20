@@ -25,11 +25,25 @@ export interface Project {
   trusted?: boolean
 }
 
+/** Why a folder could not be opened (IDE-195): what the user can do about it differs. */
+export type OpenFailureReason = 'missing' | 'not-a-folder' | 'denied' | 'failed'
+
+export interface OpenFailure {
+  path: string
+  reason: OpenFailureReason
+}
+
+/**
+ * `openPath` rejects with a message that starts with this and ends with the reason: the
+ * rejection is all that crosses the bridge, and the message is its only text.
+ */
+export const openFailurePrefix = 'open-failed:'
+
 export interface OpenDialogResult {
   /** The chosen projects, in the order chosen, including ones that were open already. */
   opened: Project[]
-  /** Chosen folders that could not be opened. */
-  failed: string[]
+  /** Chosen folders that could not be opened, each with the reason. */
+  failed: OpenFailure[]
 }
 
 export interface ProjectsApi {

@@ -1,7 +1,13 @@
-import { projectChannels, type OpenDialogResult, type Project } from '../../shared/projects'
+import {
+  openFailurePrefix,
+  projectChannels,
+  type OpenDialogResult,
+  type Project,
+} from '../../shared/projects'
 import type { IpcRegistrar } from '../ipc/handle'
 import type { EventSender } from '../ipc/send'
 import type { AskTrust } from './dialog'
+import { openFailureReason } from './open-failure'
 import type { ProjectRegistry } from './registry'
 
 /** Asks the user for folders. Empty if the user cancelled. */
@@ -52,7 +58,7 @@ export function registerProjectsIpc(
           result.opened.push(await askIfUntrusted(await projects.open(folder)))
         } catch (error) {
           console.error(error)
-          result.failed.push(folder)
+          result.failed.push({ path: folder, reason: await openFailureReason(folder) })
         }
       }
       return result
@@ -71,9 +77,16 @@ export function registerProjectsIpc(
 
   ipc.handle(projectChannels.list, [], () => projects.list())
   ipc.handle(projectChannels.openDialog, [], openDialog)
-  ipc.handle(projectChannels.openPath, [isString], async (path) =>
-    askIfUntrusted(await projects.openAllowed(path)),
-  )
+  ipc.handle(projectChannels.openPath, [isString], async (path) => {
+    try {
+      return await askIfUntrusted(await projects.openAllowed(path))
+    } catch (error) {
+      console.error(error)
+      // A folder that is there and was refused is one the app does not allow.
+      const reason = await openFailureReason(path)
+      throw new Error(`${openFailurePrefix}${reason === 'failed' ? 'denied' : reason}`, { cause: error })
+    }
+  })
   ipc.handle(projectChannels.close, [isString], (id) => projects.close(id))
   ipc.handle(projectChannels.askTrust, [isString], askTrustFor)
 }

@@ -4,7 +4,11 @@ import type { projects as german } from '../de/projects'
 /** English texts of the area "projects". The same keys as the German file. */
 export const projects: Translated<typeof german> = {
   'projects.error.load': 'The open projects could not be loaded.',
-  'projects.error.openFailed': 'Folder could not be opened: {folders}',
+  'projects.error.openFailed': 'Folder could not be opened: {path}. {reason}',
+  'projects.error.reason.missing': 'It does not exist any more.',
+  'projects.error.reason.not-a-folder': 'It is not a folder.',
+  'projects.error.reason.denied': 'Access is not allowed.',
+  'projects.error.reason.failed': 'The reason is not known.',
   'projects.error.closeFailed': '“{name}” stays open: an error occurred while closing.',
   'projects.error.closeIncomplete': '“{name}” could not be closed completely.',
   'projects.tabs.open': 'Open projects',

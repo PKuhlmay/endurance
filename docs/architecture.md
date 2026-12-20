@@ -654,8 +654,9 @@ otherwise), when it appears and when the text changes, and only if it can be see
 (`checkVisibility`: the notice of a project behind the one in front stays silent). So a text is
 read once, and no region is created together with its text. Tests find a notice by its
 `data-testid` (a caller sets its own) and any notice by `[data-notice]` (its value is the kind),
-not by `alert` or `status`. A region that has to exist before its text does (the
-git views, `PathCopy`) stays mounted for good, as before, and does not use the notice.
+not by `alert` or `status`. A progress line that comes and goes (reading the log, the list of
+copies) stays a region that is mounted for good; a host that is hidden while empty, as the
+popover of `SyncMessage` is, passes `announced=false` to the notice and says the text itself.
 
 A text in the dictionary that came out of a tool is split: the sentence in German and English, the
 raw text in `details`. Errors started in the tree or in the editor area appear where they were
@@ -663,6 +664,12 @@ started: the `files` store keeps `origin` (`tree` or `editor`) next to `error` a
 `FilesNotice.vue` shows them below the tree or above the editor, so that a left column that
 shows the search or the problems does not hide them. A harmless note (a copied path, an entry
 that is in `.gitignore` already) is `notice`, shown as information and not red; it goes by itself.
+
+A wait that can take a moment shows a line with the global class `.loading-line` (restoring the
+projects at start, the file tree, the list of recent projects): it is invisible for 300 ms, so
+that a quick load does not flash it. A folder that could not be opened is reported with its
+reason per path (`OpenFailure`: `missing`, `not-a-folder`, `denied`, `failed`; the dialog returns
+them, `openPath` rejects with `open-failed:<reason>`, the only text that crosses the bridge).
 
 ### Screen readers in the terminals (IDE-166)
 
