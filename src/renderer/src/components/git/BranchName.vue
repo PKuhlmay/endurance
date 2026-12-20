@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import type { Project } from '../../../../shared/projects'
+import { t } from '../../i18n'
 import { isModalOpen } from '../../modal'
 import { useGitStore } from '../../stores/git'
 import { useProjectsStore } from '../../stores/projects'
@@ -36,14 +37,18 @@ const name = computed(() => {
 const hint = computed(() => {
   if (!status.value) return ''
   const { head, upstream } = status.value
-  if (head.branch === null) return `Kein Zweig ausgecheckt, Stand von Commit ${name.value}`
-  if (head.commit === null) return `Zweig ${head.branch}, noch ohne Commit`
-  if (!upstream) return `Zweig ${head.branch}, ohne Gegenstück auf dem Server`
+  if (head.branch === null) return t('git.branchName.detached', { commit: name.value })
+  if (head.commit === null) return t('git.branchName.noCommit', { branch: head.branch })
+  if (!upstream) return t('git.branchName.noUpstream', { branch: head.branch })
   if (upstream.ahead === null || upstream.behind === null) {
-    return `Zweig ${head.branch}, ${upstream.name} gibt es nicht mehr`
+    return t('git.branchName.upstreamGone', { branch: head.branch, upstream: upstream.name })
   }
-  const apart = `${upstream.ahead} voraus, ${upstream.behind} zurück`
-  return `Zweig ${head.branch}: ${apart} gegenüber ${upstream.name}`
+  return t('git.branchName.apart', {
+    branch: head.branch,
+    ahead: upstream.ahead,
+    behind: upstream.behind,
+    upstream: upstream.name,
+  })
 })
 
 function open(): void {

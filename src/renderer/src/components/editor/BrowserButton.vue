@@ -3,6 +3,8 @@
  * "Im Browser öffnen" in the header of the editor for an HTML file (IDE-96), the icon button
  * that WebStorm floats over such a file. The same action as the entry in the menu of the tab.
  */
+import { t } from '../../i18n'
+
 defineEmits<{ open: [] }>()
 </script>
 
@@ -10,8 +12,8 @@ defineEmits<{ open: [] }>()
   <button
     type="button"
     class="browser-button"
-    aria-label="Im Browser öffnen"
-    title="Im Browser öffnen"
+    :aria-label="t('editor.browserButton')"
+    :title="t('editor.browserButton')"
     @click="$emit('open')"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">

@@ -4,6 +4,7 @@ import type { Project } from '../../../../shared/projects'
 import { imageTypeOf } from '../../../../shared/images'
 import { baseName as nameOf, breadcrumbs } from '../../../../shared/paths'
 import { renderedViewOf } from '../../editor/rendered-view'
+import { t } from '../../i18n'
 import { isModalOpen } from '../../modal'
 import { useEditorStore } from '../../stores/editor'
 import { useFilesStore } from '../../stores/files'
@@ -128,13 +129,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           {{ refusalMessageOf(buffer.path, buffer.refusal) }}
         </p>
         <p v-else-if="buffer?.status === 'loading' || !buffer" class="message">
-          Datei wird geladen …
+          {{ t('editor.pane.loading') }}
         </p>
       </div>
     </template>
     <DiffView :project="project" :active="active" />
   </template>
-  <EmptyPanel v-else header="bar" hint="Keine Datei geöffnet." />
+  <EmptyPanel v-else header="bar" :hint="t('editor.pane.noFile')" />
 </template>
 
 <style scoped>

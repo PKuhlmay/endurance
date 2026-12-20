@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
 import type { LoadedSession, Session } from '../../../shared/state'
+import { t } from '../i18n'
 import { useEditorStore } from './editor'
 import { useLayoutStore } from './layout'
 import { useProjectsStore } from './projects'
@@ -72,7 +73,7 @@ export const useStateStore = defineStore('state', () => {
       // Only now: an earlier report would replace what was saved with an empty window.
       report()
     } else {
-      notice.value = 'Der Zustand vom letzten Mal konnte nicht geladen werden.'
+      notice.value = t('state.error.load')
     }
     ready.value = true
   }
@@ -85,7 +86,7 @@ export const useStateStore = defineStore('state', () => {
     } catch (cause) {
       console.error(cause)
       restoreOnStart.value = before
-      notice.value = 'Die Einstellung konnte nicht gespeichert werden.'
+      notice.value = t('state.error.setting')
     }
   }
 

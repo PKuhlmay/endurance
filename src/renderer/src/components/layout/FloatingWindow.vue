@@ -8,6 +8,7 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
+import { t } from '../../i18n'
 import { isCloseOf, isInnermost, isOutside } from '../../modal'
 
 /**
@@ -154,12 +155,8 @@ onBeforeUnmount(() => {
             ref="pin"
             type="button"
             class="pin"
-            aria-label="Anheften"
-            :title="
-              floating
-                ? 'Lösen – das Fenster schließt wieder mit einem Klick daneben'
-                : 'Anheften – das Fenster bleibt offen, während du arbeitest'
-            "
+            :aria-label="t('layout.window.pin')"
+            :title="floating ? t('layout.window.unpinTitle') : t('layout.window.pinTitle')"
             :aria-pressed="floating"
             @click="emit('pin', !floating)"
           >
@@ -168,7 +165,7 @@ onBeforeUnmount(() => {
               <path d="M12 14v7" />
             </svg>
           </button>
-          <button type="button" class="close" @click="close">Schließen</button>
+          <button type="button" class="close" @click="close">{{ t('common.close') }}</button>
         </span>
       </header>
       <div class="body">

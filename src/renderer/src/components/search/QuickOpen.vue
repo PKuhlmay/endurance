@@ -4,6 +4,7 @@ import { baseName, childPath, folderPart } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import { maxQueryLength } from '../../../../shared/search'
 import { isCloseOf, isModalOpen } from '../../modal'
+import { t } from '../../i18n'
 import { rankFiles } from '../../search/fuzzy'
 import { useEditorStore } from '../../stores/editor'
 import { useProjectsStore } from '../../stores/projects'
@@ -42,19 +43,17 @@ const optionId = (index: number): string => `quick-open-option-${index}`
 const message = computed(() => {
   if (!list.value || list.value.status === 'failed') return null
   if (results.value.length > 0) return null
-  if (list.value.status === 'loading') return 'Dateien werden gelesen …'
-  return query.value.trim() === '' ? 'Keine Dateien.' : 'Keine passende Datei.'
+  if (list.value.status === 'loading') return t('search.quickOpen.loading')
+  return query.value.trim() === '' ? t('search.quickOpen.noFiles') : t('search.quickOpen.noMatch')
 })
 const notices = computed(() => {
   const found: string[] = []
   const { total, paths } = ranked.value
   if (total > paths.length) {
-    found.push(
-      `${paths.length} von ${total.toLocaleString('de-DE')} Dateien. Tippe mehr, um einzugrenzen.`,
-    )
+    found.push(t('search.quickOpen.shown', { shown: paths.length, total }))
   }
   if (list.value?.truncated) found.push(list.value.truncated)
-  if (list.value?.incomplete) found.push('Einige Ordner konnten nicht gelesen werden.')
+  if (list.value?.incomplete) found.push(t('search.quickOpen.incomplete'))
   return found
 })
 
@@ -136,12 +135,12 @@ onBeforeUnmount(() => {
   <button
     type="button"
     class="trigger"
-    :title="`Datei suchen (${shortcutLabel('⌘P')})`"
+    :title="t('search.quickOpen.title', { shortcut: shortcutLabel('⌘P') })"
     aria-haspopup="dialog"
     :aria-keyshortcuts="`${mainKeyName()}+P`"
     @click="open"
   >
-    <span class="trigger-text">Datei suchen</span>
+    <span class="trigger-text">{{ t('search.quickOpen.label') }}</span>
     <span class="keys" aria-hidden="true">{{ shortcutLabel('⌘P') }}</span>
   </button>
   <Teleport to="body">
@@ -149,7 +148,7 @@ onBeforeUnmount(() => {
       v-if="searched"
       ref="dialog"
       class="quick-open"
-      aria-label="Datei suchen"
+      :aria-label="t('search.quickOpen.label')"
       @cancel.prevent="close"
       @close="onClose"
       @mousedown.self="close"
@@ -160,12 +159,12 @@ onBeforeUnmount(() => {
           type="text"
           class="field"
           role="combobox"
-          aria-label="Dateiname"
+          :aria-label="t('search.quickOpen.field')"
           aria-autocomplete="list"
           aria-controls="quick-open-options"
           :aria-expanded="results.length > 0"
           :aria-activedescendant="results.length > 0 ? optionId(current) : undefined"
-          :placeholder="`Datei in ${searched.name} suchen`"
+          :placeholder="t('search.quickOpen.placeholder', { project: searched.name })"
           :maxlength="maxQueryLength"
           autocomplete="off"
           spellcheck="false"
@@ -177,7 +176,7 @@ onBeforeUnmount(() => {
           ref="options"
           class="options"
           role="listbox"
-          aria-label="Passende Dateien"
+          :aria-label="t('search.quickOpen.options')"
         >
           <li
             v-for="(result, index) in results"

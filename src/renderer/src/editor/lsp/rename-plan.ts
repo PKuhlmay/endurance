@@ -1,4 +1,5 @@
 import { inRootSpelling, isAtOrBelowPath } from '../../../../shared/paths'
+import { t } from '../../i18n'
 import { isInNodeModules, pathOfUri } from './paths'
 import type { TextEdit, WorkspaceEdit } from './types'
 
@@ -33,13 +34,9 @@ export function planRename(edit: WorkspaceEdit | null, root: string): RenamePlan
   const byPath = new Map<string, TextEdit[]>()
   const add = (uri: string, edits: TextEdit[]): string | null => {
     const named = pathOfUri(uri)
-    if (named === null) return 'Die Umbenennung betrifft eine Datei, die nicht auf diesem Rechner liegt.'
-    if (isInNodeModules(named)) {
-      return 'Die Umbenennung würde Dateien in node_modules ändern. Es wurde nichts geändert.'
-    }
-    if (!isAtOrBelowPath(named, root)) {
-      return 'Die Umbenennung würde Dateien außerhalb des Projekts ändern. Es wurde nichts geändert.'
-    }
+    if (named === null) return t('code.rename.remoteFile')
+    if (isInNodeModules(named)) return t('code.rename.nodeModules')
+    if (!isAtOrBelowPath(named, root)) return t('code.rename.outsideProject')
     const path = inRootSpelling(root, named)
     byPath.set(path, [...(byPath.get(path) ?? []), ...edits])
     return null
@@ -47,9 +44,7 @@ export function planRename(edit: WorkspaceEdit | null, root: string): RenamePlan
 
   for (const change of edit?.documentChanges ?? []) {
     if ('kind' in change) {
-      return refuse(
-        'Die Umbenennung würde Dateien anlegen, verschieben oder löschen. Das ist hier nicht erlaubt. Es wurde nichts geändert.',
-      )
+      return refuse(t('code.rename.fileOperations'))
     }
     const problem = add(change.textDocument.uri, change.edits)
     if (problem) return refuse(problem)
@@ -67,11 +62,11 @@ export function planRename(edit: WorkspaceEdit | null, root: string): RenamePlan
       const previous = sorted[index - 1]
       const current = sorted[index]
       if (previous && current && !endsBefore(previous, current)) {
-        return refuse('Die Änderungen des Servers überschneiden sich. Es wurde nichts geändert.')
+        return refuse(t('code.rename.overlap'))
       }
     }
     files.push({ path, edits: sorted })
   }
-  if (files.length === 0) return refuse('Hier lässt sich nichts umbenennen.')
+  if (files.length === 0) return refuse(t('code.rename.nothing'))
   return { ok: true, files: files.sort((a, b) => a.path.localeCompare(b.path)) }
 }

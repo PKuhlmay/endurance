@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { allFilterId, type JiraFilter } from '../../../../shared/jira'
 import { placeAfterDrop, slotAt } from '../../jira/filter-order'
+import { t } from '../../i18n'
 import ContextMenu from '../files/ContextMenu.vue'
 
 /**
@@ -32,15 +33,19 @@ const menuItems = computed(() => {
   const index = props.filters.findIndex((each) => each.id === id)
   const movable = id !== allFilterId && index >= 0
   return [
-    { action: 'edit' as const, label: 'Bearbeiten …' },
-    { action: 'rename' as const, label: 'Umbenennen …' },
-    { action: 'left' as const, label: 'Nach links', disabled: !movable || index <= firstPlace.value },
+    { action: 'edit' as const, label: t('jira.filterBar.menuEdit') },
+    { action: 'rename' as const, label: t('jira.filterBar.menuRename') },
+    {
+      action: 'left' as const,
+      label: t('jira.filterBar.menuLeft'),
+      disabled: !movable || index <= firstPlace.value,
+    },
     {
       action: 'right' as const,
-      label: 'Nach rechts',
+      label: t('jira.filterBar.menuRight'),
       disabled: !movable || index >= props.filters.length - 1,
     },
-    { action: 'remove' as const, label: 'Löschen', disabled: id === allFilterId },
+    { action: 'remove' as const, label: t('jira.filterBar.menuRemove'), disabled: id === allFilterId },
   ]
 })
 
@@ -189,7 +194,7 @@ function closeMenu(back: boolean): void {
 
 <template>
   <div class="bar" :class="{ dragging: drag }" ref="bar">
-    <div class="filters" role="group" aria-label="Filter">
+    <div class="filters" role="group" :aria-label="t('jira.filterBar.label')">
       <span
         v-for="filter in filters"
         :key="filter.id"
@@ -214,14 +219,16 @@ function closeMenu(back: boolean): void {
           type="button"
           class="edit"
           data-testid="jira-filter-edit"
-          :aria-label="`Filter „${filter.name}“ bearbeiten`"
-          :title="`Filter „${filter.name}“ bearbeiten`"
+          :aria-label="t('jira.filterBar.edit', { name: filter.name })"
+          :title="t('jira.filterBar.edit', { name: filter.name })"
           @click="emit('edit', filter.id)"
         >
           <span aria-hidden="true">✎</span>
         </button>
       </span>
-      <button type="button" class="filter add" @click="emit('create')">+ Filter anlegen</button>
+      <button type="button" class="filter add" @click="emit('create')">
+        {{ t('jira.filterBar.create') }}
+      </button>
       <span
         v-if="drag?.marker"
         class="drop-marker"
@@ -238,14 +245,14 @@ function closeMenu(back: boolean): void {
       v-model="search"
       type="search"
       class="search"
-      placeholder="Key oder Titel suchen"
-      aria-label="Tickets suchen"
+      :placeholder="t('jira.filterBar.searchPlaceholder')"
+      :aria-label="t('jira.filterBar.searchLabel')"
       autocomplete="off"
       @keydown.esc="clearSearch"
     />
     <ContextMenu
       v-if="menu"
-      label="Filter"
+      :label="t('jira.filterBar.label')"
       :x="menu.x"
       :y="menu.y"
       :items="menuItems"

@@ -2,6 +2,7 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import type { Worktree, WorktreeListing } from '../../../shared/git-worktrees'
+import { t } from '../i18n'
 import { useClaudeStore } from './claude'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
@@ -102,7 +103,7 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
       return null
     } catch (cause) {
       console.error(cause)
-      return 'Die Kopie konnte nicht als Projekt geöffnet werden.'
+      return t('git.worktree.openFailed')
     }
   }
 
@@ -113,7 +114,7 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
       return result.status === 'failed' ? result.message : null
     } catch (cause) {
       console.error(cause)
-      return `Der Ordner konnte nicht im ${fileManagerName()} gezeigt werden.`
+      return t('git.worktree.revealFailed', { fileManager: fileManagerName() })
     }
   }
 
@@ -129,7 +130,7 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
         result.status === 'refused' ? result.message : result.status === 'removed' ? result.notice : null
     } catch (cause) {
       console.error(cause)
-      message = 'Die Kopie konnte nicht entfernt werden.'
+      message = t('git.worktree.removeFailed')
     }
     await refresh(projectId, true)
     void claude.refreshCopies(projectId)

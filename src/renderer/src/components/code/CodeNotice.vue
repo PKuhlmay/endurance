@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Project } from '../../../../shared/projects'
+import { t } from '../../i18n'
 import { useCodeStore } from '../../stores/code'
 
 /** What the last code feature (definition, rename) did or could not do, above the editor. */
@@ -18,8 +19,12 @@ const notice = computed(() => code.stateOf(props.project.id)?.notice ?? null)
     data-testid="code-notice"
   >
     <p>{{ notice.text }}</p>
-    <button type="button" aria-label="Hinweis schließen" @click="code.dismissNotice(project.id)">
-      Schließen
+    <button
+      type="button"
+      :aria-label="t('code.notice.dismiss')"
+      @click="code.dismissNotice(project.id)"
+    >
+      {{ t('code.notice.close') }}
     </button>
   </div>
 </template>

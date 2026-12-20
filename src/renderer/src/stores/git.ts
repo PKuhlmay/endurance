@@ -4,6 +4,7 @@ import { onScopeDispose, reactive, watch } from 'vue'
 import { isCheckable } from '../../../shared/git'
 import type { DiscardResult, GitChange, GitStatus } from '../../../shared/git'
 import { nameOf } from '../git/change-text'
+import { t } from '../i18n'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
 
@@ -40,19 +41,19 @@ function discardMessage(result: Refused, name: string): string | null {
     case 'cancelled':
       return null
     case 'gone':
-      return `„${name}“ hat keine Änderungen mehr.`
+      return t('git.discard.gone', { name })
     case 'changed':
-      return `„${name}“ hat sich inzwischen geändert. Nichts wurde verworfen.`
+      return t('git.discard.changed', { name })
     case 'in-the-way':
-      return `„${name}“ wurde nicht verworfen: Das würde auch etwas anderes ändern. Sieh im Terminal nach.`
+      return t('git.discard.inTheWay', { name })
     case 'not-possible':
-      return `„${name}“ lässt sich hier nicht verwerfen.`
+      return t('git.discard.notPossible', { name })
     case 'busy':
-      return 'Es läuft noch eine andere Rückfrage zum Verwerfen.'
+      return t('git.discard.busy')
     case 'failed': {
-      const trashed = result.trashed ? ' Die Datei liegt im Papierkorb.' : ''
+      const trashed = result.trashed ? ` ${t('git.discard.trashed')}` : ''
       const detail = result.detail ? `\n${result.detail}` : ''
-      return `„${name}“ konnte nicht verworfen werden.${trashed}${detail}`
+      return `${t('git.discard.failed', { name })}${trashed}${detail}`
     }
   }
 }
@@ -102,7 +103,7 @@ export const useGitStore = defineStore('git', () => {
       return await window.endurance.git.status(projectId)
     } catch (cause) {
       console.error(cause)
-      return { kind: 'error', detail: 'Der Stand des Repositorys konnte nicht gelesen werden.' }
+      return { kind: 'error', detail: t('git.status.unreadable') }
     }
   }
 

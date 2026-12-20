@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/claude'
 import { initialClaudeStatus, type ClaudeStatus } from '../../../shared/claude-status'
 import { programStatusReporting } from '../claude/program-status'
+import { t } from '../i18n'
 import type { TerminalDisplay } from '../terminal/display'
 import { newLineKey } from '../terminal/keys'
 import { createProjectStates } from './project-state'
@@ -205,7 +206,7 @@ export const useClaudeStore = defineStore('claude', () => {
       if (sessions.length > 0) await refreshCopies(projectId)
     } catch (cause) {
       console.error(cause)
-      view.error = 'Die Claude-Sitzungen vom letzten Mal konnten nicht geladen werden.'
+      view.error = t('claude.error.loadSessions')
     }
   }
 
@@ -243,8 +244,6 @@ export const useClaudeStore = defineStore('claude', () => {
     void refreshCopies(projectId)
   }
 
-  const notCreated = 'Die Claude-Sitzung konnte nicht angelegt werden.'
-
   /** A new session of the project. Only ever on the user's request. */
   async function createSession(projectId: string): Promise<void> {
     const state = states.of(projectId)
@@ -259,7 +258,7 @@ export const useClaudeStore = defineStore('claude', () => {
       show(view, projectId, result)
     } catch (cause) {
       console.error(cause)
-      view.error = notCreated
+      view.error = t('claude.error.createSession')
     } finally {
       view.creating = false
     }
@@ -273,7 +272,7 @@ export const useClaudeStore = defineStore('claude', () => {
     const state = states.of(projectId)
     if (!state) return null
     const { view } = state
-    if (view.creating) return 'Es wird gerade schon eine Sitzung angelegt.'
+    if (view.creating) return t('claude.error.alreadyCreating')
     view.creating = true
     view.error = null
     try {
@@ -284,7 +283,7 @@ export const useClaudeStore = defineStore('claude', () => {
       return null
     } catch (cause) {
       console.error(cause)
-      return notCreated
+      return t('claude.error.createSession')
     } finally {
       view.creating = false
     }
@@ -301,7 +300,7 @@ export const useClaudeStore = defineStore('claude', () => {
       else view.error = result.message
     } catch (cause) {
       console.error(cause)
-      view.error = 'Die Kopie konnte nicht als Projekt geöffnet werden.'
+      view.error = t('claude.error.openCopy')
     }
   }
 
@@ -389,7 +388,7 @@ export const useClaudeStore = defineStore('claude', () => {
       console.error(cause)
       tab.problem = otherwise
       const view = stateOf(projectId)
-      if (view) view.error = 'Die Claude-Sitzung konnte nicht neu gestartet werden.'
+      if (view) view.error = t('claude.error.restart')
       return false
     }
     // It may have been closed meanwhile.

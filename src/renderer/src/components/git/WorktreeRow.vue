@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { projectIndicatorText, type ProjectIndicator } from '../../claude/status-summary'
 import { cellText, type SizeCell } from '../../git/size-text'
+import { t } from '../../i18n'
 import { changesText, type WorktreeActionState, type WorktreeRow } from '../../git/worktree-list'
 import { fileManagerName } from '../../platform'
 
@@ -62,7 +63,7 @@ const worktree = computed(() => (props.row.kind === 'worktree' ? props.row.workt
 const name = computed(() => {
   const each = worktree.value
   if (!each) return props.row.kind === 'group' ? props.row.label : ''
-  if (each.isMain) return each.here ? 'Projektordner' : 'Hauptordner'
+  if (each.isMain) return each.here ? t('git.worktree.projectFolder') : t('git.worktree.mainFolder')
   return each.name
 })
 
@@ -78,8 +79,8 @@ const lockedMembers = computed(() =>
 const groupLocked = computed(() => {
   if (props.row.kind !== 'group' || lockedMembers.value === 0) return null
   return lockedMembers.value === props.row.members.length
-    ? 'gesperrt'
-    : `${lockedMembers.value} gesperrt`
+    ? t('git.worktree.locked')
+    : t('git.worktree.lockedCount', { count: lockedMembers.value })
 })
 
 const changed = computed(() => {
@@ -88,9 +89,9 @@ const changed = computed(() => {
 })
 
 const subline = computed(() => {
-  if (props.row.kind === 'group') return `${props.row.where} · nicht von Endurance angelegt`
+  if (props.row.kind === 'group') return t('git.worktree.foreignGroup', { where: props.row.where })
   const each = props.row.worktree
-  return [each.displayPath, isStranger.value ? 'nicht von Endurance angelegt' : null, changed.value]
+  return [each.displayPath, isStranger.value ? t('git.worktree.foreign') : null, changed.value]
     .filter((part) => part !== null)
     .join(' · ')
 })
@@ -114,30 +115,32 @@ const subline = computed(() => {
       <div class="line">
         <span class="name">{{ name }}</span>
         <template v-if="worktree">
-          <code class="branch">{{ worktree.branch ?? 'auf keinem Zweig' }}</code>
-          <span v-if="worktree.here" class="chip chip--here">hier geöffnet</span>
+          <code class="branch">{{ worktree.branch ?? t('git.worktree.noBranch') }}</code>
+          <span v-if="worktree.here" class="chip chip--here">{{ t('git.worktree.here') }}</span>
           <span v-if="indicator" class="chip" :class="`chip--${indicator}`">
             {{ projectIndicatorText[indicator] }}
           </span>
-          <span v-if="worktree.locked" class="chip chip--muted">gesperrt</span>
-          <span v-if="worktree.missing" class="chip chip--muted">Ordner fehlt</span>
+          <span v-if="worktree.locked" class="chip chip--muted">{{ t('git.worktree.locked') }}</span>
+          <span v-if="worktree.missing" class="chip chip--muted">{{
+            t('git.worktree.folderMissing')
+          }}</span>
         </template>
         <template v-else-if="row.kind === 'group'">
           <span v-if="groupLocked" class="chip chip--muted">{{ groupLocked }}</span>
           <button type="button" class="link" :aria-expanded="row.expanded" @click.stop="emit('toggle')">
-            {{ row.expanded ? 'Zusammenfassen' : 'Einzeln zeigen' }}
+            {{ row.expanded ? t('git.worktree.collapse') : t('git.worktree.expand') }}
           </button>
         </template>
       </div>
       <div class="path" :title="worktree?.folder">{{ subline }}</div>
-      <div v-if="selected && actions" class="actions" role="group" aria-label="Aktionen">
+      <div v-if="selected && actions" class="actions" role="group" :aria-label="t('git.worktree.actions')">
         <button
           v-if="actions.open"
           type="button"
           data-testid="worktree-open"
           @click.stop="emit('open')"
         >
-          Als Projekt öffnen
+          {{ t('git.worktree.openAsProject') }}
         </button>
         <button
           v-if="actions.reveal"
@@ -145,7 +148,7 @@ const subline = computed(() => {
           data-testid="worktree-reveal"
           @click.stop="emit('reveal')"
         >
-          Im {{ fileManagerName() }} zeigen
+          {{ t('git.worktree.reveal', { fileManager: fileManagerName() }) }}
         </button>
         <button
           v-if="actions.remove.kind !== 'none'"
@@ -156,7 +159,7 @@ const subline = computed(() => {
           :title="removeBlocked ?? undefined"
           @click.stop="removeBlocked === null && emit('remove')"
         >
-          Entfernen …
+          {{ t('git.worktree.remove') }}
         </button>
       </div>
     </div>
@@ -164,7 +167,7 @@ const subline = computed(() => {
       <span class="amount" :class="{ 'amount--none': size.kind !== 'size' }" data-testid="worktree-size">
         {{ cellText(size)
         }}<span v-if="size.kind === 'size' && size.without > 0" class="visually-hidden">
-          , ohne {{ size.without }} nicht gemessene</span
+          {{ t('git.worktree.unmeasured', { count: size.without }) }}</span
         >
       </span>
       <span class="bar" aria-hidden="true">

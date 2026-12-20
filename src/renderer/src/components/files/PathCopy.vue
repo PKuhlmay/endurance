@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { t } from '../../i18n'
 import { isModalOpen } from '../../modal'
 import { useEditorStore } from '../../stores/editor'
 import { useFilesStore } from '../../stores/files'
@@ -27,7 +28,7 @@ watch(
     timers.forEach(clearTimeout)
     message.value = ''
     timers = [
-      setTimeout(() => (message.value = 'Pfad kopiert'), 50),
+      setTimeout(() => (message.value = t('files.pathCopied')), 50),
       setTimeout(() => (message.value = ''), 3000),
     ]
   },

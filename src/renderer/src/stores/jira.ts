@@ -10,6 +10,7 @@ import {
   type JiraView,
 } from '../../../shared/jira'
 import { buildJiraTree } from '../../../shared/jira-tree'
+import { t } from '../i18n'
 import { moveFilter as moveFilterInRow } from '../jira/filter-order'
 
 /** What the window shows of the tickets of one project. */
@@ -106,7 +107,7 @@ export const useJiraStore = defineStore('jira', () => {
     } catch (cause) {
       console.error(cause)
       if (mine === request) {
-        list.value = { kind: 'problem', message: 'Jira ist gerade nicht erreichbar.', needsKey: false }
+        list.value = { kind: 'problem', message: t('jira.unreachable'), needsKey: false }
       }
     }
   }
@@ -134,7 +135,7 @@ export const useJiraStore = defineStore('jira', () => {
     } catch (cause) {
       console.error(cause)
       if (mine === request) {
-        list.value = { kind: 'problem', message: 'Jira ist gerade nicht erreichbar.', needsKey: false }
+        list.value = { kind: 'problem', message: t('jira.unreachable'), needsKey: false }
       }
     } finally {
       if (mine === request) refreshing.value = false
@@ -169,7 +170,7 @@ export const useJiraStore = defineStore('jira', () => {
     keyError.value = null
     const kept = await window.endurance.jira.setProjectKey(projectId, text.trim() === '' ? null : text)
     if (text.trim() !== '' && kept?.toLowerCase() !== text.trim().toLowerCase()) {
-      keyError.value = 'Das ist kein gültiger Jira-Projekt-Key. Beispiel: IDE'
+      keyError.value = t('jira.invalidKey')
       return
     }
     projectKey.value = kept

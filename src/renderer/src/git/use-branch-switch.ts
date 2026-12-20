@@ -5,6 +5,7 @@
  * component's business; it tells here what to do when the switch is over.
  */
 import { nextTick, ref } from 'vue'
+import { t } from '../i18n'
 import { useGitBranchesStore, type SwitchWarning } from '../stores/git-branches'
 import { failureText, type BranchEntry } from './branch-list'
 
@@ -86,7 +87,7 @@ export function useBranchSwitch(projectId: () => string, hooks: BranchSwitchHook
   async function create(name: string, exists: (name: string) => boolean): Promise<void> {
     if (busy.value || name === '') return
     if (exists(name)) {
-      failure.value = `Den Zweig „${name}“ gibt es schon.`
+      failure.value = t('git.branch.exists', { name })
       return
     }
     failure.value = null

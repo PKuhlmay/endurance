@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import type { Project } from '../../../../shared/projects'
 import { terminalTitleLimit } from '../../../../shared/terminal'
 import { closeTabEvent } from '../../close-tab'
+import { t } from '../../i18n'
 import { useLayoutStore } from '../../stores/layout'
 import { useTerminalStore, type TerminalTab } from '../../stores/terminal'
 import ContextMenu from '../files/ContextMenu.vue'
@@ -31,7 +32,11 @@ const tabs = computed(() =>
 
 /** What a tab says about a program that is not running. */
 const ending = ({ status }: TerminalTab): string | null =>
-  status === 'exited' ? 'beendet' : status === 'failed' ? 'nicht gestartet' : null
+  status === 'exited'
+    ? t('terminal.tab.ended')
+    : status === 'failed'
+      ? t('terminal.tab.notStarted')
+      : null
 
 // A pane is mounted when its project first comes to the front.
 onMounted(() => terminals.openFirstShell(props.project.id))
@@ -76,7 +81,6 @@ const buttons = (): HTMLElement[] => [
 
 // --- Renaming ------------------------------------------------------------------------------
 
-const renameHint = 'Umbenennen mit Doppelklick oder F2'
 const renaming = ref<string | null>(null)
 const draft = ref('')
 
@@ -108,11 +112,14 @@ async function onFieldKeydown(event: KeyboardEvent, id: string, index: number): 
 
 // --- Context menu --------------------------------------------------------------------------
 
-const menuItems = [
-  { action: 'rename', label: 'Umbenennen', key: 'F2' },
-  { action: 'close', label: 'Schließen' },
-] as const
-type MenuAction = (typeof menuItems)[number]['action']
+const menuItems = computed(
+  () =>
+    [
+      { action: 'rename', label: t('terminal.menu.rename'), key: 'F2' },
+      { action: 'close', label: t('terminal.menu.close') },
+    ] as const,
+)
+type MenuAction = (typeof menuItems.value)[number]['action']
 
 /** The open context menu, for the tab with this id. */
 const menu = ref<{ x: number; y: number; id: string } | null>(null)
@@ -176,8 +183,8 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
 <template>
   <div ref="root" class="terminal-pane" data-testid="terminal-pane">
     <div class="panel-header panel-header--bar panel-header--compact header">
-      <span class="title">Terminal</span>
-      <div ref="strip" class="strip" role="tablist" aria-label="Offene Terminals">
+      <span class="title">{{ t('terminal.pane.title') }}</span>
+      <div ref="strip" class="strip" role="tablist" :aria-label="t('terminal.tabs.label')">
         <div
           v-for="({ tab, active: chosen }, index) in tabs"
           :key="tab.id"
@@ -191,7 +198,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
             v-model="draft"
             type="text"
             class="field"
-            aria-label="Name des Terminals"
+            :aria-label="t('terminal.tab.nameField')"
             :maxlength="terminalTitleLimit"
             autocomplete="off"
             spellcheck="false"
@@ -205,7 +212,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
               role="tab"
               :aria-selected="chosen"
               :tabindex="chosen ? 0 : -1"
-              :title="renameHint"
+              :title="t('terminal.tab.renameHint')"
               aria-keyshortcuts="F2"
               @click="terminals.activate(project.id, tab.id)"
               @dblclick="beginRename(tab)"
@@ -221,7 +228,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
               class="close"
               tabindex="-1"
               aria-hidden="true"
-              :title="`${tab.title} schließen`"
+              :title="t('terminal.tab.close', { title: tab.title })"
               @mousedown.prevent
               @click="close(tab.id)"
             >
@@ -234,8 +241,8 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
         ref="add"
         type="button"
         class="add"
-        aria-label="Neues Terminal"
-        title="Neues Terminal"
+        :aria-label="t('terminal.pane.new')"
+        :title="t('terminal.pane.new')"
         @click="terminals.openShell(project.id)"
       >
         +
@@ -249,11 +256,11 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
         :shown="active && layout.bottomShown.terminal && each.active"
         :data-terminal-id="each.tab.id"
       />
-      <p v-if="tabs.length === 0" class="hint">Noch kein Terminal.</p>
+      <p v-if="tabs.length === 0" class="hint">{{ t('terminal.pane.empty') }}</p>
     </div>
     <ContextMenu
       v-if="menu && menuTab"
-      :label="`Aktionen für ${menuTab.title}`"
+      :label="t('terminal.menu.label', { title: menuTab.title })"
       :x="menu.x"
       :y="menu.y"
       :items="menuItems"

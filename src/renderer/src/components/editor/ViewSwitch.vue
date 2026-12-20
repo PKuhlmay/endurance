@@ -3,6 +3,8 @@
  * The switch in the header of the editor between the text of a file and a rendered view of it
  * ("Bild" for an SVG, "Vorschau" for Markdown).
  */
+import { t } from '../../i18n'
+
 defineProps<{
   /** The name of the rendered view. */
   label: string
@@ -12,8 +14,10 @@ const emit = defineEmits<{ choose: [rendered: boolean] }>()
 </script>
 
 <template>
-  <div class="view-switch" role="group" aria-label="Ansicht" data-testid="view-switch">
-    <button type="button" :aria-pressed="!rendered" @click="emit('choose', false)">Text</button>
+  <div class="view-switch" role="group" :aria-label="t('editor.viewSwitch.label')" data-testid="view-switch">
+    <button type="button" :aria-pressed="!rendered" @click="emit('choose', false)">
+      {{ t('editor.viewSwitch.text') }}
+    </button>
     <button type="button" :aria-pressed="rendered" @click="emit('choose', true)">
       {{ label }}
     </button>

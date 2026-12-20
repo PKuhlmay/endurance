@@ -1,6 +1,7 @@
 /** What push and pull tell the user, in German. git's own words go below, as it said them. */
 import type { GitActivity } from '../../../shared/git-commit'
 import type { SyncResult } from '../../../shared/git-sync'
+import { t } from '../i18n'
 import { secretStoreWord } from '../platform'
 
 export type SyncAction = 'push' | 'pull'
@@ -12,33 +13,37 @@ export interface SyncMessage {
   detail: string | null
 }
 
-const names: Record<SyncAction, string> = { push: 'Push', pull: 'Pull' }
+const actionName = (action: SyncAction): string =>
+  action === 'push' ? t('git.sync.push') : t('git.sync.pull')
 
 /** What is going on, and how the terminal ends it: the same words for push and pull. */
-const activityText: Record<GitActivity, string> = {
-  merge:
-    'Ein Merge ist noch nicht abgeschlossen. Schließe ihn im Terminal ab („git commit“) oder brich ihn mit „git merge --abort“ ab.',
-  rebase:
-    'Ein Rebase ist noch nicht abgeschlossen. Führe ihn im Terminal mit „git rebase --continue“ zu Ende oder brich ihn mit „git rebase --abort“ ab.',
-  'cherry-pick':
-    'Ein Cherry-Pick ist noch nicht abgeschlossen. Führe ihn im Terminal mit „git cherry-pick --continue“ zu Ende oder brich ihn mit „git cherry-pick --abort“ ab.',
-  revert:
-    'Ein Revert ist noch nicht abgeschlossen. Führe ihn im Terminal mit „git revert --continue“ zu Ende oder brich ihn mit „git revert --abort“ ab.',
-  am: '„git am“ ist noch nicht abgeschlossen. Führe es im Terminal mit „git am --continue“ zu Ende oder brich es mit „git am --abort“ ab.',
+function activityText(activity: GitActivity): string {
+  switch (activity) {
+    case 'merge':
+      return t('git.sync.activity.merge')
+    case 'rebase':
+      return t('git.sync.activity.rebase')
+    case 'cherry-pick':
+      return t('git.sync.activity.cherryPick')
+    case 'revert':
+      return t('git.sync.activity.revert')
+    case 'am':
+      return t('git.sync.activity.am')
+  }
 }
 
 /** A branch name in the middle of a sentence: quoted, or "dieser Zweig" if it is not known. */
 const branchIn = (branch: string | null): string =>
-  branch === null ? 'Dieser Zweig' : `Der Zweig „${branch}“`
+  branch === null ? t('git.sync.branchThis') : t('git.sync.branchNamed', { branch })
 
 /**
  * What the user is told after a push or pull that worked. `created`: the push was the one that
  * creates the branch on the server, which is news even if no commit had to be sent.
  */
 export function noticeOf(action: SyncAction, changed: boolean, created = false): string {
-  if (action === 'push' && created) return 'Der Zweig ist jetzt auf dem Server.'
-  if (action === 'push') return changed ? 'Push abgeschlossen.' : 'Es gab nichts zu pushen.'
-  return changed ? 'Pull abgeschlossen.' : 'Schon auf dem neuesten Stand.'
+  if (action === 'push' && created) return t('git.sync.notice.created')
+  if (action === 'push') return changed ? t('git.sync.notice.pushed') : t('git.sync.notice.nothingToPush')
+  return changed ? t('git.sync.notice.pulled') : t('git.sync.notice.upToDate')
 }
 
 /**
@@ -51,25 +56,22 @@ export function failureOf(
   branch: string | null,
   created = false,
 ): SyncMessage {
-  const name = names[action]
+  const name = actionName(action)
   const none = { detail: null }
   switch (result.reason) {
     case 'cancelled':
-      return { text: `${name} wurde abgebrochen.`, ...none }
+      return { text: t('git.sync.cancelled', { name }), ...none }
     case 'unavailable':
-      return { text: `Das Repository ist gerade nicht erreichbar. ${name} wurde nicht gestartet.`, ...none }
+      return { text: t('git.sync.unavailable', { name }), ...none }
     case 'head-moved':
-      return {
-        text: `Der Zweig hat sich inzwischen geändert. ${name} wurde nicht gestartet. Sieh dir den Stand an und versuche es dann erneut.`,
-        ...none,
-      }
+      return { text: t('git.sync.headMoved', { name }), ...none }
     case 'detached':
       return {
-        text: `Es ist kein Zweig ausgecheckt, darum gibt es nichts zu ${action === 'push' ? 'pushen' : 'pullen'}. Wechsle zuerst auf einen Zweig.`,
+        text: action === 'push' ? t('git.sync.detachedPush') : t('git.sync.detachedPull'),
         ...none,
       }
     case 'in-progress':
-      return { text: activityText[result.activity], ...none }
+      return { text: activityText(result.activity), ...none }
     case 'git':
       return gitFailure(action, result, branch, created)
   }
@@ -81,47 +83,38 @@ function gitFailure(
   branch: string | null,
   created: boolean,
 ): SyncMessage {
-  const name = names[action]
+  const name = actionName(action)
   const say = (text: string): SyncMessage => ({ text, detail })
   switch (problem) {
     case 'rejected':
       // Without a counterpart, "Pull" is not there to be used: the server's branch is another one.
+      if (!created) return say(t('git.sync.rejected'))
       return say(
-        created
-          ? `Auf dem Server gibt es schon einen Zweig${branch === null ? '' : ` „${branch}“`} mit anderem Inhalt als deinem. Hole ihn im Terminal zu dir (zum Beispiel mit „git pull --rebase origin ${branch ?? '<Zweig>'}“) oder gib deinem Zweig einen anderen Namen.`
-          : 'Der Server hat den Push abgelehnt: Dort liegen Commits, die dir fehlen. Hole sie zuerst mit „Pull“ und pushe danach erneut.',
+        branch === null
+          ? t('git.sync.rejectedCreated', { target: t('git.sync.branchPlaceholder') })
+          : t('git.sync.rejectedCreatedNamed', { branch, target: branch }),
       )
     case 'refused':
-      return say(
-        'Der Server hat den Push abgelehnt, zum Beispiel wegen einer Regel für diesen Zweig oder eines Hooks auf dem Server. Was er dazu sagt, steht unten.',
-      )
+      return say(t('git.sync.refused'))
     case 'no-upstream':
-      return say(
-        `${branchIn(branch)} hat noch kein Gegenstück auf dem Server. Lege es mit „Auf dem Server anlegen“ an.`,
-      )
+      return say(t('git.sync.noUpstream', { subject: branchIn(branch) }))
     case 'no-remote':
-      return say(
-        'Dieses Projekt kennt noch keinen Server, auf den der Zweig gehen könnte. Richte einen im Terminal ein, zum Beispiel mit „git remote add origin <Adresse>“.',
-      )
+      return say(t('git.sync.noRemote'))
     case 'conflict':
       return say(
-        `Beim Pull ist ein Konflikt entstanden. ${activity === null ? 'Löse ihn im Terminal.' : activityText[activity]} „git status“ zeigt dort die Dateien mit Konflikt.`,
+        t('git.sync.conflict', {
+          how: activity === null ? t('git.sync.conflictSolve') : activityText(activity),
+        }),
       )
     case 'stash-conflict':
-      return say(
-        'Der Pull ist durch, aber deine nicht committeten Änderungen passen nicht auf den neuen Stand. Sie liegen sicher im Stash, und die betroffenen Dateien enthalten jetzt Konfliktmarkierungen. Löse sie im Terminal; der Stash bleibt, bis du ihn mit „git stash drop“ löschst.',
-      )
+      return say(t('git.sync.stashConflict'))
     case 'authentication':
-      return say(
-        `Der Server verlangt eine Anmeldung, und Endurance kann sie nicht abfragen. Melde dich einmal im Terminal an (zum Beispiel mit „git fetch“) oder hinterlege den Schlüssel im ssh-agent beziehungsweise das Passwort im ${secretStoreWord()}. Danach klappt es hier.`,
-      )
+      return say(t('git.sync.authentication', { store: secretStoreWord() }))
     case 'network':
-      return say(`Der Server ist nicht erreichbar. Prüfe die Verbindung und versuche ${name} dann erneut.`)
+      return say(t('git.sync.network', { name }))
     case 'other':
       return say(
-        detail === null
-          ? `${name} ist fehlgeschlagen, und git hat dazu nichts gesagt.`
-          : `${name} ist fehlgeschlagen.`,
+        detail === null ? t('git.sync.otherSilent', { name }) : t('git.sync.other', { name }),
       )
   }
 }

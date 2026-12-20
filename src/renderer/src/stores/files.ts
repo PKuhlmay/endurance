@@ -15,6 +15,7 @@ import {
 import { baseName as nameOf, inRootSpelling } from '../../../shared/paths'
 import type { Project } from '../../../shared/projects'
 import { isExpandable, maxOpenFolders, type ExpandPolicy } from '../files/expand-all'
+import { t } from '../i18n'
 import { useEditorStore, type TabInTheWay } from './editor'
 import { createProjectStates } from './project-state'
 import { fileManagerName } from '../platform'
@@ -81,26 +82,29 @@ interface Tree {
 
 type Operation = 'create' | 'rename' | 'trash' | 'reveal' | 'open'
 
-const verbs: Record<Operation, string> = {
-  create: 'angelegt',
-  rename: 'umbenannt',
-  trash: 'in den Papierkorb gelegt',
-  reveal: `im ${fileManagerName()} gezeigt`,
-  open: 'im Browser geöffnet',
+/** What went wrong when an operation failed for a reason that the main process does not name. */
+const failedMessages: Record<Operation, (name: string) => string> = {
+  create: (name) => t('files.error.createFailed', { name }),
+  rename: (name) => t('files.error.renameFailed', { name }),
+  trash: (name) => t('files.error.trashFailed', { name }),
+  reveal: (name) => t('files.error.revealFailed', { name, manager: fileManagerName() }),
+  open: (name) => t('files.error.openFailed', { name }),
 }
 
 function messageFor(operation: Operation, reason: FileFailure, name: string): string {
   switch (reason) {
     case 'exists':
-      return `„${name}“ gibt es schon.`
+      return t('files.error.exists', { name })
     case 'invalid-name':
-      return `„${name}“ ist kein gültiger Name.`
+      return t('files.error.invalidName', { name })
     case 'missing':
-      return operation === 'create' ? 'Der Ordner ist nicht mehr da.' : `„${name}“ ist nicht mehr da.`
+      return operation === 'create'
+        ? t('files.error.folderGone')
+        : t('files.error.gone', { name })
     case 'denied':
-      return 'Dafür fehlen die Zugriffsrechte.'
+      return t('files.error.denied')
     case 'failed':
-      return `„${name}“ konnte nicht ${verbs[operation]} werden.`
+      return failedMessages[operation](name)
   }
 }
 
@@ -135,7 +139,7 @@ function sameEntries(known: FileEntry[] | undefined, entries: FileEntry[]): bool
 }
 
 const inTheWayMessage = ({ path }: TabInTheWay): string =>
-  `„${nameOf(path)}“ ist im Editor noch ungespeichert offen. Erst speichern oder den Tab schließen.`
+  t('files.error.unsavedInEditor', { name: nameOf(path) })
 
 function rowsOf(
   listings: Map<string, FileEntry[]>,
@@ -411,7 +415,7 @@ export const useFilesStore = defineStore('files', () => {
         )
         if (!isAlive(tree) || tree.bulk !== run) return
         if (batch.length < wanted.length) {
-          view.notice = `Aufklappen bei ${maxOpenFolders} offenen Ordnern beendet, die übrigen bleiben zu.`
+          view.notice = t('files.notice.expandLimit', { limit: String(maxOpenFolders) })
           return
         }
       }
@@ -570,7 +574,7 @@ export const useFilesStore = defineStore('files', () => {
     }
     if (result.ok) copiedPaths.value += 1
     else if (isAlive(tree)) {
-      tree.view.error = `Der Pfad von „${nameOf(path)}“ konnte nicht kopiert werden.`
+      tree.view.error = t('files.error.copyPathFailed', { name: nameOf(path) })
     }
   }
 

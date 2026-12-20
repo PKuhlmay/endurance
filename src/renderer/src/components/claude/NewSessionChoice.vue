@@ -3,6 +3,7 @@ import { computed, onMounted, ref, useId, useTemplateRef } from 'vue'
 import { copiesFolderOf, copyBranchOf, copyNameLimit } from '../../../../shared/claude'
 import { separatorOf } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
+import { t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
 
 /**
@@ -20,7 +21,7 @@ const name = ref('')
 const error = ref<string | null>(null)
 const busy = ref(false)
 
-const shownName = computed(() => name.value.trim() || '<Name>')
+const shownName = computed(() => name.value.trim() || t('claude.copyForm.namePlaceholder'))
 const folder = computed(
   () => `${copiesFolderOf(props.project.name)}${separatorOf(props.project.root)}${shownName.value}`,
 )
@@ -52,9 +53,9 @@ defineExpose({ cancel })
     @submit.prevent="submit"
     @keydown.esc.prevent="cancel"
   >
-    <p :id="titleId" class="title">Neue Sitzung in eigener Kopie</p>
+    <p :id="titleId" class="title">{{ t('claude.copyForm.title') }}</p>
     <label>
-      Name der Kopie
+      {{ t('claude.copyForm.name') }}
       <input
         ref="field"
         v-model="name"
@@ -65,16 +66,14 @@ defineExpose({ cancel })
         spellcheck="false"
       />
     </label>
-    <p class="hint">
-      Der Ordner {{ folder }} entsteht neben dem Projekt, auf dem neuen Zweig {{ branch }}. Die
-      Kopie beginnt beim letzten Commit: Nicht Committetes und ignorierte Dateien wie .env oder
-      node_modules fehlen darin.
-    </p>
+    <p class="hint">{{ t('claude.copyForm.hint', { folder, branch }) }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="busy" class="hint" role="status">Kopie wird angelegt …</p>
+    <p v-if="busy" class="hint" role="status">{{ t('claude.copyForm.busy') }}</p>
     <div class="actions">
-      <button type="submit" :aria-disabled="busy">Kopie anlegen und starten</button>
-      <button type="button" :aria-disabled="busy" @click="cancel">Abbrechen</button>
+      <button type="submit" :aria-disabled="busy">{{ t('claude.copyForm.submit') }}</button>
+      <button type="button" :aria-disabled="busy" @click="cancel">
+        {{ t('claude.copyForm.cancel') }}
+      </button>
     </div>
   </form>
 </template>

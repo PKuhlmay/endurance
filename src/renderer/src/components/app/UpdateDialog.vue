@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { t } from '../../i18n'
 import { useUpdateStore } from '../../stores/update'
 
 /**
@@ -21,8 +22,10 @@ const percent = computed(() =>
   offer.value?.progress == null ? null : Math.round(offer.value.progress * 100),
 )
 const progressText = computed(() => {
-  if (offer.value?.phase === 'installing') return 'Wird installiert…'
-  return percent.value === null ? 'Wird geladen…' : `Wird geladen… ${percent.value}%`
+  if (offer.value?.phase === 'installing') return t('app.update.installing')
+  return percent.value === null
+    ? t('app.update.loading')
+    : t('app.update.loadingPercent', { percent: percent.value })
 })
 
 watch(
@@ -51,19 +54,19 @@ function onCancel(): void {
     @cancel.prevent="onCancel"
   >
     <template v-if="offer">
-      <h2 id="update-title">Endurance {{ offer.version }} ist verfügbar</h2>
-      <p class="current">Du hast Version {{ offer.current }}.</p>
+      <h2 id="update-title">{{ t('app.update.title', { version: offer.version }) }}</h2>
+      <p class="current">{{ t('app.update.current', { version: offer.current }) }}</p>
 
-      <p class="caption">Was ist neu</p>
-      <div class="notes" tabindex="0" aria-label="Versionshinweise">
+      <p class="caption">{{ t('app.update.whatsNew') }}</p>
+      <div class="notes" tabindex="0" :aria-label="t('app.update.notes')">
         <template v-if="offer.notes !== ''">{{ offer.notes }}</template>
-        <span v-else class="none">Zu dieser Version gibt es keine Hinweise.</span>
+        <span v-else class="none">{{ t('app.update.noNotes') }}</span>
       </div>
 
       <div v-if="offer.blockReason !== null" class="hint" data-testid="update-blocked">
         <span>{{ offer.blockReason }}</span>
         <button type="button" data-testid="update-open-page" @click="store.openReleasePage()">
-          Download-Seite öffnen
+          {{ t('app.update.openPage') }}
         </button>
       </div>
       <p v-if="offer.error !== null" class="hint failed" role="alert" data-testid="update-error">
@@ -81,10 +84,10 @@ function onCancel(): void {
 
       <div class="actions">
         <button type="button" class="skip" :disabled="working" @click="store.skip()">
-          Diese Version überspringen
+          {{ t('app.update.skip') }}
         </button>
         <button type="button" :disabled="working" :autofocus="offer.blockReason !== null" @click="store.dismiss()">
-          Später
+          {{ t('app.update.later') }}
         </button>
         <button
           type="button"
@@ -95,7 +98,7 @@ function onCancel(): void {
           data-testid="update-install"
           @click="store.install()"
         >
-          Installieren und neu starten
+          {{ t('app.update.install') }}
         </button>
       </div>
     </template>
@@ -106,7 +109,7 @@ function onCancel(): void {
       </p>
       <div class="actions">
         <button type="button" class="primary" autofocus data-testid="update-ok" @click="store.dismiss()">
-          OK
+          {{ t('app.update.ok') }}
         </button>
       </div>
     </template>

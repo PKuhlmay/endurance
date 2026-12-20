@@ -11,6 +11,7 @@ import {
   type ProblemFilter,
   type Severity,
 } from '../../problems/problems'
+import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 import { useProblemsStore } from '../../stores/problems'
 
@@ -45,16 +46,12 @@ const groups = computed(() => {
 })
 const total = computed(() => files.value.reduce((sum, { problems: each }) => sum + each.length, 0))
 
-const filters: readonly { value: ProblemFilter; label: string }[] = [
-  { value: 'all', label: 'Alle' },
-  { value: 'errors', label: 'Nur Fehler' },
-]
+const filters = computed((): readonly { value: ProblemFilter; label: string }[] => [
+  { value: 'all', label: t('problems.filter.all') },
+  { value: 'errors', label: t('problems.filter.errors') },
+])
 
-const severityWord: Record<Severity, string> = {
-  error: 'Fehler',
-  warning: 'Warnung',
-  info: 'Hinweis',
-}
+const severityWord = (severity: Severity): string => t(`problems.severity.${severity}`)
 
 /** The one entry that Tab reaches; the arrow keys move from there. */
 const current = ref(0)
@@ -101,14 +98,28 @@ const origin = ({ source, code }: Problem): string =>
 
 const label = (problem: Problem): string => {
   const from = origin(problem)
-  return `${severityWord[problem.severity]}, Zeile ${problem.line}, Spalte ${problem.column}: ${problem.message}${from ? ` (${from})` : ''}`
+  const values = {
+    severity: severityWord(problem.severity),
+    line: String(problem.line),
+    column: String(problem.column),
+    message: problem.message,
+  }
+  return from
+    ? t('problems.entry.labelFrom', { ...values, origin: from })
+    : t('problems.entry.label', values)
 }
 </script>
 
 <template>
-  <div class="panel-header">Probleme</div>
-  <div class="problems" role="region" aria-label="Probleme im Projekt">
-    <div ref="filterBar" class="filter" role="group" aria-label="Anzeige" @keydown="onFilterKeydown">
+  <div class="panel-header">{{ t('problems.title') }}</div>
+  <div class="problems" role="region" :aria-label="t('problems.region')">
+    <div
+      ref="filterBar"
+      class="filter"
+      role="group"
+      :aria-label="t('problems.filter.label')"
+      @keydown="onFilterKeydown"
+    >
       <button
         v-for="option in filters"
         :key="option.value"
@@ -121,7 +132,9 @@ const label = (problem: Problem): string => {
       </button>
     </div>
     <p class="summary" role="status" data-testid="problem-summary">{{ summary }}</p>
-    <p v-if="files.length === 0" class="empty" data-testid="problem-empty">Keine Fehler gemeldet</p>
+    <p v-if="files.length === 0" class="empty" data-testid="problem-empty">
+      {{ t('problems.empty') }}
+    </p>
     <div ref="list" class="results" data-testid="problem-list">
       <section v-for="group in groups" :key="group.file.path" :aria-label="group.path">
         <h3 :title="group.path" data-testid="problem-file">
@@ -130,8 +143,8 @@ const label = (problem: Problem): string => {
           <span
             v-if="!group.file.live"
             class="stale"
-            title="Der Server hat die Datei losgelassen: Stand von zuletzt, als sie vorn lag."
-            >zuletzt</span
+            :title="t('problems.stale.hint')"
+            >{{ t('problems.stale.label') }}</span
           >
           <span class="count">{{ group.rows.length }}</span>
         </h3>
@@ -180,8 +193,7 @@ const label = (problem: Problem): string => {
       </section>
     </div>
     <p class="hint">
-      Nur Dateien, die geöffnet waren oder der Server kennt. Das Projekt wird nicht als Ganzes
-      geprüft.
+      {{ t('problems.hint') }}
     </p>
   </div>
 </template>

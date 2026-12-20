@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 
 /**
@@ -46,10 +47,12 @@ function onClose(): void {
         <li v-for="(file, index) in editor.prompt.files" :key="index">{{ file }}</li>
       </ul>
       <div class="actions">
-        <button type="button" class="discard" @click="editor.answer('discard')">Verwerfen</button>
+        <button type="button" class="discard" @click="editor.answer('discard')">
+          {{ t('editor.unsaved.discard') }}
+        </button>
         <span class="space" />
         <button type="button" :autofocus="!editor.prompt.canSave" @click="editor.answer('cancel')">
-          Abbrechen
+          {{ t('editor.unsaved.cancel') }}
         </button>
         <button
           v-if="editor.prompt.canSave"
@@ -58,7 +61,7 @@ function onClose(): void {
           autofocus
           @click="editor.answer('save')"
         >
-          Speichern
+          {{ t('editor.unsaved.save') }}
         </button>
       </div>
     </template>

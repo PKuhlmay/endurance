@@ -17,6 +17,7 @@ import {
   type LogResult,
 } from '../../../shared/git-log'
 import type { LogInfo } from '../git/log-text'
+import { t } from '../i18n'
 import { createProjectStates } from './project-state'
 import { useGitStore, type GitProjectState } from './git'
 import { useLayoutStore } from './layout'
@@ -62,7 +63,6 @@ interface Queue {
   refreshing: Promise<void> | null
 }
 
-const unreadable = 'Der Verlauf konnte nicht gelesen werden.'
 
 /**
  * What of the status decides whether the history is different: "pending" before the status is
@@ -136,7 +136,7 @@ export const useGitLogStore = defineStore('git-log', () => {
       return await window.endurance.git.readLog(request)
     } catch (cause) {
       console.error(cause)
-      return { kind: 'failed', detail: unreadable }
+      return { kind: 'failed', detail: t('git.log.unreadable') }
     }
   }
 
@@ -238,7 +238,7 @@ export const useGitLogStore = defineStore('git-log', () => {
       state.view = { ...view, hasMore: result.hasMore }
     } else {
       state.moreError =
-        result.kind === 'failed' ? result.detail : 'Der Verlauf hat sich inzwischen geändert.'
+        result.kind === 'failed' ? result.detail : t('git.log.movedOn')
       // A history that has moved on is read again from the top.
       if (result.kind !== 'failed') void refreshState(projectId, state)
     }
@@ -268,7 +268,7 @@ export const useGitLogStore = defineStore('git-log', () => {
       result = await window.endurance.git.readCommit({ projectId, commit })
     } catch (cause) {
       console.error(cause)
-      result = { kind: 'failed', detail: 'Der Commit konnte nicht gelesen werden.' }
+      result = { kind: 'failed', detail: t('git.log.commitUnreadable') }
     }
     // Another commit may have been chosen in the meantime.
     if (states.of(projectId) === state && state.detail?.commit === commit) {

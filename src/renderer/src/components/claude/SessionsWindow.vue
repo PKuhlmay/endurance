@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef, type CSSProperties } from 'vue'
 import type { SessionGroup } from '../../claude/status-summary'
+import { t } from '../../i18n'
 import FloatingWindow from '../layout/FloatingWindow.vue'
 
 /**
@@ -37,14 +38,14 @@ function jump(projectId: string, sessionId: string): void {
 <template>
   <FloatingWindow
     ref="window"
-    title="Claude-Sitzungen"
+    :title="t('claude.sessions.title')"
     testid="sessions-window"
     :anchor="anchor"
     :width="420"
     @close="emit('close')"
   >
     <div ref="list" class="groups" @keydown="onKeydown">
-      <p v-if="groups.length === 0" class="empty">Keine laufende Sitzung.</p>
+      <p v-if="groups.length === 0" class="empty">{{ t('claude.sessions.none') }}</p>
       <section v-for="group in groups" :key="group.projectId" class="group">
         <h3>{{ group.projectName }}</h3>
         <ul>
@@ -57,8 +58,8 @@ function jump(projectId: string, sessionId: string): void {
               @click="jump(group.projectId, session.id)"
             >
               <span class="title">{{ session.title }}</span>
-              <span v-if="session.copy" class="copy" title="Läuft in einer eigenen Kopie">
-                Kopie {{ session.copy }}
+              <span v-if="session.copy" class="copy" :title="t('claude.sessions.inCopy')">
+                {{ t('claude.sessions.copy', { name: session.copy }) }}
               </span>
               <span class="state">{{ session.state }}</span>
             </button>

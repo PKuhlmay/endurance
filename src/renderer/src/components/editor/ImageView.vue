@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { imageName, infoLine } from '../../editor/image-info'
+import { t } from '../../i18n'
 import {
   clampScale,
   fitScale,
@@ -164,7 +165,9 @@ watch([scale, size], () => void nextTick(measure))
       @pointercancel="onPointerEnd"
     >
       <div class="stage" :style="{ padding: `${padding}px` }">
-        <p v-if="failed" class="failure" role="status">Das Bild lässt sich nicht anzeigen.</p>
+        <p v-if="failed" class="failure" role="status">
+          {{ t('editor.image.failed') }}
+        </p>
         <img
           v-show="!failed"
           class="picture"
@@ -179,19 +182,39 @@ watch([scale, size], () => void nextTick(measure))
     </div>
     <div class="bar">
       <span class="info" data-testid="image-info">{{ info }}</span>
-      <div class="zoom" role="group" aria-label="Zoom">
-        <button type="button" title="Verkleinern" aria-label="Verkleinern" @click="zoomTo(zoomOut(scale))">
+      <div class="zoom" role="group" :aria-label="t('editor.image.zoom')">
+        <button
+          type="button"
+          :title="t('editor.image.zoomOut')"
+          :aria-label="t('editor.image.zoomOut')"
+          @click="zoomTo(zoomOut(scale))"
+        >
           −
         </button>
         <span class="level" data-testid="image-zoom" aria-live="polite">{{ percentOf(scale) }}</span>
-        <button type="button" title="Vergrößern" aria-label="Vergrößern" @click="zoomTo(zoomIn(scale))">
+        <button
+          type="button"
+          :title="t('editor.image.zoomIn')"
+          :aria-label="t('editor.image.zoomIn')"
+          @click="zoomTo(zoomIn(scale))"
+        >
           +
         </button>
-        <button type="button" title="In den Bereich einpassen" :aria-pressed="manual === null" @click="fit">
-          Einpassen
+        <button
+          type="button"
+          :title="t('editor.image.fitHint')"
+          :aria-pressed="manual === null"
+          @click="fit"
+        >
+          {{ t('editor.image.fit') }}
         </button>
-        <button type="button" title="Originalgröße" :aria-pressed="manual === 1" @click="zoomTo(1)">
-          100 %
+        <button
+          type="button"
+          :title="t('editor.image.originalHint')"
+          :aria-pressed="manual === 1"
+          @click="zoomTo(1)"
+        >
+          {{ percentOf(1) }}
         </button>
       </div>
     </div>

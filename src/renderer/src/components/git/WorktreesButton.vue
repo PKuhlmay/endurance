@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { otherWorktrees } from '../../../../shared/git-worktrees'
+import { t } from '../../i18n'
 import { useGitWorktreesStore } from '../../stores/git-worktrees'
 import { useProjectsStore } from '../../stores/projects'
 import WorktreesWindow from './WorktreesWindow.vue'
@@ -58,12 +59,12 @@ watch(() => projects.activeId, refresh, { immediate: true })
   <button
     v-if="list"
     type="button"
-    aria-label="Zweige und Kopien"
-    title="Zweige und Kopien"
+    :aria-label="t('git.worktree.title')"
+    :title="t('git.worktree.title')"
     data-testid="toggle-worktrees"
     aria-haspopup="dialog"
     :aria-pressed="open"
-    :aria-description="others > 0 ? `${others} weitere Kopien` : undefined"
+    :aria-description="others > 0 ? t('git.worktree.moreCopies', { count: others }) : undefined"
     @click="toggle"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">

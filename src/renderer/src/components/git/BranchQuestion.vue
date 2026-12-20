@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 import type { BranchEntry } from '../../git/branch-list'
-import { belowRoot, countText } from '../../git/change-text'
+import { belowRoot } from '../../git/change-text'
+import { t } from '../../i18n'
 import type { SwitchWarning } from '../../stores/git-branches'
 
 /**
@@ -26,7 +27,8 @@ const unsavedText = computed(() => {
     .slice(0, maxNamedFiles)
     .map((path) => belowRoot(props.root, path))
   const rest = props.warning.unsaved.length - names.length
-  return rest > 0 ? `${names.join(', ')} und ${rest} weitere` : names.join(', ')
+  const list = names.join(', ')
+  return rest > 0 ? t('git.andMore', { list, count: rest }) : list
 })
 
 defineExpose({ focusAbort: () => abort.value?.focus() })
@@ -34,20 +36,20 @@ defineExpose({ focusAbort: () => abort.value?.focus() })
 
 <template>
   <div class="question" role="group" aria-labelledby="branch-question-title">
-    <h2 id="branch-question-title">Zu „{{ entry.label }}“ wechseln?</h2>
+    <h2 id="branch-question-title">{{ t('git.branchQuestion.title', { branch: entry.label }) }}</h2>
     <p v-if="warning.unsaved.length > 0" data-testid="branch-warning-unsaved">
-      <strong>Ungespeicherter Text im Editor:</strong> {{ unsavedText }}. Der Text bleibt
-      erhalten. Ändert der Zweig eine dieser Dateien, fragt der Editor danach, welche Fassung
-      gilt.
+      <strong>{{ t('git.branchQuestion.unsavedLead') }}</strong>
+      {{ t('git.branchQuestion.unsaved', { files: unsavedText }) }}
     </p>
     <p v-if="warning.uncommitted > 0" data-testid="branch-warning-uncommitted">
-      <strong>Nicht committete Änderungen:</strong>
-      {{ countText(warning.uncommitted, 'Datei', 'Dateien') }}. git nimmt sie mit, solange der
-      Zweig dieselben Dateien nicht ändert. Sonst bricht git ab und lässt alles, wie es ist.
+      <strong>{{ t('git.branchQuestion.uncommittedLead') }}</strong>
+      {{ t('git.branchQuestion.uncommitted', { count: warning.uncommitted }) }}
     </p>
     <div class="actions">
-      <button ref="abort" type="button" @click="emit('abort')">Abbrechen</button>
-      <button type="button" class="primary" @click="emit('confirm')">Trotzdem wechseln</button>
+      <button ref="abort" type="button" @click="emit('abort')">{{ t('git.cancel') }}</button>
+      <button type="button" class="primary" @click="emit('confirm')">
+        {{ t('git.branchQuestion.confirm') }}
+      </button>
     </div>
   </div>
 </template>

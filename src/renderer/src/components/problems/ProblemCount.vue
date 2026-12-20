@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { languageServerIds } from '../../../../shared/language'
+import { t } from '../../i18n'
 import { statusText } from '../../problems/problems'
 import { useLanguageStore } from '../../stores/language'
 import { useProblemsStore } from '../../stores/problems'
@@ -47,7 +48,7 @@ function open(): void {
     class="problem-count"
     :class="`problem-count--${tone}`"
     data-testid="problem-count"
-    title="Probleme anzeigen"
+    :title="t('problems.show')"
     @click="open"
   >
     {{ text }}

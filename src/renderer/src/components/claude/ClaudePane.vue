@@ -4,6 +4,7 @@ import { copiesFolderOf } from '../../../../shared/claude'
 import { isAtOrBelowPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
 import { closeTabEvent } from '../../close-tab'
+import { t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
 import TerminalView from '../terminal/TerminalView.vue'
 import NewSessionChoice from './NewSessionChoice.vue'
@@ -48,6 +49,9 @@ const lostCopy = computed(
     stuck.value?.problem.kind === 'folder-gone' &&
     isAtOrBelowPath(stuck.value.problem.folder, copiesFolderOf(props.project.root)),
 )
+
+const branchText = (branch: string | null): string =>
+  branch === null ? t('claude.branch.none') : t('claude.branch.on', { branch })
 
 const create = (): Promise<void> => claude.createSession(props.project.id)
 
@@ -104,15 +108,15 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
 <template>
   <div ref="root" class="claude-pane" data-testid="claude-pane">
     <div class="panel-header panel-header--bar header">
-      <span class="title">Claude</span>
+      <span class="title">{{ t('claude.pane.title') }}</span>
       <SessionTabs :project-id="project.id" @close="close" />
       <!-- Never disabled: a disabled button loses the cursor, and ⌘W would then close a file. -->
       <button
         ref="add"
         type="button"
         class="add"
-        aria-label="Neue Claude-Sitzung"
-        title="Neue Claude-Sitzung im Projektordner"
+        :aria-label="t('claude.pane.newSession')"
+        :title="t('claude.pane.newSessionHere')"
         @click="create"
       >
         +
@@ -120,8 +124,8 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
       <button
         type="button"
         class="add"
-        aria-label="Neue Sitzung in eigener Kopie"
-        title="Neue Claude-Sitzung in eigener Kopie, auf eigenem Zweig"
+        :aria-label="t('claude.pane.newCopySession')"
+        :title="t('claude.pane.newCopySessionHere')"
         @click="chooseCopy"
       >
         ⑂
@@ -137,25 +141,23 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
     />
 
     <div v-if="state?.notInstalled" class="notice" role="alert">
-      <p>
-        Claude Code ist nicht installiert: Im Suchpfad deiner Shell gibt es kein Programm
-        „claude“.
-      </p>
-      <button type="button" class="action" @click="create">Erneut versuchen</button>
+      <p>{{ t('claude.pane.notInstalled') }}</p>
+      <button type="button" class="action" @click="create">{{ t('claude.pane.retry') }}</button>
     </div>
     <p v-else-if="state?.error" class="notice notice--error" role="alert">{{ state.error }}</p>
     <div v-if="state?.copyNotice" class="notice notice--copy" role="status" data-testid="copy-notice">
       <p>{{ state.copyNotice }}</p>
-      <button type="button" class="action" @click="state.copyNotice = null">Verstanden</button>
+      <button type="button" class="action" @click="state.copyNotice = null">
+        {{ t('claude.pane.understood') }}
+      </button>
     </div>
     <div v-if="inCopy" class="notice" :title="inCopy.folder" data-testid="session-copy">
       <p class="copy-name">
-        Eigene Kopie „{{ inCopy.name }}“ ·
-        {{ inCopy.branch === null ? 'auf keinem Zweig' : `Zweig ${inCopy.branch}` }}
+        {{ t('claude.pane.copyName', { name: inCopy.name, branch: branchText(inCopy.branch) }) }}
       </p>
-      <p class="copy-hint">Editor und Terminal bleiben im Projektordner.</p>
+      <p class="copy-hint">{{ t('claude.pane.copyHint') }}</p>
       <button type="button" class="action" @click="claude.openCopy(project.id, inCopy.id)">
-        Kopie als Projekt öffnen
+        {{ t('claude.pane.openCopy') }}
       </button>
     </div>
     <ResumeNotice
@@ -176,13 +178,15 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
         :data-terminal-id="each.terminalId"
       />
       <div v-if="sessions.length === 0 && !state?.notInstalled" class="empty">
-        <p>Noch keine Claude-Sitzung.</p>
+        <p>{{ t('claude.pane.empty') }}</p>
         <div class="empty-actions">
-          <button type="button" class="action" @click="create">Sitzung starten</button>
-          <button type="button" class="action" @click="chooseCopy">In eigener Kopie …</button>
+          <button type="button" class="action" @click="create">{{ t('claude.pane.start') }}</button>
+          <button type="button" class="action" @click="chooseCopy">
+            {{ t('claude.pane.startInCopy') }}
+          </button>
         </div>
       </div>
-      <p v-if="state?.creating" class="creating" role="status">Sitzung wird angelegt …</p>
+      <p v-if="state?.creating" class="creating" role="status">{{ t('claude.pane.creating') }}</p>
     </div>
   </div>
 </template>

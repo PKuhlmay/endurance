@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { projectIndicatorDescription, type ProjectStatus } from '../../claude/status-summary'
+import { t } from '../../i18n'
 import { projectTabId } from './tab-order'
 
 /** One tab of a project in the title bar: its name, what its Claude sessions do, and the ×. */
@@ -117,7 +118,7 @@ const describedBy = computed(() =>
       class="close"
       tabindex="-1"
       aria-hidden="true"
-      :title="`${project.name} schließen`"
+      :title="t('projects.tab.close', { name: project.name })"
       @mousedown.prevent
       @click="emit('close')"
     >

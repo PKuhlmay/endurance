@@ -7,6 +7,7 @@ import {
   type FileListResult,
   type SearchFailure,
 } from '../../../shared/search'
+import { t } from '../i18n'
 import { prepare, type Candidate } from '../search/fuzzy'
 import { createProjectStates } from './project-state'
 
@@ -44,43 +45,36 @@ export interface SearchState {
 /** How long the typing has to pause before a search starts. */
 export const searchDelayMs = 250
 
-const count = (value: number): string => value.toLocaleString('de-DE')
 const namedLongLines = 3
 
-const failures: Record<SearchFailure, string> = {
-  'rg-missing':
-    'ripgrep (rg) wurde nicht gefunden. Die Suche braucht es, zum Beispiel mit „brew install ripgrep“ installiert.',
-  failed: 'Die Suche ist fehlgeschlagen.',
-}
+const failureText = (reason: SearchFailure): string =>
+  reason === 'rg-missing' ? t('search.failure.rgMissing') : t('search.failure.failed')
 
-const unreadable = 'Einige Dateien oder Ordner konnten nicht gelesen werden.'
-const timedOut = `Gekürzt: Die Suche wurde nach ${searchLimits.timeoutMs / 1000} Sekunden abgebrochen.`
+const unreadable = (): string => t('search.unreadable')
+const timedOut = (): string => t('search.timedOut', { seconds: searchLimits.timeoutMs / 1000 })
 
 type Done<Result> = Extract<Result, { status: 'done' }>
 
 function noticesOf({ truncated, longLines, incomplete }: Done<ContentResult>): string[] {
   const notices: string[] = []
-  if (truncated === 'hits') {
+  if (truncated === 'hits') notices.push(t('search.truncatedHits', { hits: searchLimits.hits }))
+  if (truncated === 'time') notices.push(timedOut())
+  if (longLines.length > 0) {
+    const names = longLines.slice(0, namedLongLines).join(', ')
+    const others = longLines.length - namedLongLines
     notices.push(
-      `Gekürzt: Nur die ersten ${count(searchLimits.hits)} Treffer werden angezeigt. Verfeinere die Suche.`,
+      others > 0
+        ? t('search.longLinesMore', { names, others })
+        : t('search.longLines', { names }),
     )
   }
-  if (truncated === 'time') notices.push(timedOut)
-  if (longLines.length > 0) {
-    const named = longLines.slice(0, namedLongLines).join(', ')
-    const others = longLines.length - namedLongLines
-    const rest = others > 0 ? ` und ${others} weiteren Dateien` : ''
-    notices.push(`Gekürzt: Zu lange Zeilen fehlen, in ${named}${rest}.`)
-  }
-  if (incomplete) notices.push(unreadable)
+  if (incomplete) notices.push(unreadable())
   return notices
 }
 
 const truncatedList = ({ truncated }: Done<FileListResult>): string | null => {
-  if (truncated === 'files') {
-    return `Gekürzt: Nur die ersten ${count(searchLimits.files)} Dateien werden durchsucht.`
-  }
-  return truncated === 'time' ? timedOut : null
+  if (truncated === 'files') return t('search.truncatedFiles', { files: searchLimits.files })
+  return truncated === 'time' ? timedOut() : null
 }
 
 /** What the store keeps for one project, beyond what the UI reads. */
@@ -177,7 +171,7 @@ export const useSearchStore = defineStore('search', () => {
       state.status = 'idle'
     } else if (result.status === 'failed') {
       state.status = 'failed'
-      state.error = failures[result.reason]
+      state.error = failureText(result.reason)
     } else {
       state.status = 'done'
       state.files = markRaw(result.files)
@@ -230,7 +224,7 @@ export const useSearchStore = defineStore('search', () => {
       list.candidates = markRaw([])
       list.truncated = null
       list.incomplete = false
-      list.error = failures[result.reason]
+      list.error = failureText(result.reason)
     } else {
       list.status = 'ready'
       list.candidates = markRaw(prepare(result.files))

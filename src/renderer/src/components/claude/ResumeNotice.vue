@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { RestartMode } from '../../../../shared/claude'
+import { t } from '../../i18n'
 import type { SessionProblem } from '../../stores/claude'
 
 /** Why a session from before does not run, and what the user can do about it. */
@@ -13,34 +14,30 @@ const props = defineProps<{
 const emit = defineEmits<{ restart: [mode: RestartMode]; close: [] }>()
 
 const text = computed(() => {
-  const name = `„${props.title}“`
+  const { title } = props
   switch (props.problem.kind) {
-    case 'folder-gone':
-      return (
-        `Der Ordner von ${name} ist nicht mehr da: ${props.problem.folder}. Es wurde nichts gestartet.` +
-        // What starting over would mean for somebody who counted on a copy.
-        (props.lostCopy
-          ? ' Das war eine eigene Kopie. Beginnst du im Projektordner neu, arbeitet Claude ' +
-            'direkt an deinen Dateien dort.'
-          : '')
-      )
+    case 'folder-gone': {
+      const values = { title, folder: props.problem.folder }
+      // What starting over would mean for somebody who counted on a copy.
+      return props.lostCopy
+        ? t('claude.resume.folderGoneCopy', values)
+        : t('claude.resume.folderGone', values)
+    }
     case 'not-resumed':
-      return (
-        `${name} ließ sich nicht fortsetzen: Claude hat sich gleich wieder beendet, ` +
-        'im Terminal steht, warum. Das passiert zum Beispiel, wenn die Sitzung noch keinen ' +
-        'Prompt hatte oder ihre Unterhaltung gelöscht wurde.'
-      )
+      return t('claude.resume.notResumed', { title })
     default:
-      return `${name} ließ sich nicht fortsetzen: Claude konnte nicht gestartet werden.`
+      return t('claude.resume.notStarted', { title })
   }
 })
 
 // A new conversation gives up the old one, so it is not offered where trying again may still
 // bring that back by itself.
 const startOver = computed<{ mode: RestartMode; label: string } | null>(() => {
-  if (props.problem.kind === 'not-resumed') return { mode: 'fresh', label: 'Neu beginnen' }
+  if (props.problem.kind === 'not-resumed') {
+    return { mode: 'fresh', label: t('claude.resume.startOver') }
+  }
   if (props.problem.kind === 'folder-gone') {
-    return { mode: 'fresh-in-project', label: 'Im Projektordner neu beginnen' }
+    return { mode: 'fresh-in-project', label: t('claude.resume.startOverInProject') }
   }
   return null
 })
@@ -53,8 +50,10 @@ const startOver = computed<{ mode: RestartMode; label: string } | null>(() => {
       <button v-if="startOver" type="button" @click="emit('restart', startOver.mode)">
         {{ startOver.label }}
       </button>
-      <button type="button" @click="emit('restart', 'resume')">Erneut versuchen</button>
-      <button type="button" @click="emit('close')">Schließen</button>
+      <button type="button" @click="emit('restart', 'resume')">
+        {{ t('claude.resume.retry') }}
+      </button>
+      <button type="button" @click="emit('close')">{{ t('claude.resume.close') }}</button>
     </div>
   </div>
 </template>

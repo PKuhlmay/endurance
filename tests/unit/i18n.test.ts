@@ -18,6 +18,13 @@ describe('render', () => {
     expect(render('de', message, { count: 0 })).toBe('0 Sitzungen')
   })
 
+  it('writes the count of a plural four digits long without a separator, as before', () => {
+    const message = { one: '{count} Datei', other: '{count} Dateien' }
+    expect(render('de', message, { count: 3001 })).toBe('3001 Dateien')
+    expect(render('de', message, { count: 12345 })).toBe('12.345 Dateien')
+    expect(render('de', '{n} Treffer', { n: 3001 })).toBe('3.001 Treffer')
+  })
+
   it('leaves an unknown placeholder visible instead of hiding it', () => {
     expect(render('de', 'Hallo {name}', {})).toBe('Hallo {name}')
   })

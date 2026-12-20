@@ -10,6 +10,7 @@ import { LanguageSupport, StreamLanguage } from '@codemirror/language'
 import { swift } from '@codemirror/legacy-modes/mode/swift'
 import type { Extension } from '@codemirror/state'
 import { baseName } from '../../../shared/paths'
+import { t } from '../i18n'
 
 export interface FileLanguage {
   /** Shown in the status bar. */
@@ -44,7 +45,14 @@ const vueFile = language('Vue', () =>
 const jsonFile = language('JSON', () => json())
 const markdownFile = language('Markdown', () => markdown())
 const pythonFile = language('Python', () => python(), 4)
-const plainText = language('Text', () => [])
+// The one name that is a word and not a proper name: it is read when it is shown.
+const plainText: FileLanguage = {
+  get name() {
+    return t('editor.language.plainText')
+  },
+  extension: () => [],
+  indent: 2,
+}
 
 /** By the ending of the file name, in lower case. */
 const byEnding = new Map<string, FileLanguage>([

@@ -1,6 +1,7 @@
 /** What the UI shows of the status of the sessions: per session, per project and in total. */
 import type { CopyInfo } from '../../../shared/claude'
 import type { ClaudePhase } from '../../../shared/claude-status'
+import { locale, t } from '../i18n'
 import type { ClaudeTab } from '../stores/claude'
 import { claudeStatusText } from './status-text'
 
@@ -22,9 +23,14 @@ const isRunning = ({ status, activity }: SessionState): boolean =>
 
 export type ProjectIndicator = 'working' | 'waiting'
 
+/** Getters, so that the words follow the language when they are read. */
 export const projectIndicatorText: Readonly<Record<ProjectIndicator, string>> = {
-  working: 'Claude arbeitet',
-  waiting: 'wartet auf dich',
+  get working() {
+    return t('claude.indicator.working')
+  },
+  get waiting() {
+    return t('claude.indicator.waiting')
+  },
 }
 
 /** One word for all sessions of a project: a waiting one matters more than a working one. */
@@ -51,11 +57,9 @@ export function projectStatus(tabs: readonly SessionState[]): ProjectStatus | nu
 /** The status in words, for the tooltip and for screen readers. */
 export function projectIndicatorDescription({ indicator, waiting }: ProjectStatus): string {
   return indicator === 'waiting' && waiting > 1
-    ? `${waiting} Sitzungen warten auf dich`
+    ? t('claude.indicator.waitingMany', { count: waiting })
     : projectIndicatorText[indicator]
 }
-
-const germanList = new Intl.ListFormat('de', { type: 'conjunction' })
 
 /**
  * The status bar: how many sessions run in all projects, and where how many of them wait.
@@ -75,10 +79,10 @@ export function totalSummaryText(
     if (here > 0) waitingIn.push(name)
   }
   if (running === 0) return ''
-  const total = `${running} Claude-${running === 1 ? 'Sitzung' : 'Sitzungen'}`
+  const total = t('claude.summary.running', { count: running })
   if (waiting === 0) return total
-  const verb = waiting === 1 ? 'wartet' : 'warten'
-  return `${total}, ${waiting} ${verb} in ${germanList.format(waitingIn)}`
+  const names = new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(waitingIn)
+  return t('claude.summary.waiting', { total, count: waiting, projects: names })
 }
 
 export interface SessionEntry {

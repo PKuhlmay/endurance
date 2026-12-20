@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { t } from '../../i18n'
 import { isModalOpen } from '../../modal'
 import WorktreesButton from '../git/WorktreesButton.vue'
 import JiraWindow from '../jira/JiraWindow.vue'
@@ -47,8 +48,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
 <template>
   <button
     type="button"
-    aria-label="Dateien"
-    title="Dateien"
+    :aria-label="t('layout.files.title')"
+    :title="t('layout.files.title')"
     :aria-pressed="view === 'files'"
     @click="showFiles"
   >
@@ -58,8 +59,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   </button>
   <button
     type="button"
-    aria-label="Suche im Projekt"
-    :title="`Suche im Projekt (${shortcutLabel('⇧⌘F')})`"
+    :aria-label="t('layout.rail.search')"
+    :title="t('layout.rail.searchTitle', { shortcut: shortcutLabel('⇧⌘F') })"
     :aria-keyshortcuts="`Shift+${mainKeyName()}+F`"
     :aria-pressed="view === 'search'"
     @click="showSearch"
@@ -71,8 +72,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   </button>
   <button
     type="button"
-    aria-label="Verwendungen"
-    title="Verwendungen (⌥F7 im Editor)"
+    :aria-label="t('layout.rail.usages')"
+    :title="t('layout.rail.usagesTitle')"
     :aria-pressed="view === 'usages'"
     @click="showUsages"
   >
@@ -83,8 +84,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   </button>
   <button
     type="button"
-    aria-label="Probleme"
-    title="Probleme"
+    :aria-label="t('layout.rail.problems')"
+    :title="t('layout.rail.problems')"
     :aria-pressed="view === 'problems'"
     @click="showProblems"
   >
@@ -112,8 +113,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   <span class="space" />
   <button
     type="button"
-    aria-label="Terminal"
-    title="Terminal"
+    :aria-label="t('layout.terminal.title')"
+    :title="t('layout.terminal.title')"
     data-testid="toggle-terminal"
     :aria-pressed="layout.bottomShown.terminal"
     @click="layout.toggleBottom('terminal')"
@@ -125,8 +126,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   </button>
   <button
     type="button"
-    aria-label="Git-Verlauf"
-    title="Git-Verlauf"
+    :aria-label="t('layout.gitLog.title')"
+    :title="t('layout.gitLog.title')"
     data-testid="toggle-git-log"
     :aria-pressed="layout.bottomShown.gitLog"
     @click="layout.toggleBottom('gitLog')"

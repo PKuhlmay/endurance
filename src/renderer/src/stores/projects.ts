@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { Project } from '../../../shared/projects'
+import { t } from '../i18n'
 
 /**
  * Asked before a project tab closes. Resolve to false to keep it open, after asking the user
@@ -12,7 +13,7 @@ export type CloseGuard = (project: Project) => boolean | Promise<boolean>
 type CloseListener = (project: Project) => void
 
 const openFailed = (folders: string[]): string =>
-  `Ordner konnte nicht geöffnet werden: ${folders.join(', ')}`
+  t('projects.error.openFailed', { folders: folders.join(', ') })
 
 function register<T>(set: Set<T>, entry: T): () => void {
   set.add(entry)
@@ -141,7 +142,7 @@ export const useProjectsStore = defineStore('projects', () => {
       if (activeProjectId.value === null && first) activate(first.id)
     } catch (cause) {
       console.error(cause)
-      error.value = 'Die geöffneten Projekte konnten nicht geladen werden.'
+      error.value = t('projects.error.load')
     } finally {
       loaded.value = true
     }
@@ -157,7 +158,7 @@ export const useProjectsStore = defineStore('projects', () => {
       return opened.length > 0
     } catch (cause) {
       console.error(cause)
-      error.value = 'Der Ordner-Dialog konnte nicht geöffnet werden.'
+      error.value = t('common.folderDialogFailed')
       return false
     }
   }
@@ -189,7 +190,7 @@ export const useProjectsStore = defineStore('projects', () => {
       }
     } catch (cause) {
       console.error(cause)
-      error.value = `„${project.name}“ bleibt offen: Beim Schließen ist ein Fehler aufgetreten.`
+      error.value = t('projects.error.closeFailed', { name: project.name })
       return false
     }
 
@@ -218,7 +219,7 @@ export const useProjectsStore = defineStore('projects', () => {
       error.value = null
     } catch (cause) {
       console.error(cause)
-      error.value = `„${project.name}“ konnte nicht vollständig geschlossen werden.`
+      error.value = t('projects.error.closeIncomplete', { name: project.name })
     }
     return true
   }

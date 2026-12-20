@@ -2,6 +2,7 @@
 import { defineStore } from 'pinia'
 import type { BranchChangeResult, BranchListing } from '../../../shared/git-branches'
 import type { BranchChoice } from '../git/branch-list'
+import { t } from '../i18n'
 import { useEditorStore } from './editor'
 import { useGitStore } from './git'
 
@@ -29,7 +30,7 @@ export const useGitBranchesStore = defineStore('git-branches', () => {
       return await window.endurance.git.listBranches(projectId)
     } catch (cause) {
       console.error(cause)
-      return { ok: false, detail: 'Die Zweige konnten nicht gelesen werden.' }
+      return { ok: false, detail: t('git.branches.unreadable') }
     }
   }
 
@@ -53,7 +54,7 @@ export const useGitBranchesStore = defineStore('git-branches', () => {
       result = await call()
     } catch (cause) {
       console.error(cause)
-      result = failed('Die Anfrage an git ist fehlgeschlagen.')
+      result = failed(t('git.branches.requestFailed'))
     }
     await git.refresh(projectId)
     return result

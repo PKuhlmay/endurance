@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { baseName as nameOf } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import { shortCommit } from '../../git/diff-text'
+import { t } from '../../i18n'
 import { isUnsaved, useEditorStore } from '../../stores/editor'
 import { useFilesStore } from '../../stores/files'
 import { useGitBlameStore } from '../../stores/git-blame'
@@ -61,7 +62,7 @@ function fileTab(path: string): Tab {
     path,
     detail: null,
     title: path,
-    closeTitle: `${name} schließen`,
+    closeTitle: t('editor.tab.close', { name }),
     active: path === editor.stateOf(projectId)?.activePath,
     unsaved: buffer !== undefined && isUnsaved(buffer),
     attention: !!buffer && (buffer.disk !== null || buffer.saveFailure !== null),
@@ -84,9 +85,15 @@ function diffTab(tab: DiffTab): Tab {
     id: `diff:${tab.key}`,
     name,
     path: request.path,
-    detail: commit ?? 'Vergleich',
-    title: `Vergleich ${commit === null ? '' : `im Commit ${commit} `}von ${request.path}`,
-    closeTitle: `${name}: Vergleich ${commit === null ? '' : `${commit} `}schließen`,
+    detail: commit ?? t('editor.tab.comparison'),
+    title:
+      commit === null
+        ? t('editor.tab.comparisonOf', { path: request.path })
+        : t('editor.tab.comparisonInCommitOf', { commit, path: request.path }),
+    closeTitle:
+      commit === null
+        ? t('editor.tab.closeComparison', { name })
+        : t('editor.tab.closeComparisonOfCommit', { name, commit }),
     active: tab === diffs.frontOf(projectId),
     unsaved: false,
     attention: false,
@@ -222,7 +229,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
       ref="strip"
       class="strip"
       role="tablist"
-      aria-label="Offene Dateien"
+      :aria-label="t('editor.tab.list')"
       @wheel.passive="scrollAlong"
     >
       <div
@@ -252,7 +259,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
           <template v-if="tab.detail !== null">
             {{ ' ' }}<span class="detail">{{ tab.detail }}</span>
           </template>
-          <span v-if="tab.unsaved" class="visually-hidden">(nicht gespeichert)</span>
+          <span v-if="tab.unsaved" class="visually-hidden">{{ t('editor.tab.unsaved') }}</span>
         </button>
         <!-- For the mouse. The keyboard and screen readers close with Delete on the tab,
              because a tab list may only contain tabs. -->
@@ -272,7 +279,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
     </div>
     <ContextMenu
       v-if="menu && menuTab"
-      :label="`Aktionen für ${menuTab.name}`"
+      :label="t('editor.tab.actions', { name: menuTab.name })"
       :x="menu.x"
       :y="menu.y"
       :items="[

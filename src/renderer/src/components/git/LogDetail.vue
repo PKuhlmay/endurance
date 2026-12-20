@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
-import { changeLetters, folderOf, nameOf, belowRoot } from '../../git/change-text'
+import { changeLetter, folderOf, nameOf, belowRoot } from '../../git/change-text'
 import { fileWord, shortId, timeText } from '../../git/log-text'
 import { maxCommitFiles, type CommitFile, type LogRef } from '../../../../shared/git-log'
 import type { Project } from '../../../../shared/projects'
+import { t } from '../../i18n'
 import { useGitDiffStore } from '../../stores/git-diff'
 import type { LogDetail } from '../../stores/git-log'
 import RefLabels from './RefLabels.vue'
@@ -37,21 +38,12 @@ const notes = computed(() => {
   const shown = commit.value
   if (!shown) return []
   const lines: string[] = []
-  if (shown.parents.length === 0) lines.push('Erster Commit.')
-  if (shown.parents.length > 1) {
-    lines.push('Merge-Commit: Die Dateien sind gegenüber dem ersten Vorgänger verglichen.')
-  }
-  if (shown.parentMissing) {
-    lines.push(
-      'Der Vorgänger dieses Commits fehlt in diesem Repository, etwa in einem flachen Klon. Die Dateien lassen sich nicht auflisten.',
-    )
-  }
-  if (shown.outside > 0) {
-    const count = shown.outside === 1 ? 'Eine Datei liegt' : `${shown.outside} Dateien liegen`
-    lines.push(`${count} außerhalb dieses Projektordners und wird nicht gezeigt.`)
-  }
+  if (shown.parents.length === 0) lines.push(t('git.logDetail.first'))
+  if (shown.parents.length > 1) lines.push(t('git.logDetail.merge'))
+  if (shown.parentMissing) lines.push(t('git.logDetail.parentMissing'))
+  if (shown.outside > 0) lines.push(t('git.logDetail.outside', { count: shown.outside }))
   if (shown.total - shown.outside > shown.files.length) {
-    lines.push(`Nur die ersten ${maxCommitFiles} Dateien werden angezeigt.`)
+    lines.push(t('git.logDetail.truncated', { count: maxCommitFiles }))
   }
   return lines
 })
@@ -117,7 +109,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 </script>
 
 <template>
-  <section class="detail" aria-label="Änderungen des Commits" data-testid="git-log-detail">
+  <section class="detail" :aria-label="t('git.logDetail.label')" data-testid="git-log-detail">
     <div class="bar">
       <span class="id" data-testid="git-log-detail-id">{{ shortId(detail.commit) }}</span>
       <span v-if="commit" class="who">{{ commit.author }} · {{ timeText(commit.time) }}</span>
@@ -126,38 +118,38 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         v-if="refs.length > 0"
         class="ref-row"
         role="group"
-        aria-label="Refs des Commits"
+        :aria-label="t('git.logDetail.refs')"
         data-testid="git-log-detail-refs"
       >
         <RefLabels :refs="refs" />
       </span>
     </div>
 
-    <p v-if="result === null" class="hint" role="status">Wird gelesen …</p>
+    <p v-if="result === null" class="hint" role="status">{{ t('git.status.loading') }}</p>
     <p v-else-if="result.kind === 'missing'" class="hint" role="alert">
-      Diesen Commit gibt es nicht mehr.
+      {{ t('git.logDetail.missing') }}
     </p>
     <p v-else-if="result.kind === 'failed'" class="hint failure" role="alert">
-      Der Commit konnte nicht gelesen werden.<br />{{ result.detail }}
+      {{ t('git.logDetail.failed') }}<br />{{ result.detail }}
     </p>
     <template v-else>
       <!-- The whole message, which may be long: it scrolls, and the keyboard can scroll it. -->
-      <pre class="message" tabindex="0" aria-label="Commit-Nachricht" data-testid="git-log-message">{{
-        result.message
-      }}</pre>
+      <pre
+        class="message"
+        tabindex="0"
+        :aria-label="t('git.logDetail.message')"
+        data-testid="git-log-message"
+        >{{ result.message }}</pre
+      >
       <p v-for="note in notes" :key="note" class="hint">{{ note }}</p>
       <p v-if="result.files.length === 0 && !result.parentMissing" class="hint">
-        {{
-          result.total === 0
-            ? 'Dieser Commit ändert keine Dateien.'
-            : 'Dieser Commit ändert keine Dateien in diesem Projekt.'
-        }}
+        {{ result.total === 0 ? t('git.logDetail.noFiles') : t('git.logDetail.noFilesHere') }}
       </p>
       <ul
         v-else-if="result.files.length > 0"
         ref="list"
         class="files"
-        aria-label="Geänderte Dateien des Commits"
+        :aria-label="t('git.logDetail.files')"
         data-testid="git-log-files"
       >
         <li v-for="(file, index) in result.files" :key="file.path" :title="hint(file)">
@@ -174,7 +166,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             <span class="name" data-name>{{ nameOf(file.path) }}</span>
             <span class="folder" data-folder>{{ folderOf(project.root, file.path) }}</span>
             <span class="letter" :class="`letter--${file.kind}`" aria-hidden="true" data-letter>{{
-              changeLetters[file.kind]
+              changeLetter(file.kind)
             }}</span>
           </button>
         </li>
@@ -184,7 +176,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
     <button
       type="button"
       class="close"
-      aria-label="Änderungen des Commits schließen"
+      :aria-label="t('git.logDetail.close')"
       @click="emit('close')"
     >
       ×

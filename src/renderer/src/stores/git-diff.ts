@@ -7,6 +7,7 @@
 import { defineStore } from 'pinia'
 import { onScopeDispose, shallowReactive, watch } from 'vue'
 import type { DiffRequest, DiffResult } from '../../../shared/git-diff'
+import { t } from '../i18n'
 import { useEditorStore } from './editor'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
@@ -60,7 +61,7 @@ export const useGitDiffStore = defineStore('git-diff', () => {
       return await window.endurance.git.readDiff(request)
     } catch (cause) {
       console.error(cause)
-      return { kind: 'failed', detail: 'Der Vergleich konnte nicht gelesen werden.', onDisk: false }
+      return { kind: 'failed', detail: t('git.diff.unreadable'), onDisk: false }
     }
   }
 

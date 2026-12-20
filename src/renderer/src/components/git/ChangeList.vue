@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { childPath } from '../../../../shared/files'
 import { isCheckable, isDiscardable, type GitChange } from '../../../../shared/git'
 import type { Project } from '../../../../shared/projects'
-import { belowRoot, changeLetters, changeWord, countText, folderOf, nameOf } from '../../git/change-text'
+import { belowRoot, changeLetter, changeWord, folderOf, nameOf } from '../../git/change-text'
 import {
   changeTreeOf,
   folderCheckState,
@@ -11,6 +11,7 @@ import {
   type ChangeRow,
   type FolderRow,
 } from '../../git/change-tree'
+import { t } from '../../i18n'
 import { useGitChangeTreeStore } from '../../stores/git-change-tree'
 import { useGitDiffStore } from '../../stores/git-diff'
 import { useGitStore } from '../../stores/git'
@@ -120,7 +121,7 @@ const label = (change: GitChange): string =>
     .join(', ')
 
 const folderLabel = (row: FolderRow): string =>
-  `Ordner ${row.name}, ${countText(row.changes.length, 'Datei', 'Dateien')}`
+  t('git.changes.folderLabel', { name: row.name, count: row.changes.length })
 
 function hint(change: GitChange): string {
   const path = belowRoot(props.project.root, change.path)
@@ -190,10 +191,10 @@ const menu = ref<({ x: number; y: number } & MenuTarget) | null>(null)
 function itemsFor({ path, change }: MenuTarget): { action: MenuAction; label: string; key?: string }[] {
   const items: { action: MenuAction; label: string; key?: string }[] = []
   if (change && isDiscardable(change)) {
-    items.push({ action: 'discard', label: 'Verwerfen …', key: shortcutLabel('⌘⌫') })
+    items.push({ action: 'discard', label: t('git.changes.discard'), key: shortcutLabel('⌘⌫') })
   }
   if (ignores.canIgnore(props.project.id, path)) {
-    items.push({ action: 'ignore', label: 'Zu .gitignore hinzufügen' })
+    items.push({ action: 'ignore', label: t('git.changes.ignore') })
   }
   return items
 }
@@ -281,7 +282,7 @@ const indent = (level: number): { paddingLeft: string } => ({
     <ul
       class="rows"
       role="tree"
-      aria-label="Geänderte Dateien"
+      :aria-label="t('git.changes.treeLabel')"
       :style="{ height: `${rows.length * rowHeight}px` }"
     >
       <li
@@ -346,14 +347,14 @@ const indent = (level: number): { paddingLeft: string } => ({
             class="letter"
             aria-hidden="true"
             data-letter
-            >{{ changeLetters[row.change.kind] }}</span
+            >{{ changeLetter(row.change.kind) }}</span
           >
         </div>
       </li>
     </ul>
     <ContextMenu
       v-if="menu"
-      :label="`Aktionen für ${nameOf(menu.path)}`"
+      :label="t('git.menuLabel', { name: nameOf(menu.path) })"
       :x="menu.x"
       :y="menu.y"
       :items="menuItems"

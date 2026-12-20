@@ -1,5 +1,6 @@
 import { StateEffect, StateField, type Extension } from '@codemirror/state'
 import { showTooltip, type Command, type EditorView, type Tooltip } from '@codemirror/view'
+import { t } from '../../i18n'
 
 /** The word that a rename starts from, and its name. */
 export interface RenameTarget {
@@ -34,8 +35,8 @@ export function renameBox(submit: (view: EditorView, target: RenameTarget, newNa
         input.value = target.name
         input.spellcheck = false
         input.autocomplete = 'off'
-        input.setAttribute('aria-label', 'Neuer Name')
-        input.title = 'Neuer Name: Enter benennt um, Esc bricht ab'
+        input.setAttribute('aria-label', t('code.renameBox.label'))
+        input.title = t('code.renameBox.hint')
         let finished = false
         const finish = (): void => {
           if (finished) return

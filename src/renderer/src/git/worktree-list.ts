@@ -10,6 +10,7 @@ import {
   toSlashes,
 } from '../../../shared/paths'
 import { projectIndicator, type ProjectIndicator } from '../claude/status-summary'
+import { t } from '../i18n'
 import type { ClaudeTab } from '../stores/claude'
 
 /** More strangers than this in one folder stand together in one row. */
@@ -30,8 +31,8 @@ export type WorktreeRow =
 
 /** "6 Kopien von Claude Code" for what Claude Code makes, otherwise by the folder's name. */
 export function groupLabel(parent: string, count: number): string {
-  if (toSlashes(parent).endsWith('/.claude/worktrees')) return `${count} Kopien von Claude Code`
-  return `${count} weitere Kopien in ${baseName(parent)}`
+  if (toSlashes(parent).endsWith('/.claude/worktrees')) return t('git.worktree.groupClaude', { count })
+  return t('git.worktree.groupOther', { count, folder: baseName(parent) })
 }
 
 /** A stranger: neither the main folder nor a copy that Endurance made. */
@@ -96,16 +97,16 @@ export const shownWorktrees = (rows: readonly WorktreeRow[]): Worktree[] =>
 /** The head of the window: how many copies there are besides the project's own folder. */
 export function copiesText(worktrees: readonly Worktree[]): string {
   const count = otherWorktrees(worktrees)
-  if (count === 0) return 'keine weiteren Kopien'
-  return count === 1 ? '1 Kopie' : `${count} Kopien`
+  if (count === 0) return t('git.worktree.noCopies')
+  return t('git.worktree.copies', { count })
 }
 
 /** The changed files of a worktree: null while they are being counted. */
 export function changesText(count: number | null | undefined): string | null {
   if (count === undefined) return null
-  if (count === null) return 'Änderungen unbekannt'
-  if (count === 0) return 'keine Änderungen'
-  return count === 1 ? '1 Änderung' : `${count} Änderungen`
+  if (count === null) return t('git.worktree.changesUnknown')
+  if (count === 0) return t('git.worktree.noChanges')
+  return t('git.worktree.changes', { count })
 }
 
 /** Whether a copy can be removed, and if not, why. Strangers and the main folder have none. */
@@ -144,13 +145,13 @@ export function worktreeActions(
     ...base,
     remove: { kind: 'blocked', reason },
   })
-  if (worktree.missing) return blocked('Der Ordner ist nicht mehr da.')
-  if (worktree.locked) return blocked('Die Kopie ist gesperrt (git worktree lock).')
+  if (worktree.missing) return blocked(t('git.worktree.blockedMissing'))
+  if (worktree.locked) return blocked(t('git.worktree.blockedLocked'))
   if (projectRoots.some((root) => isAtOrBelowPath(root, worktree.folder))) {
-    return blocked('Sie ist noch als Projekt-Tab offen.')
+    return blocked(t('git.worktree.blockedOpen'))
   }
   if (sessionFolders.some((folder) => isAtOrBelowPath(folder, worktree.folder))) {
-    return blocked('Eine Claude-Sitzung arbeitet noch darin.')
+    return blocked(t('git.worktree.blockedSession'))
   }
   return { ...base, remove: { kind: 'ready' } }
 }

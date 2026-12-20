@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, useTemplateRef, watch } from 'vue'
+import { t } from '../../i18n'
 import StartScreen from './StartScreen.vue'
 
 /**
@@ -15,8 +16,8 @@ watch(dialog, (element) => element?.showModal(), { flush: 'post' })
   <button
     type="button"
     class="chooser-button"
-    aria-label="Projektauswahl anzeigen"
-    title="Projektauswahl anzeigen"
+    :aria-label="t('start.chooser.show')"
+    :title="t('start.chooser.show')"
     aria-haspopup="dialog"
     @click="shown = true"
   >
@@ -35,7 +36,7 @@ watch(dialog, (element) => element?.showModal(), { flush: 'post' })
       v-if="shown"
       ref="dialog"
       class="chooser"
-      aria-label="Projektauswahl"
+      :aria-label="t('start.chooser.dialog')"
       @close.self="shown = false"
     >
       <StartScreen closable @opened="dialog?.close()" @close="dialog?.close()" />

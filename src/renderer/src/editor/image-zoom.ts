@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /** The zoom of the image view (IDE-91), as plain numbers: 1 is one image pixel per CSS pixel. */
 
 /** What the buttons step through. */
@@ -37,4 +39,5 @@ export const zoomOut = (scale: number): number =>
 export const scaleByWheel = (scale: number, deltaY: number): number =>
   clampScale(scale * Math.exp(-deltaY / 200))
 
-export const percentOf = (scale: number): string => `${Math.round(scale * 100)} %`
+export const percentOf = (scale: number): string =>
+  t('editor.image.percent', { percent: String(Math.round(scale * 100)) })

@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import type { JiraIssue, JiraKind } from '../../../../shared/jira'
 import type { JiraRow } from '../../../../shared/jira-tree'
+import { t } from '../../i18n'
 
 /**
  * The tickets as a tree: epic, then story, task or bug, then subtask. Arrow keys walk it, right
@@ -21,13 +22,7 @@ const tabbable = computed(() =>
 )
 
 const letters: Record<JiraKind, string> = { epic: 'E', story: 'S', task: 'T', bug: 'B', subtask: 'U' }
-const kindNames: Record<JiraKind, string> = {
-  epic: 'Epic',
-  story: 'Story',
-  task: 'Task',
-  bug: 'Bug',
-  subtask: 'Unteraufgabe',
-}
+const kindName = (kind: JiraKind): string => t(`jira.kind.${kind}`)
 
 /** Review and test get their own color; the rest follows Jira's category. */
 function statusClass(issue: JiraIssue): string {
@@ -92,7 +87,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 </script>
 
 <template>
-  <ul ref="tree" role="tree" aria-label="Tickets" class="tree">
+  <ul ref="tree" role="tree" :aria-label="t('jira.tree.label')" class="tree">
     <li
       v-for="(row, index) in rows"
       :key="row.id"
@@ -122,14 +117,14 @@ function onKeydown(event: KeyboardEvent, index: number): void {
           class="arrow"
           tabindex="-1"
           :class="{ open: row.expanded }"
-          :aria-label="row.expanded ? 'Zuklappen' : 'Aufklappen'"
+          :aria-label="row.expanded ? t('jira.tree.collapse') : t('jira.tree.expand')"
           @click.stop="emit('fold', row.id)"
         />
         <!-- The triangle is drawn in CSS, so that it is no text of the row. -->
         <span v-else class="spacer" />
 
         <template v-if="row.node === null">
-          <span class="title">Ohne Epic</span>
+          <span class="title">{{ t('jira.withoutEpic') }}</span>
         </template>
         <template v-else-if="row.node.plain">
           <span class="title">{{ row.node.issue.summary }}</span>
@@ -138,8 +133,10 @@ function onKeydown(event: KeyboardEvent, index: number): void {
           <span
             class="badge"
             :class="`kind-${row.node.issue.kind}`"
-            :title="kindNames[row.node.issue.kind]"
-            ><span class="visually-hidden">{{ kindNames[row.node.issue.kind] }}: </span
+            :title="kindName(row.node.issue.kind)"
+            ><span class="visually-hidden">{{
+              t('jira.tree.kindPrefix', { kind: kindName(row.node.issue.kind) })
+            }}</span
             ><span aria-hidden="true">{{ letters[row.node.issue.kind] }}</span></span
           >
           <span class="key">{{ row.node.issue.key }}</span>
@@ -148,7 +145,12 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             <span
               class="bar"
               role="img"
-              :aria-label="`${row.node.progress.done} von ${row.node.progress.total} erledigt`"
+              :aria-label="
+                t('jira.tree.progress', {
+                  done: row.node.progress.done,
+                  total: row.node.progress.total,
+                })
+              "
               ><span :style="{ width: `${percent(row.node.progress)}%` }"
             /></span>
             <span class="count" aria-hidden="true"
@@ -164,8 +166,12 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         class="detail"
         :style="{ marginLeft: `${(row.level - 1) * 16 + 28}px` }"
       >
-        <p class="description">{{ row.node.issue.description || 'Keine Beschreibung.' }}</p>
-        <button type="button" @click="emit('open', row.node.issue.key)">Im Browser öffnen</button>
+        <p class="description">
+          {{ row.node.issue.description || t('jira.tree.noDescription') }}
+        </p>
+        <button type="button" @click="emit('open', row.node.issue.key)">
+          {{ t('jira.tree.openInBrowser') }}
+        </button>
       </div>
     </li>
   </ul>

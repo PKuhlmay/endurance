@@ -1,29 +1,29 @@
 /** What the window "Zweige und Kopien" says about disk space: values, rows, sums and the age. */
 import type { Worktree } from '../../../shared/git-worktrees'
 import type { WorktreeSize } from '../../../shared/git-worktree-sizes'
+import { t } from '../i18n'
+import { oneDecimal, wholeNumber } from './formats'
 import { worktreesOfRow, type WorktreeRow } from './worktree-list'
-
-const oneDecimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })
 
 /** Decimal units, as the Finder counts them: "812 KB", "12,4 MB", "8,6 GB". */
 export function formatSize(bytes: number): string {
   const kilo = bytes / 1000
-  if (kilo < 1000) return `${Math.round(kilo).toLocaleString('de-DE')} KB`
+  if (kilo < 1000) return `${wholeNumber().format(Math.round(kilo))} KB`
   const mega = kilo / 1000
-  if (mega < 1000) return `${oneDecimal.format(mega)} MB`
+  if (mega < 1000) return `${oneDecimal().format(mega)} MB`
   const giga = mega / 1000
-  if (giga < 1000) return `${oneDecimal.format(giga)} GB`
-  return `${oneDecimal.format(giga / 1000)} TB`
+  if (giga < 1000) return `${oneDecimal().format(giga)} GB`
+  return `${oneDecimal().format(giga / 1000)} TB`
 }
 
 /** "gerade eben", "vor 2 Min.", "vor 3 Std.", "vor 2 Tg.". */
 export function ageText(measuredAt: number, now: number): string {
   const minutes = Math.floor(Math.max(now - measuredAt, 0) / 60_000)
-  if (minutes < 1) return 'gerade eben'
-  if (minutes < 60) return `vor ${minutes} Min.`
+  if (minutes < 1) return t('git.size.ageJustNow')
+  if (minutes < 60) return t('git.size.ageMinutes', { count: minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `vor ${hours} Std.`
-  return `vor ${Math.floor(hours / 24)} Tg.`
+  if (hours < 24) return t('git.size.ageHours', { count: hours })
+  return t('git.size.ageDays', { count: Math.floor(hours / 24) })
 }
 
 /** What a row has to say about its space. */
@@ -62,11 +62,11 @@ export function sizeOfRow(
 export function cellText(cell: SizeCell): string {
   switch (cell.kind) {
     case 'pending':
-      return 'wird gemessen …'
+      return t('git.size.pending')
     case 'missing':
-      return 'nicht gefunden'
+      return t('git.size.missing')
     case 'timeout':
-      return 'zu langsam'
+      return t('git.size.timeout')
     case 'size':
       return formatSize(cell.bytes)
   }
@@ -97,9 +97,8 @@ export function totalSize(
 
 /** "8,6 GB belegt", with "(ohne 1 Kopie)" if some could not be measured. */
 export function totalText(total: { bytes: number; without: number }): string {
-  const without =
-    total.without === 0
-      ? ''
-      : ` (ohne ${total.without === 1 ? '1 Kopie' : `${total.without} Kopien`})`
-  return `${formatSize(total.bytes)} belegt${without}`
+  const size = formatSize(total.bytes)
+  return total.without === 0
+    ? t('git.size.total', { size })
+    : t('git.size.totalWithout', { size, count: total.without })
 }

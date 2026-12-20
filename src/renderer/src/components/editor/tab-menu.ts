@@ -1,3 +1,5 @@
+import { t } from '../../i18n'
+
 /** What the context menu of a tab in the editor area offers. */
 export type CloseAction = 'close' | 'close-others' | 'close-all'
 export type TabMenuAction = CloseAction | 'blame'
@@ -21,9 +23,9 @@ export interface ClosableTab {
 }
 
 export const tabMenuItems = (tabCount: number, blame: BlameItem | null = null): TabMenuItem[] => [
-  { action: 'close', label: 'Schließen', disabled: false },
-  { action: 'close-others', label: 'Andere schließen', disabled: tabCount < 2 },
-  { action: 'close-all', label: 'Alle schließen', disabled: false },
+  { action: 'close', label: t('editor.tabMenu.close'), disabled: false },
+  { action: 'close-others', label: t('editor.tabMenu.closeOthers'), disabled: tabCount < 2 },
+  { action: 'close-all', label: t('editor.tabMenu.closeAll'), disabled: false },
   ...(blame ? [{ action: 'blame' as const, ...blame }] : []),
 ]
 

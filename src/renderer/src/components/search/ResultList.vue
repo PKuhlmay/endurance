@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { baseName, folderPart } from '../../../../shared/paths'
 import type { FileHits, SearchHit } from '../../../../shared/search'
+import { t } from '../../i18n'
 
 /**
  * Lines found in files, grouped by file: the results of the project search, and the usages of
@@ -88,7 +89,7 @@ defineExpose({
             class="hit"
             :class="{ 'hit--current': index === current }"
             :tabindex="index === current ? 0 : -1"
-            :aria-label="`Zeile ${hit.line}: ${hit.preview}`"
+            :aria-label="t('search.results.line', { line: String(hit.line), preview: hit.preview })"
             :title="hit.preview"
             @focus="current = index"
             @click="open(group.file, hit, index)"
@@ -102,7 +103,7 @@ defineExpose({
           </button>
         </li>
       </ul>
-      <p v-if="group.file.truncated" class="more">Gekürzt: weitere Treffer in dieser Datei.</p>
+      <p v-if="group.file.truncated" class="more">{{ t('search.results.more') }}</p>
     </section>
   </div>
 </template>

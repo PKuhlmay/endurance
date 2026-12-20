@@ -11,6 +11,7 @@ import {
   subjectOf,
   type LogInfo,
 } from '../../git/log-text'
+import { t } from '../../i18n'
 import { useGitLogStore, type GitLogProjectState } from '../../stores/git-log'
 import { buildGraph } from '../../git/log-graph'
 import RefLabels from './RefLabels.vue'
@@ -298,7 +299,7 @@ function dotStyle(index: number): Record<string, string> {
     <ul
       class="rows"
       role="listbox"
-      aria-label="Commits"
+      :aria-label="t('git.log.commits')"
       :style="{ height: `${commits.length * rowHeight}px` }"
     >
       <li
@@ -335,7 +336,9 @@ function dotStyle(index: number): Record<string, string> {
           aria-hidden="true"
         />
         <span class="subject" data-subject>{{ subjectOf(commit) }}</span>
-        <span v-if="commit.parents > 1" class="merge" aria-hidden="true">Merge</span>
+        <span v-if="commit.parents > 1" class="merge" aria-hidden="true">{{
+          t('git.log.merge')
+        }}</span>
         <span class="time" aria-hidden="true" data-time-text>{{
           relativeTimeText(commit.time, now)
         }}</span>

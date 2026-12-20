@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { sessionTitleLimit } from '../../../../shared/claude'
 import { sessionMark } from '../../claude/status-summary'
 import { claudeStatusText } from '../../claude/status-text'
+import { t } from '../../i18n'
 import { useClaudeStore, type ClaudeTab } from '../../stores/claude'
 
 /** The tabs of the Claude sessions of one project: choose, rename and close. */
@@ -17,20 +18,21 @@ const tabs = computed(() => state.value?.tabs ?? [])
 
 /** What a tab says about a claude that is not running. */
 function ending({ status, exitCode, signal }: ClaudeTab): string | null {
-  if (status === 'failed') return 'nicht gestartet'
+  if (status === 'failed') return t('claude.tab.notStarted')
   if (status !== 'exited') return null
-  if (signal !== null) return `beendet (Signal ${signal})`
-  return exitCode === 0 ? 'beendet' : `beendet (Code ${exitCode})`
+  // The numbers go in as text: an exit code is not a quantity to group by thousands.
+  if (signal !== null) return t('claude.tab.endedWithSignal', { signal: String(signal) })
+  return exitCode === 0 ? t('claude.tab.ended') : t('claude.tab.endedWithCode', { code: String(exitCode) })
 }
 
 /** The words for the mark: for screen readers, and on hover. */
 const activityText = ({ status, activity }: ClaudeTab): string | undefined =>
   status === 'failed' ? undefined : claudeStatusText(activity)
 
-const renameHint = 'Umbenennen mit Doppelklick oder F2'
 function hoverText(tab: ClaudeTab): string {
-  const text = activityText(tab)
-  return text === undefined ? renameHint : `${text}. ${renameHint}`
+  const hint = t('claude.tab.renameHint')
+  const status = activityText(tab)
+  return status === undefined ? hint : t('claude.tab.hover', { status, hint })
 }
 
 watch(
@@ -110,7 +112,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
 </script>
 
 <template>
-  <div ref="strip" class="strip" role="tablist" aria-label="Offene Claude-Sitzungen">
+  <div ref="strip" class="strip" role="tablist" :aria-label="t('claude.tabs.label')">
     <div
       v-for="(tab, index) in tabs"
       :key="tab.id"
@@ -123,7 +125,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
         v-model="draft"
         type="text"
         class="field"
-        aria-label="Name der Sitzung"
+        :aria-label="t('claude.tab.nameField')"
         :maxlength="sessionTitleLimit"
         autocomplete="off"
         spellcheck="false"
@@ -161,7 +163,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
           class="close"
           tabindex="-1"
           aria-hidden="true"
-          :title="`${tab.title} schließen`"
+          :title="t('claude.tab.close', { title: tab.title })"
           @mousedown.prevent
           @click="emit('close', tab.id)"
         >

@@ -17,6 +17,7 @@ import {
   type Extension,
 } from '@codemirror/state'
 import { EditorView, GutterMarker, gutter } from '@codemirror/view'
+import { t } from '../i18n'
 
 export interface ScriptLine {
   name: string
@@ -124,7 +125,7 @@ class ScriptMarker extends GutterMarker {
   }
 
   override toDOM(): Node {
-    const label = `Script ${this.name} ausführen`
+    const label = t('editor.packageScripts.run', { name: this.name })
     const icon = document.createElement('span')
     icon.className = 'cm-runScript'
     icon.setAttribute('role', 'button')

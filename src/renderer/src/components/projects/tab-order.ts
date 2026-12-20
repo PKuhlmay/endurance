@@ -1,4 +1,5 @@
 /** The pure parts of moving, parking and dragging project tabs (IDE-127). */
+import { t } from '../../i18n'
 
 /** The id of the tab element of a project. */
 export const projectTabId = (projectId: string): string => `project-tab-${projectId}`
@@ -38,30 +39,34 @@ export interface ProjectMenuItem {
   separatorBefore?: true
 }
 
-const atTheEdge = 'Schon am Rand der Gruppe'
-
 /** What the context menu of a project tab offers. */
 export function projectMenuItems(state: {
   canLeft: boolean
   canRight: boolean
   parked: boolean
 }): ProjectMenuItem[] {
+  const atTheEdge = t('projects.menu.atEdge')
   return [
     {
       action: 'left',
-      label: 'Nach links verschieben',
+      label: t('projects.menu.left'),
       disabled: !state.canLeft,
       ...(state.canLeft ? {} : { title: atTheEdge }),
     },
     {
       action: 'right',
-      label: 'Nach rechts verschieben',
+      label: t('projects.menu.right'),
       disabled: !state.canRight,
       ...(state.canRight ? {} : { title: atTheEdge }),
     },
     state.parked
-      ? { action: 'unpark', label: 'Wieder aufnehmen', disabled: false, separatorBefore: true }
-      : { action: 'park', label: 'Parken', disabled: false, separatorBefore: true },
-    { action: 'close', label: 'Schließen', disabled: false, separatorBefore: true },
+      ? {
+          action: 'unpark',
+          label: t('projects.menu.unpark'),
+          disabled: false,
+          separatorBefore: true,
+        }
+      : { action: 'park', label: t('projects.menu.park'), disabled: false, separatorBefore: true },
+    { action: 'close', label: t('common.close'), disabled: false, separatorBefore: true },
   ]
 }

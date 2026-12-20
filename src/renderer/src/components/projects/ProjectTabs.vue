@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { projectIndicatorDescription, projectStatus } from '../../claude/status-summary'
+import { t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
 import { useProjectsStore } from '../../stores/projects'
 import ContextMenu from '../files/ContextMenu.vue'
@@ -368,7 +369,7 @@ function openMenu(event: MouseEvent, project: Project): void {
     ref="strip"
     class="strip"
     role="tablist"
-    aria-label="Offene Projekte"
+    :aria-label="t('projects.tabs.open')"
     @wheel.passive="scrollAlong($event, strip)"
   >
     <ProjectTab
@@ -389,8 +390,8 @@ function openMenu(event: MouseEvent, project: Project): void {
   <button
     type="button"
     class="add"
-    aria-label="Weiteres Projekt öffnen"
-    title="Weiteres Projekt öffnen"
+    :aria-label="t('projects.tabs.add')"
+    :title="t('projects.tabs.add')"
     @click="projects.openFromDialog()"
   >
     +
@@ -406,7 +407,7 @@ function openMenu(event: MouseEvent, project: Project): void {
       'parked--target': drag?.drop?.parked === true,
     }"
     :role="parkedTabs.length > 0 ? 'tablist' : undefined"
-    :aria-label="parkedTabs.length > 0 ? 'Geparkte Projekte' : undefined"
+    :aria-label="parkedTabs.length > 0 ? t('projects.tabs.parked') : undefined"
     data-testid="parked-projects"
     @wheel.passive="scrollAlong($event, parkedStrip)"
   >
@@ -428,7 +429,7 @@ function openMenu(event: MouseEvent, project: Project): void {
   <ProjectChooser />
   <ContextMenu
     v-if="menu && menuProject"
-    :label="`Aktionen für ${menuProject.name}`"
+    :label="t('projects.tabs.menu', { name: menuProject.name })"
     :x="menu.x"
     :y="menu.y"
     :items="menuItems"
@@ -450,8 +451,8 @@ function openMenu(event: MouseEvent, project: Project): void {
       }"
     />
   </template>
-  <span id="project-tabs-keys" hidden>Rückschritt- oder Entfernen-Taste schließt das Projekt.</span>
-  <span id="project-tabs-parked" hidden>geparkt</span>
+  <span id="project-tabs-keys" hidden>{{ t('projects.tabs.keys') }}</span>
+  <span id="project-tabs-parked" hidden>{{ t('projects.tabs.parkedState') }}</span>
 </template>
 
 <style>

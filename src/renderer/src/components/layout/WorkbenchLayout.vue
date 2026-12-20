@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
+import { t } from '../../i18n'
 import { useLayoutStore } from '../../stores/layout'
 import EmptyPanel from './EmptyPanel.vue'
 import PaneSeparator from './PaneSeparator.vue'
@@ -42,7 +43,7 @@ const px = (size: number): string => `${size}px`
     <header class="title-bar" data-testid="area-title-bar">
       <div class="project-tabs" data-testid="area-project-tabs">
         <slot name="project-tabs">
-          <span class="no-project">Noch kein Projekt geöffnet</span>
+          <span class="no-project">{{ t('layout.noProject') }}</span>
         </slot>
       </div>
       <div class="title-space" />
@@ -50,7 +51,7 @@ const px = (size: number): string => `${size}px`
     </header>
 
     <div class="workspace">
-      <nav class="tool-rail" aria-label="Werkzeuge" data-testid="area-tool-rail">
+      <nav class="tool-rail" :aria-label="t('layout.tools')" data-testid="area-tool-rail">
         <slot name="tool-rail" />
       </nav>
 
@@ -58,28 +59,36 @@ const px = (size: number): string => `${size}px`
         <aside
           id="pane-left"
           class="left"
-          aria-label="Dateien und Änderungen"
+          :aria-label="t('layout.left')"
           :style="{ width: px(layout.sizes.left) }"
         >
           <!-- File tree or project search; each brings its own name. -->
           <section class="area files" data-testid="area-files">
             <slot name="files">
-              <EmptyPanel title="Dateien" hint="Noch kein Dateibaum." />
+              <EmptyPanel :title="t('layout.files.title')" :hint="t('layout.files.empty')" />
             </slot>
           </section>
-          <section class="area changes" aria-label="Änderungen" data-testid="area-changes">
+          <section
+            class="area changes"
+            :aria-label="t('layout.changes.title')"
+            data-testid="area-changes"
+          >
             <slot name="changes">
-              <EmptyPanel title="Änderungen" hint="Noch keine Änderungen." />
+              <EmptyPanel :title="t('layout.changes.title')" :hint="t('layout.changes.empty')" />
             </slot>
           </section>
         </aside>
 
-        <PaneSeparator pane="left" label="Breite der linken Spalte" controls="pane-left" />
+        <PaneSeparator pane="left" :label="t('layout.left.width')" controls="pane-left" />
 
         <main class="center">
-          <section class="area editor" aria-label="Editor" data-testid="area-editor">
+          <section
+            class="area editor"
+            :aria-label="t('layout.editor.label')"
+            data-testid="area-editor"
+          >
             <slot name="editor">
-              <EmptyPanel header="bar" hint="Keine Datei geöffnet." />
+              <EmptyPanel header="bar" :hint="t('layout.editor.empty')" />
             </slot>
           </section>
 
@@ -87,7 +96,7 @@ const px = (size: number): string => `${size}px`
           <PaneSeparator
             v-show="layout.bottomVisible"
             pane="bottom"
-            label="Höhe der unteren Fläche"
+            :label="t('layout.bottom.height')"
             controls="pane-bottom"
           />
 
@@ -100,28 +109,36 @@ const px = (size: number): string => `${size}px`
             <section
               v-show="layout.bottomShown.terminal"
               class="area terminal"
-              aria-label="Terminal"
+              :aria-label="t('layout.terminal.title')"
               data-testid="area-terminal"
             >
               <slot name="terminal">
-                <EmptyPanel title="Terminal" header="compact-bar" hint="Noch kein Terminal." />
+                <EmptyPanel
+                  :title="t('layout.terminal.title')"
+                  header="compact-bar"
+                  :hint="t('layout.terminal.empty')"
+                />
               </slot>
             </section>
             <section
               v-show="layout.bottomShown.gitLog"
               class="area git-log"
               :class="{ 'git-log--alone': !layout.bottomShown.terminal }"
-              aria-label="Git-Verlauf"
+              :aria-label="t('layout.gitLog.title')"
               data-testid="area-git-log"
             >
               <slot name="git-log">
-                <EmptyPanel title="Git-Verlauf" header="compact-bar" hint="Noch kein Verlauf." />
+                <EmptyPanel
+                  :title="t('layout.gitLog.title')"
+                  header="compact-bar"
+                  :hint="t('layout.gitLog.empty')"
+                />
               </slot>
             </section>
           </div>
         </main>
 
-        <PaneSeparator pane="right" label="Breite der rechten Spalte" controls="pane-right" />
+        <PaneSeparator pane="right" :label="t('layout.right.width')" controls="pane-right" />
 
         <aside
           id="pane-right"
@@ -131,7 +148,7 @@ const px = (size: number): string => `${size}px`
           data-testid="area-claude"
         >
           <slot name="claude">
-            <EmptyPanel title="Claude" header="bar" hint="Noch keine Claude-Sitzung." />
+            <EmptyPanel title="Claude" header="bar" :hint="t('layout.claude.empty')" />
           </slot>
         </aside>
       </div>

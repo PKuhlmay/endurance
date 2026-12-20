@@ -1,5 +1,6 @@
 /** The problems that language servers report, as the problem list and the status bar show them. */
 import { relativePath as below } from '../../../shared/paths'
+import { t } from '../i18n'
 
 export type Severity = 'error' | 'warning' | 'info'
 
@@ -136,24 +137,26 @@ export function applyFilter(files: readonly FileReport[], filter: ProblemFilter)
   })
 }
 
-const noun = (count: number, one: string, many: string): string =>
-  `${count.toLocaleString('de-DE')} ${count === 1 ? one : many}`
-
 /** Errors and warnings for the status bar. */
 export function statusText({ errors, warnings }: Counts): string {
   const parts: string[] = []
-  if (errors > 0) parts.push(noun(errors, 'Fehler', 'Fehler'))
-  if (warnings > 0) parts.push(noun(warnings, 'Warnung', 'Warnungen'))
-  return parts.length > 0 ? parts.join(' · ') : 'Keine Fehler'
+  if (errors > 0) parts.push(t('problems.count.errors', { count: errors }))
+  if (warnings > 0) parts.push(t('problems.count.warnings', { count: warnings }))
+  return parts.length > 0 ? parts.join(' · ') : t('problems.none')
 }
 
 /** The line above the list; empty if there is nothing to sum up. */
 export function summaryText({ errors, warnings, infos }: Counts, files: number): string {
   const parts: string[] = []
-  if (errors > 0) parts.push(noun(errors, 'Fehler', 'Fehler'))
-  if (warnings > 0) parts.push(noun(warnings, 'Warnung', 'Warnungen'))
-  if (infos > 0) parts.push(noun(infos, 'Hinweis', 'Hinweise'))
-  return parts.length > 0 ? `${parts.join(', ')} in ${noun(files, 'Datei', 'Dateien')}` : ''
+  if (errors > 0) parts.push(t('problems.count.errors', { count: errors }))
+  if (warnings > 0) parts.push(t('problems.count.warnings', { count: warnings }))
+  if (infos > 0) parts.push(t('problems.count.infos', { count: infos }))
+  return parts.length > 0
+    ? t('problems.summary', {
+        counts: parts.join(', '),
+        files: t('problems.count.files', { count: files }),
+      })
+    : ''
 }
 
 /** The path below the project's folder, with "/"; a path outside of it stays as it is. */

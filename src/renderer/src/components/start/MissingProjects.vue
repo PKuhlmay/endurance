@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { RecentProject } from '../../../../shared/start'
+import { t } from '../../i18n'
 
 /** Recent projects whose folder is gone. It may come back, so only the user removes them. */
 defineProps<{ projects: readonly RecentProject[] }>()
@@ -8,7 +9,7 @@ defineEmits<{ remove: [root: string] }>()
 
 <template>
   <section v-if="projects.length > 0" class="missing">
-    <h2 id="missing-projects-title">Nicht mehr vorhanden</h2>
+    <h2 id="missing-projects-title">{{ t('start.missing.heading') }}</h2>
     <ul aria-labelledby="missing-projects-title">
       <li v-for="project in projects" :key="project.root">
         <span class="what">
@@ -18,10 +19,10 @@ defineEmits<{ remove: [root: string] }>()
         <button
           type="button"
           class="start-button"
-          :aria-label="`${project.name} aus der Liste entfernen`"
+          :aria-label="t('start.missing.removeLabel', { name: project.name })"
           @click="$emit('remove', project.root)"
         >
-          Entfernen
+          {{ t('start.missing.remove') }}
         </button>
       </li>
     </ul>

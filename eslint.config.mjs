@@ -22,6 +22,26 @@ export default defineConfig(
     rules: { 'no-undef': 'off' },
   },
   {
+    // Visible text comes from the dictionary in src/shared/i18n (IDE-123): `t('area.key')`.
+    files: ['src/renderer/**/*.vue'],
+    rules: {
+      'vue/no-bare-strings-in-template': [
+        'error',
+        {
+          allowlist: [
+            '(', ')', ',', '.', '&', '+', '-', '=', '*', '/', '#', '%', '!', '?', ':', '[', ']',
+            '{', '}', '<', '>', '·', '•', '|', '—', '–', '−', '…', '×', '→', '←', '↑', '↓', '↗', '✎', '⑂', '🔒',
+            '⌘', '⌥', '⇧', '⌃',
+            // Product names and an example key are not translated.
+            'Claude', 'Jira', 'IDE',
+          ],
+          attributes: { '/.+/': ['title', 'aria-label', 'aria-description', 'placeholder', 'alt'] },
+          directives: ['v-text'],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/renderer/**/*.{ts,vue}'],
     rules: {
       'no-restricted-imports': [

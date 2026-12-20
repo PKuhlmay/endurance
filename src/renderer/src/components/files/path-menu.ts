@@ -1,4 +1,5 @@
 import { isHtmlPath, type PathKind } from '../../../../shared/files'
+import { t } from '../../i18n'
 import { mainKey, otherKey, shortcutLabel } from '../../platform'
 
 /** What the context menus of the file tree and of the editor tabs offer for a path. */
@@ -33,10 +34,16 @@ export const canOpenInBrowser = (path: string | null): boolean => path !== null 
 export const pathMenuItems = (target: PathTarget): PathMenuItem[] => [
   ...(target === 'project'
     ? []
-    : [{ action: 'copy-path' as const, label: 'Pfad kopieren', key: shortcutLabel('⇧⌘C') }]),
-  { action: 'copy-absolute-path', label: 'Absoluten Pfad kopieren' },
+    : [
+        {
+          action: 'copy-path' as const,
+          label: t('files.pathMenu.copyPath'),
+          key: shortcutLabel('⇧⌘C'),
+        },
+      ]),
+  { action: 'copy-absolute-path', label: t('files.pathMenu.copyAbsolutePath') },
   ...(target === 'html-file'
-    ? [{ action: 'open-in-browser' as const, label: 'Im Browser öffnen' }]
+    ? [{ action: 'open-in-browser' as const, label: t('files.pathMenu.openInBrowser') }]
     : []),
 ]
 

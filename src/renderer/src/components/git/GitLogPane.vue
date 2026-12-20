@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 import { headerText, noteText } from '../../git/log-text'
+import { t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { useGitLogStore } from '../../stores/git-log'
 import { useProjectsStore } from '../../stores/projects'
@@ -25,7 +26,9 @@ const list = useTemplateRef<InstanceType<typeof LogList>>('list')
 
 const header = computed(() => {
   if (page.value) return headerText(page.value.info)
-  return view.value.kind === 'empty' ? `${view.value.branch ?? 'Kein Zweig'} · noch ohne Commit` : ''
+  return view.value.kind === 'empty'
+    ? t('git.log.headerEmpty', { branch: view.value.branch ?? t('git.log.noBranch') })
+    : ''
 })
 const headerHint = computed(() => (page.value ? noteText(page.value.info) : ''))
 /** The refs of the chosen commit, as the list has them, so that they follow a new tag. */
@@ -52,32 +55,36 @@ function readMore(): void {
 <template>
   <div v-if="project" class="git-log-pane" data-testid="git-log-pane">
     <div class="panel-header panel-header--bar panel-header--compact header">
-      <span class="title">Git-Verlauf</span>
+      <span class="title">{{ t('git.log.title') }}</span>
       <span v-if="header" class="branch" :title="headerHint" data-testid="git-log-header">{{
         header
       }}</span>
     </div>
 
-    <p v-if="status === null" class="hint" role="status">Wird gelesen …</p>
-    <p v-else-if="status.kind === 'no-repository'" class="hint">Kein Git-Repository.</p>
+    <p v-if="status === null" class="hint" role="status">{{ t('git.status.loading') }}</p>
+    <p v-else-if="status.kind === 'no-repository'" class="hint">{{ t('git.status.noRepository') }}</p>
     <p v-else-if="status.kind === 'git-missing'" class="hint" role="status">
-      git wurde nicht gefunden.
+      {{ t('git.status.gitMissing') }}
     </p>
     <template v-else-if="status.kind === 'error'">
       <p class="hint failure" role="alert">
-        Git konnte den Stand nicht lesen.<br />{{ status.detail }}
+        {{ t('git.status.error') }}<br />{{ status.detail }}
       </p>
     </template>
     <template v-else-if="state">
-      <p v-if="view.kind === 'loading'" class="hint" role="status">Wird gelesen …</p>
+      <p v-if="view.kind === 'loading'" class="hint" role="status">{{ t('git.status.loading') }}</p>
       <template v-else-if="view.kind === 'failed'">
         <p class="hint failure" role="alert">
-          Der Verlauf konnte nicht gelesen werden.<br />{{ view.detail }}
+          {{ t('git.log.failed') }}<br />{{ view.detail }}
         </p>
-        <button type="button" class="retry" @click="retry">Erneut versuchen</button>
+        <button type="button" class="retry" @click="retry">{{ t('git.retry') }}</button>
       </template>
       <p v-else-if="view.kind === 'empty'" class="hint">
-        {{ view.branch === null ? 'Noch keine Commits.' : `Auf „${view.branch}“ gibt es noch keine Commits.` }}
+        {{
+          view.branch === null
+            ? t('git.log.noCommits')
+            : t('git.log.noCommitsOnBranch', { branch: view.branch })
+        }}
       </p>
       <template v-else-if="page">
         <!-- A list of its own per project, so that each starts where it was left. -->
@@ -90,10 +97,10 @@ function readMore(): void {
           :info="page.info"
           :has-more="page.hasMore"
         />
-        <p v-if="state.loadingMore" class="hint" role="status">Weitere Commits werden gelesen …</p>
+        <p v-if="state.loadingMore" class="hint" role="status">{{ t('git.log.loadingMore') }}</p>
         <div v-else-if="state.moreError" class="hint failure" role="alert">
-          <p>Weitere Commits konnten nicht gelesen werden.<br />{{ state.moreError }}</p>
-          <button type="button" class="retry" @click="readMore">Erneut versuchen</button>
+          <p>{{ t('git.log.moreFailed') }}<br />{{ state.moreError }}</p>
+          <button type="button" class="retry" @click="readMore">{{ t('git.retry') }}</button>
         </div>
         <p class="hint note" data-testid="git-log-note">{{ noteText(page.info) }}</p>
         <LogDetail
@@ -107,7 +114,12 @@ function readMore(): void {
       </template>
     </template>
   </div>
-  <EmptyPanel v-else title="Git-Verlauf" header="compact-bar" hint="Noch kein Projekt." />
+  <EmptyPanel
+    v-else
+    :title="t('git.log.title')"
+    header="compact-bar"
+    :hint="t('git.log.noProject')"
+  />
 </template>
 
 <style scoped>

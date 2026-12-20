@@ -2,6 +2,7 @@
 import { computed, useTemplateRef } from 'vue'
 import { isAtOrBelowPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
+import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 import { useFilesStore } from '../../stores/files'
 import { useFoldAll } from '../../files/use-fold-all'
@@ -33,12 +34,12 @@ const activeFile = computed((): string | null => {
 
 <template>
   <div class="panel-header">
-    <span class="title">Dateien</span>
+    <span class="title">{{ t('files.pane.title') }}</span>
     <button
       type="button"
       class="action"
-      aria-label="Neue Datei"
-      title="Neue Datei"
+      :aria-label="t('files.pane.newFile')"
+      :title="t('files.pane.newFile')"
       :disabled="!isReady"
       @click="tree?.create('file')"
     >
@@ -49,8 +50,8 @@ const activeFile = computed((): string | null => {
     <button
       type="button"
       class="action"
-      aria-label="Neuer Ordner"
-      title="Neuer Ordner"
+      :aria-label="t('files.pane.newFolder')"
+      :title="t('files.pane.newFolder')"
       :disabled="!isReady"
       @click="tree?.create('folder')"
     >
@@ -61,8 +62,8 @@ const activeFile = computed((): string | null => {
     <button
       type="button"
       class="action"
-      aria-label="Aktive Datei im Baum zeigen"
-      title="Aktive Datei im Baum zeigen"
+      :aria-label="t('files.pane.reveal')"
+      :title="t('files.pane.reveal')"
       :disabled="!isReady || activeFile === null"
       @click="activeFile && tree?.reveal(activeFile)"
     >

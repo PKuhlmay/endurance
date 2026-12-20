@@ -8,6 +8,7 @@ import type { GitIgnoreResult } from '../../../shared/git-ignore'
 import { childPath, relativePath } from '../../../shared/paths'
 import { nameOf } from '../git/change-text'
 import { isIgnoredPath } from '../git/ignored'
+import { t } from '../i18n'
 import { useEditorStore } from './editor'
 import { useGitStore } from './git'
 import { useGitMarkersStore } from './git-markers'
@@ -22,12 +23,12 @@ const keyOf = (path: string): string => path.normalize('NFC')
 function refusal(result: Refused, name: string): string {
   switch (result.reason) {
     case 'not-untracked':
-      return `„${name}“ lässt sich nicht eintragen: Git verfolgt es oder ignoriert es schon.`
+      return t('git.ignore.notUntracked', { name })
     case 'unusable-name':
-      return `„${name}“ enthält einen Zeilenumbruch und lässt sich nicht in die .gitignore eintragen.`
+      return t('git.ignore.unusableName', { name })
     case 'failed': {
       const detail = result.detail ? `\n${result.detail}` : ''
-      return `Die .gitignore konnte nicht geändert werden.${detail}`
+      return `${t('git.ignore.failed')}${detail}`
     }
   }
 }
@@ -104,7 +105,7 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
     // folder. A repository above the project is out of the editor's reach.
     const top = innerRepositoryOf(projectId, keyOf(path))?.root ?? project.root
     if ((await editor.unsavedFiles(projectId)).includes(childPath(top, '.gitignore'))) {
-      state.error = `In der .gitignore stehen ungespeicherte Änderungen. „${name}“ wurde nicht eingetragen. Speichere die Datei zuerst.`
+      state.error = t('git.ignore.unsaved', { name })
       return false
     }
 
@@ -117,7 +118,7 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
     }
     if (git.stateOf(projectId) !== state) return false
     if (!result.ok) state.error = refusal(result, name)
-    else if (!result.added) state.error = `„${name}“ steht schon in der .gitignore.`
+    else if (!result.added) state.error = t('git.ignore.already', { name })
     await git.refresh(projectId)
     return result.ok && result.added
   }

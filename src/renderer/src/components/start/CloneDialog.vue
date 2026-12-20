@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { childPath } from '../../../../shared/paths'
 import type { StartFailure } from '../../../../shared/start'
+import { t } from '../../i18n'
 import { useStartStore } from '../../stores/start'
 import FailureMessage from './FailureMessage.vue'
 import { folderNameFor } from './folder-name'
@@ -45,7 +46,9 @@ const target = computed(() => {
 const status = computed(() => {
   if (!start.cloning) return ''
   const step = start.progress
-  return step ? `${step.phase} · ${step.percent} %` : 'Verbindung wird aufgebaut …'
+  return step
+    ? t('start.clone.status', { phase: step.phase, percent: step.percent })
+    : t('start.clone.connecting')
 })
 
 async function chooseDestination(): Promise<void> {
@@ -55,7 +58,7 @@ async function chooseDestination(): Promise<void> {
     console.error(cause)
     failure.value = {
       status: 'failed',
-      message: 'Der Ordner-Dialog konnte nicht geöffnet werden.',
+      message: t('common.folderDialogFailed'),
       detail: null,
     }
   }
@@ -92,41 +95,41 @@ function onClose(): void {
 <template>
   <dialog ref="dialog" class="clone" aria-labelledby="clone-title" @close="onClose">
     <form @submit.prevent="submit">
-      <h2 id="clone-title">Aus Git klonen</h2>
+      <h2 id="clone-title">{{ t('start.clone.title') }}</h2>
 
-      <label for="clone-address">Adresse</label>
+      <label for="clone-address">{{ t('start.clone.address') }}</label>
       <input
         id="clone-address"
         v-model="address"
         class="start-field"
-        placeholder="https://… oder git@server:projekt.git"
+        :placeholder="t('start.clone.addressPlaceholder')"
         autocomplete="off"
         spellcheck="false"
         :readonly="start.cloning"
         autofocus
       />
 
-      <span class="label" aria-hidden="true">Zielordner</span>
+      <span class="label" aria-hidden="true">{{ t('start.clone.destination') }}</span>
       <div class="destination">
         <span
           class="chosen"
           :class="{ 'chosen--none': destination === null }"
           data-testid="clone-destination"
         >
-          {{ destination ?? 'Noch nicht gewählt' }}
+          {{ destination ?? t('start.clone.destinationNone') }}
         </span>
         <button
           type="button"
           class="start-button"
-          aria-label="Zielordner auswählen"
+          :aria-label="t('start.clone.chooseLabel')"
           :disabled="start.cloning"
           @click="chooseDestination"
         >
-          Auswählen …
+          {{ t('start.clone.choose') }}
         </button>
       </div>
 
-      <label for="clone-name">Ordnername</label>
+      <label for="clone-name">{{ t('start.clone.folderName') }}</label>
       <input
         id="clone-name"
         v-model="folderName"
@@ -136,7 +139,7 @@ function onClose(): void {
         :readonly="start.cloning"
         @input="isNameTyped = true"
       />
-      <p v-if="target" class="target">Wird angelegt: {{ target }}</p>
+      <p v-if="target" class="target">{{ t('start.clone.target', { target }) }}</p>
 
       <!-- Always there, so that screen readers hear what appears in it. -->
       <p class="status" role="status">{{ status }}</p>
@@ -145,18 +148,18 @@ function onClose(): void {
           v-if="start.progress"
           max="100"
           :value="start.progress.percent"
-          aria-label="Fortschritt"
+          :aria-label="t('start.clone.progress')"
         />
-        <progress v-else aria-label="Fortschritt" />
+        <progress v-else :aria-label="t('start.clone.progress')" />
       </template>
       <FailureMessage v-if="failure" class="clone-failure" :failure="failure" />
 
       <div class="buttons">
         <button type="button" class="start-button" @click="cancel">
-          {{ start.cloning ? 'Klonen abbrechen' : 'Abbrechen' }}
+          {{ start.cloning ? t('start.clone.abort') : t('common.cancel') }}
         </button>
         <button type="submit" class="start-button start-button--primary" :disabled="!canClone">
-          Klonen
+          {{ t('start.clone.submit') }}
         </button>
       </div>
     </form>

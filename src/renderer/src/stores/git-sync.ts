@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, watch } from 'vue'
 import { fetchIntervalMs, type SyncResult } from '../../../shared/git-sync'
 import { failureOf, noticeOf, type SyncAction } from '../git/sync-text'
+import { t } from '../i18n'
 import { useGitStore } from './git'
 import { useGitCommitStore, type CommitFailure } from './git-commit'
 import { createProjectStates } from './project-state'
@@ -136,7 +137,7 @@ export const useGitSyncStore = defineStore('git-sync', () => {
       const result = await run(projectId, 'push', false)
       if (result === null) return
       if (result.ok) {
-        draft.notice = `${draft.notice ?? 'Commit erstellt.'}\n${noticeOf('push', result.changed, created)}`
+        draft.notice = `${draft.notice ?? t('git.commit.createdPlain')}\n${noticeOf('push', result.changed, created)}`
         return
       }
       const { text, detail } = failureOf(
@@ -148,7 +149,10 @@ export const useGitSyncStore = defineStore('git-sync', () => {
       const commit = git.stateOf(projectId)?.status
       const id = commit?.kind === 'repository' ? (commit.head.commit ?? '').slice(0, 7) : ''
       draft.failure = {
-        text: `Der Commit${id === '' ? '' : ` ${id}`} ist da, aber der Push hat nicht geklappt. ${text}`,
+        text:
+          id === ''
+            ? t('git.sync.pushFailedAfterCommit', { text })
+            : t('git.sync.pushFailedAfterCommitId', { id, text }),
         detail,
       }
     } finally {

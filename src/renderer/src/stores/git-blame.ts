@@ -5,6 +5,7 @@
  */
 import { defineStore } from 'pinia'
 import { computed, reactive, watch } from 'vue'
+import { t } from '../i18n'
 import { isModalOpen } from '../modal'
 import { useEditorStore, type FileBuffer } from './editor'
 import { useGitStore } from './git'
@@ -42,7 +43,7 @@ export const useGitBlameStore = defineStore('git-blame', () => {
 
   /** What the menu entry of a file tab says and whether it works. */
   const itemOf = (buffer: FileBuffer): { label: string; disabled: boolean } => ({
-    label: isShown(buffer) ? 'Blame ausblenden' : 'Blame anzeigen',
+    label: isShown(buffer) ? t('git.blame.hide') : t('git.blame.show'),
     // It can always be hidden again.
     disabled: !isShown(buffer) && !isAvailable(buffer.projectId, buffer.path),
   })

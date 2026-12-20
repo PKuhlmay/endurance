@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { NewEntryKind } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
+import { t } from '../../i18n'
 import { useFilesStore, type FilesState, type TreeRow } from '../../stores/files'
 import { useGitIgnoreStore } from '../../stores/git-ignore'
 import { useGitMarkersStore } from '../../stores/git-markers'
@@ -47,12 +48,14 @@ const ignored = (row: TreeRow): boolean => markers.isIgnored(props.project.id, r
 
 function description(row: TreeRow): string | undefined {
   if (row.kind === 'unavailable') {
-    return `${row.name}, ${row.link ? 'Verknüpfung nach außen oder ins Leere' : 'nicht lesbar'}`
+    return row.link
+      ? t('files.tree.brokenLink', { name: row.name })
+      : t('files.tree.unreadable', { name: row.name })
   }
-  if (props.state.unreadable.has(row.path)) return `${row.name}, nicht lesbar`
-  const note = row.link ? `${row.name}, Verknüpfung` : undefined
+  if (props.state.unreadable.has(row.path)) return t('files.tree.unreadable', { name: row.name })
+  const note = row.link ? t('files.tree.link', { name: row.name }) : undefined
   // Not only by color: the name says it for screen readers, and the tooltip too.
-  return ignored(row) ? `${note ?? row.name}, von Git ignoriert` : note
+  return ignored(row) ? t('files.tree.ignored', { text: note ?? row.name }) : note
 }
 
 const rowElement = (path: string): HTMLElement | undefined =>
@@ -111,22 +114,22 @@ const menu = ref<{ x: number; y: number; row: TreeRow | null } | null>(null)
 
 const menuItems = computed(() => {
   const items: { action: MenuAction; label: string; key?: string; disabled?: boolean }[] = [
-    { action: 'new-file', label: 'Neue Datei' },
-    { action: 'new-folder', label: 'Neuer Ordner' },
-    { action: 'reveal', label: `Im ${fileManagerName()} zeigen` },
+    { action: 'new-file', label: t('files.tree.menu.newFile') },
+    { action: 'new-folder', label: t('files.tree.menu.newFolder') },
+    { action: 'reveal', label: t('files.tree.menu.reveal', { manager: fileManagerName() }) },
     ...pathMenuItems(
       menu.value?.row ? pathTargetOf(menu.value.row.kind === 'file', menu.value.row.name) : 'project',
     ),
   ]
   if (menu.value?.row) {
     items.push(
-      { action: 'rename', label: 'Umbenennen', key: 'F2' },
-      { action: 'trash', label: 'In den Papierkorb legen', key: shortcutLabel('⌘⌫') },
+      { action: 'rename', label: t('files.tree.menu.rename'), key: 'F2' },
+      { action: 'trash', label: t('files.tree.menu.trash'), key: shortcutLabel('⌘⌫') },
     )
     // IDE-85: for what git neither tracks nor ignores; greyed out for the rest.
     items.push({
       action: 'ignore',
-      label: 'Zu .gitignore hinzufügen',
+      label: t('files.tree.menu.ignore'),
       disabled: !gitIgnore.canIgnore(props.project.id, menu.value.row.path),
     })
   }
@@ -251,21 +254,21 @@ defineExpose({
 <template>
   <div class="scroll">
     <p v-if="state.status === 'unreachable'" class="hint" role="status">
-      Der Projektordner ist nicht erreichbar.
+      {{ t('files.tree.unreachable') }}
     </p>
     <p
       v-else-if="state.status === 'ready' && lines.length === 0"
       class="hint"
       role="status"
     >
-      Der Ordner ist leer.
+      {{ t('files.tree.empty') }}
     </p>
     <ul
       ref="tree"
       class="tree"
       role="tree"
       data-files-tree
-      :aria-label="`Dateien von ${project.name}`"
+      :aria-label="t('files.tree.label', { project: project.name })"
       @contextmenu.prevent="openMenuAt($event, null)"
     >
       <template v-for="line in lines" :key="line.key">
@@ -304,7 +307,7 @@ defineExpose({
           />
           <NameField
             v-if="isRenaming(line.row)"
-            :label="`Neuer Name für ${line.row.name}`"
+            :label="t('files.tree.newName', { name: line.row.name })"
             :initial="line.row.name"
             :keeps-extension="line.row.kind !== 'folder'"
             :error="state.editError"
@@ -315,7 +318,7 @@ defineExpose({
             <span class="name" data-name>{{ line.row.name }}</span>
             <span v-if="line.row.link" class="mark" aria-hidden="true">↗</span>
             <span v-if="state.unreadable.has(line.row.path)" class="mark" aria-hidden="true">
-              nicht lesbar
+              {{ t('files.tree.unreadableMark') }}
             </span>
             <GitMarker
               :project-id="project.id"
@@ -337,7 +340,7 @@ defineExpose({
           <FileIcon :kind="state.edit.kind" name="" :expanded="false" />
           <NameField
             :label="
-              state.edit.kind === 'folder' ? 'Name des neuen Ordners' : 'Name der neuen Datei'
+              state.edit.kind === 'folder' ? t('files.tree.newFolderName') : t('files.tree.newFileName')
             "
             initial=""
             :keeps-extension="false"
@@ -350,7 +353,7 @@ defineExpose({
     </ul>
     <ContextMenu
       v-if="menu"
-      :label="`Aktionen für ${menu.row?.name ?? project.name}`"
+      :label="t('files.tree.menu.label', { name: menu.row?.name ?? project.name })"
       :x="menu.x"
       :y="menu.y"
       :items="menuItems"

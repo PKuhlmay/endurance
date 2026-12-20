@@ -18,6 +18,7 @@ import { pathOfUri } from '../editor/lsp/paths'
 import type { RenameTarget } from '../editor/lsp/rename-box'
 import { planRename, type FileEdits, type RenamePlan } from '../editor/lsp/rename-plan'
 import type { Location, Position, TextEdit, WorkspaceEdit } from '../editor/lsp/types'
+import { t } from '../i18n'
 import { useEditorStore, type FileBuffer } from './editor'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
@@ -52,8 +53,6 @@ export const maxUsages = 1000
 
 const infoMs = 10_000
 const previewLength = 240
-
-const filesCount = (count: number): string => `${count} ${count === 1 ? 'Datei' : 'Dateien'}`
 
 /** The text of a failed request: lsp-client rejects with the plain JSON-RPC error, not an Error. */
 function reasonOf(error: unknown): string {
@@ -160,7 +159,7 @@ export const useCodeStore = defineStore('code', () => {
         })
         const target = inProject ?? targets[0]
         if (!target) {
-          notify(projectId, 'info', 'Keine Definition gefunden.')
+          notify(projectId, 'info', t('code.definition.none'))
           return
         }
         const path = pathIn(target.uri)
@@ -168,7 +167,9 @@ export const useCodeStore = defineStore('code', () => {
           notify(
             projectId,
             'info',
-            `Die Definition liegt außerhalb des Projekts${path ? `: ${path}` : '.'}`,
+            path
+              ? t('code.definition.outsideAt', { path })
+              : t('code.definition.outside'),
           )
           return
         }
@@ -196,7 +197,7 @@ export const useCodeStore = defineStore('code', () => {
         })
       })
     } catch (error) {
-      notify(projectId, 'error', `Die Definition lässt sich nicht finden: ${reasonOf(error)}`)
+      notify(projectId, 'error', t('code.definition.failed', { reason: reasonOf(error) }))
     }
   }
 
@@ -294,16 +295,16 @@ export const useCodeStore = defineStore('code', () => {
       usages.files = markRaw(files)
       usages.total = counted
       const notices: string[] = []
-      if (cut) notices.push(`Gekürzt: Nur die ersten ${maxUsages} Verwendungen werden angezeigt.`)
+      if (cut) notices.push(t('code.usages.cut', { limit: String(maxUsages) }))
       if (outside > 0) {
-        notices.push(`${outside} Verwendungen außerhalb des Projekts werden nicht angezeigt.`)
+        notices.push(t('code.usages.outside', { count: String(outside) }))
       }
       usages.notice = notices.join(' ') || null
       usages.status = 'done'
     } catch (error) {
       if (!isCurrent()) return
       usages.status = 'failed'
-      usages.error = `Die Verwendungen lassen sich nicht finden: ${reasonOf(error)}`
+      usages.error = t('code.usages.failed', { reason: reasonOf(error) })
     }
   }
 
@@ -316,7 +317,10 @@ export const useCodeStore = defineStore('code', () => {
    * file cannot be written, the ones before it are written back.
    */
   async function applyEdits(projectId: string, files: FileEdits[]): Promise<Applied> {
-    const fail = (message: string): Applied => ({ ok: false, message: `${message} Es wurde nichts geändert.` })
+    const fail = (message: string): Applied => ({
+      ok: false,
+      message: t('code.rename.nothingChanged', { message }),
+    })
     const open: { buffer: FileBuffer; doc: Text; changes: ChangeSet }[] = []
     const closed: {
       path: string
@@ -330,13 +334,13 @@ export const useCodeStore = defineStore('code', () => {
       const buffer = editor.bufferOf(projectId, file.path)
       if (buffer) {
         const editable = await editor.editableText(buffer)
-        if (!editable) return fail(`„${name}“ ist geöffnet und lässt sich gerade nicht ändern.`)
+        if (!editable) return fail(t('code.rename.locked', { name }))
         // The server knows a file that is not in front only as it is on disk.
         if (buffer.disk !== null || (!editable.shown && buffer.dirty)) {
-          return fail(`„${name}“ hat Änderungen im Editor, die der Server nicht kennt. Erst speichern oder schließen.`)
+          return fail(t('code.rename.unsaved', { name }))
         }
         const changes = changesOf(editable.doc, file.edits)
-        if (!changes) return fail(`Die Antwort des Servers passt nicht zum Text von „${name}“.`)
+        if (!changes) return fail(t('code.rename.mismatch', { name }))
         open.push({ buffer, doc: editable.doc, changes })
         continue
       }
@@ -344,12 +348,12 @@ export const useCodeStore = defineStore('code', () => {
       try {
         disk = await window.endurance.editor.read(projectId, file.path)
       } catch {
-        return fail(`„${name}“ lässt sich nicht lesen.`)
+        return fail(t('code.rename.unreadable', { name }))
       }
-      if (disk.kind !== 'text') return fail(`„${name}“ lässt sich nicht lesen oder ist keine Textdatei.`)
+      if (disk.kind !== 'text') return fail(t('code.rename.notText', { name }))
       const doc = documentOf(disk)
       const changes = changesOf(doc, file.edits)
-      if (!changes) return fail(`Die Antwort des Servers passt nicht zum Text von „${name}“.`)
+      if (!changes) return fail(t('code.rename.mismatch', { name }))
       closed.push({
         path: file.path,
         version: disk.version,
@@ -360,7 +364,7 @@ export const useCodeStore = defineStore('code', () => {
 
     const written: { path: string; version: string; before: FileText; after: FileText }[] = []
     /** Puts back what was written, newest first. Names the files that could not be put back. */
-    const undoWrites = async (): Promise<string> => {
+    const undoWrites = async (): Promise<string[]> => {
       const stuck: string[] = []
       for (const item of [...written].reverse()) {
         try {
@@ -370,8 +374,16 @@ export const useCodeStore = defineStore('code', () => {
           stuck.push(baseName(item.path))
         }
       }
-      return stuck.length === 0 ? '' : ` Nicht zurückgesetzt: ${stuck.join(', ')}.`
+      return stuck
     }
+    /** Why the rename was given up, and which files could not be put back. */
+    const aborted = (reason: string, stuck: string[]): Applied => ({
+      ok: false,
+      message:
+        stuck.length === 0
+          ? t('code.rename.aborted', { reason })
+          : t('code.rename.abortedStuck', { reason, files: stuck.join(', ') }),
+    })
     for (const item of closed) {
       let result: SaveResult
       try {
@@ -387,19 +399,16 @@ export const useCodeStore = defineStore('code', () => {
       const name = baseName(item.path)
       const reason =
         result.kind === 'conflict'
-          ? `„${name}“ wurde währenddessen geändert.`
-          : `„${name}“ lässt sich nicht schreiben.`
-      return { ok: false, message: `${reason} Die Umbenennung wurde abgebrochen.${undone}` }
+          ? t('code.rename.conflict', { name })
+          : t('code.rename.unwritable', { name })
+      return aborted(reason, undone)
     }
 
     // From here nothing waits: what was checked is what is changed.
     const stale = open.find(({ buffer, doc }) => editor.stateOfBuffer(buffer)?.doc.eq(doc) !== true)
     if (stale) {
       const undone = await undoWrites()
-      return {
-        ok: false,
-        message: `„${baseName(stale.buffer.path)}“ hat sich währenddessen geändert. Die Umbenennung wurde abgebrochen.${undone}`,
-      }
+      return aborted(t('code.rename.changedMeanwhile', { name: baseName(stale.buffer.path) }), undone)
     }
     for (const { buffer, changes } of open) editor.editText(buffer, { changes, userEvent: 'input.rename' })
     return { ok: true, files: files.length, unsaved: open.length > 0 }
@@ -426,7 +435,7 @@ export const useCodeStore = defineStore('code', () => {
         newName,
       })
       if (LSPPlugin.get(view)?.uri !== plugin.uri || !view.state.doc.eq(before)) {
-        notify(projectId, 'error', 'Der Text hat sich währenddessen geändert. Es wurde nichts umbenannt.')
+        notify(projectId, 'error', t('code.rename.textChanged'))
         return
       }
       const plan: RenamePlan = planRename(answer, project.root)
@@ -439,14 +448,23 @@ export const useCodeStore = defineStore('code', () => {
         notify(projectId, 'error', applied.message)
         return
       }
-      const note = applied.unsaved ? shortcutLabel(' Geöffnete Dateien sind noch nicht gespeichert (⌘S).') : ''
+      const done = {
+        name: target.name,
+        files: t('code.rename.files', { count: applied.files }),
+        newName,
+      }
       notify(
         projectId,
         'info',
-        `„${target.name}“ wurde in ${filesCount(applied.files)} zu „${newName}“ umbenannt.${note}`,
+        applied.unsaved
+          ? t('code.rename.doneUnsaved', {
+              ...done,
+              note: shortcutLabel(t('code.rename.unsavedNote')),
+            })
+          : t('code.rename.done', done),
       )
     } catch (error) {
-      notify(projectId, 'error', `Umbenennen nicht möglich: ${reasonOf(error)}`)
+      notify(projectId, 'error', t('code.rename.failed', { reason: reasonOf(error) }))
     }
   }
 

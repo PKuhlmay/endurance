@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import type { Project } from '../../../../shared/projects'
 import { entriesOf, filterBranches, type BranchEntry } from '../../git/branch-list'
 import { nameOf } from '../../git/change-text'
+import { t } from '../../i18n'
 import { useBranchSwitch } from '../../git/use-branch-switch'
 import { isCloseOf } from '../../modal'
 import { useGitBranchesStore } from '../../stores/git-branches'
@@ -55,21 +56,19 @@ const activeId = computed(() => {
 const currentBranch = computed(() => (listing.value?.ok ? listing.value.current : null))
 
 const message = computed(() => {
-  if (listing.value === null) return 'Zweige werden gelesen …'
+  if (listing.value === null) return t('git.branch.loading')
   if (!listing.value.ok || matches.value.shown.length > 0) return null
-  return query.value.trim() === '' ? 'Keine Zweige.' : 'Kein passender Zweig.'
+  return query.value.trim() === '' ? t('git.branch.none') : t('git.branch.noMatch')
 })
 const more = computed(() => {
   const { shown, total } = matches.value
-  return total > shown.length
-    ? `${shown.length} von ${total.toLocaleString('de-DE')} Zweigen. Tippe mehr, um einzugrenzen.`
-    : null
+  return total > shown.length ? t('git.branch.more', { shown: shown.length, total }) : null
 })
 
 const startText = computed(() =>
   currentBranch.value === null
-    ? 'Startet beim aktuellen Commit.'
-    : `Startet bei „${currentBranch.value}“, so wie es jetzt ist.`,
+    ? t('git.branch.startsAtCommit')
+    : t('git.branch.startsAtBranch', { branch: currentBranch.value }),
 )
 
 function focusFilter(): void {
@@ -166,7 +165,7 @@ onBeforeUnmount(() => dialog.value?.close())
     ref="dialog"
     class="branch-picker"
     data-testid="branch-picker"
-    aria-label="Zweig wechseln oder anlegen"
+    :aria-label="t('git.branch.dialog')"
     :style="{ left: `${left}px`, width: `${dialogWidth}px` }"
     @cancel.prevent="onCancel"
     @close="onClose"
@@ -189,19 +188,19 @@ onBeforeUnmount(() => dialog.value?.close())
         type="text"
         class="field"
         role="combobox"
-        aria-label="Zweig suchen"
+        :aria-label="t('git.branch.search')"
         aria-autocomplete="list"
         aria-controls="branch-options"
         :aria-expanded="matches.shown.length > 0"
         :aria-activedescendant="activeId"
-        placeholder="Zweig suchen"
+        :placeholder="t('git.branch.search')"
         :disabled="busy"
         autocomplete="off"
         spellcheck="false"
         autofocus
         @keydown="onKeydown"
       />
-      <ul id="branch-options" ref="optionList" class="options" role="listbox" aria-label="Zweige">
+      <ul id="branch-options" ref="optionList" class="options" role="listbox" :aria-label="t('git.branch.list')">
         <li
           v-for="(entry, index) in matches.shown"
           :id="optionId(entry)"
@@ -221,18 +220,20 @@ onBeforeUnmount(() => dialog.value?.close())
           @click="pick(entry)"
         >
           <span class="name">{{ entry.label }}</span>
-          <span v-if="entry.current" class="hint">ausgecheckt</span>
+          <span v-if="entry.current" class="hint">{{ t('git.branch.checkedOut') }}</span>
           <span v-else-if="entry.elsewhere !== null" class="hint">
-            in „{{ nameOf(entry.elsewhere) }}“ ausgecheckt
+            {{ t('git.branch.checkedOutIn', { folder: nameOf(entry.elsewhere) }) }}
           </span>
-          <span v-else-if="entry.choice.kind === 'remote'" class="hint">legt lokalen Zweig an</span>
+          <span v-else-if="entry.choice.kind === 'remote'" class="hint">{{
+            t('git.branch.createsLocal')
+          }}</span>
         </li>
       </ul>
       <p v-if="message" class="message" role="status">{{ message }}</p>
       <p v-if="more" class="notice">{{ more }}</p>
 
       <form class="create" @submit.prevent="createBranch">
-        <label for="branch-new-name">Neuer Zweig</label>
+        <label for="branch-new-name">{{ t('git.branch.new') }}</label>
         <div class="create-row">
           <input
             id="branch-new-name"
@@ -240,17 +241,19 @@ onBeforeUnmount(() => dialog.value?.close())
             v-model="newName"
             type="text"
             class="field"
-            placeholder="Name des neuen Zweigs"
+            :placeholder="t('git.branch.newName')"
             :disabled="busy"
             autocomplete="off"
             spellcheck="false"
           />
-          <button type="submit" :disabled="busy || newName.trim() === ''">Anlegen</button>
+          <button type="submit" :disabled="busy || newName.trim() === ''">{{
+            t('git.branch.create')
+          }}</button>
         </div>
         <p class="start">{{ startText }}</p>
       </form>
 
-      <p v-if="busy" class="message" role="status">git arbeitet …</p>
+      <p v-if="busy" class="message" role="status">{{ t('git.branch.working') }}</p>
       <p v-if="failure" class="failure" role="alert" data-testid="branch-failure">{{ failure }}</p>
     </div>
   </dialog>

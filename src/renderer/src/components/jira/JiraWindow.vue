@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { allFilterId, type JiraFilter } from '../../../../shared/jira'
 import { countJiraTickets, jiraRows } from '../../../../shared/jira-tree'
+import { t } from '../../i18n'
 import { useJiraStore } from '../../stores/jira'
 import { useProjectsStore } from '../../stores/projects'
 import FloatingWindow from '../layout/FloatingWindow.vue'
@@ -125,7 +126,7 @@ function refresh(): void {
     @close="emit('close')"
     @resized="(width, height) => (jira.windowSize = { width, height })"
   >
-    <p v-if="jira.status === null" role="status" class="note">Lädt …</p>
+    <p v-if="jira.status === null" role="status" class="note">{{ t('jira.window.loading') }}</p>
 
     <form v-else-if="!jira.status.signedIn" class="signin" @submit.prevent="signIn">
       <div class="signin-head">
@@ -134,37 +135,46 @@ function refresh(): void {
             <path d="M12 2 2 12l10 10 10-10L12 2Zm0 5.2L16.8 12 12 16.8 7.2 12 12 7.2Z" />
           </svg>
         </span>
-        <h3>Bei Jira anmelden</h3>
-        <p>Mit deinem Atlassian-Konto und einem API-Token. Mehr braucht es nicht.</p>
+        <h3>{{ t('jira.signIn.title') }}</h3>
+        <p>{{ t('jira.signIn.intro') }}</p>
       </div>
 
       <label>
-        Jira-Adresse
-        <input v-model="site" type="text" placeholder="firma.atlassian.net" autocomplete="off" />
+        {{ t('jira.signIn.site') }}
+        <input
+          v-model="site"
+          type="text"
+          :placeholder="t('jira.signIn.sitePlaceholder')"
+          autocomplete="off"
+        />
       </label>
       <label>
-        E-Mail
-        <input v-model="email" type="email" placeholder="name@firma.de" autocomplete="off" />
+        {{ t('jira.signIn.email') }}
+        <input
+          v-model="email"
+          type="email"
+          :placeholder="t('jira.signIn.emailPlaceholder')"
+          autocomplete="off"
+        />
       </label>
       <label>
-        API-Token
+        {{ t('jira.signIn.token') }}
         <input v-model="token" type="password" autocomplete="off" />
       </label>
 
       <p v-if="jira.signInError" role="alert" class="problem">{{ jira.signInError }}</p>
-      <button type="submit" class="primary wide">Anmelden</button>
+      <button type="submit" class="primary wide">{{ t('jira.signIn.submit') }}</button>
 
       <details class="help">
-        <summary>Wo bekomme ich einen API-Token?</summary>
+        <summary>{{ t('jira.signIn.help') }}</summary>
         <ol>
-          <li>id.atlassian.com öffnen und anmelden.</li>
-          <li>Sicherheit → API-Token → „API-Token erstellen“.</li>
-          <li>Den Token hier einfügen.</li>
+          <li>{{ t('jira.signIn.step1') }}</li>
+          <li>{{ t('jira.signIn.step2') }}</li>
+          <li>{{ t('jira.signIn.step3') }}</li>
         </ol>
       </details>
       <p class="safe">
-        <span aria-hidden="true">🔒</span> Der Token wird verschlüsselt im {{ secretStoreName() }}
-        gehalten und verlässt ihn nur Richtung Jira.
+        <span aria-hidden="true">🔒</span> {{ t('jira.signIn.safe', { store: secretStoreName() }) }}
       </p>
     </form>
 
@@ -178,33 +188,35 @@ function refresh(): void {
             :disabled="jira.refreshing || jira.list.kind === 'loading'"
             @click="refresh"
           >
-            {{ jira.refreshing ? 'Aktualisiert …' : 'Aktualisieren' }}
+            {{ jira.refreshing ? t('jira.window.refreshing') : t('jira.window.refresh') }}
           </button>
-          <button type="button" @click="jira.signOut()">Abmelden</button>
+          <button type="button" @click="jira.signOut()">{{ t('jira.window.signOut') }}</button>
         </span>
       </div>
       <p role="status" class="visually-hidden">
-        {{ jira.refreshing ? 'Tickets werden aktualisiert …' : '' }}
+        {{ jira.refreshing ? t('jira.window.refreshingStatus') : '' }}
       </p>
 
       <form class="key" @submit.prevent="saveKey">
         <label>
-          Jira-Projekt dieses Projekts
+          {{ t('jira.window.projectKey') }}
           <input v-model="keyText" type="text" placeholder="IDE" autocomplete="off" />
         </label>
-        <button type="submit">Übernehmen</button>
+        <button type="submit">{{ t('jira.window.apply') }}</button>
       </form>
       <p v-if="jira.keyError" role="alert" class="problem">{{ jira.keyError }}</p>
 
       <p v-if="jira.list.kind === 'loading'" role="status" class="note">
-        Tickets werden geladen …
+        {{ t('jira.window.loadingTickets') }}
       </p>
       <div v-else-if="jira.list.kind === 'problem'" class="stack">
         <p role="alert" class="problem">{{ jira.list.message }}</p>
-        <button v-if="!jira.list.needsKey" type="button" @click="retry">Erneut versuchen</button>
+        <button v-if="!jira.list.needsKey" type="button" @click="retry">
+          {{ t('jira.window.retry') }}
+        </button>
       </div>
       <p v-else-if="jira.list.kind === 'ready' && jira.list.issues.length === 0" class="note">
-        Keine offenen Tickets in {{ jira.projectKey }}.
+        {{ t('jira.window.noOpenTickets', { project: jira.projectKey ?? '' }) }}
       </p>
 
       <template v-else-if="jira.list.kind === 'ready'">
@@ -221,9 +233,9 @@ function refresh(): void {
         />
 
         <div v-if="rows.length === 0" class="stack" data-testid="jira-no-match">
-          <p class="note">Kein Ticket passt zu diesem Filter.</p>
+          <p class="note">{{ t('jira.window.noMatch') }}</p>
           <button type="button" @click="((jira.search = ''), useFilter(allFilterId))">
-            Zurück zu „Alles offen“
+            {{ t('jira.window.backToAll') }}
           </button>
         </div>
         <JiraTree
@@ -247,8 +259,7 @@ function refresh(): void {
 
     <template v-if="jira.list.kind === 'ready' && jira.list.issues.length > 0" #footer>
       <p class="legend muted" data-testid="jira-legend">
-        {{ shown }} {{ shown === 1 ? 'Ticket' : 'Tickets' }} · E Epic · S Story · T Task · B Bug · U
-        Unteraufgabe
+        {{ t('jira.window.legendTickets', { count: shown }) }} · {{ t('jira.window.legendKinds') }}
       </p>
     </template>
   </FloatingWindow>

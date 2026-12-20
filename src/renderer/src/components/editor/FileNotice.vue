@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { baseName } from '../../../../shared/paths'
 import { useEditorStore, type FileBuffer } from '../../stores/editor'
-import { refusalMessages, saveFailureMessages } from './messages'
+import { t } from '../../i18n'
+import { refusalMessage, saveFailureMessage } from './messages'
 import { shortcutLabel } from '../../platform'
 
 /** What the user has to know or decide about the file of a buffer. */
@@ -15,13 +16,12 @@ const issue = computed(() => props.buffer.disk)
 const message = computed(() => {
   const current = issue.value
   if (current === null) return null
-  if (current.kind === 'changed') {
-    return `„${name.value}“ wurde außerhalb von Endurance geändert, während hier ungespeicherte Änderungen waren. Welche Fassung soll gelten?`
-  }
-  if (current.kind === 'deleted') {
-    return `„${name.value}“ wurde außerhalb gelöscht oder umbenannt. Dein Text bleibt hier erhalten.`
-  }
-  return `„${name.value}“ wurde außerhalb geändert und lässt sich nicht mehr anzeigen. ${refusalMessages[current.reason]} Dein Text bleibt hier erhalten.`
+  if (current.kind === 'changed') return t('editor.notice.changed', { name: name.value })
+  if (current.kind === 'deleted') return t('editor.notice.deleted', { name: name.value })
+  return t('editor.notice.unreadable', {
+    name: name.value,
+    reason: refusalMessage(current.reason),
+  })
 })
 
 const canOverwrite = computed(() => {
@@ -38,28 +38,28 @@ const takeDisk = (): void => void editor.takeDisk(props.buffer.projectId, props.
     <p>{{ message }}</p>
     <div class="actions">
       <button v-if="issue?.kind === 'deleted'" type="button" @click="keepMine">
-        Datei neu anlegen
+        {{ t('editor.notice.recreate') }}
       </button>
       <button
         v-if="canOverwrite"
         type="button"
-        title="Ersetzt die Datei durch den Text im Editor"
+        :title="t('editor.notice.keepMineHint')"
         @click="keepMine"
       >
-        Meine Fassung speichern
+        {{ t('editor.notice.keepMine') }}
       </button>
       <button
         v-if="issue?.kind === 'changed'"
         type="button"
-        :title="shortcutLabel('Ersetzt den Text im Editor durch die Datei. ⌘Z holt deinen Text zurück.')"
+        :title="shortcutLabel(t('editor.notice.takeDiskHint'))"
         @click="takeDisk"
       >
-        Fassung der Datei laden
+        {{ t('editor.notice.takeDisk') }}
       </button>
     </div>
   </div>
   <div v-if="buffer.saveFailure" class="notice notice--error" role="alert">
-    <p>Speichern fehlgeschlagen. {{ saveFailureMessages[buffer.saveFailure] }}</p>
+    <p>{{ t('editor.notice.saveFailed', { reason: saveFailureMessage(buffer.saveFailure) }) }}</p>
   </div>
 </template>
 

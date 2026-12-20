@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef } from 'vue'
 import { jiraKinds, type JiraFilter, type JiraKind } from '../../../../shared/jira'
+import { t } from '../../i18n'
 
 /**
  * A small dialog to make a filter, change its criteria, or only rename it. A criterion left
@@ -17,13 +18,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ save: [filter: JiraFilter]; cancel: [] }>()
 
-const kindNames: Record<JiraKind, string> = {
-  epic: 'Epic',
-  story: 'Story',
-  task: 'Task',
-  bug: 'Bug',
-  subtask: 'Unteraufgabe',
-}
+const kindName = (kind: JiraKind): string => t(`jira.kind.${kind}`)
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const name = ref(props.filter?.name ?? '')
@@ -41,7 +36,7 @@ onMounted(() => dialog.value?.showModal())
 function save(): void {
   const trimmed = name.value.trim()
   if (trimmed === '') {
-    problem.value = 'Bitte einen Namen eintragen.'
+    problem.value = t('jira.dialog.nameMissing')
     return
   }
   emit('save', {
@@ -57,7 +52,12 @@ function save(): void {
   })
 }
 
-const title = { create: 'Filter anlegen', edit: 'Filter bearbeiten', rename: 'Filter umbenennen' }
+const title = (mode: 'create' | 'edit' | 'rename'): string =>
+  mode === 'create'
+    ? t('jira.dialog.titleCreate')
+    : mode === 'edit'
+      ? t('jira.dialog.titleEdit')
+      : t('jira.dialog.titleRename')
 </script>
 
 <template>
@@ -70,41 +70,53 @@ const title = { create: 'Filter anlegen', edit: 'Filter bearbeiten', rename: 'Fi
     @mousedown.self="emit('cancel')"
   >
     <form @submit.prevent="save">
-      <h3 id="jira-filter-title">{{ title[mode] }}</h3>
+      <h3 id="jira-filter-title">{{ title(mode) }}</h3>
       <label class="field">
-        Name
+        {{ t('jira.dialog.name') }}
         <input v-model="name" type="text" autocomplete="off" autofocus />
       </label>
 
       <template v-if="mode !== 'rename'">
         <fieldset data-testid="jira-filter-kinds">
-          <legend>Typen <span class="hint">(keine Auswahl = alle)</span></legend>
-          <div class="mode" role="radiogroup" aria-label="Typen: Auswahl einschließen oder ausschließen">
+          <legend>
+            {{ t('jira.dialog.kinds') }} <span class="hint">{{ t('jira.dialog.hint') }}</span>
+          </legend>
+          <div
+            class="mode"
+            role="radiogroup"
+            :aria-label="t('jira.dialog.modeLabel', { criterion: t('jira.dialog.kinds') })"
+          >
             <label class="check">
               <input v-model="excludeKinds" type="radio" name="mode-kinds" :value="false" />
-              ist eins von
+              {{ t('jira.dialog.include') }}
             </label>
             <label class="check">
               <input v-model="excludeKinds" type="radio" name="mode-kinds" :value="true" />
-              ist keins von
+              {{ t('jira.dialog.exclude') }}
             </label>
           </div>
           <label v-for="kind in jiraKinds" :key="kind" class="check">
             <input v-model="kinds" type="checkbox" :value="kind" />
-            {{ kindNames[kind] }}
+            {{ kindName(kind) }}
           </label>
         </fieldset>
 
         <fieldset data-testid="jira-filter-statuses">
-          <legend>Status <span class="hint">(keine Auswahl = alle)</span></legend>
-          <div class="mode" role="radiogroup" aria-label="Status: Auswahl einschließen oder ausschließen">
+          <legend>
+            {{ t('jira.dialog.statuses') }} <span class="hint">{{ t('jira.dialog.hint') }}</span>
+          </legend>
+          <div
+            class="mode"
+            role="radiogroup"
+            :aria-label="t('jira.dialog.modeLabel', { criterion: t('jira.dialog.statuses') })"
+          >
             <label class="check">
               <input v-model="excludeStatuses" type="radio" name="mode-statuses" :value="false" />
-              ist eins von
+              {{ t('jira.dialog.include') }}
             </label>
             <label class="check">
               <input v-model="excludeStatuses" type="radio" name="mode-statuses" :value="true" />
-              ist keins von
+              {{ t('jira.dialog.exclude') }}
             </label>
           </div>
           <label v-for="status in props.statuses" :key="status" class="check">
@@ -114,20 +126,26 @@ const title = { create: 'Filter anlegen', edit: 'Filter bearbeiten', rename: 'Fi
         </fieldset>
 
         <fieldset data-testid="jira-filter-epics">
-          <legend>Epic <span class="hint">(keine Auswahl = alle)</span></legend>
-          <div class="mode" role="radiogroup" aria-label="Epic: Auswahl einschließen oder ausschließen">
+          <legend>
+            {{ t('jira.dialog.epics') }} <span class="hint">{{ t('jira.dialog.hint') }}</span>
+          </legend>
+          <div
+            class="mode"
+            role="radiogroup"
+            :aria-label="t('jira.dialog.modeLabel', { criterion: t('jira.dialog.epics') })"
+          >
             <label class="check">
               <input v-model="excludeEpics" type="radio" name="mode-epics" :value="false" />
-              ist eins von
+              {{ t('jira.dialog.include') }}
             </label>
             <label class="check">
               <input v-model="excludeEpics" type="radio" name="mode-epics" :value="true" />
-              ist keins von
+              {{ t('jira.dialog.exclude') }}
             </label>
           </div>
           <label class="check">
             <input v-model="withoutEpic" type="checkbox" />
-            Ohne Epic
+            {{ t('jira.withoutEpic') }}
           </label>
           <label v-for="epic in props.epics" :key="epic.key" class="check">
             <input v-model="epics" type="checkbox" :value="epic.key" />
@@ -138,8 +156,8 @@ const title = { create: 'Filter anlegen', edit: 'Filter bearbeiten', rename: 'Fi
 
       <p v-if="problem" role="alert" class="problem">{{ problem }}</p>
       <div class="actions">
-        <button type="button" @click="emit('cancel')">Abbrechen</button>
-        <button type="submit" class="primary">Speichern</button>
+        <button type="button" @click="emit('cancel')">{{ t('jira.dialog.cancel') }}</button>
+        <button type="submit" class="primary">{{ t('jira.dialog.save') }}</button>
       </div>
     </form>
   </dialog>

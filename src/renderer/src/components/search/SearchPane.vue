@@ -3,6 +3,7 @@ import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { childPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
 import { maxQueryLength, type FileHits, type SearchHit } from '../../../../shared/search'
+import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 import { useSearchStore } from '../../stores/search'
 import ResultList from './ResultList.vue'
@@ -26,11 +27,10 @@ const total = computed(() =>
 )
 
 const summary = computed(() => {
-  if (state?.status === 'searching') return 'Sucht …'
+  if (state?.status === 'searching') return t('search.pane.searching')
   if (state?.status !== 'done') return ''
-  if (total.value === 0) return 'Keine Treffer.'
-  const files = state.files.length
-  return `${total.value.toLocaleString('de-DE')} Treffer in ${files} ${files === 1 ? 'Datei' : 'Dateien'}`
+  if (total.value === 0) return t('search.pane.noHits')
+  return t('search.pane.summary', { hits: total.value, count: state.files.length })
 })
 
 watch(
@@ -64,14 +64,14 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
 </script>
 
 <template>
-  <div class="panel-header">Suche</div>
-  <div v-if="state" class="search" role="search" aria-label="Suche im Projekt">
+  <div class="panel-header">{{ t('search.pane.header') }}</div>
+  <div v-if="state" class="search" role="search" :aria-label="t('search.pane.label')">
     <input
       ref="field"
       type="search"
       class="field"
-      aria-label="Im Projekt suchen"
-      placeholder="Im Projekt suchen"
+      :aria-label="t('search.pane.field')"
+      :placeholder="t('search.pane.field')"
       :value="state.query"
       :maxlength="maxQueryLength"
       autocomplete="off"
@@ -81,7 +81,7 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
     />
     <p class="summary" role="status">{{ summary }}</p>
     <p v-if="state.error" class="error" role="alert">{{ state.error }}</p>
-    <ul v-if="state.notices.length > 0" class="notices" aria-label="Hinweise zur Suche">
+    <ul v-if="state.notices.length > 0" class="notices" :aria-label="t('search.pane.notices')">
       <li v-for="notice in state.notices" :key="notice">{{ notice }}</li>
     </ul>
     <ResultList ref="results" :files="state.files" @open="jump" @leave="field?.focus()" />

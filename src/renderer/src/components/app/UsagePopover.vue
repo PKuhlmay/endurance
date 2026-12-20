@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
+import { t } from '../../i18n'
 import { isCloseOf } from '../../modal'
 import { useUsageStore } from '../../stores/usage'
 import {
@@ -67,24 +68,25 @@ const usage = computed(() => store.usage)
 const groups = computed(() =>
   usage.value
     ? [
-        { tone: 'main', name: 'Hauptprozess', part: usage.value.main },
-        { tone: 'electron', name: 'Fenster und Dienste', part: usage.value.electron },
-        { tone: 'programs', name: 'Terminals und Programme', part: usage.value.programs },
+        { tone: 'main', name: t('usage.group.main'), part: usage.value.main },
+        { tone: 'electron', name: t('usage.group.electron'), part: usage.value.electron },
+        { tone: 'programs', name: t('usage.group.programs'), part: usage.value.programs },
       ]
     : [],
 )
 
-const memoryLabel = computed(
-  () =>
-    `Verlauf des Speichers der letzten 10 Minuten: jetzt ${formatMemory(usage.value?.total.memoryBytes ?? 0)}, höchster Wert ${formatMemory(memoryMax.value)}`,
+const memoryLabel = computed(() =>
+  t('usage.popover.memoryChart', {
+    now: formatMemory(usage.value?.total.memoryBytes ?? 0),
+    max: formatMemory(memoryMax.value),
+  }),
 )
-const cpuLabel = computed(
-  () =>
-    `Verlauf der CPU der letzten 10 Minuten: jetzt ${formatCpu(usage.value?.total.cpuPercent ?? 0)}, höchster Wert ${formatCpu(cpuMax.value)}`,
+const cpuLabel = computed(() =>
+  t('usage.popover.cpuChart', {
+    now: formatCpu(usage.value?.total.cpuPercent ?? 0),
+    max: formatCpu(cpuMax.value),
+  }),
 )
-
-const processCount = (count: number): string =>
-  count === 1 ? '1 weiterer Prozess' : `${count} weitere Prozesse`
 
 let closed = false
 function close(): void {
@@ -117,22 +119,24 @@ onBeforeUnmount(() => dialog.value?.close())
   >
     <div class="content">
       <header class="head">
-        <h2 id="usage-popover-title">Speicher und CPU der App</h2>
-        <button type="button" class="close" @click="close">Schließen</button>
+        <h2 id="usage-popover-title">{{ t('usage.popover.title') }}</h2>
+        <button type="button" class="close" @click="close">{{ t('common.close') }}</button>
       </header>
 
       <template v-if="usage">
         <section class="block" aria-labelledby="usage-memory-title">
           <div class="line">
-            <h3 id="usage-memory-title">Speicher</h3>
+            <h3 id="usage-memory-title">{{ t('usage.popover.memory') }}</h3>
             <strong class="value" data-testid="usage-memory-now">{{ formatMemory(usage.total.memoryBytes) }}</strong>
           </div>
           <div class="chart-wrap">
             <UsageChart :box="box" :areas="memoryAreas" :lines="[]" :label="memoryLabel" data-testid="usage-memory-chart" />
-            <span class="max">Max. {{ formatMemory(memoryMax) }}</span>
+            <span class="max">{{ t('usage.popover.max', { value: formatMemory(memoryMax) }) }}</span>
           </div>
-          <div class="axis"><span>vor 10 Min</span><span>jetzt</span></div>
-          <ul class="legend" aria-label="Aufteilung des Speichers">
+          <div class="axis">
+            <span>{{ t('usage.popover.tenMinutesAgo') }}</span><span>{{ t('usage.popover.now') }}</span>
+          </div>
+          <ul class="legend" :aria-label="t('usage.popover.split')">
             <li v-for="group in groups" :key="group.tone">
               <span :class="['swatch', group.tone]" aria-hidden="true"></span>
               <span class="name">{{ group.name }}</span>
@@ -143,24 +147,26 @@ onBeforeUnmount(() => dialog.value?.close())
 
         <section class="block" aria-labelledby="usage-cpu-title">
           <div class="line">
-            <h3 id="usage-cpu-title">CPU</h3>
+            <h3 id="usage-cpu-title">{{ t('usage.popover.cpu') }}</h3>
             <strong class="value">{{ formatCpu(usage.total.cpuPercent) }}</strong>
           </div>
           <div class="chart-wrap">
             <UsageChart :box="box" :areas="cpuAreas" :lines="cpuLines" :label="cpuLabel" data-testid="usage-cpu-chart" />
-            <span class="max">Max. {{ formatCpu(cpuMax) }}</span>
+            <span class="max">{{ t('usage.popover.max', { value: formatCpu(cpuMax) }) }}</span>
           </div>
-          <div class="axis"><span>vor 10 Min</span><span>jetzt</span></div>
+          <div class="axis">
+            <span>{{ t('usage.popover.tenMinutesAgo') }}</span><span>{{ t('usage.popover.now') }}</span>
+          </div>
         </section>
 
         <section class="block" aria-labelledby="usage-processes-title">
-          <h3 id="usage-processes-title">Größte Prozesse</h3>
+          <h3 id="usage-processes-title">{{ t('usage.popover.biggest') }}</h3>
           <table class="processes" data-testid="usage-processes">
             <thead>
               <tr>
-                <th scope="col">Prozess</th>
-                <th scope="col" class="number">Speicher</th>
-                <th scope="col" class="number">CPU</th>
+                <th scope="col">{{ t('usage.popover.process') }}</th>
+                <th scope="col" class="number">{{ t('usage.popover.memory') }}</th>
+                <th scope="col" class="number">{{ t('usage.popover.cpu') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -170,7 +176,7 @@ onBeforeUnmount(() => dialog.value?.close())
                 <td class="number">{{ formatCpu(entry.cpuPercent) }}</td>
               </tr>
               <tr v-if="usage.others.processes > 0" class="rest">
-                <td class="name">{{ processCount(usage.others.processes) }}</td>
+                <td class="name">{{ t('usage.othersProcesses', { count: usage.others.processes }) }}</td>
                 <td class="number">{{ formatMemory(usage.others.memoryBytes) }}</td>
                 <td class="number">{{ formatCpu(usage.others.cpuPercent) }}</td>
               </tr>
@@ -180,7 +186,7 @@ onBeforeUnmount(() => dialog.value?.close())
 
         <p class="note" data-testid="usage-note">{{ memoryFootnote(usage.memoryBasis) }}</p>
       </template>
-      <p v-else class="note" role="status">Noch keine Messung.</p>
+      <p v-else class="note" role="status">{{ t('usage.popover.empty') }}</p>
     </div>
   </dialog>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { useTerminalStore } from '../../stores/terminal'
 
 /** Why a click on a path to an HTML file in a terminal or Claude session opened nothing. */
@@ -8,7 +9,7 @@ const terminal = useTerminalStore()
 <template>
   <span v-if="terminal.linkNotice" class="link-notice" role="alert">
     <span class="text" :title="terminal.linkNotice">{{ terminal.linkNotice }}</span>
-    <button type="button" aria-label="Hinweis schließen" @click="terminal.dismissLinkNotice()">
+    <button type="button" :aria-label="t('terminal.link.dismiss')" @click="terminal.dismissLinkNotice()">
       ×
     </button>
   </span>

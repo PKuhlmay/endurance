@@ -4,6 +4,8 @@
  * list of changes. A press does not take the focus from the row that has it, so that the tree can
  * move the focus on if the row goes.
  */
+import { t } from '../../i18n'
+
 defineProps<{
   canExpand: boolean
   canCollapse: boolean
@@ -16,8 +18,8 @@ defineEmits<{ expand: []; collapse: [] }>()
   <button
     type="button"
     class="fold"
-    aria-label="Alle aufklappen"
-    title="Alle aufklappen"
+    :aria-label="t('files.fold.expandAll')"
+    :title="t('files.fold.expandAll')"
     :disabled="!canExpand"
     @mousedown.prevent
     @click="$emit('expand')"
@@ -29,8 +31,8 @@ defineEmits<{ expand: []; collapse: [] }>()
   <button
     type="button"
     class="fold"
-    aria-label="Alle zuklappen"
-    title="Alle zuklappen"
+    :aria-label="t('files.fold.collapseAll')"
+    :title="t('files.fold.collapseAll')"
     :disabled="!canCollapse"
     @mousedown.prevent
     @click="$emit('collapse')"

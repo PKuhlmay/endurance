@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { childPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
 import type { FileHits, SearchHit } from '../../../../shared/search'
+import { t } from '../../i18n'
 import { useCodeStore } from '../../stores/code'
 import { useEditorStore } from '../../stores/editor'
 import ResultList from '../search/ResultList.vue'
@@ -16,14 +17,18 @@ const usages = computed(() => code.stateOf(props.project.id)?.usages)
 
 const summary = computed(() => {
   const state = usages.value
-  if (!state || state.status === 'idle') return 'Mit ⌥F7 im Editor zeigt Endurance, wo ein Name verwendet wird.'
-  if (state.status === 'searching') return 'Sucht …'
+  if (!state || state.status === 'idle') return t('code.usages.idle')
+  if (state.status === 'searching') return t('code.usages.searching')
   if (state.status !== 'done') return ''
-  const name = state.symbol === '' ? '' : ` von „${state.symbol}“`
-  if (state.total === 0) return `Keine Verwendungen${name}.`
-  const files = state.files.length
-  const count = state.total === 1 ? '1 Verwendung' : `${state.total.toLocaleString('de-DE')} Verwendungen`
-  return `${count}${name} in ${files} ${files === 1 ? 'Datei' : 'Dateien'}`
+  const symbol = state.symbol
+  if (state.total === 0) {
+    return symbol === '' ? t('code.usages.none') : t('code.usages.noneOf', { symbol })
+  }
+  const count = t('code.usages.count', { count: state.total })
+  const files = t('code.usages.files', { count: state.files.length })
+  return symbol === ''
+    ? t('code.usages.summary', { count, files })
+    : t('code.usages.summaryOf', { count, symbol, files })
 })
 
 function jump(file: FileHits, { line, column, length }: SearchHit): void {
@@ -36,8 +41,8 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
 </script>
 
 <template>
-  <div class="panel-header">Verwendungen</div>
-  <div v-if="usages" class="usages" role="region" aria-label="Verwendungen">
+  <div class="panel-header">{{ t('code.usages.title') }}</div>
+  <div v-if="usages" class="usages" role="region" :aria-label="t('code.usages.title')">
     <p class="summary" role="status" data-testid="usages-summary">{{ summary }}</p>
     <p v-if="usages.error" class="error" role="alert">{{ usages.error }}</p>
     <p v-if="usages.notice" class="notice">{{ usages.notice }}</p>

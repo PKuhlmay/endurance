@@ -13,6 +13,7 @@ import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { diffByLines } from '../../git/diff-lines'
 import { diffTheme } from '../../git/diff-theme'
 import { germanPhrases } from '../../editor/german'
+import { t } from '../../i18n'
 import { languageOf } from '../../editor/languages'
 import { werkbankTheme } from '../../editor/theme'
 
@@ -51,7 +52,7 @@ const extensionsFor = (path: string, label: string): Extension => [
   // The two sides are narrow, and a line has to be readable as a whole.
   EditorView.lineWrapping,
   EditorState.tabSize.of(4),
-  EditorState.phrases.of({ ...germanPhrases, '$ unchanged lines': '$ unveränderte Zeilen' }),
+  EditorState.phrases.of({ ...germanPhrases, '$ unchanged lines': t('git.diff.unchangedLines') }),
   languageOf(path).extension(),
   diffTheme,
   werkbankTheme,
@@ -85,8 +86,8 @@ function build(): void {
   let coarse = false
   view = new MergeView({
     parent: host.value,
-    a: { doc: documentFor(props.before), extensions: extensionsFor(props.beforePath, 'Vorher') },
-    b: { doc: documentFor(props.after), extensions: extensionsFor(props.afterPath, 'Nachher') },
+    a: { doc: documentFor(props.before), extensions: extensionsFor(props.beforePath, t('git.diff.before')) },
+    b: { doc: documentFor(props.after), extensions: extensionsFor(props.afterPath, t('git.diff.after')) },
     // Where all of it is new or gone, marking parts of lines on top would only be noise.
     highlightChanges: props.before !== null && props.after !== null,
     collapseUnchanged: { margin: 3, minSize: 6 },

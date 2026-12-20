@@ -9,6 +9,7 @@ import FailureMessage from './FailureMessage.vue'
 import MissingProjects from './MissingProjects.vue'
 import RecentList from './RecentList.vue'
 import { matchesSearch } from './recent-list'
+import { t } from '../../i18n'
 import { shortcutLabel } from '../../platform'
 import './controls.css'
 
@@ -46,8 +47,7 @@ const selection = computed(() =>
 )
 const selectionText = computed(() => {
   const count = selection.value.length
-  if (count === 0) return 'Kein Projekt ausgewählt'
-  return count === 1 ? '1 Projekt ausgewählt' : `${count} Projekte ausgewählt`
+  return count === 0 ? t('start.selection.none') : t('start.selection.count', { count })
 })
 
 onMounted(() => {
@@ -83,22 +83,22 @@ async function createProject(): Promise<void> {
 
 <template>
   <div class="start" data-testid="start-screen">
-    <header class="start-title">Projekte</header>
+    <header class="start-title">{{ t('start.title') }}</header>
     <div class="start-body">
       <div class="actions">
-        <h1>Projekt öffnen</h1>
+        <h1>{{ t('start.open.heading') }}</h1>
         <button type="button" class="start-button start-button--primary" @click="openFromDialog">
-          Ordner öffnen …
+          {{ t('start.open.folder') }}
         </button>
         <button type="button" class="start-button" @click="isCloneDialogShown = true">
-          Aus Git klonen …
+          {{ t('start.open.clone') }}
         </button>
         <button type="button" class="start-button" @click="createProject">
-          Neues Projekt anlegen …
+          {{ t('start.open.create') }}
         </button>
         <div class="actions-space" />
         <button v-if="closable" type="button" class="start-button" @click="emit('close')">
-          Zurück zu den Projekten
+          {{ t('start.open.back') }}
         </button>
         <label class="restore">
           <input
@@ -106,7 +106,7 @@ async function createProject(): Promise<void> {
             :checked="state.restoreOnStart"
             @change="state.setRestoreOnStart(($event.target as HTMLInputElement).checked)"
           />
-          <span>Beim Start die Projekte vom letzten Mal wieder öffnen</span>
+          <span>{{ t('start.restore') }}</span>
         </label>
       </div>
       <main class="recent">
@@ -115,8 +115,8 @@ async function createProject(): Promise<void> {
           v-model="search"
           type="search"
           class="start-field"
-          aria-label="Projekte durchsuchen"
-          placeholder="Projekte durchsuchen"
+          :aria-label="t('start.search')"
+          :placeholder="t('start.search')"
           autocomplete="off"
           spellcheck="false"
           autofocus
@@ -132,8 +132,8 @@ async function createProject(): Promise<void> {
           :failure="start.createError"
         />
         <div class="caption">
-          <span>Zuletzt geöffnet</span>
-          <span>{{ shortcutLabel('Mehrere auswählen: ⌘-Klick – jedes Projekt wird ein Tab') }}</span>
+          <span>{{ t('start.recent.caption') }}</span>
+          <span>{{ shortcutLabel(t('start.recent.hint')) }}</span>
         </div>
         <div class="entries">
           <RecentList
@@ -147,9 +147,9 @@ async function createProject(): Promise<void> {
           />
           <template v-if="start.loaded">
             <p v-if="start.recent.length === 0" class="empty">
-              Noch keine zuletzt geöffneten Projekte.
+              {{ t('start.recent.empty') }}
             </p>
-            <p v-else-if="matches.length === 0" class="empty">Keine Treffer.</p>
+            <p v-else-if="matches.length === 0" class="empty">{{ t('start.recent.noMatches') }}</p>
           </template>
           <MissingProjects :projects="missing" @remove="start.remove" />
         </div>
@@ -161,7 +161,7 @@ async function createProject(): Promise<void> {
             :disabled="selection.length === 0"
             @click="open()"
           >
-            Als Tabs öffnen
+            {{ t('start.recent.openAsTabs') }}
           </button>
         </footer>
       </main>

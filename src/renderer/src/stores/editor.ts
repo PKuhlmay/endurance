@@ -28,6 +28,7 @@ import type {
   SessionFile,
 } from '../../../shared/state'
 import { closeFocusedTab } from '../close-tab'
+import { t } from '../i18n'
 import {
   createEditorState,
   documentOf,
@@ -876,12 +877,12 @@ export const useEditorStore = defineStore('editor', () => {
       const choice = await ask({
         title:
           buffer.disk === null
-            ? `Änderungen an „${name}“ speichern?`
-            : `„${name}“ trotzdem schließen?`,
+            ? t('editor.prompt.saveTitle', { name })
+            : t('editor.prompt.closeAnywayTitle', { name }),
         message:
           buffer.disk === null
-            ? 'Ohne Speichern gehen die Änderungen verloren.'
-            : 'Die Datei wurde außerhalb geändert, gelöscht oder umbenannt. Zum Speichern erst im Editor entscheiden. Beim Verwerfen geht der Text des Editors verloren.',
+            ? t('editor.prompt.saveMessage')
+            : t('editor.prompt.closeAnywayMessage'),
         files: [name],
         canSave: buffer.disk === null,
       })
@@ -909,8 +910,8 @@ export const useEditorStore = defineStore('editor', () => {
     if (unsaved.length === 0) return true
     projects.activate(project.id)
     const choice = await ask({
-      title: `Ungespeicherte Änderungen in „${project.name}“`,
-      message: 'Ohne Speichern gehen die Änderungen verloren.',
+      title: t('editor.prompt.projectTitle', { name: project.name }),
+      message: t('editor.prompt.saveMessage'),
       files: unsaved.map((buffer) => nameOf(buffer.path)),
       canSave: unsaved.every((buffer) => buffer.disk === null),
     })

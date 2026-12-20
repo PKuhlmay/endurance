@@ -50,19 +50,43 @@ export function render(
   message: Message,
   values: Readonly<Record<string, MessageValue>>,
 ): string {
-  let text: string
-  if (typeof message === 'string') {
-    text = message
-  } else {
-    const count = Number(values.count)
-    text = new Intl.PluralRules(locale).select(count) === 'one' ? message.one : message.other
-  }
-  const numbers = new Intl.NumberFormat(locale)
+  const { plurals, numbers, counts } = formattersOf(locale)
+  const text =
+    typeof message === 'string'
+      ? message
+      : plurals.select(Number(values.count)) === 'one'
+        ? message.one
+        : message.other
+  // Most texts have no placeholder, and a template asks for hundreds of them on every render.
+  if (!text.includes('{')) return text
   return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => {
     const value = values[name]
     if (value === undefined) return placeholder
-    return typeof value === 'number' ? numbers.format(value) : value
+    if (typeof value === 'string') return value
+    return typeof message !== 'string' && name === 'count' ? counts.format(value) : numbers.format(value)
   })
+}
+
+/** Building an `Intl` formatter is slow, so there is one set per language. */
+const formatters = new Map<Locale, ReturnType<typeof createFormatters>>()
+
+function createFormatters(locale: Locale) {
+  return {
+    plurals: new Intl.PluralRules(locale),
+    numbers: new Intl.NumberFormat(locale),
+    // The count of a plural is how many of something there are ("3001 Dateien"): like the Duden
+    // asks for German, it is grouped from five digits on. Other numbers are grouped from four.
+    counts: new Intl.NumberFormat(locale, { useGrouping: 'min2' }),
+  }
+}
+
+function formattersOf(locale: Locale) {
+  let found = formatters.get(locale)
+  if (!found) {
+    found = createFormatters(locale)
+    formatters.set(locale, found)
+  }
+  return found
 }
 
 export function translate<K extends MessageKey>(locale: Locale, key: K, ...args: ValueArgs<K>): string {

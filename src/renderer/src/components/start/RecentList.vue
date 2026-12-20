@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef } from 'vue'
 import type { RecentProject } from '../../../../shared/start'
 import { formatOpenedAt } from './recent-list'
+import { locale, t } from '../../i18n'
 import { mainKey } from '../../platform'
 
 /**
@@ -72,7 +73,7 @@ function avatarColor(name: string): string {
 }
 /** ".dotfiles" is a "D", not a dot. */
 const initial = (name: string): string =>
-  ([...name.replace(/^\.+/, '')][0] ?? '.').toLocaleUpperCase('de-DE')
+  ([...name.replace(/^\.+/, '')][0] ?? '.').toLocaleUpperCase(locale.value)
 
 const meta = (project: RecentProject): string =>
   [props.branches[project.root], formatOpenedAt(project.openedAt, props.now)]
@@ -87,7 +88,7 @@ defineExpose({ focusFirst: () => focusAt(0) })
     ref="list"
     class="recent-list"
     role="listbox"
-    aria-label="Zuletzt geöffnete Projekte"
+    :aria-label="t('start.recent.list')"
     aria-multiselectable="true"
   >
     <div

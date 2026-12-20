@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { changeLetters, changeWord } from '../../git/change-text'
+import { changeLetter, changeWord } from '../../git/change-text'
 import { useGitMarkersStore } from '../../stores/git-markers'
 
 /**
@@ -29,7 +29,7 @@ const change = computed(() =>
     :data-git="change.kind"
     :aria-label="changeWord(change)"
     :title="changeWord(change)"
-    >{{ changeLetters[change.kind] }}</span
+    >{{ changeLetter(change.kind) }}</span
   >
 </template>
 

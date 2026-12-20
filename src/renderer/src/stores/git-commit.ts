@@ -9,6 +9,7 @@ import {
   type GitActivity,
 } from '../../../shared/git-commit'
 import { nameOf } from '../git/change-text'
+import { t } from '../i18n'
 import { useGitStore } from './git'
 import { createProjectStates } from './project-state'
 
@@ -31,89 +32,77 @@ export interface GitCommitState {
   notice: string | null
 }
 
-const activityText: Record<GitActivity, string> = {
-  merge:
-    'Gerade läuft ein Merge. Dabei lassen sich keine einzelnen Dateien committen. Schließe ihn im Terminal ab (Konflikte lösen, „git add“, dann „git commit“) oder brich ihn mit „git merge --abort“ ab.',
-  rebase:
-    'Gerade läuft ein Rebase. Führe ihn im Terminal mit „git rebase --continue“ zu Ende oder brich ihn mit „git rebase --abort“ ab.',
-  'cherry-pick':
-    'Gerade läuft ein Cherry-Pick. Führe ihn im Terminal mit „git cherry-pick --continue“ zu Ende oder brich ihn mit „git cherry-pick --abort“ ab.',
-  revert:
-    'Gerade läuft ein Revert. Führe ihn im Terminal mit „git revert --continue“ zu Ende oder brich ihn mit „git revert --abort“ ab.',
-  am: 'Gerade läuft „git am“. Führe es im Terminal mit „git am --continue“ zu Ende oder brich es mit „git am --abort“ ab.',
+function activityText(activity: GitActivity): string {
+  switch (activity) {
+    case 'merge':
+      return t('git.commit.activity.merge')
+    case 'rebase':
+      return t('git.commit.activity.rebase')
+    case 'cherry-pick':
+      return t('git.commit.activity.cherryPick')
+    case 'revert':
+      return t('git.commit.activity.revert')
+    case 'am':
+      return t('git.commit.activity.am')
+  }
 }
 
 /** Up to three of them, in quotes. */
 const listOf = (paths: string[], label: (path: string) => string = (path) => path): string => {
-  const names = paths.slice(0, 3).map((path) => `„${label(path)}“`)
-  return paths.length > 3 ? `${names.join(', ')} und ${paths.length - 3} weitere` : names.join(', ')
+  const names = paths.slice(0, 3).map((path) => t('git.quoted', { text: label(path) }))
+  const list = names.join(', ')
+  return paths.length > 3 ? t('git.andMore', { list, count: paths.length - 3 }) : list
 }
 
 function failureOf(result: Extract<CommitResult, { ok: false }>): CommitFailure {
   const none = { detail: null }
   switch (result.reason) {
     case 'empty-message':
-      return { text: 'Schreib zuerst eine Nachricht für den Commit.', ...none }
+      return { text: t('git.commit.emptyMessage'), ...none }
     case 'nothing-checked':
-      return { text: 'Wähle mindestens eine Datei für den Commit aus.', ...none }
+      return { text: t('git.commit.nothingChecked'), ...none }
     case 'nothing-to-commit':
-      return {
-        text: 'Die ausgewählten Dateien unterscheiden sich nicht vom letzten Commit. Es wurde nichts committet.',
-        ...none,
-      }
+      return { text: t('git.commit.nothingToCommit'), ...none }
     case 'conflicts':
-      return {
-        text: 'Es gibt noch ungelöste Konflikte. Löse sie im Terminal und markiere sie mit „git add“, dann lässt sich committen.',
-        ...none,
-      }
+      return { text: t('git.commit.conflicts'), ...none }
     case 'head-moved':
-      return {
-        text: 'Der Zweig hat sich inzwischen geändert. Es wurde nichts committet. Sieh dir den Stand an und committe dann erneut.',
-        ...none,
-      }
+      return { text: t('git.commit.headMoved'), ...none }
     case 'cancelled':
-      return { text: 'Der Commit wurde abgebrochen. Deine Nachricht bleibt erhalten.', ...none }
+      return { text: t('git.commit.cancelled'), ...none }
     case 'unavailable':
-      return {
-        text: 'Das Repository ist gerade nicht erreichbar. Es wurde nichts committet.',
-        ...none,
-      }
+      return { text: t('git.commit.unavailable'), ...none }
     case 'in-progress':
-      return { text: activityText[result.activity], ...none }
+      return { text: activityText(result.activity), ...none }
     case 'changed':
       return {
-        text: `${listOf(result.paths, nameOf)} ${result.paths.length === 1 ? 'hat' : 'haben'} sich inzwischen geändert. Es wurde nichts committet. Prüfe die Auswahl und committe dann erneut.`,
+        text: t('git.commit.changed', { list: listOf(result.paths, nameOf), count: result.paths.length }),
         ...none,
       }
     case 'locked':
-      return {
-        text: `Ein anderer Git-Vorgang hält dieses Repository gerade gesperrt. Läuft keiner mehr, lösche die Datei ${result.lockFile} und versuche es erneut.`,
-        ...none,
-      }
+      return { text: t('git.commit.locked', { file: result.lockFile }), ...none }
     case 'failed':
       return {
-        text: result.detail
-          ? 'Der Commit ist nicht zustande gekommen. Deine Nachricht bleibt erhalten.'
-          : 'Der Commit ist nicht zustande gekommen, und git hat dazu nichts gesagt. Meist hat ein Hook ihn abgelehnt. Deine Nachricht bleibt erhalten.',
+        text: result.detail ? t('git.commit.failed') : t('git.commit.failedSilent'),
         detail: result.detail,
       }
   }
 }
 
 function noticeOf(result: Extract<CommitResult, { ok: true }>): string {
-  const lines = [`Commit ${result.commit.slice(0, 7)} erstellt.`]
+  const lines = [t('git.commit.created', { id: result.commit.slice(0, 7) })]
   if (result.keptOnDisk.length > 0) {
     lines.push(
-      `${listOf(result.keptOnDisk)} ${result.keptOnDisk.length === 1 ? 'ist' : 'sind'} jetzt aus dem Repository entfernt, ${result.keptOnDisk.length === 1 ? 'liegt' : 'liegen'} aber weiter im Ordner.`,
+      t('git.commit.keptOnDisk', {
+        list: listOf(result.keptOnDisk),
+        count: result.keptOnDisk.length,
+      }),
     )
   }
   if (result.addedByHooks.length > 0) {
-    lines.push(`Ein Hook hat zusätzlich in den Commit genommen: ${listOf(result.addedByHooks)}.`)
+    lines.push(t('git.commit.addedByHooks', { list: listOf(result.addedByHooks) }))
   }
   if (result.indexProblem !== null) {
-    lines.push(
-      `Der Commit ist da, aber der Index konnte nicht nachgezogen werden. Sieh im Terminal nach.\n${result.indexProblem}`,
-    )
+    lines.push(t('git.commit.indexProblem', { problem: result.indexProblem }))
   }
   return lines.join('\n')
 }

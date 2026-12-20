@@ -1,2 +1,20 @@
 /** German texts of the area "common". Keys start with "common.". */
-export const common = {} as const
+export const common = {
+  'common.close': 'Schließen',
+  'common.cancel': 'Abbrechen',
+  'common.folderDialogFailed': 'Der Ordner-Dialog konnte nicht geöffnet werden.',
+  // The names of modifier keys on a keyboard that has no ⌘, see `shortcutLabel`.
+  'common.key.ctrl': 'Strg',
+  'common.key.alt': 'Alt',
+  'common.key.shift': 'Umschalt',
+  'common.key.backspace': 'Rückschritt',
+  // What the system calls things, see platform.ts.
+  'common.fileManager.other': 'Dateimanager',
+  'common.secretStore.darwin': 'Schlüsselbund',
+  'common.secretStore.win32': 'Anmeldeinformationsspeicher',
+  'common.secretStore.other': 'Schlüsselspeicher',
+  'common.secretStore.ownerDarwin': 'dieses Macs',
+  'common.secretStore.ownerWin32': 'von Windows',
+  'common.secretStore.ownerOther': 'dieses Systems',
+  'common.secretStore.named': '{store} {owner}',
+} as const

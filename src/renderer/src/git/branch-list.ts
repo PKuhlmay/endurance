@@ -4,6 +4,7 @@ import {
   type BranchChangeResult,
   type BranchListing,
 } from '../../../shared/git-branches'
+import { t } from '../i18n'
 import { nameOf } from './change-text'
 
 /** What the picker can switch to. */
@@ -72,14 +73,14 @@ export function failureText(failure: Failure, target: string): string {
     case 'invalid':
       return failure.detail
     case 'gone':
-      return `Den Zweig „${target}“ gibt es nicht mehr, oder er hat jetzt einen lokalen Zweig.`
+      return t('git.branch.gone', { target })
     case 'elsewhere':
-      return `„${target}“ ist in einer anderen Arbeitskopie ausgecheckt (${nameOf(failure.folder)}) und lässt sich hier nicht wechseln.`
+      return t('git.branch.elsewhere', { target, folder: nameOf(failure.folder) })
     case 'unavailable':
-      return 'Das Wechseln wurde abgebrochen.'
+      return t('git.branch.cancelled')
     case 'git':
       return failure.switched
-        ? `Zu „${target}“ ist gewechselt, aber git meldet:\n${failure.detail}`
+        ? t('git.branch.switchedButGit', { target, detail: failure.detail })
         : failure.detail
   }
 }

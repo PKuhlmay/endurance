@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { t } from '../../i18n'
 import { useAppStore } from '../../stores/app'
 
 const store = useAppStore()
@@ -8,10 +9,10 @@ onMounted(() => store.load())
 
 <template>
   <p v-if="store.info" class="app-info" data-testid="app-info">
-    {{ store.info.name }} · Version {{ store.info.version }}
+    {{ t('app.info', { name: store.info.name, version: store.info.version }) }}
   </p>
   <p v-else-if="store.failed" class="app-info" role="alert">
-    App-Informationen konnten nicht geladen werden.
+    {{ t('app.info.failed') }}
   </p>
 </template>
 

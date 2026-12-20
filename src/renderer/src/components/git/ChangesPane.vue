@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
 import { isCheckable } from '../../../../shared/git'
-import { countText } from '../../git/change-text'
 import { useChangeFolders } from '../../git/use-change-folders'
+import { t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { useProjectsStore } from '../../stores/projects'
 import FoldButtons from '../files/FoldButtons.vue'
@@ -56,14 +56,14 @@ function retry(): void {
         v-if="changes.length > 0"
         ref="all"
         type="checkbox"
-        aria-label="Alle Änderungen auswählen"
+        :aria-label="t('git.changes.selectAll')"
         :checked="allChecked"
         :disabled="checkable.length === 0"
         @change="toggleAll"
       />
-      <span class="title">Änderungen</span>
+      <span class="title">{{ t('git.changes.title') }}</span>
       <span v-if="repository && repository.total > 0" class="count" data-testid="git-file-count">{{
-        countText(repository.total, 'Datei', 'Dateien')
+        t('git.changes.fileCount', { count: repository.total })
       }}</span>
       <FoldButtons
         v-if="changes.length > 0"
@@ -76,28 +76,28 @@ function retry(): void {
 
     <div v-if="state?.error" class="failure" role="alert">
       <p>{{ state.error }}</p>
-      <button type="button" aria-label="Meldung schließen" @click="git.dismissError(project.id)">
+      <button type="button" :aria-label="t('git.dismiss')" @click="git.dismissError(project.id)">
         ×
       </button>
     </div>
 
-    <p v-if="status === null" class="hint" role="status">Wird gelesen …</p>
-    <p v-else-if="status.kind === 'no-repository'" class="hint">Kein Git-Repository.</p>
+    <p v-if="status === null" class="hint" role="status">{{ t('git.status.loading') }}</p>
+    <p v-else-if="status.kind === 'no-repository'" class="hint">{{ t('git.status.noRepository') }}</p>
     <p v-else-if="status.kind === 'git-missing'" class="hint" role="status">
-      git wurde nicht gefunden.
+      {{ t('git.status.gitMissing') }}
     </p>
     <template v-else-if="status.kind === 'error'">
       <div class="failure" role="alert">
-        <p>Git konnte den Stand nicht lesen.<br />{{ status.detail }}</p>
+        <p>{{ t('git.status.error') }}<br />{{ status.detail }}</p>
       </div>
-      <button type="button" class="retry" @click="retry">Erneut versuchen</button>
+      <button type="button" class="retry" @click="retry">{{ t('git.retry') }}</button>
     </template>
     <template v-else>
-      <p v-if="changes.length === 0" class="hint">Keine Änderungen.</p>
+      <p v-if="changes.length === 0" class="hint">{{ t('git.changes.empty') }}</p>
       <!-- A list of its own per project, so that each starts at the top with its own focus. -->
       <ChangeList v-else :key="`list-${project.id}`" :project="project" :changes="changes" />
       <p v-if="status.total > changes.length" class="hint">
-        Nur die ersten {{ changes.length }} werden angezeigt.
+        {{ t('git.changes.truncated', { count: changes.length }) }}
       </p>
       <CommitForm :key="`commit-${project.id}`" :project="project" />
     </template>

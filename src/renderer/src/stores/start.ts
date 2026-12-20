@@ -6,6 +6,7 @@ import type {
   RecentProject,
   StartFailure,
 } from '../../../shared/start'
+import { t } from '../i18n'
 import { useProjectsStore } from './projects'
 
 export const useStartStore = defineStore('start', () => {
@@ -43,7 +44,7 @@ export const useStartStore = defineStore('start', () => {
       void loadBranches(request)
     } catch (cause) {
       console.error(cause)
-      error.value = 'Die zuletzt geöffneten Projekte konnten nicht geladen werden.'
+      error.value = t('start.error.loadRecent')
     } finally {
       loaded.value = true
     }
@@ -54,7 +55,7 @@ export const useStartStore = defineStore('start', () => {
       await window.endurance.start.removeRecent(root)
     } catch (cause) {
       console.error(cause)
-      error.value = 'Der Eintrag konnte nicht entfernt werden.'
+      error.value = t('start.error.removeEntry')
       return
     }
     await load()
@@ -82,7 +83,7 @@ export const useStartStore = defineStore('start', () => {
     const stopProgress = window.endurance.start.onCloneProgress((step) => (progress.value = step))
     const result = await ask(
       () => window.endurance.start.clone(address, folderName),
-      'Das Klonen ist fehlgeschlagen.',
+      t('start.error.clone'),
     )
     stopProgress()
     progress.value = null
@@ -105,7 +106,7 @@ export const useStartStore = defineStore('start', () => {
     createError.value = null
     const result = await ask(
       () => window.endurance.start.createProject(),
-      'Das Projekt konnte nicht angelegt werden.',
+      t('start.error.create'),
     )
     if (result.status === 'failed') createError.value = result
     if (result.status !== 'opened') return false

@@ -9,6 +9,7 @@ const scrolledTo = new WeakMap<FileBuffer, number>()
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { baseName } from '../../../../shared/paths'
 import { anchorPrefix, renderMarkdown } from '../../editor/markdown'
+import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 
 /**
@@ -128,7 +129,7 @@ function onClick(event: MouseEvent): void {
     class="preview"
     role="document"
     tabindex="0"
-    :aria-label="`Vorschau von ${name()}`"
+    :aria-label="t('editor.markdown.preview', { name: name() })"
     data-testid="markdown-preview"
     @click="onClick"
     @auxclick.prevent

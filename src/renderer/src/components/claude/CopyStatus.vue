@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
 import { useProjectsStore } from '../../stores/projects'
 
@@ -14,7 +15,7 @@ const claude = useClaudeStore()
 const refreshMs = 3000
 
 const onBranch = (branch: string | null): string =>
-  branch === null ? 'auf keinem Zweig' : `Zweig ${branch}`
+  branch === null ? t('claude.branch.none') : t('claude.branch.on', { branch })
 
 const shown = computed((): { text: string; own: boolean } | null => {
   const project = projects.active
@@ -23,14 +24,24 @@ const shown = computed((): { text: string; own: boolean } | null => {
   const { own, sessions } = state.copies
   const front = state.tabs.find((tab) => tab.id === state.activeId)
   const elsewhere = front ? sessions[front.id] : undefined
-  const here = own ? `Kopie „${own.name}“ von ${own.source} · ${onBranch(own.branch)}` : null
+  const here = own
+    ? t('claude.copyStatus.here', {
+        name: own.name,
+        source: own.source,
+        branch: onBranch(own.branch),
+      })
+    : null
   const there =
     front && elsewhere
-      ? `„${front.title}“ läuft in Kopie „${elsewhere.name}“ (${elsewhere.branch ?? 'auf keinem Zweig'})`
+      ? t('claude.copyStatus.there', {
+          title: front.title,
+          name: elsewhere.name,
+          branch: elsewhere.branch ?? t('claude.branch.none'),
+        })
       : null
   if (here === null && there === null) return null
-  const parts = [here ?? 'Projektordner', ...(there ? [there] : [])]
-  return { text: `Editor und Terminal: ${parts.join(' · ')}`, own: own !== null }
+  const parts = [here ?? t('claude.copyStatus.projectFolder'), ...(there ? [there] : [])]
+  return { text: t('claude.copyStatus.line', { parts: parts.join(' · ') }), own: own !== null }
 })
 
 function refresh(): void {

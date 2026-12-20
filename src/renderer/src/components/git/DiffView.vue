@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { breadcrumbs } from '../../../../shared/paths'
 import { insteadOfSides, noteText, sideTitles } from '../../git/diff-text'
+import { t } from '../../i18n'
 import { useGitDiffStore } from '../../stores/git-diff'
 import { isUnsaved, useEditorStore } from '../../stores/editor'
 import DiffEditors from './DiffEditors.vue'
@@ -79,27 +80,22 @@ function scrolled(top: number): void {
 </script>
 
 <template>
-  <section v-if="tab && request" class="diff" data-testid="git-diff" aria-label="Vergleich">
+  <section v-if="tab && request" class="diff" data-testid="git-diff" :aria-label="t('git.diff.label')">
     <div class="bar">
       <span class="path" data-testid="git-diff-path" :title="path">{{ path }}</span>
       <button
         type="button"
         :disabled="!canOpen"
-        :title="canOpen ? 'Die Datei im Editor öffnen' : 'Diese Datei gibt es nicht auf der Platte'"
+        :title="canOpen ? t('git.diff.openHint') : t('git.diff.openHintMissing')"
         @click="openFile"
       >
-        Datei öffnen
+        {{ t('git.diff.open') }}
       </button>
     </div>
     <ul v-if="notes.length > 0 || unsaved || coarse" class="notes" role="status">
       <li v-for="note in notes" :key="note.kind">{{ noteText(note) }}</li>
-      <li v-if="unsaved">
-        Im Editor gibt es ungespeicherte Änderungen an dieser Datei. Verglichen wird nur, was
-        gespeichert ist.
-      </li>
-      <li v-if="coarse">
-        Es unterscheiden sich so viele einzelne Stellen, dass sie als ein Block markiert sind.
-      </li>
+      <li v-if="unsaved">{{ t('git.diff.unsaved') }}</li>
+      <li v-if="coarse">{{ t('git.diff.coarse') }}</li>
     </ul>
     <div class="titles">
       <span data-testid="git-diff-before" :title="titles[0]">{{ titles[0] }}</span>

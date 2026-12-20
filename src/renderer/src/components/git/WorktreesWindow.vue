@@ -14,6 +14,7 @@ import type { Worktree } from '../../../../shared/git-worktrees'
 import { entriesOf, filterBranches, type BranchEntry } from '../../git/branch-list'
 import { nameOf } from '../../git/change-text'
 import { useBranchSwitch } from '../../git/use-branch-switch'
+import { t } from '../../i18n'
 import {
   ageText,
   barFraction,
@@ -95,13 +96,17 @@ const total = computed(() => totalSize(list.value, sizes.value))
 const now = ref(Date.now())
 const measuredText = computed(() => {
   const at = snapshot.value?.measuredAt
-  return at === null || at === undefined ? null : `Größen gemessen ${ageText(at, now.value)}`
+  return at === null || at === undefined
+    ? null
+    : t('git.worktree.measuredAt', { age: ageText(at, now.value) })
 })
 
 const subtitle = computed(() => {
   if (list.value.length === 0) return ''
   const copies = copiesText(list.value)
-  return total.value ? `${copies} · ${totalText(total.value)}` : copies
+  return total.value
+    ? t('git.worktree.subtitle', { copies, total: totalText(total.value) })
+    : copies
 })
 /** The row that the click or the focus chose; null until one did. */
 const selectedFolder = ref<string | null>(null)
@@ -147,7 +152,7 @@ async function act(kind: ActionKind, worktree: Worktree): Promise<void> {
         ? await worktrees.reveal(asked, worktree.folder)
         : worktree.copy
           ? await worktrees.removeCopy(asked, worktree.copy.name)
-          : 'Nur Kopien, die Endurance angelegt hat, lassen sich hier entfernen.'
+          : t('git.worktree.onlyCopies')
   if (asked === projectId.value) actionMessage.value = message
   if (kind === 'remove') void loadBranches()
   // A modal window would stay over the project it has just opened.
@@ -159,13 +164,18 @@ const menuItems = computed(() => {
   if (!menu.value) return []
   const state = actionsOf(menu.value.worktree)
   const items: { action: ActionKind; label: string; disabled?: boolean; title?: string }[] = []
-  if (state.open) items.push({ action: 'open', label: 'Als Projekt öffnen' })
-  if (state.reveal) items.push({ action: 'reveal', label: `Im ${fileManagerName()} zeigen` })
-  if (state.remove.kind === 'ready') items.push({ action: 'remove', label: 'Entfernen …' })
+  if (state.open) items.push({ action: 'open', label: t('git.worktree.openAsProject') })
+  if (state.reveal) {
+    items.push({
+      action: 'reveal',
+      label: t('git.worktree.reveal', { fileManager: fileManagerName() }),
+    })
+  }
+  if (state.remove.kind === 'ready') items.push({ action: 'remove', label: t('git.worktree.remove') })
   if (state.remove.kind === 'blocked') {
     items.push({
       action: 'remove',
-      label: 'Entfernen …',
+      label: t('git.worktree.remove'),
       disabled: true,
       title: state.remove.reason,
     })
@@ -219,28 +229,26 @@ const entries = computed(() => (listing.value?.ok ? entriesOf(listing.value) : [
 const matches = computed(() => filterBranches(entries.value, query.value))
 
 const branchMessage = computed(() => {
-  if (listing.value === null) return 'Zweige werden gelesen …'
+  if (listing.value === null) return t('git.branch.loading')
   if (!listing.value.ok || matches.value.shown.length > 0) return null
-  return query.value.trim() === '' ? 'Keine Zweige.' : 'Kein passender Zweig.'
+  return query.value.trim() === '' ? t('git.branch.none') : t('git.branch.noMatch')
 })
 const more = computed(() => {
   const { shown: some, total } = matches.value
-  return total > some.length
-    ? `${some.length} von ${total.toLocaleString('de-DE')} Zweigen. Tippe mehr, um einzugrenzen.`
-    : null
+  return total > some.length ? t('git.branch.more', { shown: some.length, total }) : null
 })
 
 /** Where a branch is checked out, if it is in another worktree: by the name the list uses. */
 function elsewhereText(folder: string): string {
   const found = list.value.find((worktree) => worktree.folder === folder)
-  if (found?.isMain) return 'im Hauptordner'
-  return `in Kopie „${found?.name ?? nameOf(folder)}“`
+  if (found?.isMain) return t('git.worktree.inMain')
+  return t('git.worktree.inCopy', { name: found?.name ?? nameOf(folder) })
 }
 
 function hintOf(entry: BranchEntry): string | null {
-  if (entry.current) return 'ausgecheckt'
+  if (entry.current) return t('git.branch.checkedOut')
   if (entry.elsewhere !== null) return elsewhereText(entry.elsewhere)
-  return entry.choice.kind === 'remote' ? 'nur auf dem Server' : null
+  return entry.choice.kind === 'remote' ? t('git.branch.serverOnly') : null
 }
 
 async function loadBranches(): Promise<void> {
@@ -421,7 +429,7 @@ watch(
 
 <template>
   <FloatingWindow
-    title="Zweige und Kopien"
+    :title="t('git.worktree.title')"
     :subtitle="subtitle"
     testid="worktrees-window"
     :anchor="anchor"
@@ -446,9 +454,9 @@ watch(
       />
 
       <div v-show="!pending">
-        <h3 id="worktrees-heading">Kopien (Worktrees)</h3>
+        <h3 id="worktrees-heading">{{ t('git.worktree.heading') }}</h3>
         <p v-if="state?.listing === null || state === undefined" class="note" role="status">
-          Kopien werden gelesen …
+          {{ t('git.worktree.loading') }}
         </p>
         <p v-else-if="state.listing?.kind === 'error'" class="note failure" role="alert">
           {{ state.listing.detail }}
@@ -478,7 +486,7 @@ watch(
         </p>
 
         <div class="branches-head">
-          <h3 id="branches-heading">Zweige</h3>
+          <h3 id="branches-heading">{{ t('git.worktree.branches') }}</h3>
           <label class="search">
             <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
               <circle cx="11" cy="11" r="6.5" />
@@ -489,8 +497,8 @@ watch(
               v-model="query"
               type="text"
               data-nav
-              aria-label="Zweig suchen"
-              placeholder="Zweig suchen"
+              :aria-label="t('git.branch.search')"
+              :placeholder="t('git.branch.search')"
               autocomplete="off"
               spellcheck="false"
               @keydown.stop="onSearchKeydown"
@@ -529,14 +537,14 @@ watch(
         <p v-if="branchMessage" class="note" role="status">{{ branchMessage }}</p>
         <p v-if="more" class="note small">{{ more }}</p>
 
-        <p v-if="busy" class="note" role="status">git arbeitet …</p>
+        <p v-if="busy" class="note" role="status">{{ t('git.branch.working') }}</p>
         <p v-if="failure" class="note failure" role="alert" data-testid="worktrees-failure">
           {{ failure }}
         </p>
       </div>
       <ContextMenu
         v-if="menu"
-        :label="`Aktionen für ${menu.worktree.name}`"
+        :label="t('git.menuLabel', { name: menu.worktree.name })"
         :x="menu.x"
         :y="menu.y"
         :items="menuItems"
@@ -554,18 +562,20 @@ watch(
           ref="created"
           v-model="newName"
           type="text"
-          aria-label="Name des neuen Zweigs"
-          placeholder="Name des neuen Zweigs"
+          :aria-label="t('git.branch.newName')"
+          :placeholder="t('git.branch.newName')"
           :disabled="busy"
           autocomplete="off"
           spellcheck="false"
         />
-        <button type="submit" :disabled="busy || newName.trim() === ''">Anlegen</button>
-        <button type="button" @click="closeCreating">Abbrechen</button>
+        <button type="submit" :disabled="busy || newName.trim() === ''">
+          {{ t('git.branch.create') }}
+        </button>
+        <button type="button" @click="closeCreating">{{ t('git.cancel') }}</button>
       </form>
       <div class="foot">
         <button type="button" aria-haspopup="true" :aria-expanded="creating" @click="openCreating">
-          Neuer Zweig …
+          {{ t('git.worktree.newBranch') }}
         </button>
         <button
           type="button"
@@ -574,12 +584,12 @@ watch(
           :aria-expanded="copying"
           @click="copying = !copying"
         >
-          Neue Kopie …
+          {{ t('git.worktree.newCopy') }}
         </button>
         <span class="measured">
           <span v-if="measuredText" data-testid="sizes-age">{{ measuredText }}</span>
           <span v-if="snapshot?.measuring" role="status" data-testid="sizes-measuring">
-            wird gemessen …
+            {{ t('git.size.pending') }}
           </span>
           <button
             type="button"
@@ -587,7 +597,7 @@ watch(
             :disabled="snapshot?.measuring === true"
             @click="measureAgain"
           >
-            Neu messen
+            {{ t('git.worktree.remeasure') }}
           </button>
         </span>
       </div>

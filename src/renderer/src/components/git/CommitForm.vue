@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { commitTypes } from '../../../../shared/git-commit'
 import type { Project } from '../../../../shared/projects'
+import { t } from '../../i18n'
 import { mainKey } from '../../platform'
 import { useGitStore } from '../../stores/git'
 import { useGitCommitStore } from '../../stores/git-commit'
@@ -44,30 +45,32 @@ const canCommitAndPush = computed(() => sync.canCommitAndPush(props.project.id))
 
 const hint = computed(() => {
   if (!draft.value) return ''
-  if (draft.value.committing) return 'Der Commit läuft …'
-  if (syncState.value?.running) return 'Ein Push oder Pull läuft noch.'
-  if (git.checkedChanges(props.project.id).length === 0) return 'Wähle mindestens eine Datei aus.'
-  if (draft.value.message.trim() === '') return 'Schreib eine Nachricht.'
+  if (draft.value.committing) return t('git.commitForm.hintCommitting')
+  if (syncState.value?.running) return t('git.commitForm.hintSyncing')
+  if (git.checkedChanges(props.project.id).length === 0) return t('git.commitForm.hintNoFiles')
+  if (draft.value.message.trim() === '') return t('git.commitForm.hintNoMessage')
   return ''
 })
 /** A branch the server does not have yet is created there by the push. */
 const creates = computed(() => sync.createsOnServer(props.project.id))
 const pushHint = computed(() => {
   if (hint.value !== '') return hint.value
-  if (repository.value?.head.branch === null) return 'Kein Zweig ausgecheckt: Es gibt nichts zu pushen.'
-  if (creates.value) return 'Committet und legt den Zweig danach auf dem Server an.'
+  if (repository.value?.head.branch === null) return t('git.commitForm.hintNothingToPush')
+  if (creates.value) return t('git.commitForm.hintCreates')
   return ''
 })
 /** Both halves of "Commit und Push" show where it is. */
 const pushLabel = computed(() => {
   if (syncState.value?.running === 'push' && syncState.value.afterCommit) {
-    return creates.value ? 'Legt an …' : 'Pusht …'
+    return creates.value ? t('git.commitForm.creating') : t('git.commitForm.pushing')
   }
-  if (draft.value?.committing && syncState.value?.afterCommit) return 'Committet …'
-  return creates.value ? 'Commit und anlegen' : 'Commit und Push'
+  if (draft.value?.committing && syncState.value?.afterCommit) return t('git.commitForm.committing')
+  return creates.value ? t('git.commitForm.commitAndCreate') : t('git.commitForm.commitAndPush')
 })
 const commitLabel = computed(() =>
-  draft.value?.committing && !syncState.value?.afterCommit ? 'Committet …' : 'Commit',
+  draft.value?.committing && !syncState.value?.afterCommit
+    ? t('git.commitForm.committing')
+    : t('git.commitForm.commit'),
 )
 
 /** ⌘↩ on a Mac, Strg+Eingabe elsewhere. */
@@ -95,13 +98,13 @@ function clearNotice(): void {
 <template>
   <div v-if="draft && isShown" class="commit-form" data-testid="commit-form">
     <div class="line">
-      <select v-model="draft.type" aria-label="Commit-Typ" data-testid="commit-type">
+      <select v-model="draft.type" :aria-label="t('git.commitForm.type')" data-testid="commit-type">
         <option v-for="type in commitTypes" :key="type" :value="type">[{{ type }}]</option>
       </select>
       <input
         v-model="draft.ticket"
-        aria-label="Ticket"
-        placeholder="Ticket"
+        :aria-label="t('git.commitForm.ticket')"
+        :placeholder="t('git.commitForm.ticket')"
         autocomplete="off"
         spellcheck="false"
         data-testid="commit-ticket"
@@ -110,15 +113,15 @@ function clearNotice(): void {
     </div>
     <textarea
       v-model="draft.message"
-      aria-label="Commit-Nachricht"
-      placeholder="Nachricht"
+      :aria-label="t('git.commitForm.messageLabel')"
+      :placeholder="t('git.commitForm.message')"
       spellcheck="false"
       data-testid="commit-message"
       @input="clearNotice"
       @keydown.enter="commitOnMainKey"
     />
     <p v-if="isDetached" class="hint">
-      Kein Zweig ausgecheckt: Der Commit gehört zu keinem Zweig.
+      {{ t('git.commitForm.detached') }}
     </p>
     <CommitFeedback
       :failure="draft.failure"

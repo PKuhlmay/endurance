@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { countText } from '../../git/change-text'
+import { t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { useProjectsStore } from '../../stores/projects'
 
@@ -12,7 +12,7 @@ const text = computed(() => {
   const state = projects.active ? git.stateOf(projects.active.id) : undefined
   if (state?.status?.kind !== 'repository') return null
   const { total } = state.status
-  return total === 0 ? 'Keine Änderungen' : countText(total, 'Änderung', 'Änderungen')
+  return total === 0 ? t('git.changes.none') : t('git.changes.count', { count: total })
 })
 </script>
 

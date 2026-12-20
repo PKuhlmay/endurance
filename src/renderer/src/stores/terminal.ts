@@ -7,6 +7,7 @@ import {
   type TerminalExit,
   type TerminalSize,
 } from '../../../shared/terminal'
+import { t } from '../i18n'
 import type { TerminalDisplay, TerminalExtension } from '../terminal/display'
 import type { TerminalKeys } from '../terminal/keys'
 import { createTerminalDisplay } from '../terminal/xterm-display'
@@ -64,9 +65,10 @@ export interface TerminalConnection {
 }
 
 function exitNotice({ exitCode, signal }: TerminalExit): string {
+  // The numbers go in as text: an exit code is not a quantity to group by thousands.
   return signal === null
-    ? `Prozess beendet (Code ${exitCode})`
-    : `Prozess durch Signal ${signal} beendet`
+    ? t('terminal.exit.code', { code: String(exitCode) })
+    : t('terminal.exit.signal', { signal: String(signal) })
 }
 
 /** The lowest number from 1 that no tab has. */
@@ -104,12 +106,12 @@ export const useTerminalStore = defineStore('terminal', () => {
     try {
       const result = await bridge.openHtml(path)
       if (result.ok) linkNotice.value = null
-      else if (result.reason === 'missing') linkNotice.value = `„${name}“ ist nicht mehr da.`
-      else if (result.reason === 'denied') linkNotice.value = `„${name}“ darf nicht gelesen werden.`
-      else linkNotice.value = `„${name}“ konnte nicht geöffnet werden.`
+      else if (result.reason === 'missing') linkNotice.value = t('terminal.link.missing', { name })
+      else if (result.reason === 'denied') linkNotice.value = t('terminal.link.denied', { name })
+      else linkNotice.value = t('terminal.link.failed', { name })
     } catch (cause) {
       console.error(cause)
-      linkNotice.value = `„${name}“ konnte nicht geöffnet werden.`
+      linkNotice.value = t('terminal.link.failed', { name })
     }
   }
 
@@ -189,7 +191,7 @@ export const useTerminalStore = defineStore('terminal', () => {
         console.error(cause)
         state = 'ended'
         waiting.length = 0
-        display.notice('Das Programm konnte nicht gestartet werden.')
+        display.notice(t('terminal.error.notStarted'))
         options.onFailed?.()
       },
     )
@@ -266,7 +268,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     openTab(
       projectId,
       focus,
-      'Shell',
+      t('terminal.shell'),
       (name, number) => (number === 1 ? name : `${name} ${number}`),
       (id, size) => bridge.openShell(projectId, id, size),
     )

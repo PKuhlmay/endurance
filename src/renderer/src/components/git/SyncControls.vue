@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { useGitSyncStore } from '../../stores/git-sync'
 import { useProjectsStore } from '../../stores/projects'
@@ -40,17 +41,19 @@ const chips = computed(() =>
 
 const pullHint = computed(() => {
   const behind = upstream.value?.behind
-  if (!upstream.value) return 'Pull: Dieser Zweig hat kein Gegenstück auf dem Server'
-  if (behind === null || behind === undefined) return `Pull: ${upstream.value.name} gibt es nicht mehr`
-  return `Pull: ${behind === 0 ? 'nichts' : behind === 1 ? '1 Commit' : `${behind} Commits`} von ${upstream.value.name} zu holen`
+  if (!upstream.value) return t('git.sync.pullNoUpstream')
+  const { name } = upstream.value
+  if (behind === null || behind === undefined) return t('git.sync.pullGone', { upstream: name })
+  if (behind === 0) return t('git.sync.pullNothing', { upstream: name })
+  return t('git.sync.pullCommits', { count: behind, upstream: name })
 })
 const pushHint = computed(() => {
   const ahead = upstream.value?.ahead
-  if (!upstream.value) {
-    return 'Auf dem Server anlegen: Dieser Zweig hat noch kein Gegenstück dort. Er wird gepusht und folgt danach dem Zweig auf dem Server'
-  }
-  if (ahead === null || ahead === undefined) return `Push: ${upstream.value.name} gibt es nicht mehr`
-  return `Push: ${ahead === 0 ? 'nichts' : ahead === 1 ? '1 Commit' : `${ahead} Commits`} nach ${upstream.value.name} zu senden`
+  if (!upstream.value) return t('git.sync.pushNoUpstream')
+  const { name } = upstream.value
+  if (ahead === null || ahead === undefined) return t('git.sync.pushGone', { upstream: name })
+  if (ahead === 0) return t('git.sync.pushNothing', { upstream: name })
+  return t('git.sync.pushCommits', { count: ahead, upstream: name })
 })
 
 function pull(): void {
@@ -65,7 +68,7 @@ function dismiss(): void {
 </script>
 
 <template>
-  <span v-if="repository" class="sync" role="group" aria-label="Pull und Push" data-testid="git-sync">
+  <span v-if="repository" class="sync" role="group" :aria-label="t('git.sync.group')" data-testid="git-sync">
     <button
       v-for="chip in chips"
       :key="chip.kind"

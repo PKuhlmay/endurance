@@ -22,6 +22,7 @@ import {
 import { EditorView, GutterMarker, ViewPlugin, gutter } from '@codemirror/view'
 import type { BlameCommit, GitBlame } from '../../../shared/git-blame'
 import { blameHint, blameLabel, blameText } from '../git/blame-text'
+import { t } from '../i18n'
 
 /** Sent by the editor's element when the user clicks an entry. */
 export const blameCommitEvent = 'endurance:blame-commit'
@@ -132,7 +133,7 @@ const named = ViewPlugin.fromClass(
       const element = view.dom.querySelector('.cm-blameGutter')
       if (!element || element.hasAttribute('aria-label')) return
       element.setAttribute('role', 'group')
-      element.setAttribute('aria-label', 'Git Blame')
+      element.setAttribute('aria-label', t('editor.blame.label'))
     }
   },
 )
