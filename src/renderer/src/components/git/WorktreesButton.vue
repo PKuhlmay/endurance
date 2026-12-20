@@ -134,6 +134,9 @@ svg {
   position: absolute;
   top: -5px;
   right: -5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-width: 16px;
   height: 16px;
   padding: 0 var(--space-1);
@@ -143,7 +146,6 @@ svg {
   color: var(--color-on-accent);
   font-size: var(--font-size-status);
   font-weight: 600;
-  line-height: 14px;
-  text-align: center;
+  line-height: 1;
 }
 </style>

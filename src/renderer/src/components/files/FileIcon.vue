@@ -65,7 +65,7 @@ const long = computed(() => icon.value.label.length > 1)
   align-self: center;
   width: 16px;
   height: 16px;
-  margin-right: 6px;
+  margin-right: var(--space-15);
 }
 
 .page {

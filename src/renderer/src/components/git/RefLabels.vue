@@ -86,7 +86,7 @@ const split = computed(() => splitRefs(props.refs, props.limit))
   border: 1px solid transparent;
   border-radius: var(--radius-large);
   font-size: var(--font-size-small);
-  line-height: 16px;
+  line-height: 1.3;
   white-space: nowrap;
 }
 
