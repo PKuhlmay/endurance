@@ -1247,12 +1247,24 @@ only one to write `state.json` in the app's data folder:
           "scroll": { "line": 1, "offset": 0 } }
       ],
       "activeFile": "src/a.ts",
-      "parked": true
+      "parked": true,
+      "view": { "folders": ["src", "src/lib"], "leftView": "search" }
     }
   ]
 }
 ```
 
+- `view` (IDE-196) is the unfolded folders of the file tree (relative like files, parents before
+  their children, at most `stateLimits.folders` = 200, the shallowest ones) and the left view
+  (`files` or `search`; the usages and the problems belong to a run and come back as the files).
+  It is not part of `load()`: the file tree asks `state.viewOf(projectId)` when it builds a
+  project's tree, so the project in front is restored and the others are not read at all until they
+  are shown. The tree opens the folders level by level in batches of 20 (`stores/files.ts`,
+  `files/saved-folders.ts`), one redraw per batch, after the project folder is listed, so the first
+  paint is not delayed. A folder that is gone, a file, or a link is left out without a word. A
+  project reports its `view` only once its tree is restored; before, the main process keeps what it
+  has, so a reload of the page or a quick quit loses nothing. A project that is closed in this run
+  leaves its view in memory (50 projects, not saved), so that opening it again brings it back.
 - `projects` and `files` are in tab order. `parked` (IDE-127) is there only for a project that
   is shown in the parked group; a file without it has none. File paths are relative to `root`,
   with no `.` or `..` part, so they cannot name anything outside. `cursor` counts from 1; `scroll` is the line
@@ -1296,10 +1308,10 @@ only one to write `state.json` in the app's data folder:
 - **Window:** the saved place only counts if enough of the title bar is on one of the current
   displays; the size is limited to the display. A hidden test run never maximizes or goes full
   screen, because both would show the window.
-- Not kept: unsaved text, horizontal scroll position, selections, undo history, expanded
-  folders, search.
+- Not kept: unsaved text, horizontal scroll position, selections, undo history, the scroll
+  position of the file tree, the search text and its results.
 
-`window.endurance.state` (`shared/state.ts`): `load`, `report`, `setRestoreOnStart`. Only
+`window.endurance.state` (`shared/state.ts`): `load`, `report`, `setRestoreOnStart`, `viewOf`. Only
 `stores/state.ts` calls it. It reports the whole `Session` at once on every change. For tabs and
 positions it asks the editor store (`restoreTabs`, `sessionOf`). Tabs stay lazy: a restored
 file is only read when it is shown, and keeps its saved position until then. Two instances of

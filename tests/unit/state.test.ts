@@ -334,6 +334,60 @@ describe('state file', () => {
   })
 })
 
+describe('state file: the view of a project (IDE-196)', () => {
+  const read = (view: unknown) => {
+    put(JSON.stringify({ version: 1, projects: [{ root: p('weather'), files: [], view }] }))
+    return openStateFile(stateFile())
+  }
+
+  it('keeps the unfolded folders and the left view across runs', () => {
+    const view = { folders: ['src', 'src/lib'], leftView: 'search' as const }
+    openStateFile(stateFile()).write({
+      ...emptyState(),
+      projects: [{ root: p('weather'), files: [], activeFile: null, view }],
+    })
+
+    const again = openStateFile(stateFile())
+
+    expect(again.initial.projects[0]?.view).toEqual(view)
+    expect(again.notice).toBeNull()
+  })
+
+  it('reads a file from before, which has no view, without a word', () => {
+    const file = read(undefined)
+
+    expect(file.initial.projects[0]).not.toHaveProperty('view')
+    expect(file.notice).toBeNull()
+  })
+
+  it('leaves out folders that name anything outside of the project, and notes it', () => {
+    const file = read({
+      folders: ['src', '../outside', '/etc', 'a//b', 3, 'src', 'x'.repeat(stateLimits.pathLength + 1)],
+      leftView: 'usages',
+    })
+
+    expect(file.initial.projects[0]?.view).toEqual({ folders: ['src'], leftView: 'files' })
+    expect(file.notice).not.toBeNull()
+  })
+
+  it('reads a view that is no record, or has no folders, as no view or an empty one', () => {
+    expect(read('text').initial.projects[0]).not.toHaveProperty('view')
+    expect(read({ leftView: 'search' }).initial.projects[0]?.view).toEqual({
+      folders: [],
+      leftView: 'search',
+    })
+    expect(read({ folders: 'src' }).initial.projects[0]?.view?.folders).toEqual([])
+  })
+
+  it('takes at most the limit of folders', () => {
+    const folders = Array.from({ length: stateLimits.folders + 5 }, (_, index) => `d${index}`)
+
+    const view = read({ folders, leftView: 'files' }).initial.projects[0]?.view
+
+    expect(view?.folders).toEqual(folders.slice(0, stateLimits.folders))
+  })
+})
+
 // --- The session of a run -----------------------------------------------------------------
 
 /** A project folder with these files, as `Project.root` would name it. */
@@ -819,6 +873,127 @@ describe('session: saving', () => {
     expect(openStateFile(stateFile()).notice).toBeNull()
   })
 
+  describe('the view of a project (IDE-196)', () => {
+    const reportView = (
+      session: ReturnType<typeof run>['session'],
+      open: Project,
+      view?: { folders: string[]; leftView: 'files' | 'search' },
+    ): void =>
+      session.report({
+        activeProjectId: open.id,
+        panes: null,
+        projects: [{ ...tabs(open), ...(view ? { view } : {}) }],
+      })
+
+    it('saves the unfolded folders relative to the project, and hands them back as they were', async () => {
+      const { session, opened } = await running('weather')
+      const [weather] = opened as [Project]
+
+      reportView(session, weather, {
+        folders: [join(weather.root, 'src'), join(weather.root, 'src/lib')],
+        leftView: 'search',
+      })
+      session.flush()
+
+      expect(saved().projects[0]?.view).toEqual({ folders: ['src', 'src/lib'], leftView: 'search' })
+      expect(session.viewOf(weather.id)).toEqual({
+        folders: [join(weather.root, 'src'), join(weather.root, 'src/lib')],
+        leftView: 'search',
+      })
+    })
+
+    it('takes no folder outside of the project and no more than the limit', async () => {
+      const { session, opened } = await running('weather')
+      const [weather] = opened as [Project]
+      const inside = Array.from({ length: stateLimits.folders + 10 }, (_, index) =>
+        join(weather.root, `d${index}`),
+      )
+
+      reportView(session, weather, {
+        folders: [resolve('/etc'), join(weather.root, '..', 'cash'), weather.root, ...inside],
+        leftView: 'files',
+      })
+      session.flush()
+
+      expect(saved().projects[0]?.view?.folders).toEqual(
+        inside.slice(0, stateLimits.folders).map((path) => path.slice(weather.root.length + 1)),
+      )
+    })
+
+    it('keeps what it has for a project whose view the UI has not built yet', async () => {
+      const { session, opened } = await running('weather')
+      const [weather] = opened as [Project]
+      reportView(session, weather, { folders: [join(weather.root, 'src')], leftView: 'search' })
+
+      reportView(session, weather)
+      session.flush()
+
+      expect(saved().projects[0]?.view).toEqual({ folders: ['src'], leftView: 'search' })
+    })
+
+    it('knows nothing of a project without a view, or one that is not open', async () => {
+      const { session, opened } = await running('weather')
+      const [weather] = opened as [Project]
+
+      expect(session.viewOf(weather.id)).toBeNull()
+      expect(session.viewOf('nobody')).toBeNull()
+    })
+
+    it('brings the view back when the project is closed and opened again', async () => {
+      const { session, projects, opened } = await running('weather')
+      const [weather] = opened as [Project]
+      reportView(session, weather, { folders: [join(weather.root, 'src')], leftView: 'search' })
+
+      await projects.close(weather.id)
+      const again = await projects.open(weather.root)
+
+      expect(session.viewOf(again.id)).toEqual({
+        folders: [join(weather.root, 'src')],
+        leftView: 'search',
+      })
+    })
+
+    it('forgets the oldest closed project after the limit', async () => {
+      const { session, projects } = await running()
+      const roots = Array.from({ length: stateLimits.closedProjects + 1 }, (_, index) =>
+        project(`p${index}`),
+      )
+      for (const root of roots) {
+        const open = await projects.open(root)
+        reportView(session, open, { folders: [join(root, 'src')], leftView: 'search' })
+        await projects.close(open.id)
+      }
+
+      const first = await projects.open(roots[0] as string)
+      const last = await projects.open(roots[roots.length - 1] as string)
+
+      expect(session.viewOf(first.id)).toBeNull()
+      expect(session.viewOf(last.id)?.leftView).toBe('search')
+    })
+
+    it('restores the view of the last run, for the UI to ask for once a project is shown', async () => {
+      const weather = project('weather')
+      save({
+        projects: [
+          {
+            ...savedProject(weather),
+            view: { folders: ['src', 'src/lib'], leftView: 'search' },
+          },
+        ],
+      })
+      const { session, projects } = run()
+
+      const loaded = await session.load()
+
+      const [open] = projects.list()
+      expect(loaded.projects[0], 'not part of the load').not.toHaveProperty('view')
+      expect(session.viewOf(open?.id ?? '')).toEqual({
+        folders: [join(weather, 'src'), join(weather, 'src/lib')],
+        leftView: 'search',
+      })
+    })
+  })
+
   it('saves by itself after a moment, and keeps projects that the UI has not named yet', async () => {
     const { session, opened } = await running('weather')
     vi.useFakeTimers()
@@ -945,6 +1120,7 @@ describe('the IPC of the state', () => {
       report: vi.fn(),
       setRestoreOnStart: vi.fn(),
       restoresOnStart: vi.fn(() => true),
+      viewOf: vi.fn(() => null),
       flush: vi.fn(),
     }
     registerStateHandlers(
@@ -1027,6 +1203,32 @@ describe('the IPC of the state', () => {
     expect(
       accepts(stateChannels.report, { ...good, projects: [{ ...one, files: [{ ...file, path: long }] }] }),
     ).toBe(false)
+  })
+
+  it('takes a view of folders and a left view, and nothing else (IDE-196)', () => {
+    const [one] = good.projects
+    const view = { folders: ['/p/a/src'], leftView: 'search' }
+    expect(accepts(stateChannels.report, { ...good, projects: [{ ...one, view }] })).toBe(true)
+    for (const bad of [
+      null,
+      'text',
+      { ...view, folders: 'src' },
+      { ...view, folders: [3] },
+      { ...view, folders: [`/${'a'.repeat(stateLimits.pathLength)}`] },
+      { ...view, folders: Array.from({ length: stateLimits.folders * 10 + 1 }, () => '/p/a/x') },
+      { ...view, leftView: 'usages' },
+      { folders: [] },
+    ]) {
+      expect(
+        accepts(stateChannels.report, { ...good, projects: [{ ...one, view: bad }] }),
+        JSON.stringify(bad),
+      ).toBe(false)
+    }
+  })
+
+  it('asks for the view of a project by its id', () => {
+    expect(accepts(stateChannels.viewOf, 'id-1')).toBe(true)
+    expect(accepts(stateChannels.viewOf, 1)).toBe(false)
   })
 
   it('takes only a boolean for the switch', () => {

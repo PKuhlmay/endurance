@@ -7,6 +7,7 @@ import {
   ref,
   shallowReactive,
   watch,
+  type ComputedRef,
   type Ref,
 } from 'vue'
 import {
@@ -23,11 +24,14 @@ import {
 } from '../../../shared/files'
 import { baseName as nameOf, inRootSpelling } from '../../../shared/paths'
 import type { Project } from '../../../shared/projects'
+import type { ProjectView } from '../../../shared/state'
 import { isExpandable, maxOpenFolders, type ExpandPolicy } from '../files/expand-all'
+import { foldersToKeep, inBatches, restoreBatch, restoreLevels } from '../files/saved-folders'
 import { t } from '../i18n'
 import { useEditorStore, type TabInTheWay } from './editor'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
+import { useSearchStore } from './search'
 import { fileManagerName } from '../platform'
 import { isPageHidden, refreshOnFocus } from '../while-visible'
 
@@ -82,6 +86,8 @@ interface Tree {
   /** The entries of the project folder and of every expanded folder that has answered. */
   listings: Map<string, FileEntry[]>
   expanded: Set<string>
+  /** The unfolded folders that are kept across restarts (IDE-196), as long as they are unfolded. */
+  saved: ComputedRef<string[]>
   /** While above 0, `view.rows` stays as it is, see `loadAll`. */
   holds: Ref<number>
   /** The newest request for each folder; the answers to older ones are dropped. */
@@ -234,6 +240,8 @@ function createTree(project: Project): Tree {
     view,
     listings,
     expanded,
+    // Not rebuilt for a change of anything else: it is read for every report of the state.
+    saved: computed(() => foldersToKeep(expanded, project.root)),
     holds,
     requests: markRaw(new Map()),
     submitting: false,
@@ -245,15 +253,23 @@ function createTree(project: Project): Tree {
 export const useFilesStore = defineStore('files', () => {
   const trees = new Map<FilesState, Tree>()
   const copiedPaths = ref(0)
+  /**
+   * The projects whose view has been brought back (IDE-196). Only these report their unfolded
+   * folders: before, the tree is still empty, and reporting that would replace what was saved.
+   * Plain `has` on a reactive set, so that a report notices the day a project is added.
+   */
+  const restored = shallowReactive(new Set<string>())
   const states = createProjectStates((project) => {
     const tree = createTree(project)
     trees.set(tree.view, tree)
     onScopeDispose(() => {
       trees.delete(tree.view)
+      restored.delete(project.id)
     })
     // After a reload of the page, the main process may still watch folders from before.
     void window.endurance.files.release(project.id, project.root).catch(console.error)
     void load(tree, project.root)
+    void restoreView(tree)
     return tree.view
   })
 
@@ -374,6 +390,66 @@ export const useFilesStore = defineStore('files', () => {
     }
     // The checks of each answer saw the rows as they were before.
     checkEdit(tree)
+  }
+
+  /** Whether the folder of the last run can be opened again: it is below an open folder, and a folder. */
+  function canRestore(tree: Tree, path: string): boolean {
+    const parent = parentPath(path)
+    if (parent !== tree.project.root && !tree.expanded.has(parent)) return false
+    const entry = tree.listings.get(parent)?.find((each) => each.name === nameOf(path))
+    // Not through a link: it can lead out of the project, or back into it (a loop).
+    return entry?.kind === 'folder' && !entry.link
+  }
+
+  /**
+   * Opens the folders of the last run, level by level and in batches, so that the page stays usable
+   * and the shallow ones are there first. What is gone is left out without a word: it is not
+   * listed by its parent. A newer "Alle aufklappen" or "Alle zuklappen" ends it.
+   */
+  async function restoreFolders(tree: Tree, saved: readonly string[]): Promise<void> {
+    const run = ++tree.bulk
+    // The project folder is on screen already; its listing is what the first level hangs on.
+    await tree.requests.get(tree.project.root)
+    for (const level of restoreLevels(saved, tree.project.root)) {
+      for (const batch of inBatches(level, restoreBatch)) {
+        if (!isAlive(tree) || tree.bulk !== run) return
+        const wanted = batch.filter((path) => canRestore(tree, path))
+        if (wanted.length === 0) continue
+        for (const path of wanted) tree.expanded.add(path)
+        await loadAll(tree, wanted)
+      }
+    }
+  }
+
+  /** Brings back what the project showed before: the left view and the unfolded folders (IDE-196). */
+  async function restoreView(tree: Tree): Promise<void> {
+    const { id } = tree.project
+    const search = useSearchStore()
+    try {
+      const saved = await window.endurance.state.viewOf(id)
+      if (!isAlive(tree)) return
+      if (saved?.leftView === 'search') search.showView(id, 'search')
+      if (saved) await restoreFolders(tree, saved.folders)
+    } catch (cause) {
+      // Nothing is brought back, and the tree is as good as new: it is the default.
+      console.error(cause)
+    }
+    if (!isAlive(tree)) return
+    // Built now, so that a report reading it later has something to depend on.
+    search.stateOf(id)
+    restored.add(id)
+  }
+
+  /**
+   * What the project shows beside its tabs, for the report of the state; undefined until it
+   * has been brought back, or without a tree.
+   */
+  function viewOf(projectId: string): ProjectView | undefined {
+    if (!restored.has(projectId)) return undefined
+    const tree = treeOf(projectId)
+    if (!tree) return undefined
+    const left = useSearchStore().stateOf(projectId)?.view
+    return { folders: tree.saved.value, leftView: left === 'search' ? 'search' : 'files' }
   }
 
   const projects = useProjectsStore()
@@ -701,6 +777,7 @@ export const useFilesStore = defineStore('files', () => {
 
   return {
     stateOf: states.of,
+    viewOf,
     reveal,
     expand,
     collapse,

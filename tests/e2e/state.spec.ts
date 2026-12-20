@@ -254,6 +254,57 @@ test('keeps which areas of the bottom pane are shown across a restart', async ({
   expect(second.errors).toEqual([])
 })
 
+test('keeps the unfolded folders and the left view across a reload, a restart and closing the project (IDE-196)', async ({
+  endurance,
+}) => {
+  const { page, app } = endurance
+  const [weather = ''] = await endurance.openProjects('weather')
+  put(weather, 'src/lib/deep/a.ts', 'a\n')
+  put(weather, 'src/main.ts', 'm\n')
+  put(weather, 'docs/readme.md', '# r\n')
+  put(weather, 'gone/x.ts', 'x\n')
+  const tool = (run: Page, name: string): Locator =>
+    run.getByTestId('area-tool-rail').getByRole('button', { name, exact: true })
+  const seeUnfolded = async (run: Page): Promise<void> => {
+    await expect(treeRow(run, 'deep')).toHaveAttribute('aria-expanded', 'true')
+    await expect(treeRow(run, 'lib')).toHaveAttribute('aria-expanded', 'true')
+    await expect(treeRow(run, 'src')).toHaveAttribute('aria-expanded', 'true')
+    await expect(treeRow(run, 'a.ts')).toBeVisible()
+    await expect(treeRow(run, 'docs')).toHaveAttribute('aria-expanded', 'false')
+  }
+  // The tree has to see the new folders, which arrive by the watcher.
+  await expect(treeRow(page, 'src')).toBeVisible()
+  for (const name of ['src', 'lib', 'deep', 'gone']) await treeRow(page, name).click()
+  await seeUnfolded(page)
+  await tool(page, 'Suche im Projekt').click()
+  await expect(page.getByRole('search', { name: 'Suche im Projekt' })).toBeVisible()
+
+  // A reload of the page: the main process still has what was reported.
+  await expect.poll(() => stateText(endurance)).toContain('deep')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.reload())
+  await expect(page.getByRole('search', { name: 'Suche im Projekt' })).toBeVisible()
+  await tool(page, 'Dateien').click()
+  await seeUnfolded(page)
+  await tool(page, 'Suche im Projekt').click()
+
+  // A folder that is gone is dropped without a notice, and the file does not mention it again.
+  const second = await restart(endurance, app, () => rmSync(join(weather, 'gone'), { recursive: true }))
+  await expect(second.page.getByRole('search', { name: 'Suche im Projekt' })).toBeVisible()
+  await tool(second.page, 'Dateien').click()
+  await seeUnfolded(second.page)
+  await expect(second.page.getByText('Nicht wiederhergestellt')).toHaveCount(0)
+  await expect.poll(() => stateText(endurance)).not.toContain('gone')
+
+  // Closing the project and opening it again brings the view back as well.
+  await second.page.getByTitle('weather schließen').click()
+  await second.app.evaluate((_electron, folder) => {
+    globalThis.dialogStub.folders = [folder]
+  }, weather)
+  await second.page.getByRole('button', { name: 'Ordner öffnen …' }).click()
+  await seeUnfolded(second.page)
+  expect(second.errors).toEqual([])
+})
+
 test('loses little when the app is killed: it saves while you work', async ({ endurance }) => {
   const { app, page, openProjects } = endurance
   const [weather = ''] = await openProjects('weather', 'cash')

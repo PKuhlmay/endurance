@@ -4,6 +4,7 @@ import type { LoadedSession, Session } from '../../../shared/state'
 import { message, type LocalizedText } from '../../../shared/i18n'
 import { isPageHidden } from '../while-visible'
 import { useEditorStore } from './editor'
+import { useFilesStore } from './files'
 import { useLayoutStore } from './layout'
 import { useProjectsStore } from './projects'
 
@@ -19,6 +20,7 @@ export const useStateStore = defineStore('state', () => {
   const projects = useProjectsStore()
   const editor = useEditorStore()
   const layout = useLayoutStore()
+  const files = useFilesStore()
   const ready = shallowRef(false)
   const restoreOnStart = shallowRef(true)
   // As they came, so that `show` writes them in the language that is active when they are read.
@@ -26,11 +28,16 @@ export const useStateStore = defineStore('state', () => {
 
   const session = (): Session => ({
     activeProjectId: projects.activeId,
-    projects: projects.projects.map(({ id }) => ({
-      projectId: id,
-      ...editor.sessionOf(id),
-      ...(projects.isParked(id) ? { parked: true as const } : {}),
-    })),
+    projects: projects.projects.map(({ id }) => {
+      const view = files.viewOf(id)
+      return {
+        projectId: id,
+        ...editor.sessionOf(id),
+        ...(projects.isParked(id) ? { parked: true as const } : {}),
+        // Only once it has been brought back (IDE-196); the main process keeps what it has.
+        ...(view ? { view } : {}),
+      }
+    }),
     panes: layout.preferred,
     bottomShown: layout.bottomShown,
   })

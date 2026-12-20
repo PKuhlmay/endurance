@@ -6,6 +6,7 @@ import {
   stateLimits,
   type CursorPosition,
   type SavedBottomShown,
+  type SavedLeftView,
   type SavedPaneSizes,
   type ScrollPosition,
 } from '../../shared/state'
@@ -43,9 +44,18 @@ export interface SavedClaude {
   activeSession: string | null
 }
 
+/** What a project shows beside its tabs (IDE-196). */
+export interface SavedView {
+  /** Unfolded folders, relative to the project's root, parents before their children. */
+  folders: string[]
+  leftView: SavedLeftView
+}
+
 export interface SavedProject {
   /** `Project.root`. */
   root: string
+  /** Missing for a file from before, and for a project whose view was never built. */
+  view?: SavedView
   /** In tab order. */
   files: SavedFile[]
   activeFile: string | null
@@ -169,6 +179,22 @@ function parseFile(value: unknown, note: Note): SavedFile | null {
   }
 }
 
+/** Unusable folders are left out; a view that is no record is no view. */
+function parseView(value: unknown, note: Note): SavedView | null {
+  if (!isRecord(value)) return null
+  return {
+    folders: list(
+      value.folders,
+      (item) => (isRelativePath(item) ? item : null),
+      (folder) => folder,
+      stateLimits.folders,
+      note,
+    ),
+    // Anything but a plain "search" leaves the files, which is where a project starts.
+    leftView: value.leftView === 'search' ? 'search' : 'files',
+  }
+}
+
 const isFolderPath = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= stateLimits.pathLength && isCleanPath(value)
 
@@ -217,8 +243,10 @@ function parseClaude(value: unknown, note: Note): SavedClaude | null {
 function parseProject(value: unknown, note: Note): SavedProject | null {
   if (!isRecord(value) || !isFolderPath(value.root)) return null
   const claude = parseClaude(value.claude, note)
+  const view = optional(value.view, (item) => parseView(item, note), note)
   return {
     root: value.root,
+    ...(view ? { view } : {}),
     // Anything but a plain true leaves it active; a file from before has no such field.
     ...(value.parked === true ? { parked: true as const } : {}),
     ...(claude ? { claude } : {}),

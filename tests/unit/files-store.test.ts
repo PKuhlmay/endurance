@@ -5,6 +5,9 @@ import { useFilesStore, type FilesState } from '../../src/renderer/src/stores/fi
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
 import { childPath, parentPath, type FileEntry, type FilesApi } from '../../src/shared/files'
 import type { Project } from '../../src/shared/projects'
+import { stateLimits, type StateApi } from '../../src/shared/state'
+import { useSearchStore } from '../../src/renderer/src/stores/search'
+import { restoreBatch } from '../../src/renderer/src/files/saved-folders'
 
 const app: Project = { id: 'id-app', root: '/p/app', name: 'app' }
 const other: Project = { id: 'id-other', root: '/p/other', name: 'other' }
@@ -17,6 +20,8 @@ let disk: Map<string, FileEntry[]>
 let report: (folders: string[], projectId?: string) => void
 type Bridge = { [K in keyof FilesApi]: Mock<FilesApi[K]> }
 let bridge: Bridge
+/** What the main process remembers of the project's view (IDE-196). */
+let viewOf: Mock<StateApi['viewOf']>
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -41,8 +46,9 @@ beforeEach(() => {
       return () => {}
     }),
   }
+  viewOf = vi.fn(async () => null)
   vi.stubGlobal('window', {
-    endurance: { files: bridge, projects: { close: async () => {} } },
+    endurance: { files: bridge, projects: { close: async () => {} }, state: { viewOf } },
     addEventListener: () => {},
     removeEventListener: () => {},
   })
@@ -762,5 +768,164 @@ describe('files store: revealing a file', () => {
 
     expect(drawn(state)).toEqual(['> node_modules', '> src', 'package.json'])
     expect(state.selected).toBeNull()
+  })
+})
+
+describe('files store: bringing back the unfolded folders (IDE-196)', () => {
+  const remembered = (folders: string[], leftView: 'files' | 'search' = 'files'): void => {
+    viewOf.mockResolvedValue({ folders, leftView })
+  }
+  /** The view as the report of the state reads it. */
+  const reported = () => useFilesStore().viewOf(app.id)
+
+  it('asks the main process for the project when its tree is built, and opens what was open', async () => {
+    remembered([src, lib])
+
+    const state = await tree()
+
+    expect(viewOf).toHaveBeenCalledWith(app.id)
+    expect(drawn(state)).toEqual([
+      '> node_modules',
+      'v src',
+      '  v lib',
+      '    a.ts',
+      '  main.ts',
+      'package.json',
+    ])
+  })
+
+  it('reports the unfolded folders only once they are back: before, the tree is empty', async () => {
+    let answer: (view: { folders: string[]; leftView: 'files' }) => void = () => {}
+    viewOf.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await tree()
+    expect(reported(), 'asked but not answered').toBeUndefined()
+
+    answer({ folders: [src], leftView: 'files' })
+    await settled()
+    await settled()
+
+    expect(reported()).toEqual({ folders: [src], leftView: 'files' })
+  })
+
+  it('reports nothing for a project that has no tree, and starts none to find out', () => {
+    expect(reported()).toBeUndefined()
+    expect(viewOf).not.toHaveBeenCalled()
+  })
+
+  it('leaves out a folder that is gone, and what is below it, without a word', async () => {
+    remembered([src, '/p/app/gone', '/p/app/gone/deeper', `${src}/gone-too`])
+
+    const state = await tree()
+    await settled()
+
+    expect(drawn(state)).toEqual(['> node_modules', 'v src', '  > lib', '  main.ts', 'package.json'])
+    expect(console.error).not.toHaveBeenCalled()
+    expect(reported()?.folders).toEqual([src])
+  })
+
+  it('does not open a folder that is a link, or a file, or lies outside of the project', async () => {
+    disk.set('/p/app', [{ name: 'src', kind: 'folder', link: true }, doc('package.json')])
+    remembered(['/p/app/src', '/p/app/package.json', '/elsewhere'])
+
+    const state = await tree()
+    await settled()
+
+    expect(drawn(state)).toEqual(['> src', 'package.json'])
+    expect(listed()).toEqual([app.root])
+  })
+
+  it('opens a deep folder only through the ones above it, shallow ones first', async () => {
+    remembered([lib, src])
+
+    await tree()
+    await settled()
+
+    expect(listed()).toEqual([app.root, src, lib])
+  })
+
+  it('lists no more than a batch at a time, so that hundreds of folders do not arrive at once', async () => {
+    const names = Array.from({ length: restoreBatch * 2 + 5 }, (_, index) => `d${index}`)
+    disk.set('/p/app', names.map(dir))
+    for (const name of names) disk.set(`/p/app/${name}`, [doc('a.ts')])
+    remembered(names.map((name) => `/p/app/${name}`))
+    let running = 0
+    let most = 0
+    bridge.list.mockImplementation(async (_id, folder) => {
+      running++
+      most = Math.max(most, running)
+      await settled()
+      running--
+      return disk.get(folder) ?? null
+    })
+
+    const state = await tree()
+    await vi.waitFor(() => expect(state.rows.filter((row) => row.expanded)).toHaveLength(names.length))
+
+    expect(most).toBeLessThanOrEqual(restoreBatch)
+  })
+
+  it('keeps no more than the limit, the shallowest ones', async () => {
+    const names = Array.from({ length: stateLimits.folders + 20 }, (_, index) => `d${index}`)
+    disk.set('/p/app', [dir('deep'), ...names.map(dir)])
+    disk.set('/p/app/deep', [dir('er')])
+    disk.set('/p/app/deep/er', [])
+    for (const name of names) disk.set(`/p/app/${name}`, [])
+    remembered([])
+    const state = await tree()
+    await settled()
+    for (const name of [...names, 'deep']) await useFilesStore().expand(app.id, `/p/app/${name}`)
+    await useFilesStore().expand(app.id, '/p/app/deep/er')
+
+    const folders = reported()?.folders ?? []
+
+    expect(folders).toHaveLength(stateLimits.folders)
+    expect(folders, 'the deepest one is the one left out').not.toContain('/p/app/deep/er')
+    expect(state.rows.filter((row) => row.expanded).length).toBeGreaterThan(stateLimits.folders)
+  })
+
+  it('reports a folder that is collapsed again as gone from the list', async () => {
+    remembered([src, lib])
+    await tree()
+    await settled()
+
+    useFilesStore().collapse(app.id, src)
+
+    expect(reported()?.folders).toEqual([])
+  })
+
+  it('brings the left view back, and reports the one that is shown', async () => {
+    remembered([], 'search')
+
+    await tree()
+
+    expect(useSearchStore().stateOf(app.id)?.view).toBe('search')
+    expect(reported()?.leftView).toBe('search')
+    useSearchStore().showView(app.id, 'usages')
+    expect(reported()?.leftView, 'usages and problems come back as the files').toBe('files')
+  })
+
+  it('goes on with an empty tree when the main process cannot say, and reports it', async () => {
+    viewOf.mockRejectedValue(new Error('busy'))
+
+    const state = await tree()
+
+    expect(drawn(state)).toEqual(['> node_modules', '> src', 'package.json'])
+    expect(console.error).toHaveBeenCalled()
+    expect(reported()).toEqual({ folders: [], leftView: 'files' })
+  })
+
+  it('stops opening when everything is collapsed meanwhile', async () => {
+    remembered([src, lib])
+    bridge.list.mockImplementation(async (_id, folder) => {
+      await settled()
+      return disk.get(folder) ?? null
+    })
+    const state = await tree()
+
+    useFilesStore().collapseAll(app.id)
+    await settled()
+    await settled()
+
+    expect(drawn(state)).toEqual(['> node_modules', '> src', 'package.json'])
   })
 })

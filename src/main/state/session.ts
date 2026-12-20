@@ -6,6 +6,7 @@ import {
   stateLimits,
   type LoadedSession,
   type ProjectSession,
+  type ProjectView,
   type Session,
   type SessionFile,
 } from '../../shared/state'
@@ -20,6 +21,7 @@ import {
   type SavedFile,
   type SavedProject,
   type SavedState,
+  type SavedView,
   type SavedWindow,
   type StateFile,
 } from './file'
@@ -51,12 +53,14 @@ export interface SessionStore {
   setRestoreOnStart(restore: boolean): void
   /** Whether the next start reopens the projects of this run, and with them their sessions. */
   restoresOnStart(): boolean
+  /** What the project showed in the last run or before it was closed; null if not known. */
+  viewOf(projectId: string): ProjectView | null
   /** Writes now what is waiting. For closing the window and quitting. */
   flush(): void
 }
 
 /** What a project keeps of its editor. */
-type Tabs = Pick<SavedProject, 'files' | 'activeFile'>
+type Tabs = Pick<SavedProject, 'files' | 'activeFile' | 'view'>
 
 const noTabs = (): Tabs => ({ files: [], activeFile: null })
 
@@ -75,8 +79,20 @@ function relativeTo(root: string, path: string): string | null {
   return isRelativePath(rest) ? rest : null
 }
 
+/** The reported view as it is saved: only folders below the project, as many as are kept. */
+function viewFrom(root: string, reported: ProjectView): SavedView {
+  const folders = new Set<string>()
+  for (const folder of reported.folders) {
+    const path = relativeTo(root, folder)
+    if (path !== null && folders.size < stateLimits.folders) folders.add(path)
+  }
+  return { folders: [...folders], leftView: reported.leftView }
+}
+
 /** What of the reported tabs belongs to the project, as it is saved. */
-function tabsFrom(project: Project, reported: ProjectSession): Tabs {
+function tabsFrom(project: Project, reported: ProjectSession, before: SavedView | undefined): Tabs {
+  // A project whose view the UI has not built yet reports none: what is known stays.
+  const view = reported.view ? viewFrom(project.root, reported.view) : before
   const files = new Map<string, SavedFile>()
   for (const file of reported.files) {
     const path = relativeTo(project.root, file.path)
@@ -93,6 +109,7 @@ function tabsFrom(project: Project, reported: ProjectSession): Tabs {
   return {
     files: [...files.values()],
     activeFile: active !== null && files.has(active) ? active : null,
+    ...(view ? { view } : {}),
   }
 }
 
@@ -170,8 +187,28 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
     timer = setTimeout(flush, Math.max(0, Math.min(saveDelayMs, deadline - now)))
   }
 
-  projects.onDidOpen(scheduleSave)
-  projects.onDidClose(({ id }) => {
+  /**
+   * What a project showed when it was closed in this run, by root, oldest first. It is shown
+   * again when the folder is opened again (IDE-196). Not saved: a restart brings back open
+   * projects only.
+   */
+  const closedViews = new Map<string, SavedView>()
+
+  projects.onDidOpen((project) => {
+    const view = closedViews.get(project.root)
+    if (view && !tabs.has(project.id)) tabs.set(project.id, { ...noTabs(), view })
+    scheduleSave()
+  })
+  projects.onDidClose(({ id, root }) => {
+    const view = tabs.get(id)?.view
+    if (view) {
+      closedViews.delete(root)
+      closedViews.set(root, view)
+      for (const oldest of closedViews.keys()) {
+        if (closedViews.size <= stateLimits.closedProjects) break
+        closedViews.delete(oldest)
+      }
+    }
     tabs.delete(id)
     // Opened again, it is a new tab at the end.
     order = order.filter((each) => each !== id)
@@ -206,7 +243,11 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       const project = await reopen(each.root)
       if (!project) continue
       reopened.set(each.root, project)
-      tabs.set(project.id, { files: each.files, activeFile: each.activeFile })
+      tabs.set(project.id, {
+        files: each.files,
+        activeFile: each.activeFile,
+        ...(each.view ? { view: each.view } : {}),
+      })
       if (each.parked) wasParked.add(project.id)
       // Before anything is saved again, or the sessions would be lost.
       if (each.claude) claudeSessions?.restore(project.id, each.claude)
@@ -300,7 +341,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       const open = new Map(projects.list().map((project) => [project.id, project]))
       for (const reported of session.projects) {
         const project = open.get(reported.projectId)
-        if (project) tabs.set(project.id, tabsFrom(project, reported))
+        if (project) tabs.set(project.id, tabsFrom(project, reported, tabs.get(project.id)?.view))
       }
       order = session.projects.map((each) => each.projectId).filter((id) => open.has(id))
       parked = new Set(
@@ -320,5 +361,12 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
     },
 
     restoresOnStart: () => restoreOnStart,
+
+    viewOf(projectId) {
+      const root = projects.list().find((each) => each.id === projectId)?.root
+      const view = root === undefined ? undefined : tabs.get(projectId)?.view
+      if (root === undefined || !view) return null
+      return { folders: view.folders.map((path) => childPath(root, path)), leftView: view.leftView }
+    },
   }
 }

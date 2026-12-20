@@ -2,13 +2,14 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { nextTick } from 'vue'
 import { useEditorStore, type FileBuffer } from '../../src/renderer/src/stores/editor'
+import { useFilesStore } from '../../src/renderer/src/stores/files'
 import { useLayoutStore } from '../../src/renderer/src/stores/layout'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
 import { useStateStore } from '../../src/renderer/src/stores/state'
 import type { DiskFile, EditorApi } from '../../src/shared/editor'
 import { resolve } from '../../src/shared/i18n'
 import type { Project, ProjectsApi } from '../../src/shared/projects'
-import type { LoadedSession, Session, SessionFile, StateApi } from '../../src/shared/state'
+import type { LoadedSession, ProjectView, Session, SessionFile, StateApi } from '../../src/shared/state'
 
 const project = (name: string): Project => ({ id: `id-${name}`, root: `/p/${name}`, name })
 const [weather, cash, photos] = [project('weather'), project('cash'), project('photos')]
@@ -22,6 +23,13 @@ let editorBridge: EditorApi
 let projectsBridge: ProjectsApi
 let stateBridge: { [K in keyof StateApi]: Mock<StateApi[K]> }
 let reports: Session[]
+
+/** The state asks the file tree for the view of a project (IDE-196), so the tree needs a bridge. */
+const filesBridge = () => ({
+  onChanged: () => () => {},
+  release: vi.fn(async () => {}),
+  list: vi.fn(async () => []),
+})
 
 const nothing: LoadedSession = {
   restoreOnStart: true,
@@ -69,10 +77,16 @@ beforeEach(() => {
       reports.push(structuredClone(session))
     }),
     setRestoreOnStart: vi.fn(async () => {}),
+    viewOf: vi.fn(async () => null),
   }
   vi.stubGlobal('document', { querySelector: () => null })
   vi.stubGlobal('window', {
-    endurance: { editor: editorBridge, projects: projectsBridge, state: stateBridge },
+    endurance: {
+      editor: editorBridge,
+      projects: projectsBridge,
+      state: stateBridge,
+      files: filesBridge(),
+    },
     addEventListener: () => {},
     removeEventListener: () => {},
   })
@@ -232,6 +246,9 @@ describe('state store', () => {
   const noticeText = (): string => store().notices.map((each) => resolve('de', each)).join(' ')
   const last = (): Session | undefined => reports.at(-1)
 
+  /** What a project reports whose tree has come back without anything to restore. */
+  const noView: ProjectView = { folders: [], leftView: 'files' }
+
   const saved: LoadedSession = {
     restoreOnStart: false,
     activeProjectId: cash.id,
@@ -284,8 +301,11 @@ describe('state store', () => {
       ],
     })
 
+    vi.useFakeTimers()
     await store().start()
     await nextTick()
+    // The report that follows the first tree being built (IDE-196) goes out first.
+    await vi.advanceTimersByTimeAsync(1000)
 
     const projects = useProjectsStore()
     expect(projects.projects.map((each) => each.id)).toEqual([photos.id, weather.id, cash.id])
@@ -298,7 +318,6 @@ describe('state store', () => {
     ])
 
     // A later change is reported, too.
-    vi.useFakeTimers()
     const count = reports.length
     projects.unpark(cash.id)
     await vi.advanceTimersByTimeAsync(1000)
@@ -327,7 +346,43 @@ describe('state store', () => {
       activeProjectId: cash.id,
       panes: saved.panes,
       bottomShown: saved.bottomShown,
-      projects: saved.projects,
+      // The tree of the project that was shown before the answer is restored (IDE-196).
+      projects: saved.projects.map((each) =>
+        each.projectId === weather.id ? { ...each, view: noView } : each,
+      ),
+    })
+  })
+
+  describe('the view of a project (IDE-196)', () => {
+    const viewOfWeather = (): unknown => last()?.projects.find((each) => each.projectId === weather.id)?.view
+
+    it('reports the unfolded folders and the left view once the tree has them back, not before', async () => {
+      vi.useFakeTimers()
+      let answer: (view: ProjectView | null) => void = () => {}
+      stateBridge.viewOf.mockImplementation(
+        () => new Promise((resolve) => (answer = resolve)),
+      )
+      await store().start()
+      await nextTick()
+      useFilesStore().stateOf(weather.id)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(viewOfWeather(), 'the tree is not restored yet: it would wipe the saved view').toBeUndefined()
+
+      answer({ folders: [], leftView: 'search' })
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(viewOfWeather()).toEqual({ folders: [], leftView: 'search' })
+      expect(stateBridge.viewOf).toHaveBeenCalledWith(weather.id)
+    })
+
+    it('asks for a project only when its tree is built, not for all at the start', async () => {
+      await store().start()
+      await nextTick()
+
+      // The project in front has its tree from the moment it is activated.
+      expect(stateBridge.viewOf.mock.calls).toEqual([[weather.id]])
+      useFilesStore().stateOf(photos.id)
+      expect(stateBridge.viewOf.mock.calls).toEqual([[weather.id], [photos.id]])
     })
   })
 
@@ -424,7 +479,10 @@ describe('state store', () => {
       expect(stateBridge.load).toHaveBeenCalledTimes(2)
       expect(useProjectsStore().activeId).toBe(cash.id)
       expect(noticeText()).toBe('Erstens. Zweitens.')
-      expect(last()?.projects).toEqual(saved.projects)
+      // Without the view of the projects whose tree is built (IDE-196).
+      expect(last()?.projects.map((each) => ({ ...each, view: undefined }))).toEqual(
+        saved.projects.map((each) => ({ ...each, view: undefined })),
+      )
     })
 
     it('does not replace the saved session when the open projects cannot be listed', async () => {
@@ -477,7 +535,12 @@ describe('state store', () => {
     it('sends what is waiting when the page goes away', async () => {
       const listeners = new Map<string, () => void>()
       vi.stubGlobal('window', {
-        endurance: { editor: editorBridge, projects: projectsBridge, state: stateBridge },
+        endurance: {
+          editor: editorBridge,
+          projects: projectsBridge,
+          state: stateBridge,
+          files: filesBridge(),
+        },
         addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
         removeEventListener: () => {},
       })
@@ -496,7 +559,12 @@ describe('state store', () => {
     it('sends what is waiting when the window is hidden, and not when it is shown (IDE-183)', async () => {
       const listeners = new Map<string, () => void>()
       vi.stubGlobal('window', {
-        endurance: { editor: editorBridge, projects: projectsBridge, state: stateBridge },
+        endurance: {
+          editor: editorBridge,
+          projects: projectsBridge,
+          state: stateBridge,
+          files: filesBridge(),
+        },
         addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
         removeEventListener: () => {},
       })

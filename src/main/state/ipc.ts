@@ -31,12 +31,18 @@ const isFile = (value: unknown): boolean =>
   (value.scroll === null || hasNumbers(value.scroll, 'line', 'offset')) &&
   (value.rendered === undefined || value.rendered === true)
 
+const isView = (value: unknown): boolean =>
+  isRecord(value) &&
+  isListOf(value.folders, isPathText, stateLimits.folders) &&
+  (value.leftView === 'files' || value.leftView === 'search')
+
 const isProject = (value: unknown): boolean =>
   isRecord(value) &&
   isString(value.projectId) &&
   isListOf(value.files, isFile, stateLimits.files) &&
   isPath(value.activeFile) &&
-  (value.parked === undefined || value.parked === true)
+  (value.parked === undefined || value.parked === true) &&
+  (value.view === undefined || isView(value.view))
 
 /** The shape only: what of it is taken over is for the session to decide. */
 const isSession = (value: unknown): value is Session =>
@@ -55,4 +61,5 @@ export function registerStateHandlers(ipc: IpcRegistrar, session: SessionStore):
   ipc.handle(stateChannels.setRestoreOnStart, [isBoolean], (restore) =>
     session.setRestoreOnStart(restore),
   )
+  ipc.handle(stateChannels.viewOf, [isString], (projectId) => session.viewOf(projectId))
 }
