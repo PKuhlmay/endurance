@@ -34,8 +34,9 @@
   /* Start screen: lists, form fields and the letters in front of the projects */
   --color-line-strong: #c5cad6; /* borders of buttons */
   --color-field-border: #81848c; /* borders of text fields: 3:1 on every surface (WCAG 1.4.11) */
+  /* One rule for every list, tab and button: under the pointer it is --color-hover, chosen it is
+     --color-selection. --color-rail is the rail's own ground and nothing else. */
   --color-hover: #eef2fe;
-  --color-selected: var(--color-selection); /* the same colour under its older name */
   --color-avatar-1: #2b55e0;
   --color-avatar-2: #0f766e;
   --color-avatar-3: #9a3412;

@@ -131,6 +131,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
 }
 
 .branch-name:hover {
-  background: var(--color-selection);
+  background: var(--color-hover);
 }
 </style>

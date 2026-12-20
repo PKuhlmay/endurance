@@ -142,7 +142,7 @@ defineExpose({ focusFirst: () => focusAt(0) })
 }
 
 .recent-row[aria-selected='true'] {
-  background: var(--color-selected);
+  background: var(--color-selection);
   box-shadow: var(--mark-chosen-bar);
   color: var(--color-text-secondary);
 }

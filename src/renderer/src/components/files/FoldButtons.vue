@@ -60,7 +60,7 @@ defineEmits<{ expand: []; collapse: [] }>()
 }
 
 .fold:hover:enabled {
-  background: var(--color-rail);
+  background: var(--color-hover);
 }
 
 .fold:focus-visible {

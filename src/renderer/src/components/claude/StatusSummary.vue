@@ -115,6 +115,6 @@ async function jump(projectId: string, sessionId: string): Promise<void> {
 }
 
 .trigger:hover {
-  background: var(--color-selection);
+  background: var(--color-hover);
 }
 </style>

@@ -79,6 +79,6 @@ function show(): void {
 }
 
 .usage:hover:not(:disabled) {
-  background: var(--color-selection);
+  background: var(--color-hover);
 }
 </style>

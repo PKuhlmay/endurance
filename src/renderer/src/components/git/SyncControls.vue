@@ -233,7 +233,7 @@ function dismiss(): void {
 }
 
 .chip--synced:hover:not(:disabled) {
-  background: var(--color-selection);
+  background: var(--color-hover);
 }
 
 .chip:disabled,
@@ -255,7 +255,7 @@ function dismiss(): void {
 }
 
 .chip--cancel:hover {
-  background: var(--color-selection);
+  background: var(--color-hover);
 }
 
 .icon {

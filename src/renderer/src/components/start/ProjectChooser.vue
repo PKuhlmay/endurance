@@ -62,7 +62,7 @@ watch(dialog, (element) => element?.showModal(), { flush: 'post' })
 }
 
 .chooser-button:hover {
-  background: var(--color-rail);
+  background: var(--color-hover);
 }
 
 .chooser-button:focus-visible {

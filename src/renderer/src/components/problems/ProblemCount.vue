@@ -80,6 +80,6 @@ function open(): void {
 }
 
 .problem-count:hover {
-  background: var(--color-selection);
+  background: var(--color-hover);
 }
 </style>

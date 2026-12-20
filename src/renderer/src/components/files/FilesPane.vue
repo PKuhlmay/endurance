@@ -105,7 +105,7 @@ const activeFile = computed((): string | null => {
 }
 
 .action:hover:enabled {
-  background: var(--color-rail);
+  background: var(--color-hover);
 }
 
 .action:focus-visible {

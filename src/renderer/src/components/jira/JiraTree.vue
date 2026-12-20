@@ -252,7 +252,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 }
 
 .arrow:hover {
-  background: var(--color-selection);
+  background: var(--color-hover);
 }
 
 .spacer {

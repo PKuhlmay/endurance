@@ -40,7 +40,7 @@ defineEmits<{ open: [] }>()
 }
 
 .browser-button:hover {
-  background: var(--color-rail);
+  background: var(--color-hover);
   color: var(--color-text);
 }
 

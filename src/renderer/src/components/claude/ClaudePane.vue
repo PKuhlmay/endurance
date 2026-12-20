@@ -261,7 +261,7 @@ button {
 }
 
 .add:hover {
-  background: var(--color-rail);
+  background: var(--color-hover);
 }
 
 .action {

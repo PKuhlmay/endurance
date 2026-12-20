@@ -111,7 +111,7 @@ ul {
 }
 
 .entry:hover {
-  background: var(--color-selection);
+  background: var(--color-hover);
 }
 
 .entry:focus-visible {

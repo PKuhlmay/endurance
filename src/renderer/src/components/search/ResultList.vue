@@ -270,7 +270,7 @@ h3 {
 }
 
 .hit:hover {
-  background: var(--color-rail);
+  background: var(--color-hover);
 }
 
 .hit--current,

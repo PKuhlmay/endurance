@@ -362,7 +362,7 @@ h3 {
 }
 
 .problem:hover {
-  background: var(--color-rail);
+  background: var(--color-hover);
 }
 
 .problem--current,

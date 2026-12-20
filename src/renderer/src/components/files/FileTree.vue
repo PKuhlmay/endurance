@@ -526,7 +526,7 @@ defineExpose({
 }
 
 .row:hover {
-  background: var(--color-rail);
+  background: var(--color-hover);
 }
 
 .row--selected,

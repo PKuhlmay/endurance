@@ -370,7 +370,7 @@ describe('colors beside the palette (IDE-161)', () => {
 
     // The mark of a chosen row or a pressed button (a bar or a ring in the accent color) has to
     // show against the surface that the chosen one has and against the plain sidebar.
-    it.each(['selection', 'selected', 'hover', 'sidebar', 'surface', 'rail'])(
+    it.each(['selection', 'hover', 'sidebar', 'surface', 'rail'])(
       'the mark of a chosen entry is 3 to 1 on %s',
       (surface) => {
         expect(ratio(color('accent'), color(surface))).toBeGreaterThanOrEqual(3)

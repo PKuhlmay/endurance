@@ -425,7 +425,7 @@ button {
 }
 
 .close:hover {
-  background: var(--color-rail);
+  background: var(--color-hover);
 }
 
 .add {
@@ -438,7 +438,7 @@ button {
 }
 
 .add:hover {
-  background: var(--color-rail);
+  background: var(--color-hover);
 }
 
 button:focus-visible,

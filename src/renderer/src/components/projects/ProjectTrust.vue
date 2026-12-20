@@ -67,6 +67,6 @@ function ask(): void {
 }
 
 .project-trust__button:hover {
-  background: var(--color-selection);
+  background: var(--color-hover);
 }
 </style>
