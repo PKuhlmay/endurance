@@ -598,6 +598,13 @@ arrow keys (`layout/window-size.ts`), and an empty file tree takes the focus its
 menu of the project folder with the menu key or ⇧F10. The editor says in `aria-description` how to
 leave it (Escape, then Tab).
 
+**Back after "Zur Definition springen" (IDE-196).** `stores/code.ts` keeps, per project and not
+saved, the last 50 places that a jump to a definition left (`rememberPlace`, path, line and
+column of the cursor). `goBack` takes the last one and shows it with `editor.showFile`, or says
+that there is none. The key is ⌥⌘← on a Mac and Alt+← elsewhere; in the editor it goes before the
+default keys (`Prec.high`), where Alt+← moves the cursor by syntax. Only a jump from
+"Zur Definition springen" leaves a place, not a click in the file tree or a search result.
+
 **The menu of text fields and of the editor (IDE-196).** Electron shows no context menu by itself.
 `main/window/text-menu.ts` listens to the `context-menu` event of the window's `webContents` and
 pops up Ausschneiden / Kopieren / Einfügen / Alles auswählen (the roles of the system, worded with

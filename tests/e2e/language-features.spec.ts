@@ -456,6 +456,37 @@ test.describe('going to a definition', () => {
   })
 })
 
+test.describe('going back after a definition (IDE-196)', () => {
+  test('returns to the place of each jump, the last first, with ⌥⌘← or Alt+←', async ({
+    endurance,
+  }) => {
+    const { page } = endurance
+    const root = await projectWith(endurance)
+    const back = process.platform === 'darwin' ? 'Alt+Meta+ArrowLeft' : 'Alt+ArrowLeft'
+    await openFile(page, root, 'src/main.ts')
+    await goTo(page, root, 'src/main.ts', 3, 22)
+
+    // Nothing to go back to yet.
+    await page.keyboard.press(back)
+    await expect(notice(page)).toContainText('Keine frühere Position')
+
+    // Two jumps, into one file after the other.
+    await expect(async () => {
+      await page.keyboard.press('ControlOrMeta+b')
+      await expectCursor(page, 'src › views › report.ts', 3, 14, 'export const counter = useCounter()')
+    }).toPass({ timeout: 30_000 })
+    await goTo(page, root, 'src/views/report.ts', 3, 25)
+    await page.keyboard.press('ControlOrMeta+b')
+    await expectCursor(page, 'src › counter.ts', 14, 17, 'export function useCounter(): Counter {')
+
+    // Back: first to where the second jump started, then to where the first one did.
+    await page.keyboard.press(back)
+    await expectCursor(page, 'src › views › report.ts', 3, 25, 'export const counter = useCounter()')
+    await page.keyboard.press(back)
+    await expectCursor(page, 'src › main.ts', 3, 22, 'console.log(text, counter.label)')
+  })
+})
+
 test.describe('usages', () => {
   test('are listed in the sidebar like the search results, and open at their line', async ({
     endurance,

@@ -67,6 +67,7 @@ const files: Record<string, string> = {
 
 const noActions = {
   goToDefinition: () => undefined,
+  goBack: () => undefined,
   findUsages: () => undefined,
   rename: () => undefined,
 }

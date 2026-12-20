@@ -72,6 +72,7 @@ tun: Umschalt+F6 ist im Editor „Symbol umbenennen“ und sonst „Voriger Bere
 | Nächstes Projekt | ⌃Bild ↓ | Strg+Bild ↓ | Im ganzen Fenster |
 | Voriges Projekt | ⌃Bild ↑ | Strg+Bild ↑ | Im ganzen Fenster |
 | Zur Definition springen | ⌘B | Strg+B | Im Editor |
+| Zurück zur Stelle vor dem Sprung | ⌥⌘← | Alt+← | Im Editor |
 | Verwendungen suchen | ⌥F7 | Alt+F7 | Im Editor |
 | Symbol umbenennen | ⇧F6 | Umschalt+F6 | Im Editor |
 | Info an der Schreibmarke: Typ, Dokumentation, Text des Problems | F1 | F1 | Im Editor |

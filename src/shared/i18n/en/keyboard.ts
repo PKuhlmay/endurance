@@ -20,6 +20,7 @@ export const keyboard: Translated<typeof german> = {
   'keyboard.shortcut.nextProject': 'Next Project',
   'keyboard.shortcut.previousProject': 'Previous Project',
   'keyboard.shortcut.goToDefinition': 'Go to Definition',
+  'keyboard.shortcut.goBack': 'Back to Where the Jump Started',
   'keyboard.shortcut.findUsages': 'Find Usages',
   'keyboard.shortcut.rename': 'Rename Symbol',
   'keyboard.shortcut.cursorInfo': 'Info at the Cursor: Type, Documentation, Text of the Problem',

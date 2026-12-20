@@ -21,6 +21,7 @@ export const keyboard = {
   'keyboard.shortcut.nextProject': 'Nächstes Projekt',
   'keyboard.shortcut.previousProject': 'Voriges Projekt',
   'keyboard.shortcut.goToDefinition': 'Zur Definition springen',
+  'keyboard.shortcut.goBack': 'Zurück zur Stelle vor dem Sprung',
   'keyboard.shortcut.findUsages': 'Verwendungen suchen',
   'keyboard.shortcut.rename': 'Symbol umbenennen',
   'keyboard.shortcut.cursorInfo': 'Info an der Schreibmarke: Typ, Dokumentation, Text des Problems',

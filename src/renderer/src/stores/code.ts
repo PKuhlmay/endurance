@@ -19,7 +19,7 @@ import type { RenameTarget } from '../editor/lsp/rename-box'
 import { planRename, type FileEdits, type RenamePlan } from '../editor/lsp/rename-plan'
 import type { Location, Position, TextEdit, WorkspaceEdit } from '../editor/lsp/types'
 import { t } from '../i18n'
-import { useEditorStore, type FileBuffer } from './editor'
+import { useEditorStore, type FileBuffer, type TextPosition } from './editor'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
 import { useSearchStore } from './search'
@@ -46,7 +46,12 @@ export interface CodeNotice {
 interface CodeState {
   usages: UsagesState
   notice: CodeNotice | null
+  /** Where "Gehe zu Definition" jumped from, the last one at the end (IDE-196). Not saved. */
+  back: (TextPosition & { path: string })[]
 }
+
+/** How many places "Zurück" remembers per project. */
+export const maxBackPlaces = 50
 
 /** More usages than this are cut off, so that the list stays quick to build and to read. */
 export const maxUsages = 1000
@@ -107,6 +112,7 @@ export const useCodeStore = defineStore('code', () => {
     const state = reactive<CodeState>({
       usages: { status: 'idle', symbol: '', files: markRaw([]), total: 0, notice: null, error: null },
       notice: null,
+      back: [],
     })
     onScopeDispose(() => {
       clearTimeout(timers.get(state))
@@ -137,6 +143,25 @@ export const useCodeStore = defineStore('code', () => {
   }
 
   // --- Definition -----------------------------------------------------------------------
+
+  /** Remembers the place that a jump leaves, so that "Zurück" can return to it (IDE-196). */
+  function rememberPlace(projectId: string, path: string, line: number, column: number): void {
+    const state = states.of(projectId)
+    if (!state) return
+    state.back.push({ path, line, column, length: 0 })
+    if (state.back.length > maxBackPlaces) state.back.shift()
+  }
+
+  /** The place before the last jump, or a notice that there is none. */
+  function goBack(projectId: string): void {
+    const place = states.of(projectId)?.back.pop()
+    if (!place) {
+      notify(projectId, 'info', t('code.back.none'))
+      return
+    }
+    const { path, ...position } = place
+    editor.showFile(projectId, path, position)
+  }
 
   async function goToDefinition(projectId: string, view: EditorView, pos: number): Promise<void> {
     const project = projects.find(projectId)
@@ -174,6 +199,12 @@ export const useCodeStore = defineStore('code', () => {
           return
         }
         const { start, end } = target.range
+        // "Zurück" returns to the cursor as it was before the jump.
+        if (currentPath !== null) {
+          const head = view.state.selection.main.head
+          const line = view.state.doc.lineAt(head)
+          rememberPlace(projectId, currentPath, line.number, head - line.from + 1)
+        }
         if (path === currentPath && LSPPlugin.get(view)?.uri === plugin.uri) {
           // The text may have changed while the server answered.
           const toOffset = (position: Position): number =>
@@ -502,8 +533,9 @@ export const useCodeStore = defineStore('code', () => {
       goToDefinition: (view, pos) => void goToDefinition(projectId, view, pos),
       findUsages: (view) => void findUsages(projectId, view),
       rename: (view, target, newName) => void rename(projectId, view, target, newName),
+      goBack: () => goBack(projectId),
     }
   }
 
-  return { stateOf: states.of, dismissNotice, actionsFor, applyEdits }
+  return { stateOf: states.of, dismissNotice, actionsFor, applyEdits, rememberPlace, goBack }
 })

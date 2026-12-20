@@ -98,6 +98,14 @@ export const shortcuts = [
   { id: 'previousProject', group: 'areas', scope: 'window', keys: [{ ctrl: true, key: 'PageUp' }], menu: 'go' },
 
   { id: 'goToDefinition', group: 'code', scope: 'editor', keys: [{ mod: true, key: 'B' }], menu: 'code' },
+  {
+    id: 'goBack',
+    group: 'code',
+    scope: 'editor',
+    keys: [{ mod: true, alt: true, key: 'ArrowLeft' }],
+    otherKeys: [{ alt: true, key: 'ArrowLeft' }],
+    menu: 'code',
+  },
   { id: 'findUsages', group: 'code', scope: 'editor', keys: [{ alt: true, key: 'F7' }], menu: 'code' },
   { id: 'rename', group: 'code', scope: 'editor', keys: [{ shift: true, key: 'F6' }], menu: 'code' },
   { id: 'cursorInfo', group: 'code', scope: 'editor', keys: [{ key: 'F1' }], menu: 'code' },
@@ -162,7 +170,7 @@ export function keysOn(shortcut: Shortcut, platform: string): KeySequence {
 }
 
 /** The key of the main key's name in Electron's accelerators. */
-const acceleratorKeys: Readonly<Record<string, string>> = { Enter: 'Return' }
+const acceleratorKeys: Readonly<Record<string, string>> = { Enter: 'Return', ArrowLeft: 'Left' }
 
 /** An Electron accelerator for a single key, or null for a sequence (a menu cannot show those). */
 export function acceleratorOf(sequence: KeySequence): string | null {

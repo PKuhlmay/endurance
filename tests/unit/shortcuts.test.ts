@@ -243,7 +243,12 @@ const partsOf = (key: string): string => {
 describe('the keys of the editor', () => {
   const state = EditorState.create({
     extensions: [
-      codeFeatures({ goToDefinition: () => {}, findUsages: () => {}, rename: () => {} }).flatMap(
+      codeFeatures({
+        goToDefinition: () => {},
+        goBack: () => {},
+        findUsages: () => {},
+        rename: () => {},
+      }).flatMap(
         (extension) => extension.editorExtension ?? [],
       ),
       packageScripts,
@@ -256,6 +261,18 @@ describe('the keys of the editor', () => {
       .flat()
       .map((binding) => partsOf(binding.key ?? '')),
   )
+
+  // Alt+← is the cursor's move by syntax in the default keys of a PC (IDE-196).
+  it('binds "Zurück" to Alt+← on Windows and Linux, as the list says', () => {
+    const back = state
+      .facet(keymap)
+      .flat()
+      .find((binding) => partsOf(binding.key ?? '') === partsOf('Mod-Alt-ArrowLeft'))
+    expect(back?.win).toBe('Alt-ArrowLeft')
+    expect(back?.linux).toBe('Alt-ArrowLeft')
+    expect(shortcutKeys('goBack', 'linux')).toBe('Alt+←')
+    expect(shortcutKeys('goBack', 'darwin')).toBe('⌥⌘←')
+  })
 
   it('binds every function of the list that is in the editor, to the keys of the list', () => {
     for (const shortcut of allShortcuts.filter((each) => each.scope === 'editor' && each.menu !== undefined)) {

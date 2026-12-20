@@ -65,6 +65,8 @@ function keyName(key: string, platform: Platform): string {
       return t('keyboard.key.pageUp')
     case 'PageDown':
       return t('keyboard.key.pageDown')
+    case 'ArrowLeft':
+      return '←'
     default:
       return key
   }

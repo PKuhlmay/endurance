@@ -9,6 +9,7 @@
 import { javascriptLanguage, typescriptLanguage } from '@codemirror/lang-javascript'
 import type { Language } from '@codemirror/language'
 import { hoverTooltips, type LSPClientExtension } from '@codemirror/lsp-client'
+import { Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { serverCompletions } from './completion'
 import { closeInfo, nextProblem, previousProblem, showInfoAtCursor } from './cursor-info'
@@ -18,6 +19,8 @@ import { renameBox, type RenameTarget } from './rename-box'
 export interface CodeActions {
   /** Goes to where the name at `pos` is defined, in this or another file. */
   goToDefinition(view: EditorView, pos: number): void
+  /** Returns to where the last jump to a definition started (IDE-196). */
+  goBack(): void
   /** Lists where the name at the cursor is used, in the sidebar. */
   findUsages(view: EditorView): void
   /** Renames what `target` is the name of, in all files. */
@@ -100,6 +103,22 @@ export function codeFeatures(actions: CodeActions): LSPClientExtension[] {
         hoverTooltips(),
         rename.extension,
         definitionByClick((view, pos) => actions.goToDefinition(view, pos)),
+        // ⌥⌘← on a Mac, Alt+← elsewhere. There it is the cursor's move by syntax in the default
+        // keys, so this binding goes before them (IDE-196).
+        Prec.high(
+          keymap.of([
+            {
+              key: 'Mod-Alt-ArrowLeft',
+              win: 'Alt-ArrowLeft',
+              linux: 'Alt-ArrowLeft',
+              preventDefault: true,
+              run: () => {
+                actions.goBack()
+                return true
+              },
+            },
+          ]),
+        ),
         keymap.of([
           {
             key: 'Mod-b',

@@ -25,6 +25,7 @@ function keyCodeOf(key: string): number {
     Escape: 27,
     PageUp: 33,
     PageDown: 34,
+    ArrowLeft: 37,
   }
   const fKey = /^F(\d{1,2})$/.exec(key)
   if (fKey?.[1] !== undefined) return 111 + Number(fKey[1])

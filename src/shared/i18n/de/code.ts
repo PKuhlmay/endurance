@@ -8,6 +8,7 @@ export const code = {
   'code.definition.none': 'Keine Definition gefunden.',
   'code.definition.outside': 'Die Definition liegt außerhalb des Projekts.',
   'code.definition.outsideAt': 'Die Definition liegt außerhalb des Projekts: {path}',
+  'code.back.none': 'Keine frühere Position, zu der es zurückgeht.',
   'code.definition.failed': 'Die Definition lässt sich nicht finden: {reason}',
 
   // Usages (the list in the sidebar)

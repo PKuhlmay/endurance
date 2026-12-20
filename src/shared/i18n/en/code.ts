@@ -11,6 +11,7 @@ export const code: Translated<typeof german> = {
   'code.definition.none': 'No definition found.',
   'code.definition.outside': 'The definition is outside the project.',
   'code.definition.outsideAt': 'The definition is outside the project: {path}',
+  'code.back.none': 'No earlier position to go back to.',
   'code.definition.failed': 'The definition can’t be found: {reason}',
 
   // Usages (the list in the sidebar)

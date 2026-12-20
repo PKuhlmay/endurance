@@ -250,3 +250,48 @@ describe('files that are open', () => {
     expect(textOf(buffer)).toBe('xold\n')
   })
 })
+
+describe('going back after "Gehe zu Definition" (IDE-196)', () => {
+  const place = (line: number, column: number) => ({ line, column, length: 0 })
+
+  it('returns to the places that were left, the last one first, and says when there is none', () => {
+    const showFile = vi.spyOn(useEditorStore(), 'showFile').mockImplementation(() => {})
+    const code = useCodeStore()
+
+    code.rememberPlace(project.id, path('a.ts'), 3, 5)
+    code.rememberPlace(project.id, path('b.ts'), 1, 1)
+    code.goBack(project.id)
+    code.goBack(project.id)
+
+    expect(showFile.mock.calls).toEqual([
+      [project.id, path('b.ts'), place(1, 1)],
+      [project.id, path('a.ts'), place(3, 5)],
+    ])
+    expect(code.stateOf(project.id)?.notice).toBeNull()
+
+    code.goBack(project.id)
+
+    expect(showFile).toHaveBeenCalledTimes(2)
+    expect(code.stateOf(project.id)?.notice).toEqual({
+      tone: 'info',
+      text: 'Keine frühere Position, zu der es zurückgeht.',
+    })
+  })
+
+  it('keeps the places of each project apart, and only the last 50', async () => {
+    const other = await createProjectRegistry().open(base)
+    useProjectsStore().show([project, other])
+    const showFile = vi.spyOn(useEditorStore(), 'showFile').mockImplementation(() => {})
+    const code = useCodeStore()
+
+    for (let line = 1; line <= 60; line++) code.rememberPlace(project.id, path('a.ts'), line, 1)
+    code.goBack(other.id)
+    expect(showFile).not.toHaveBeenCalled()
+
+    for (let each = 0; each < 60; each++) code.goBack(project.id)
+
+    expect(showFile).toHaveBeenCalledTimes(50)
+    expect(showFile.mock.calls[0]?.[2]).toMatchObject({ line: 60 })
+    expect(showFile.mock.calls.at(-1)?.[2]).toMatchObject({ line: 11 })
+  })
+})
