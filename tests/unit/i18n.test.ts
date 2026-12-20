@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { message, render, resolve } from '../../src/shared/i18n'
-import { areas } from '../../src/shared/i18n/de'
+import { areas as deAreas } from '../../src/shared/i18n/de'
+import { areas as enAreas } from '../../src/shared/i18n/en'
 
 describe('render', () => {
   it('fills placeholders', () => {
@@ -46,15 +47,55 @@ describe('a text that crosses the bridge', () => {
   })
 })
 
+/** The `{name}` placeholders of a message, sorted; of a plural the ones of both forms together. */
+const placeholdersOf = (message: unknown): string[] => {
+  const texts = typeof message === 'string' ? [message] : Object.values(message as object)
+  const found = texts.flatMap((text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1] ?? ''))
+  return [...new Set(found)].sort()
+}
+
+describe('the English dictionary', () => {
+  for (const [area, german] of Object.entries(deAreas)) {
+    const english: Record<string, unknown> = enAreas[area as keyof typeof enAreas]
+
+    it(`has the keys of the German area "${area}", no more and no less`, () => {
+      expect(Object.keys(english).sort()).toEqual(Object.keys(german).sort())
+    })
+
+    it(`keeps the placeholders and the plural forms of the area "${area}"`, () => {
+      for (const [key, message] of Object.entries(german)) {
+        const translated = english[key]
+        expect(typeof translated, key).toBe(typeof message)
+        if (typeof message !== 'string') expect(Object.keys(translated as object).sort(), key).toEqual(['one', 'other'])
+        expect(placeholdersOf(translated), key).toEqual(placeholdersOf(message))
+      }
+    })
+
+    it(`has no empty text in the area "${area}"`, () => {
+      for (const [key, message] of Object.entries(english)) {
+        const texts = typeof message === 'string' ? [message] : Object.values(message as object)
+        for (const text of texts) expect((text as string).trim(), key).not.toBe('')
+      }
+    })
+  }
+
+  it('writes a plural the English way', () => {
+    const message = { one: 'One session', other: '{count} sessions' }
+    expect(render('en', message, { count: 1 })).toBe('One session')
+    expect(render('en', message, { count: 2 })).toBe('2 sessions')
+    expect(render('en', '{size} bytes', { size: 1234567 })).toBe('1,234,567 bytes')
+  })
+})
+
 describe('the German dictionary', () => {
   it('keeps every key in the file of its area', () => {
-    for (const [area, messages] of Object.entries(areas)) {
+    for (const [area, messages] of Object.entries(deAreas)) {
       for (const key of Object.keys(messages)) expect(key.startsWith(`${area}.`)).toBe(true)
     }
   })
 
   it('has no key in two areas', () => {
-    const keys = Object.values(areas).flatMap((messages) => Object.keys(messages))
+    const keys = Object.values(deAreas).flatMap((messages) => Object.keys(messages))
     expect(new Set(keys).size).toBe(keys.length)
   })
 })

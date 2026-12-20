@@ -14,7 +14,7 @@ export const defaultLocale: Locale = 'de'
  * Each language written in itself, so that it can be found whatever language is active now. A new
  * `Locale` is a type error here until its name is added.
  */
-export const languageNames: Readonly<Record<Locale, string>> = { de: 'Deutsch' }
+export const languageNames: Readonly<Record<Locale, string>> = { de: 'Deutsch', en: 'English' }
 
 /** The choices in the order of the menu. */
 export const languageChoices: readonly LanguageChoice[] = ['system', ...locales]

@@ -6,11 +6,12 @@
  * the compiler: a misspelled key or a missing value is a type error, not a blank in the UI.
  */
 import { de } from './de'
+import { en } from './en'
 
-/** The languages there are. English joins with IDE-125. */
-export type Locale = 'de'
+/** The languages there are. The German texts are the source: a key is born in `de/`. */
+export type Locale = 'de' | 'en'
 
-export const locales: readonly Locale[] = ['de']
+export const locales: readonly Locale[] = ['de', 'en']
 
 /** `one` is used when the plural rules of the language call `count` singular, `other` otherwise. */
 export type Message = string | { readonly one: string; readonly other: string }
@@ -42,7 +43,7 @@ export type ValueArgs<K extends MessageKey> = [PlaceholdersOf<TextOf<Dictionary[
     : [values: Values<K>]
   : [values: Values<K>]
 
-const dictionaries: Record<Locale, Readonly<Record<MessageKey, Message>>> = { de }
+const dictionaries: Record<Locale, Readonly<Record<MessageKey, Message>>> = { de, en }
 
 /** Picks the plural form, fills the placeholders. Public for the test; the UI calls `translate`. */
 export function render(
