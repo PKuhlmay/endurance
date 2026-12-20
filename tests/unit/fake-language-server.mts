@@ -18,6 +18,7 @@ function send(message: Omit<Rpc, 'jsonrpc'>): void {
 if (process.env.FAKE_CRASH_ON_START === '1') process.exit(3)
 
 let nextRequest = 1
+let lateOnShutdown = false
 /** What the client answered to the requests this server made. */
 const answers: Record<string, unknown> = {}
 
@@ -46,7 +47,11 @@ function handle(message: Rpc): void {
     send({ method: 'window/logMessage', params: { type: 1, message: 'Command setContext not found' } })
     send({ method: 'window/logMessage', params: { type: 1, message: 'something went wrong' } })
     send({ id, result: { capabilities: { textDocumentSync: 2 } } })
+  } else if (method === 'fake/lateOnShutdown') {
+    lateOnShutdown = true
   } else if (method === 'shutdown' && id !== undefined) {
+    // A process that is being ended can still say something (a late diagnostic).
+    if (lateOnShutdown) send({ method: 'fake/late', params: {} })
     send({ id, result: null })
   } else if (method === 'exit') {
     process.exit(0)

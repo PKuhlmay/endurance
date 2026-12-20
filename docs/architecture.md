@@ -2674,6 +2674,19 @@ When the app quits, `will-quit` kills the processes at once. After a reload of t
 first file calls `start` again, which ends the old process: a new client must not meet a server
 that was initialized by the one before.
 
+**Overlapping starts (IDE-145).** A start has several awaits before its process exists (the
+environment, ending the old process, `locate`, `prepare`, which for Xcode takes up to 2 × 60 s). The
+manager runs the starts of one project and server one after the other: a second `start` waits for
+the first and then ends the process it left. After every await a start looks again whether the
+project is still open, whether the servers were ended in the meantime (`stopProject`, `stopAll`,
+`killAll` count up per project) and whether the folder is still trusted; if not, it answers
+`failed` and starts nothing. The `generation` of a server is kept per project and server beyond
+`drop`, so the new process of a reopened project never has the number of the old one. What a
+process says after it was dropped or replaced does not reach the UI (`toUi` checks the entry and
+the connection). A message that waits in the `inbox` for the `didOpen` check goes to the process
+it was sent for; if that was replaced while it waited, it is dropped, so it never reaches a new
+process before its `initialize`.
+
 **Crashes.** The manager notices that a process ended (exit or failed spawn) when nobody asked
 it to. It sends `restarting`, waits 500 ms, starts a new process and sends `running` with the
 next `generation`. A process that ended more than 3 times within 60 s is not started again: the

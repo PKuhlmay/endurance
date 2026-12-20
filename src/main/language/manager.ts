@@ -162,6 +162,18 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
   const policy = options.policy ?? defaultRestartPolicy
   const log = options.log ?? (() => undefined)
   const entries = new Map<string, Entry>()
+  /**
+   * The generation each server of each project has reached. It outlives the entry: a process
+   * that was dropped, and one that starts for the same key later, must not share a number, or
+   * the UI takes a late message of the old one for the new one (IDE-145).
+   */
+  const generations = new Map<string, number>()
+  /** The start of each key that is on its way, so that two starts never overlap. */
+  const starts = new Map<string, Promise<unknown>>()
+  /** Counted up when servers are ended on request: a start that began earlier gives up. */
+  const projectStops = new Map<string, number>()
+  let allStops = 0
+  const stopsOf = (projectId: string): number => allStops + (projectStops.get(projectId) ?? 0)
 
   const statusOf = (entry: Entry, reason: string | null = null): LanguageServerStatus => ({
     projectId: entry.projectId,
@@ -175,13 +187,17 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
   /** Starts a process for the entry, which gets the next generation. */
   function run(entry: Entry): void {
     entry.generation += 1
+    generations.set(keyOf(entry.projectId, entry.server), entry.generation)
     entry.state = 'running'
     const { generation } = entry
     const spec = specFor(entry.server, entry.root, entry.program)
     const label = `${spec.label} ${entry.projectId}`
     const handlers: ConnectionHandlers = {
-      toUi: (message) =>
-        sendMessage({ projectId: entry.projectId, server: entry.server, generation, message }),
+      // What a process says after it was dropped or replaced is not for the UI any more.
+      toUi: (message) => {
+        if (entry.dropped || entry.connection !== connection) return
+        sendMessage({ projectId: entry.projectId, server: entry.server, generation, message })
+      },
       log: (line) => log(`[${label}] ${line}`),
       onEnd: (reason) => {
         if (entry.dropped || entry.connection !== connection) return
@@ -248,9 +264,13 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     sendStatus(statusOf(entry))
   }
 
-  /** Hands a message of the UI to the process, after the check that a `didOpen` has to pass. */
-  async function deliver(entry: Entry, admit: OpenCheck, raw: string): Promise<void> {
-    if (entry.dropped || entry.connection === null) return
+  /**
+   * Hands a message of the UI to `target`, the process it was sent for, after the check that a
+   * `didOpen` has to pass. A message that waited while its process was replaced is dropped: the
+   * new process has not been initialized by the UI yet, and the file was opened for the old one.
+   */
+  async function deliver(entry: Entry, target: Endpoint, admit: OpenCheck, raw: string): Promise<void> {
+    if (entry.dropped || entry.connection !== target) return
     const uri = openedUri(raw)
     if (uri !== null) {
       let refusal: Refusal | null
@@ -260,19 +280,19 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
         refusal = { reason: `could not check ${uri}: ${messageOf(error)}`, notice: null }
       }
       if (refusal !== null) {
-        await refuse(entry, refusal)
+        await refuse(entry, target, refusal)
         return
       }
     }
     // The entry may have been dropped or its process replaced while the check ran.
-    if (!entry.dropped) entry.connection?.fromUi(raw)
+    if (!entry.dropped && entry.connection === target) target.fromUi(raw)
   }
 
-  /** Ends the process of an entry for good reason: it answers `failed`, with the notice. */
-  async function refuse(entry: Entry, refusal: Refusal): Promise<void> {
-    if (entry.dropped || entry.connection === null) return
+  /** Ends the process `target` of an entry for good reason: it answers `failed`, with the notice. */
+  async function refuse(entry: Entry, target: Endpoint, refusal: Refusal): Promise<void> {
+    if (entry.dropped || entry.connection !== target) return
     log(`[${entry.server} ${entry.projectId}] ${refusal.reason}`)
-    const old = entry.connection
+    const old = target
     entry.connection = null
     entry.state = 'failed'
     entry.notice = refusal.notice
@@ -293,86 +313,131 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     await connection?.shutdown()
   }
 
-  return {
-    async start(projectId, server) {
-      const root = options.projectRoot(projectId)
-      if (root === undefined) throw new Error(`Project is not open: ${projectId}`)
-      const key = keyOf(projectId, server)
-      if (!options.isTrusted(projectId)) {
-        log(`[${server} ${projectId}] not started: the folder is not trusted`)
-        return {
-          projectId,
-          server,
-          state: 'failed',
-          generation: entries.get(key)?.generation ?? 0,
-          reason: 'the folder is not trusted',
-          notice: restrictedNotice,
-        }
-      }
-      const env = await options.environment()
-      const before = entries.get(key)
-      if (before) await drop(before)
-      // A server that cannot be started here (no Xcode, no Swift package) is not an error of the
-      // app: the answer says `failed` and why, nothing is registered, and the next start tries again.
-      const failed = (reason: string, notice: LocalizedText | null = null): LanguageServerStatus => {
-        log(`[${server} ${projectId}] could not start: ${reason}`)
-        return { projectId, server, state: 'failed', generation: before?.generation ?? 0, reason, notice }
-      }
-      let program: string | undefined
-      let prepared: Prepared | undefined
-      try {
-        program = await options.locate?.(server, env)
-        prepared = await options.prepare?.(server, root, env)
-      } catch (error) {
-        return failed(messageOf(error), error instanceof LanguageSetupError ? error.notice : null)
-      }
-      const entry: Entry = {
+  /**
+   * One start. It has several awaits before the process exists, and the project may be closed,
+   * the servers stopped or the folder distrusted in each of them: the state is looked at again
+   * after every one (IDE-145). Never runs beside another start of the same key (`start`).
+   */
+  async function startOnce(
+    projectId: string,
+    server: LanguageServerId,
+    stops: number,
+  ): Promise<LanguageServerStatus> {
+    const root = options.projectRoot(projectId)
+    if (root === undefined) throw new Error(`Project is not open: ${projectId}`)
+    const key = keyOf(projectId, server)
+    const generationNow = (): number => generations.get(key) ?? 0
+    const notTrusted = (): LanguageServerStatus => {
+      log(`[${server} ${projectId}] not started: the folder is not trusted`)
+      return {
         projectId,
         server,
-        root,
-        env,
-        program,
-        // Continues where the last process of this server stopped, so that a late message of it
-        // cannot be taken for one of the new process.
-        generation: before?.generation ?? 0,
-        state: 'running',
-        notice: prepared?.notice ?? null,
-        watch: null,
-        connection: null,
-        crashes: [],
-        restart: null,
-        dropped: false,
-        inbox: Promise.resolve(),
+        state: 'failed',
+        generation: generationNow(),
+        reason: 'the folder is not trusted',
+        notice: restrictedNotice,
       }
-      entries.set(key, entry)
-      try {
-        run(entry)
-      } catch (error) {
-        // No process, so nothing will report an end: this start has failed.
-        entry.dropped = true
-        entries.delete(key)
-        return failed(messageOf(error))
+    }
+    if (!options.isTrusted(projectId)) return notTrusted()
+    // A server that cannot be started here (no Xcode, no Swift package) is not an error of the
+    // app: the answer says `failed` and why, nothing is registered, and the next start tries again.
+    const failed = (reason: string, notice: LocalizedText | null = null): LanguageServerStatus => {
+      log(`[${server} ${projectId}] could not start: ${reason}`)
+      return { projectId, server, state: 'failed', generation: generationNow(), reason, notice }
+    }
+    /** Why this start must not go on, as the answer; null while it may. */
+    const halted = (): LanguageServerStatus | null => {
+      if (options.projectRoot(projectId) === undefined || stopsOf(projectId) !== stops) {
+        return failed('the project was closed or the server stopped while it started')
       }
-      const watch = prepared?.watch
-      if (watch) {
-        entry.watch = watchState({
-          initial: watch.initial,
-          read: watch.read,
-          intervalMs: options.pollMs ?? defaultPollMs,
-          onChange: (state) => void startAgain(entry, watch.noticeFor(state)),
-        })
+      return options.isTrusted(projectId) ? null : notTrusted()
+    }
+    const env = await options.environment()
+    let stopped = halted()
+    if (stopped) return stopped
+    const before = entries.get(key)
+    if (before) await drop(before)
+    stopped = halted()
+    if (stopped) return stopped
+    let program: string | undefined
+    let prepared: Prepared | undefined
+    try {
+      program = await options.locate?.(server, env)
+      stopped = halted()
+      if (stopped) return stopped
+      prepared = await options.prepare?.(server, root, env)
+    } catch (error) {
+      return failed(messageOf(error), error instanceof LanguageSetupError ? error.notice : null)
+    }
+    stopped = halted()
+    if (stopped) return stopped
+    const entry: Entry = {
+      projectId,
+      server,
+      root,
+      env,
+      program,
+      // Continues where the last process of this server stopped, so that a late message of it
+      // cannot be taken for one of the new process.
+      generation: generationNow(),
+      state: 'running',
+      notice: prepared?.notice ?? null,
+      watch: null,
+      connection: null,
+      crashes: [],
+      restart: null,
+      dropped: false,
+      inbox: Promise.resolve(),
+    }
+    entries.set(key, entry)
+    try {
+      run(entry)
+    } catch (error) {
+      // No process, so nothing will report an end: this start has failed.
+      entry.dropped = true
+      entries.delete(key)
+      return failed(messageOf(error))
+    }
+    const watch = prepared?.watch
+    if (watch) {
+      entry.watch = watchState({
+        initial: watch.initial,
+        read: watch.read,
+        intervalMs: options.pollMs ?? defaultPollMs,
+        onChange: (state) => void startAgain(entry, watch.noticeFor(state)),
+      })
+    }
+    return statusOf(entry)
+  }
+
+  return {
+    start(projectId, server) {
+      // One start at a time per key: the next begins when the one before it is done, and then
+      // sees the entry it left (and ends its process).
+      const key = keyOf(projectId, server)
+      // Counted when the start is asked for: ending the servers after that cancels it.
+      const stops = stopsOf(projectId)
+      const next = (starts.get(key) ?? Promise.resolve())
+        .catch(() => undefined)
+        .then(() => startOnce(projectId, server, stops))
+      starts.set(key, next)
+      const clear = (): void => {
+        if (starts.get(key) === next) starts.delete(key)
       }
-      return statusOf(entry)
+      next.then(clear, clear)
+      return next
     },
 
     send(projectId, server, message) {
       const entry = entries.get(keyOf(projectId, server))
+      const target = entry?.connection
+      if (!entry || !target) return
       const admit = options.admitOpen?.[server]
-      if (!entry || !admit) {
-        entry?.connection?.fromUi(message)
+      if (!admit) {
+        target.fromUi(message)
         return
       }
-      entry.inbox = entry.inbox.then(() => deliver(entry, admit, message))
+      entry.inbox = entry.inbox.then(() => deliver(entry, target, admit, message))
     },
 
     isRunning: (projectId, server) => entries.get(keyOf(projectId, server))?.connection != null,
@@ -384,14 +449,21 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
       entries.get(keyOf(projectId, server))?.connection?.notify(method, params)
     },
 
-    stopProject: (projectId) =>
-      Promise.all(
+    stopProject(projectId) {
+      // A start that is on its way gives up when it sees this.
+      projectStops.set(projectId, (projectStops.get(projectId) ?? 0) + 1)
+      return Promise.all(
         [...entries.values()].filter((entry) => entry.projectId === projectId).map(drop),
-      ).then(() => undefined),
+      ).then(() => undefined)
+    },
 
-    stopAll: () => Promise.all([...entries.values()].map(drop)).then(() => undefined),
+    stopAll() {
+      allStops += 1
+      return Promise.all([...entries.values()].map(drop)).then(() => undefined)
+    },
 
     killAll() {
+      allStops += 1
       for (const entry of entries.values()) {
         entry.dropped = true
         entry.watch?.stop()

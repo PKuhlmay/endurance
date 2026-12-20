@@ -17,6 +17,7 @@ import {
 import {
   createLanguageManager,
   type LanguageManager,
+  type ManagerOptions,
   type OpenCheck,
   type RestartPolicy,
   type ServerLauncher,
@@ -126,6 +127,8 @@ interface Harness {
   behaviour: { crashOnStart: boolean }
   /** Whether the project's folder is trusted (IDE-130). */
   trust: { trusted: boolean }
+  /** Whether the project `p1` is open; a test closes it by hand. */
+  project: { open: boolean }
 }
 
 const quick: RestartPolicy = { maxCrashes: 2, windowMs: 60_000, delayMs: 10 }
@@ -136,12 +139,14 @@ function makeHarness(
   policy: RestartPolicy = quick,
   spec: Partial<LaunchSpec> = {},
   admit?: OpenCheck,
+  extra: Partial<ManagerOptions> = {},
 ): Harness {
   const messages: LanguageMessage[] = []
   const statuses: LanguageServerStatus[] = []
   const pids: number[] = []
   const behaviour = { crashOnStart: false }
   const trust = { trusted: true }
+  const project = { open: true }
   const launch: ServerLauncher = (spec, env) => {
     const child = spawn(process.execPath, [spec.script, ...spec.args], {
       cwd: spec.cwd,
@@ -152,7 +157,7 @@ function makeHarness(
     return child
   }
   const manager = createLanguageManager({
-    projectRoot: (projectId) => (projectId === 'p1' ? box : undefined),
+    projectRoot: (projectId) => (projectId === 'p1' && project.open ? box : undefined),
     isTrusted: () => trust.trusted,
     admitOpen: admit ? { typescript: admit } : undefined,
     specFor: (): LaunchSpec => ({
@@ -168,6 +173,7 @@ function makeHarness(
     sendMessage: (message) => messages.push(message),
     sendStatus: (status) => statuses.push(status),
     policy,
+    ...extra,
   })
   return {
     manager,
@@ -176,6 +182,7 @@ function makeHarness(
     pids,
     behaviour,
     trust,
+    project,
     received: (method) =>
       messages
         .map(({ message }) => JSON.parse(message) as { method?: string; params?: unknown })
@@ -461,6 +468,133 @@ describe('a server in the main process', () => {
     await new Promise((done) => setTimeout(done, 100))
     expect(harness.pids).toHaveLength(1)
     expect(harness.statuses).toEqual([])
+  })
+})
+
+/** A promise that a test settles by hand. */
+function gate<T = void>(): { promise: Promise<T>; open(value: T): void } {
+  let open!: (value: T) => void
+  const promise = new Promise<T>((resolve) => {
+    open = resolve
+  })
+  return { promise, open }
+}
+
+describe('starts that overlap (IDE-145)', () => {
+  const alive = (harness: Harness): number => harness.pids.filter(isAlive).length
+
+  it('serialises two starts of one server: the second ends the process of the first', async () => {
+    harness = makeHarness()
+
+    const [first, second] = await Promise.all([
+      harness.manager.start('p1', 'typescript'),
+      harness.manager.start('p1', 'typescript'),
+    ])
+
+    // Both started a process, and the first one is gone: one process per server and project.
+    expect(harness.pids).toHaveLength(2)
+    await vi.waitFor(() => expect(alive(harness)).toBe(1), wait)
+    expect([first.generation, second.generation]).toEqual([1, 2])
+    // What the project closing ends is what runs: nothing stays behind.
+    await harness.manager.stopProject('p1')
+    expect(alive(harness)).toBe(0)
+  })
+
+  /** A manager whose `prepare` waits until the test lets it go. */
+  function holdingPrepare(): { entered: Promise<void>; release(): void } {
+    const entered = gate()
+    const released = gate<undefined>()
+    harness = makeHarness(quick, {}, undefined, {
+      prepare: () => {
+        entered.open()
+        return released.promise
+      },
+    })
+    return { entered: entered.promise, release: () => released.open(undefined) }
+  }
+
+  it('starts no process when the project closes while the server is prepared', async () => {
+    const hold = holdingPrepare()
+    const starting = harness.manager.start('p1', 'typescript')
+    await hold.entered
+
+    harness.project.open = false
+    await harness.manager.stopProject('p1')
+    hold.release()
+
+    expect(await starting).toMatchObject({ state: 'failed' })
+    expect(harness.pids).toEqual([])
+    expect(harness.manager.isRunning('p1', 'typescript')).toBe(false)
+  })
+
+  it('starts no process when the servers are ended while one is prepared', async () => {
+    const hold = holdingPrepare()
+    const starting = harness.manager.start('p1', 'typescript')
+    await hold.entered
+
+    await harness.manager.stopProject('p1')
+    hold.release()
+
+    expect(await starting).toMatchObject({ state: 'failed' })
+    expect(harness.pids).toEqual([])
+  })
+
+  it('starts no process when the folder stops being trusted while the server is prepared', async () => {
+    const hold = holdingPrepare()
+    const starting = harness.manager.start('p1', 'typescript')
+    await hold.entered
+
+    harness.trust.trusted = false
+    hold.release()
+
+    expect(await starting).toMatchObject({ state: 'failed', notice: { key: 'language.restricted' } })
+    expect(harness.pids).toEqual([])
+  })
+
+  it('goes on counting the generations after the entry was dropped', async () => {
+    harness = makeHarness()
+    expect(await harness.manager.start('p1', 'typescript')).toMatchObject({ generation: 1 })
+
+    await harness.manager.stopProject('p1')
+
+    expect(await harness.manager.start('p1', 'typescript')).toMatchObject({ generation: 2 })
+  })
+
+  it('lets nothing of a process through that was dropped', async () => {
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+    harness.ui({ method: 'fake/lateOnShutdown' })
+    await vi.waitFor(() => expect(harness.received('fake/lateOnShutdown')).toHaveLength(1), wait)
+
+    await harness.manager.stopProject('p1')
+
+    expect(rpcs(harness).filter((rpc) => rpc.method === 'fake/late')).toEqual([])
+  })
+
+  it('hands no waiting message to the process that replaced the one it was meant for', async () => {
+    const check = gate<undefined>()
+    const disk = { state: 'one' as string | null }
+    harness = makeHarness(quick, {}, () => check.promise.then(() => null), {
+      pollMs: 20,
+      prepare: () =>
+        Promise.resolve({
+          notice: null,
+          watch: { initial: 'one', read: () => Promise.resolve(disk.state), noticeFor: () => null },
+        }),
+    })
+    await harness.manager.start('p1', 'typescript')
+    harness.ui({
+      method: 'textDocument/didOpen',
+      params: { textDocument: { uri: 'file:///p/a.ts', languageId: 'typescript', version: 0, text: '' } },
+    })
+
+    // The state on disk changes: the process is replaced while the open still waits for its check.
+    disk.state = 'two'
+    await vi.waitFor(() => expect(harness.pids).toHaveLength(2), wait)
+    check.open(undefined)
+    await new Promise((done) => setTimeout(done, 150))
+
+    expect(harness.received('textDocument/didOpen')).toEqual([])
   })
 })
 
