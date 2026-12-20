@@ -774,6 +774,9 @@ test('reorders the filter tabs by dragging and from the context menu, and keeps 
   await expect(marker).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(marker).toHaveCount(0)
+  // The button of the mouse may stay down for a while: a page out of sight runs its timers once a
+  // second, so this is longer than any of them.
+  await page.waitForTimeout(1500)
   await page.mouse.up()
   await expect(jiraWindow(page)).toBeVisible()
   await expect(filterButtons(page)).toHaveText(['Alles offen', 'Nur Bugs', 'Nur Storys', 'Ohne Epics'])

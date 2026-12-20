@@ -125,11 +125,23 @@ function onPointerUp(): void {
   }
 }
 
-/** The click that ends a drag must not choose the filter. */
+/**
+ * The click that ends a drag must not choose the filter. After Escape it comes only when the
+ * mouse is let go, however long that takes, so this waits for it until the next press.
+ */
 function swallowClick(): void {
-  const swallow = (event: Event): void => event.stopPropagation()
-  window.addEventListener('click', swallow, { capture: true, once: true })
-  setTimeout(() => window.removeEventListener('click', swallow, true), 0)
+  const end = (): void => {
+    window.removeEventListener('click', swallow, true)
+    window.removeEventListener('pointerdown', end, true)
+    window.removeEventListener('keydown', end, true)
+  }
+  const swallow = (event: Event): void => {
+    event.stopPropagation()
+    end()
+  }
+  window.addEventListener('click', swallow, true)
+  window.addEventListener('pointerdown', end, true)
+  window.addEventListener('keydown', end, true)
 }
 
 /** Escape cancels a drag that has started, and does not close the window. */
