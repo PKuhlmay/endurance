@@ -18,6 +18,15 @@ export interface UnsavedRegistry {
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
+/**
+ * A list of file names from the page. The limits only stop nonsense: a real list that did not
+ * pass would leave the question without its files, or keep a project from closing.
+ */
+export const isFileNames = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= 10_000 &&
+  value.every((name) => isString(name) && name.length <= 32_767)
+
 const isUnsavedFiles = (value: unknown): value is UnsavedFiles[] =>
   Array.isArray(value) &&
   value.length <= 200 &&
@@ -26,9 +35,7 @@ const isUnsavedFiles = (value: unknown): value is UnsavedFiles[] =>
       typeof entry === 'object' &&
       entry !== null &&
       isString((entry as UnsavedFiles).projectId) &&
-      Array.isArray((entry as UnsavedFiles).files) &&
-      (entry as UnsavedFiles).files.length <= 500 &&
-      (entry as UnsavedFiles).files.every((file) => isString(file) && file.length <= 500),
+      isFileNames((entry as UnsavedFiles).files),
   )
 
 const isRequest = (value: unknown): value is number => Number.isSafeInteger(value)

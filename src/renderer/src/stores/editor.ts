@@ -1017,8 +1017,13 @@ export const useEditorStore = defineStore('editor', () => {
     resolve?.(choice)
   }
 
-  /** Buffers whose text the user has agreed to lose, in a question about several files. */
-  const agreedToLose = new WeakSet<FileBuffer>()
+  /**
+   * Buffers whose text the user has agreed to lose, in a question about several files, with the
+   * revision of that text. Text typed afterwards is not part of the answer and is asked about.
+   */
+  const agreedToLose = new WeakMap<FileBuffer, number>()
+  const mustAsk = (buffer: FileBuffer): boolean =>
+    isUnsaved(buffer) && agreedToLose.get(buffer) !== buffer.revision
 
   /**
    * The one question before several tabs close together (IDE-192): all the files among `paths`
@@ -1048,7 +1053,7 @@ export const useEditorStore = defineStore('editor', () => {
     })
     if (choice === 'cancel') return false
     if (choice === 'discard') {
-      for (const buffer of unsaved) agreedToLose.add(buffer)
+      for (const buffer of unsaved) agreedToLose.set(buffer, buffer.revision)
       return true
     }
     for (const buffer of unsaved) await save(projectId, buffer.path)
@@ -1062,12 +1067,12 @@ export const useEditorStore = defineStore('editor', () => {
     const buffer = bufferOf(projectId, path)
     /** A rename in the tree can move the tab while this waits. */
     const current = (): string => buffer?.path ?? path
-    if (buffer && isUnsaved(buffer) && !agreedToLose.has(buffer)) {
+    if (buffer && mustAsk(buffer)) {
       // A save that is running may settle it.
       await settled(buffer)
       if (!isLive(buffer)) return true
     }
-    if (buffer && isUnsaved(buffer) && !agreedToLose.has(buffer)) {
+    if (buffer && mustAsk(buffer)) {
       // So that the user sees what the question is about.
       openFile(projectId, current())
       const name = nameOf(current())

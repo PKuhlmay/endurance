@@ -1754,6 +1754,34 @@ describe('editor store with files', () => {
     expect(box.read('a').toString()).toBe('a')
   })
 
+  it('asks again for a file that was typed in after "Verwerfen"', async () => {
+    box.put('a', 'a')
+    const buffer = await open('a')
+    type(buffer, '1', 0)
+
+    const agreed = store().confirmClosing(id(), [box.path('a')])
+    await answerWith('discard')
+    expect(await agreed).toBe(true)
+    // The tab stayed, for example because one before it did, and the user goes on typing.
+    type(buffer, '2', 0)
+
+    const closed = store().closeFile(id(), box.path('a'))
+    await vi.waitFor(() => expect(store().prompt).not.toBeNull())
+    store().answer('cancel')
+    expect(await closed).toBe(false)
+  })
+
+  it('brings the project to the front whose file could not be saved', async () => {
+    box.put('a', 'a')
+    type(await open('a'), '1', 0)
+    box.put('a', 'theirs')
+    useProjectsStore().show([cash])
+    expect(useProjectsStore().activeId).toBe(cash.id)
+
+    expect(await useClosingStore().saveAll(box.project)).toBe(false)
+    expect(useProjectsStore().activeId).toBe(id())
+  })
+
   it('saves them first on "Speichern", and keeps what could not be saved', async () => {
     box.put('a', 'a')
     box.put('b', 'b')

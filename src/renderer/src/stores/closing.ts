@@ -28,7 +28,11 @@ export const useClosingStore = defineStore('closing', () => {
     let all = true
     for (const path of await editor.unsavedFiles(project.id)) {
       if (await editor.save(project.id, path)) continue
-      if (all) editor.showFile(project.id, path)
+      if (all) {
+        // Quitting saves the projects behind the one in front, too.
+        projects.activate(project.id)
+        editor.showFile(project.id, path)
+      }
       all = false
     }
     return all

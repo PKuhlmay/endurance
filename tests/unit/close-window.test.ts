@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { setMainLocale } from '../../src/main/i18n'
 import {
   guardWindow,
   type AskLater,
@@ -26,6 +27,31 @@ describe('the question for quitting', () => {
     ])
     expect(question.detail).toContain('src/a.ts (weather), b.md (weather)')
     expect(question.cancelId).toBe(0)
+  })
+
+  it('names ten files at most, and says how many more there are', () => {
+    const files = Array.from({ length: 13 }, (_, index) => `f${index}.ts`)
+    const { detail } = closeQuestion(
+      { what: 'project', name: 'weather' },
+      { ...noJobs, unsaved: [{ project: 'weather', files }] },
+    )
+
+    expect(detail).toContain('13 Dateien')
+    expect(detail).toContain('f9.ts und 3 weitere')
+    expect(detail).not.toContain('f10.ts')
+  })
+
+  it('puts the projects with git work in the quotation marks of the language', () => {
+    setMainLocale('en')
+    try {
+      const { detail } = closeQuestion(
+        { what: 'quit', restoresOnStart: true },
+        { ...noJobs, git: ['weather'] },
+      )
+      expect(detail).toContain('“weather”')
+    } finally {
+      setMainLocale('de')
+    }
   })
 
   it('stays a question of two buttons without unsaved text', () => {

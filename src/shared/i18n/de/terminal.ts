@@ -87,6 +87,8 @@ export const terminal = {
   },
   'terminal.main.unsavedName': '{file}',
   'terminal.main.unsavedNameIn': '{file} ({project})',
+  'terminal.main.unsavedMore': '{names} und {more} weitere',
+  'terminal.main.projectName': '„{name}“',
   'terminal.main.git': {
     one: 'In {names} läuft ein Git-Vorgang (Push, Pull oder Commit). Er wird abgebrochen; ein unterbrochener Pull kann das Repository mitten im Rebase lassen.',
     other:

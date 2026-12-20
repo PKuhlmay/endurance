@@ -10,6 +10,7 @@ import {
   type TerminalSize,
 } from '../../shared/terminal'
 import type { MainContext } from '../domain'
+import { isFileNames } from '../editor/unsaved'
 import type { UserEnvironment } from '../environment'
 import { createOutputPipe, type FlowLimits, type OutputPipe } from './output'
 import { shellProgram, terminalEnvironment, type Program } from './programs'
@@ -88,12 +89,6 @@ export interface TerminalHandlerOptions {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
-
-/** The names of the unsaved files, for the question before a project closes. */
-const isFileNames = (value: unknown): value is string[] =>
-  Array.isArray(value) &&
-  value.length <= 500 &&
-  value.every((name) => isString(name) && name.length <= 500)
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isTerminalId = (value: unknown): value is string => isString(value) && uuid.test(value)

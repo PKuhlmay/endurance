@@ -137,23 +137,31 @@ export function htmlLinkQuestion(path: string): MessageBoxOptions {
 export const hasOpenWork = ({ jobs, claude, git = [], unsaved = [] }: OpenWork): boolean =>
   jobs.length > 0 || claude.length > 0 || git.length > 0 || unsaved.length > 0
 
+/** A native dialog grows with its text: so many files are named, the others are counted. */
+const namedFiles = 10
+
 /** The files, with their project where the question is about more than one. */
 function describeUnsaved(closing: Closing, unsaved: readonly UnsavedAtRisk[]): string {
   const everywhere = closing.what === 'quit'
-  const names = unsaved
-    .flatMap(({ project, files }) =>
-      files.map((file) =>
-        everywhere
-          ? t('terminal.main.unsavedNameIn', { file, project })
-          : t('terminal.main.unsavedName', { file }),
-      ),
+  const all = unsaved.flatMap(({ project, files }) => files.map((file) => ({ file, project })))
+  const named = all
+    .slice(0, namedFiles)
+    .map(({ file, project }) =>
+      everywhere
+        ? t('terminal.main.unsavedNameIn', { file, project })
+        : t('terminal.main.unsavedName', { file }),
     )
     .join(', ')
-  return t('terminal.main.unsaved', { count: unsaved.reduce((sum, each) => sum + each.files.length, 0), names })
+  const more = all.length - namedFiles
+  const names = more > 0 ? t('terminal.main.unsavedMore', { names: named, more }) : named
+  return t('terminal.main.unsaved', { count: all.length, names })
 }
 
-const describeGit = (names: readonly string[]): string =>
-  t('terminal.main.git', { count: names.length, names: names.map((name) => `„${name}“`).join(', ') })
+const describeGit = (projects: readonly string[]): string =>
+  t('terminal.main.git', {
+    count: projects.length,
+    names: projects.map((name) => t('terminal.main.projectName', { name })).join(', '),
+  })
 
 /**
  * The one question for a project, the window or quitting (IDE-192). With unsaved text it has a

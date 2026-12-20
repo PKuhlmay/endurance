@@ -86,6 +86,8 @@ export const terminal: Translated<typeof german> = {
   },
   'terminal.main.unsavedName': '{file}',
   'terminal.main.unsavedNameIn': '{file} ({project})',
+  'terminal.main.unsavedMore': '{names} and {more} more',
+  'terminal.main.projectName': '“{name}”',
   'terminal.main.git': {
     one: 'A git operation (push, pull or commit) is running in {names}. It will be cancelled; a pull that is cut off can leave the repository in the middle of a rebase.',
     other:
