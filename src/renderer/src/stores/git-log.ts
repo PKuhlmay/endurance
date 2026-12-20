@@ -97,6 +97,18 @@ const sameCommits = (a: readonly LogCommit[], b: readonly LogCommit[]): boolean 
       sameRefs(commit.refs, b[i]?.refs ?? []),
   )
 
+/**
+ * A step of the queue that is logged if it throws: a rejected tail would skip every read behind
+ * it, and the list would stay as it is for good (IDE-151).
+ */
+const guarded = (step: () => Promise<void>) => async (): Promise<void> => {
+  try {
+    await step()
+  } catch (cause) {
+    console.error(cause)
+  }
+}
+
 export const useGitLogStore = defineStore('git-log', () => {
   const projects = useProjectsStore()
   const git = useGitStore()
@@ -204,10 +216,12 @@ export const useGitLogStore = defineStore('git-log', () => {
   function refreshState(projectId: string, state: GitLogProjectState): Promise<void> {
     const queue = queueOf(state)
     if (queue.refreshing) return queue.refreshing
-    const run = queue.tail.then(() => {
-      queue.refreshing = null
-      return readFirstPage(projectId, state)
-    })
+    const run = queue.tail.then(
+      guarded(() => {
+        queue.refreshing = null
+        return readFirstPage(projectId, state)
+      }),
+    )
     queue.refreshing = run
     queue.tail = run
     return run
@@ -251,7 +265,15 @@ export const useGitLogStore = defineStore('git-log', () => {
     state.loadingMore = true
     state.moreError = null
     const queue = queueOf(state)
-    queue.tail = queue.tail.then(() => readNextPage(projectId, state))
+    queue.tail = queue.tail.then(
+      guarded(async () => {
+        try {
+          await readNextPage(projectId, state)
+        } finally {
+          state.loadingMore = false
+        }
+      }),
+    )
   }
 
   /** Shows a commit's files. Null closes them. */
@@ -291,9 +313,11 @@ export const useGitLogStore = defineStore('git-log', () => {
       if (states.of(projectId) !== state || state.view.kind !== 'commits') return false
       if (state.commits.some((each) => each.id === commit)) break
       if (!state.view.hasMore) return false
+      const known = state.commits.length
       loadMore(projectId)
       await queueOf(state).tail
-      if (state.moreError !== null) return false
+      // A page that brings nothing new would be read again and again.
+      if (state.moreError !== null || state.commits.length === known) return false
     }
     void choose(projectId, commit)
     // The detail below the list has taken its room and the area has been drawn when it scrolls.

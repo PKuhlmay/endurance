@@ -127,6 +127,13 @@ async function opened() {
   return log
 }
 
+/** The answer of the stand-in for `readLog` as it was set up, to build another from. */
+function realRead(): (request: LogRequest) => Promise<LogResult> {
+  const real = readLog.getMockImplementation()
+  if (!real) throw new Error('readLog has no stand-in')
+  return real
+}
+
 /** The main process now answers this, and says that something has changed. */
 async function becomes(projectId: string, next: GitStatus, history?: LogCommit[]): Promise<void> {
   statuses.set(projectId, next)
@@ -467,5 +474,43 @@ describe('git log store: revealing a commit by its id (IDE-84)', () => {
     const log = await opened()
 
     expect(await log.reveal('id-unknown', idOf(1))).toBe(false)
+  })
+
+  it('gives up when a page brings nothing new, instead of reading the same one for ever (IDE-151)', async () => {
+    const log = await opened()
+    const real = realRead()
+    const first = (histories.get(app.id) ?? []).slice(0, logPageSize)
+    let pages = 0
+    readLog.mockImplementation(async (request) => {
+      const answer = await real(request)
+      if (request.skip === 0 || answer.kind !== 'commits') return answer
+      // Every further page is the first one again, and says there is more.
+      pages += 1
+      return { ...answer, commits: first, hasMore: pages < 20 }
+    })
+
+    expect(await log.reveal(app.id, idOf(1))).toBe(false)
+
+    expect(pages).toBeLessThanOrEqual(2)
+  })
+})
+
+describe('git log store: a read that goes wrong (IDE-151)', () => {
+  it('lets go of "loading more" and reads on afterwards', async () => {
+    const log = await opened()
+    const real = realRead()
+    // An answer the store cannot make sense of: it throws while it takes the page in.
+    readLog.mockImplementationOnce(async (request) => ({
+      ...(await real(request)),
+      commits: null as never,
+    }))
+
+    log.loadMore(app.id)
+    await settled()
+    expect(log.stateOf(app.id)?.loadingMore).toBe(false)
+
+    log.loadMore(app.id)
+    await settled()
+    expect(log.stateOf(app.id)?.commits).toHaveLength(2 * logPageSize)
   })
 })
