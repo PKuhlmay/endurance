@@ -182,6 +182,37 @@ describe('the environment of an app run', () => {
     await expect(cache.get()).resolves.toMatchObject({ env: { PATH: '/after' } })
   })
 
+  it('is read again once it is older than allowed, and not before', async () => {
+    let now = 0
+    const cache = cacheEnvironment(
+      reading(answer('/before', 'login-shell'), answer('/after', 'login-shell')),
+      2000,
+      () => now,
+    )
+
+    await expect(cache.get()).resolves.toMatchObject({ env: { PATH: '/before' } })
+    now = 1999
+    await expect(cache.get()).resolves.toMatchObject({ env: { PATH: '/before' } })
+    now = 2000
+    const both = await Promise.all([cache.get(), cache.get()])
+    expect(both.map(({ env }) => env.PATH)).toEqual(['/after', '/after'])
+  })
+
+  it('keeps what it has when reading an old one again fails', async () => {
+    let now = 0
+    const cache = cacheEnvironment(
+      reading(answer('/good', 'login-shell'), answer('/poor', 'fallback'), answer('/new', 'login-shell')),
+      2000,
+      () => now,
+    )
+    await cache.get()
+
+    now = 2000
+    await expect(cache.get()).resolves.toMatchObject({ env: { PATH: '/good' } })
+    now = 4000
+    await expect(cache.get()).resolves.toMatchObject({ env: { PATH: '/new' } })
+  })
+
   it('does not trade what the shell gave for a fallback', async () => {
     const cache = cacheEnvironment(
       reading(answer('/good', 'login-shell'), answer('/poor', 'fallback')),

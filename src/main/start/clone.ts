@@ -4,7 +4,7 @@ import { mkdirSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { CloneProgress, StartFailure } from '../../shared/start'
 import type { Env } from '../environment/shell-env'
-import { currentPlatform, hasProcessGroups, signalTree } from '../platform'
+import { currentPlatform, hasProcessGroups, programFile, signalTree, type Platform } from '../platform'
 import { gitProtocols } from './checks'
 import { gitEnvironment } from './git'
 import { errorText, failure, inspectTarget, occupied } from './target'
@@ -18,6 +18,7 @@ export interface CloneRequest {
   onProgress: (progress: CloneProgress) => void
   /** How long git gets to end after a cancel before it is killed. */
   killAfterMs?: number
+  platform?: Platform
 }
 
 export type CloneOutcome = { status: 'cloned' } | { status: 'cancelled' } | StartFailure
@@ -136,6 +137,7 @@ export function startClone({
   env,
   onProgress,
   killAfterMs = 3000,
+  platform = currentPlatform(),
 }: CloneRequest): CloneJob {
   const staging = join(dirname(target), `.endurance-clone-${randomUUID()}`)
   let hasStaging = false
@@ -159,6 +161,8 @@ export function startClone({
   }
 
   async function run(): Promise<CloneOutcome> {
+    const git = programFile('git', env, platform)
+    if (git === null) return failure('git wurde nicht gefunden.')
     try {
       if ((await inspectTarget(target)) === 'occupied') return occupied(target)
       if (stopped) return { status: 'cancelled' }
@@ -169,7 +173,7 @@ export function startClone({
       return failure('Im Zielordner konnte nichts angelegt werden.', errorText(error))
     }
 
-    child = spawn('git', ['clone', '--progress', '--', address, staging], {
+    child = spawn(git, ['clone', '--progress', '--', address, staging], {
       cwd: dirname(target),
       env: cloneEnvironment(env),
       detached: hasProcessGroups(),
@@ -200,7 +204,7 @@ export function startClone({
     try {
       // Windows does not replace an empty folder by renaming onto it. Taking the folder away
       // first keeps the guarantee: one that is not empty fails here with ENOTEMPTY.
-      if (currentPlatform() === 'win32') {
+      if (platform === 'win32') {
         try {
           rmdirSync(target)
         } catch (error) {

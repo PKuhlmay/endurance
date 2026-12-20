@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import type { Env } from '../environment/shell-env'
+import { programFile, type Platform } from '../platform'
 
 /** Runs ripgrep without a shell, and reads its output one record at a time. */
 
@@ -17,6 +18,7 @@ export interface RipgrepRun {
   onRecord(record: Buffer): boolean
   /** A record longer than the limit. Only its beginning is handed over; the rest is dropped. */
   onLongRecord(beginning: Buffer): void
+  platform?: Platform
 }
 
 export interface RipgrepEnd {
@@ -40,8 +42,13 @@ const searchEnvironment = (env: Readonly<Env>): Env => {
 
 /** Never rejects. Resolves once ripgrep has ended, also after it was killed. */
 export function runRipgrep(run: RipgrepRun): Promise<RipgrepEnd> {
+  const program = programFile('rg', run.env, run.platform)
+  if (program === null) {
+    const spawnError = Object.assign(new Error('rg is not in the PATH'), { code: 'ENOENT' })
+    return Promise.resolve({ code: null, spawnError, messages: '', timedOut: false })
+  }
   return new Promise((resolve) => {
-    const child = spawn('rg', run.args, {
+    const child = spawn(program, run.args, {
       cwd: run.cwd,
       env: searchEnvironment(run.env),
       // Without an input, or ripgrep would search that instead of the folder.

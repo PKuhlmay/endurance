@@ -3092,13 +3092,16 @@ const { env, shell, source, failure } = await getUserEnvironment()
 
 **Windows (IDE-118)** has no login shell. `environment/windows.ts` reads the machine's and the
 user's variables from the registry (`reg export`, UTF-16, so umlauts survive) and lays them over
-the launch environment: a `PATH` changed after the start counts. There is one `PATH` entry,
-whatever the registry calls it, plus `~\.local\bin`. The shell is `pwsh` if installed, otherwise
-Windows PowerShell, started with `-NoLogo`.
+the launch environment. `getUserEnvironment()` reads them again when the last answer is older than
+two seconds, so a `PATH` changed after the start counts. There is one `PATH` entry, whatever the
+registry calls it, plus `~\.local\bin`. The shell is `pwsh` if installed, otherwise Windows
+PowerShell, started with `-NoLogo`.
 
-- **Starting programs:** every `spawn` sets `windowsHide`, and no process group (`detached` would
-  open a console). `signalTree` ends a tree with `taskkill /t /f`; there is no polite signal, so a
-  git that is stopped there can leave a lock file behind.
+- **Starting programs:** Windows looks for a bare name in the working folder first. A program that
+  starts in a folder of the user (`rg`, `git clone`) therefore gets its full path from
+  `programFile` in `platform/`. Every `spawn` sets `windowsHide`, and no process group (`detached`
+  would open a console). `signalTree` ends a tree with `taskkill /t /f`; there is no polite signal,
+  so a git that is stopped there can leave a lock file behind.
 - **Scripts** (`claude.cmd`, `pnpm.cmd`) start only through cmd: `commandLine` in `platform/`
   builds the whole command line for node-pty.
 - **Terminals** have no signals: the tree of the shell is ended at once. What runs in the

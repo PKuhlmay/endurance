@@ -1,11 +1,14 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { findClaude } from '../../src/main/claude/program'
 import { buildHookSettings } from '../../src/main/claude/status/hook-settings'
-import { commandLine, findOnPath } from '../../src/main/platform'
+import { commandLine, findOnPath, programFile } from '../../src/main/platform'
+import { runRipgrep } from '../../src/main/search/ripgrep'
+import { startClone } from '../../src/main/start/clone'
 import { shellProgram } from '../../src/main/terminal/programs'
+import { onWindows } from './mac-only'
 
 let box: string
 beforeEach(() => {
@@ -36,6 +39,69 @@ describe('finding a program on Windows', () => {
 
     await expect(findClaude(path('Microsoft/WindowsApps', 'npm'), 'win32')).resolves.toBe(script)
     await expect(findClaude(path('native', 'npm'), 'win32')).resolves.toBe(program)
+  })
+})
+
+// Windows looks for a bare name in the working folder first, so a rg.exe in a project would run.
+describe('a program that is started in a folder of the user', () => {
+  const only = (...files: string[]) => (file: string): boolean => files.includes(file)
+
+  it('is named by its place in the PATH, whatever the case of that variable', () => {
+    const found = only('C:\\Program Files\\Git\\cmd\\git.exe')
+
+    for (const env of [
+      { PATH: 'C:\\none;C:\\Program Files\\Git\\cmd' },
+      { Path: 'C:\\none;"C:\\Program Files\\Git\\cmd"' },
+    ]) {
+      expect(programFile('git', env, 'win32', found)).toBe('C:\\Program Files\\Git\\cmd\\git.exe')
+    }
+  })
+
+  it('is not taken from a folder that depends on the working folder, and not from a script', () => {
+    const found = only('.\\rg.exe', 'bin\\rg.exe', '\\rg.exe', 'C:\\npm\\rg.cmd')
+
+    expect(programFile('rg', { PATH: '.;bin;\\;C:\\npm' }, 'win32', found)).toBeNull()
+    expect(programFile('rg', {}, 'win32', found)).toBeNull()
+  })
+
+  it('keeps its bare name elsewhere', () => {
+    expect(programFile('rg', { PATH: '/usr/bin' }, 'darwin', only())).toBe('rg')
+  })
+
+  // The bare name would start these; the Windows way looks for an .exe and finds none.
+  const noWindows = ' (not on Windows: the programs are shell scripts)'
+  it.skipIf(onWindows)(`does not run ripgrep by its bare name${noWindows}`, async () => {
+    writeFileSync(install('bin', 'rg'), '#!/bin/sh\nexit 0\n')
+
+    const end = await runRipgrep({
+      args: [],
+      cwd: box,
+      env: { PATH: join(box, 'bin') },
+      separator: 10,
+      maxRecordBytes: 100,
+      timeoutMs: 5000,
+      signal: new AbortController().signal,
+      onRecord: () => true,
+      onLongRecord: () => undefined,
+      platform: 'win32',
+    })
+
+    expect(end).toMatchObject({ code: null, spawnError: { code: 'ENOENT' }, timedOut: false })
+  })
+
+  it.skipIf(onWindows)(`does not clone with git by its bare name${noWindows}`, async () => {
+    writeFileSync(install('bin', 'git'), '#!/bin/sh\nexit 1\n')
+
+    const { done } = startClone({
+      address: 'https://example.com/a.git',
+      target: join(box, 'a'),
+      env: { PATH: join(box, 'bin') },
+      onProgress: () => undefined,
+      platform: 'win32',
+    })
+
+    await expect(done).resolves.toMatchObject({ message: 'git wurde nicht gefunden.' })
+    expect(readdirSync(box)).toEqual(['bin'])
   })
 })
 

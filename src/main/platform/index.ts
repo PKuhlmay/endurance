@@ -52,6 +52,26 @@ export function findOnPath(
 }
 
 /**
+ * What to give `spawn` for a program of the user's PATH, or null if Windows does not have it.
+ * Windows looks for a bare name in the working folder first, where a project could have put a
+ * program of that name; so there it is named by its place, and only an absolute folder counts.
+ */
+export function programFile(
+  name: string,
+  env: Readonly<Record<string, string | undefined>>,
+  platform: Platform = currentPlatform(),
+  isExecutable: (file: string) => boolean = canExecute,
+): string | null {
+  if (platform !== 'win32') return name
+  const path = Object.entries(env).find(([variable]) => variable.toUpperCase() === 'PATH')?.[1] ?? ''
+  const folders = path
+    .split(';')
+    .map((folder) => folder.replaceAll('"', ''))
+    .filter((folder) => /^(?:[a-z]:[\\/]|\\\\[^\\])/i.test(folder))
+  return findOnPath(`${name}.exe`, folders.join(';'), isExecutable, platform)
+}
+
+/**
  * What node-pty is given to start a program. Windows starts a script (`.cmd`, `.bat`) only
  * through cmd, whose quoting is its own: with `/s` it takes the outer pair of quotes away and
  * keeps the rest as written. So the command line is put together here, and a string is what

@@ -9,7 +9,7 @@ export type { UserEnvironment } from './resolve'
 
 const abort = new AbortController()
 
-async function resolveOnce(): Promise<UserEnvironment> {
+async function resolve(): Promise<UserEnvironment> {
   // The system locale is only available once the app is ready.
   await app.whenReady()
   // Windows has no login shell; its variables are in the registry (IDE-118).
@@ -32,10 +32,15 @@ async function resolveOnce(): Promise<UserEnvironment> {
   return result
 }
 
-const cache = cacheEnvironment(resolveOnce)
+/**
+ * A login shell is slow and runs once. The registry answers quickly, so on Windows it is asked
+ * again: a PATH that an installer has just changed counts in the next terminal.
+ */
+const cache = cacheEnvironment(resolve, currentPlatform() === 'win32' ? 2000 : undefined)
 
 /**
- * The user's environment, resolved once per app run (see `refreshUserEnvironment`). Every
+ * The user's environment, resolved once per app run (see `refreshUserEnvironment`), on Windows
+ * again when it is older than two seconds. Every
  * `git`, `claude`, `rg`, language server and shell the app starts must get this, never
  * `process.env`.
  */

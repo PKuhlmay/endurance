@@ -106,24 +106,44 @@ function readLoginShellEnv(options: ResolveOptions, env: Env): Promise<Env> {
 }
 
 export interface EnvironmentCache {
-  /** Read on the first call, then the same for the rest of the run. */
+  /** Read on the first call, then the same until it is older than allowed. */
   get(): Promise<UserEnvironment>
-  /** Reads again. A fallback never replaces what the login shell gave before. */
+  /** Reads again. A fallback never replaces what was read properly before. */
   refresh(): Promise<UserEnvironment>
 }
 
-export function cacheEnvironment(read: () => Promise<UserEnvironment>): EnvironmentCache {
+/** Without `maxAgeMs` the first answer is good for the rest of the run. */
+export function cacheEnvironment(
+  read: () => Promise<UserEnvironment>,
+  maxAgeMs = Number.POSITIVE_INFINITY,
+  now: () => number = Date.now,
+): EnvironmentCache {
   let pending: Promise<UserEnvironment> | null = null
-  const get = (): Promise<UserEnvironment> => (pending ??= read())
+  /** When the last reading ended; not a number to compare with while one is running. */
+  let readAt: number | null = null
+
+  async function keep(reading: Promise<UserEnvironment>): Promise<UserEnvironment> {
+    readAt = null
+    const result = await reading
+    readAt = now()
+    return result
+  }
+  async function readAgain(before: UserEnvironment): Promise<UserEnvironment> {
+    const after = await read()
+    return after.source === 'login-shell' || before.source === 'fallback' ? after : before
+  }
+
+  const get = (): Promise<UserEnvironment> => {
+    if (pending === null) pending = keep(read())
+    else if (readAt !== null && now() - readAt >= maxAgeMs) pending = keep(pending.then(readAgain))
+    return pending
+  }
   return {
     get,
     async refresh() {
-      const before = await get()
-      const now = await read()
-      if (now.source === 'login-shell' || before.source === 'fallback') {
-        pending = Promise.resolve(now)
-      }
-      return get()
+      const result = await readAgain(await get())
+      pending = keep(Promise.resolve(result))
+      return result
     },
   }
 }
