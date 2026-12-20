@@ -145,6 +145,8 @@ describe('links', () => {
 
     expect(to('../api.md')).toEqual({ kind: 'file', path: 'C:\\work\\demo\\docs\\api.md' })
     expect(to('/src/a.ts')).toEqual({ kind: 'file', path: 'C:\\work\\demo\\src\\a.ts' })
+    // A link may spell the project folder in another case; one file still has one path.
+    expect(to('../../../DEMO/docs/x.md')).toEqual({ kind: 'file', path: 'C:\\work\\demo\\docs\\x.md' })
     expect(to('img/a%20b.png')).toEqual({
       kind: 'file',
       path: 'C:\\work\\demo\\docs\\guide\\img\\a b.png',

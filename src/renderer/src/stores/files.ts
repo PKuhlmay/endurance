@@ -12,7 +12,7 @@ import {
   type PathKind,
   type TrashResult,
 } from '../../../shared/files'
-import { baseName as nameOf } from '../../../shared/paths'
+import { baseName as nameOf, inRootSpelling } from '../../../shared/paths'
 import type { Project } from '../../../shared/projects'
 import { isExpandable, maxOpenFolders, type ExpandPolicy } from '../files/expand-all'
 import { useEditorStore, type TabInTheWay } from './editor'
@@ -619,13 +619,15 @@ export const useFilesStore = defineStore('files', () => {
   }
 
   /**
-   * Expands the folders above `path` (others stay as they are) and selects it. Ignored for a
+   * Expands the folders above `file` (others stay as they are) and selects it. Ignored for a
    * path outside the project folder.
    */
-  async function reveal(projectId: string, path: string): Promise<void> {
+  async function reveal(projectId: string, file: string): Promise<void> {
     const tree = treeOf(projectId)
     const { root } = tree?.project ?? {}
     if (!tree || tree.view.status !== 'ready' || !root) return
+    // Spelled like the root, or the way up would not end there on Windows.
+    const path = inRootSpelling(root, file)
     if (path === root || !isAtOrBelowPath(path, root)) return
     const folders: string[] = []
     for (let folder = parentPath(path); folder !== root; folder = parentPath(folder)) {

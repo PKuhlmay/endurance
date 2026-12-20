@@ -686,6 +686,20 @@ describe('files store: revealing a file', () => {
     expect(state.current).toBe(`${lib}/a.ts`)
   })
 
+  it('finds a file whose path spells the project folder in another case, on Windows', async () => {
+    const windows: Project = { id: 'id-windows', root: 'C:\\work\\demo', name: 'demo' }
+    disk.set('C:\\work\\demo', [dir('docs')])
+    disk.set('C:\\work\\demo\\docs', [doc('x.md')])
+    useProjectsStore().show([windows])
+    const state = useFilesStore().stateOf(windows.id)
+    await settled()
+
+    await useFilesStore().reveal(windows.id, 'C:\\work\\DEMO\\docs\\x.md')
+
+    expect(state && drawn(state)).toEqual(['v docs', '  x.md'])
+    expect(state?.selected).toBe('C:\\work\\demo\\docs\\x.md')
+  })
+
   it('does nothing for a path outside the project folder', async () => {
     const state = await tree()
 

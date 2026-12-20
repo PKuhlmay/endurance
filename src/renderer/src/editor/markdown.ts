@@ -3,6 +3,7 @@ import MarkdownIt, { type StateCore } from 'markdown-it'
 import { imageTypeOf } from '../../../shared/images'
 import {
   childPath,
+  inRootSpelling,
   isAtOrBelowPath,
   isSamePath,
   isWindowsPath,
@@ -52,7 +53,8 @@ function resolveInProject(reference: string, { projectRoot, filePath }: Markdown
       path = parent
     } else path = childPath(path, part)
   }
-  return isAtOrBelowPath(path, projectRoot) && !isSamePath(path, projectRoot) ? path : null
+  if (!isAtOrBelowPath(path, projectRoot) || isSamePath(path, projectRoot)) return null
+  return inRootSpelling(projectRoot, path)
 }
 
 export function classifyLink(href: string, context: MarkdownContext): LinkTarget {
