@@ -2,10 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- What the hardened runtime has to allow Electron: V8 makes code at run time. -->
+  <!--
+    What the hardened runtime has to allow Electron: V8 makes code at run time. Only the programs
+    of the app that run V8 get these (apple-signing.mts); `allow-unsigned-executable-memory` is
+    left out since IDE-140: a hardened Electron 45 ran script and WebAssembly in the page, the
+    main process and a utility process without it. Not proven with a Developer ID signature; if a
+    release crashes at the start, put the two lines back:
+      <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+  -->
   <key>com.apple.security.cs.allow-jit</key>
-  <true/>
-  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
   <true/>
   <!--
     What a program in the terminal of Endurance may ask for (IDE-201). macOS holds the app

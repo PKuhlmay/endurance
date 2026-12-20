@@ -57,6 +57,13 @@ export function findCode(folder: string): string[] {
 const isMainExecutable = (path: string): boolean => /\.app\/Contents\/MacOS\/[^/]+$/.test(path)
 
 /**
+ * Whether `resources/entitlements.mac.plist` goes on this path (IDE-140). Only the apps (Endurance
+ * and Electron's helper apps) run V8 and need what the hardened runtime has to allow it; a
+ * framework, a helper such as node-pty's `spawn-helper`, a `.node` file or a library gets none.
+ */
+export const holdsEntitlements = (path: string): boolean => path.endsWith('.app') || isMainExecutable(path)
+
+/**
  * Inside out: the deeper a path, the earlier it is signed, because a seal needs everything below
  * it signed already. At the same depth the executable of a bundle comes after the helpers
  * beside it (`Contents/Helpers/`), since signing it seals the bundle.
@@ -67,8 +74,9 @@ export function signingOrder(paths: string[]): string[] {
 }
 
 /**
- * Signs every executable in the bundle, inside out, with the hardened runtime, the Electron
- * entitlements and a secure timestamp, then the bundle itself. Must come last: a later change
+ * Signs every executable in the bundle, inside out, with the hardened runtime and a secure
+ * timestamp, and the Electron entitlements on the apps only (`holdsEntitlements`), then the bundle
+ * itself. Must come last: a later change
  * breaks the signature. `keychain` names the keychain with the certificate, if it is not in the
  * search list.
  */
@@ -81,7 +89,7 @@ export function signBundle(bundle: string, { identity }: AppleSettings, keychain
         '--sign', identity,
         '--timestamp',
         '--options', 'runtime',
-        '--entitlements', entitlements,
+        ...(holdsEntitlements(path) ? ['--entitlements', entitlements] : []),
         ...(keychain ? ['--keychain', keychain] : []),
         path,
       ],

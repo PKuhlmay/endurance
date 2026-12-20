@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { findCode, isMachO, signingOrder } from '../../scripts/apple-signing.mts'
+import { findCode, holdsEntitlements, isMachO, signingOrder } from '../../scripts/apple-signing.mts'
 
 const machO64 = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01])
 const fat = Buffer.from([0xca, 0xfe, 0xba, 0xbe, 0x00, 0x00, 0x00, 0x02])
@@ -43,6 +43,27 @@ describe('the order the parts of a bundle are signed in (IDE-141)', () => {
     const main = '/A.app/Contents/MacOS/A'
     const helper = '/A.app/Contents/Helpers/tool'
     expect(signingOrder([main, helper])).toEqual([helper, main])
+  })
+})
+
+describe('which parts of a bundle get the entitlements (IDE-140)', () => {
+  it('gives them to the apps that run V8: the app and the helper apps', () => {
+    expect(holdsEntitlements('/A.app')).toBe(true)
+    expect(holdsEntitlements('/A.app/Contents/MacOS/A')).toBe(true)
+    expect(holdsEntitlements('/A.app/Contents/Frameworks/A Helper (Renderer).app')).toBe(true)
+    expect(holdsEntitlements('/A.app/Contents/Frameworks/A Helper (Renderer).app/Contents/MacOS/A Helper (Renderer)')).toBe(
+      true,
+    )
+  })
+
+  it('gives none to what runs no V8: frameworks, libraries, node-pty and the other helpers', () => {
+    const resources = '/A.app/Contents/Resources'
+    expect(holdsEntitlements('/A.app/Contents/Frameworks/Electron Framework.framework')).toBe(false)
+    expect(holdsEntitlements('/A.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework')).toBe(false)
+    expect(holdsEntitlements('/A.app/Contents/Frameworks/Electron Framework.framework/Libraries/libffmpeg.dylib')).toBe(false)
+    expect(holdsEntitlements('/A.app/Contents/Frameworks/Squirrel.framework/Versions/A/Resources/ShipIt')).toBe(false)
+    expect(holdsEntitlements(`${resources}/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper`)).toBe(false)
+    expect(holdsEntitlements(`${resources}/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-arm64/pty.node`)).toBe(false)
   })
 })
 
