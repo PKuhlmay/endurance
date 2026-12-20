@@ -104,7 +104,8 @@ function scrollAlong(event: WheelEvent, group: HTMLElement | null): void {
   group.scrollLeft += event.deltaY
 }
 
-async function closeWithKeyboard(project: Project): Promise<void> {
+/** Closes the project by the ×, the menu or a key, and keeps the focus on a tab in every case. */
+async function closeProject(project: Project): Promise<void> {
   if (!(await projects.close(project.id))) {
     // Kept open: the focus is back on the tab, also after the menu has had it.
     await focusTab(project.id)
@@ -156,7 +157,7 @@ async function chooseFromMenu(action: ProjectMenuAction): Promise<void> {
   menu.value = null
   if (!project) return
   if (action === 'close') {
-    await closeWithKeyboard(project)
+    await closeProject(project)
     return
   }
   if (action === 'left' || action === 'right') projects.move(project.id, action)
@@ -178,7 +179,7 @@ function onKeydown(event: KeyboardEvent, project: Project): void {
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
   if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
-    void closeWithKeyboard(project)
+    void closeProject(project)
     return
   }
   const order = visual.value
@@ -390,7 +391,7 @@ function openMenu(event: MouseEvent, project: Project): void {
       @keydown="onKeydown($event, project)"
       @press="onPress($event, project)"
       @menu="openMenu($event, project)"
-      @close="projects.close(project.id)"
+      @close="closeProject(project)"
     />
   </div>
   <button
@@ -429,7 +430,7 @@ function openMenu(event: MouseEvent, project: Project): void {
       @keydown="onKeydown($event, project)"
       @press="onPress($event, project)"
       @menu="openMenu($event, project)"
-      @close="projects.close(project.id)"
+      @close="closeProject(project)"
     />
   </div>
   <ProjectChooser />

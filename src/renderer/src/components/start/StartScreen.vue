@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { keepFocus } from '../../a11y/focus'
 import { useProjectsStore } from '../../stores/projects'
 import { useStartStore } from '../../stores/start'
 import { useStateStore } from '../../stores/state'
@@ -63,6 +64,12 @@ async function open(roots: string[] = []): Promise<void> {
   // A folder may have vanished since the list was read.
   if (failed.length > 0) await start.load()
   if (failed.length < wanted.length) emit('opened')
+}
+
+async function removeMissing(root: string): Promise<void> {
+  await start.remove(root)
+  // The button that was pressed is gone with its entry.
+  keepFocus(() => searchField.value)
 }
 
 function onRestoreChange(event: Event): void {
@@ -160,14 +167,14 @@ async function createProject(): Promise<void> {
             </p>
             <p v-else-if="matches.length === 0" class="empty">{{ t('start.recent.noMatches') }}</p>
           </template>
-          <MissingProjects :projects="missing" @remove="start.remove" />
+          <MissingProjects :projects="missing" @remove="removeMissing" />
         </div>
         <footer v-if="available.length > 0">
           <span aria-live="polite">{{ selectionText }}</span>
           <button
             type="button"
             class="start-button start-button--primary"
-            :disabled="selection.length === 0"
+            :aria-disabled="selection.length === 0"
             @click="open()"
           >
             {{ t('start.recent.openAsTabs') }}

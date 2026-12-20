@@ -10,10 +10,11 @@ const host = computed(() => liveHost.value ?? 'body')
 <template>
   <Teleport :to="host">
     <div class="live-regions">
-      <div role="status" aria-live="polite" aria-atomic="true" data-testid="live-polite">
+      <!-- No `role`: a status or alert role would count as one more message in every list of them. -->
+      <div aria-live="polite" aria-atomic="true" data-testid="live-polite">
         {{ liveText.polite }}
       </div>
-      <div role="alert" aria-live="assertive" aria-atomic="true" data-testid="live-assertive">
+      <div aria-live="assertive" aria-atomic="true" data-testid="live-assertive">
         {{ liveText.assertive }}
       </div>
     </div>

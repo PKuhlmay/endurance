@@ -195,7 +195,11 @@ function choose(action: Action): void {
     emit('move', id, action === 'left' ? index - 1 : index + 1)
     // The menu had the focus; the moved filter gets it.
     void focusFilter(id)
-  } else emit('remove', id)
+  } else {
+    emit('remove', id)
+    // The filter and the menu that had the focus are gone; "Alle" is always there.
+    void focusFilter(allFilterId)
+  }
 }
 
 /** Back to the button the menu came from. */

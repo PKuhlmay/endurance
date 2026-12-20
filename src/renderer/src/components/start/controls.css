@@ -20,7 +20,8 @@
   font-weight: 600;
 }
 
-.start-button:disabled {
+.start-button:disabled,
+.start-button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: default;
 }

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
+import { keepFocus } from '../../a11y/focus'
 import { useSearchStore } from '../../stores/search'
 import UsagesPane from '../code/UsagesPane.vue'
 import FilesPane from '../files/FilesPane.vue'
 import ProblemsPane from '../problems/ProblemsPane.vue'
 import SearchPane from '../search/SearchPane.vue'
+import { focusTarget } from './area-focus'
 
 /**
  * The upper part of the left column of one project: the file tree, the search, the usages or the
@@ -19,6 +21,12 @@ const props = defineProps<{
 
 const search = useSearchStore()
 const view = computed(() => search.stateOf(props.project.id)?.view ?? 'files')
+
+// The view that had the focus goes inert when another one takes its place, and the focus falls
+// to the page: it follows into the new view (IDE-171). Focus elsewhere stays where it is.
+watch(view, () => {
+  if (props.active) keepFocus(() => focusTarget('files'))
+})
 </script>
 
 <template>

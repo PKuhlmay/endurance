@@ -52,7 +52,10 @@ const status = computed(() => {
     : t('start.clone.connecting')
 })
 
+// The buttons are `aria-disabled` while a clone runs and not `disabled`: one that has the focus
+// would drop it to the page (IDE-171).
 async function chooseDestination(): Promise<void> {
+  if (start.cloning) return
   try {
     destination.value = (await start.chooseCloneFolder()) ?? destination.value
   } catch (cause) {
@@ -123,7 +126,7 @@ function onClose(): void {
           type="button"
           class="start-button"
           :aria-label="t('start.clone.chooseLabel')"
-          :disabled="start.cloning"
+          :aria-disabled="start.cloning"
           @click="chooseDestination"
         >
           {{ t('start.clone.choose') }}
@@ -159,7 +162,7 @@ function onClose(): void {
         <button type="button" class="start-button" @click="cancel">
           {{ start.cloning ? t('start.clone.abort') : t('common.cancel') }}
         </button>
-        <button type="submit" class="start-button start-button--primary" :disabled="!canClone">
+        <button type="submit" class="start-button start-button--primary" :aria-disabled="!canClone">
           {{ t('start.clone.submit') }}
         </button>
       </div>

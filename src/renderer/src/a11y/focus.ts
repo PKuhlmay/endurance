@@ -9,7 +9,12 @@ import { nextTick } from 'vue'
 export function keepFocus(target: () => HTMLElement | null): void {
   void nextTick(() => {
     const active = document.activeElement
-    if (active !== null && active !== document.body) return
-    target()?.focus()
+    // An element that has just become inert still has the focus until the next frame.
+    const fallen =
+      active === null ||
+      active === document.body ||
+      !active.isConnected ||
+      active.closest('[inert]') !== null
+    if (fallen) target()?.focus()
   })
 }

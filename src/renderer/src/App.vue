@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
+import { keepFocus } from './a11y/focus'
 import LiveRegions from './a11y/LiveRegions.vue'
+import { focusTarget } from './components/layout/area-focus'
 import AppInfo from './components/app/AppInfo.vue'
 import UpdateDialog from './components/app/UpdateDialog.vue'
 import UsageIndicator from './components/app/UsageIndicator.vue'
@@ -36,6 +38,17 @@ const projects = useProjectsStore()
 // Opens the projects, those of the last run among them.
 const state = useStateStore()
 onMounted(() => state.start())
+
+// The window shows the workbench for the first time, or the first project opens: the start screen
+// with what had the focus is gone, and the focus has fallen to the page (IDE-171). The active
+// project tab takes it, and the file tree if the tab bar is not there.
+watch(
+  () => state.ready && projects.projects.length > 0,
+  (workbench) => {
+    if (workbench) keepFocus(() => focusTarget('project-tabs') ?? focusTarget('files'))
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

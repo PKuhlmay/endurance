@@ -4,6 +4,7 @@ import { allFilterId, type JiraFilter } from '../../../../shared/jira'
 import { countJiraTickets, jiraRows } from '../../../../shared/jira-tree'
 import { locale, show, t } from '../../i18n'
 import { useJiraStore } from '../../stores/jira'
+import { keepFocus } from '../../a11y/focus'
 import { useProjectsStore } from '../../stores/projects'
 import FloatingWindow from '../layout/FloatingWindow.vue'
 import JiraFilterBar from './JiraFilterBar.vue'
@@ -82,9 +83,14 @@ async function stayAsIs(): Promise<void> {
   signOutButton.value?.focus()
 }
 
+const siteField = useTemplateRef<HTMLInputElement>('siteField')
+const keyField = useTemplateRef<HTMLInputElement>('keyField')
+
 async function signOut(): Promise<void> {
   confirmingSignOut.value = false
   await jira.signOut()
+  // The sign-in form takes the place of the list the buttons were in.
+  keepFocus(() => siteField.value)
 }
 
 const rows = computed(() => jiraRows(jira.tree, new Set(jira.view.collapsed)))
@@ -116,6 +122,15 @@ const epics = computed(() =>
 /** The filter dialog that is open: a new filter, or one to change or rename. */
 const editing = ref<{ mode: 'create' | 'edit' | 'rename'; filter: JiraFilter | null } | null>(null)
 
+// The dialog was opened from a menu that is gone by then, so it has no opener to return to.
+watch(editing, (now) => {
+  if (now === null) {
+    keepFocus(() =>
+      document.querySelector<HTMLElement>('[data-testid="jira-window"] [data-testid="jira-filter"][aria-pressed="true"]'),
+    )
+  }
+})
+
 function edit(mode: 'edit' | 'rename', id: string): void {
   const filter = jira.view.filters.find((each) => each.id === id) ?? null
   if (filter) editing.value = { mode, filter }
@@ -142,14 +157,23 @@ function fold(id: string): void {
   if (projectId.value) void jira.toggleFold(projectId.value, id)
 }
 
+// The buttons that start something are `aria-disabled` while it runs, not `disabled`: a disabled
+// button that has the focus drops it to the page (IDE-171). The handlers refuse the click.
 async function signIn(): Promise<void> {
-  if (!projectId.value) return
+  if (!projectId.value || jira.signingIn) return
   try {
     await jira.signIn(projectId.value, site.value, email.value, token.value)
   } finally {
     // Failed or not: the secret does not stay in the page or in the field (IDE-142).
     token.value = ''
   }
+  // The form is gone; the key of the Jira project is what comes next.
+  if (jira.status?.signedIn) keepFocus(() => keyField.value)
+}
+
+function cancelSignInAgain(): void {
+  jira.cancelSignInAgain()
+  keepFocus(() => keyField.value)
 }
 
 // A saved account that cannot be used any more: the sign-in starts from what is still good of it.
@@ -172,7 +196,9 @@ function retry(): void {
 }
 
 function refresh(): void {
-  if (projectId.value) void jira.refresh(projectId.value)
+  if (projectId.value && !jira.refreshing && jira.list.kind !== 'loading') {
+    void jira.refresh(projectId.value)
+  }
 }
 </script>
 
@@ -213,6 +239,7 @@ function refresh(): void {
       <label>
         {{ t('jira.signIn.site') }}
         <input
+          ref="siteField"
           v-model="site"
           type="text"
           :placeholder="t('jira.signIn.sitePlaceholder')"
@@ -234,10 +261,10 @@ function refresh(): void {
       </label>
 
       <p v-if="jira.signInError" role="alert" class="problem">{{ show(jira.signInError) }}</p>
-      <button type="submit" class="primary wide" :disabled="jira.signingIn">
+      <button type="submit" class="primary wide" :aria-disabled="jira.signingIn">
         {{ t('jira.signIn.submit') }}
       </button>
-      <button v-if="jira.signingAgain" type="button" class="wide" @click="jira.cancelSignInAgain()">
+      <button v-if="jira.signingAgain" type="button" class="wide" @click="cancelSignInAgain">
         {{ t('jira.signIn.cancel') }}
       </button>
 
@@ -263,7 +290,7 @@ function refresh(): void {
           <button
             type="button"
             data-testid="jira-refresh"
-            :disabled="jira.refreshing || jira.list.kind === 'loading'"
+            :aria-disabled="jira.refreshing || jira.list.kind === 'loading'"
             @click="refresh"
           >
             {{ jira.refreshing ? t('jira.window.refreshing') : t('jira.window.refresh') }}
@@ -301,7 +328,7 @@ function refresh(): void {
         <button v-if="jira.refreshError.needsSignIn" type="button" @click="jira.beginSignInAgain()">
           {{ t('jira.window.signInAgain') }}
         </button>
-        <button v-else type="button" :disabled="jira.refreshing" @click="refresh">
+        <button v-else type="button" :aria-disabled="jira.refreshing" @click="refresh">
           {{ t('jira.window.retry') }}
         </button>
       </div>
@@ -310,6 +337,7 @@ function refresh(): void {
         <label>
           {{ t('jira.window.projectKey') }}
           <input
+            ref="keyField"
             v-model="keyText"
             type="text"
             :placeholder="t('jira.window.projectKeyPlaceholder')"
@@ -573,7 +601,8 @@ button:focus-visible {
   white-space: nowrap;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   cursor: default;
   opacity: 0.6;
 }
