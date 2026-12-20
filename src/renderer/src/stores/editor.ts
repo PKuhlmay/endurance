@@ -43,6 +43,7 @@ import { isModalOpen } from '../modal'
 import { createProjectStates } from './project-state'
 import { isPageHidden } from '../while-visible'
 import { useProjectsStore } from './projects'
+import { neighbourAfterClose } from './tab-set'
 
 export interface EditorState {
   /** The files with a tab, in tab order. Absolute paths below the project's root. */
@@ -813,7 +814,7 @@ export const useEditorStore = defineStore('editor', () => {
     tabs.openPaths.splice(index, 1)
     state.kept.delete(path)
     // The right neighbour moves into its place; after the last tab it is the left one.
-    const neighbour = tabs.openPaths[index] ?? tabs.openPaths[index - 1] ?? null
+    const neighbour = neighbourAfterClose(tabs.openPaths, index) ?? null
     if (tabs.activePath === path) tabs.activePath = neighbour
     if (state.covered.value === path) state.covered.value = neighbour
     const buffer = state.buffers.get(path)

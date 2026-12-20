@@ -11,6 +11,7 @@ import { message } from '../../../shared/i18n'
 import { useEditorStore } from './editor'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
+import { neighbourAfterClose } from './tab-set'
 
 export interface DiffTab {
   /** One tab per file, and per commit of it. */
@@ -144,7 +145,7 @@ export const useGitDiffStore = defineStore('git-diff', () => {
     state.tabs.splice(index, 1)
     if (state.currentKey !== key) return
     // The right neighbour, after the last one the left one, and then the file of before.
-    state.currentKey = (state.tabs[index] ?? state.tabs[index - 1])?.key ?? null
+    state.currentKey = neighbourAfterClose(state.tabs, index)?.key ?? null
     if (state.currentKey === null) editor.uncoverFiles(projectId)
   }
 

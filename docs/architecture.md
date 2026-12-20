@@ -531,6 +531,11 @@ export const useFilesStore = defineStore('files', () => {
 - **Every `window.endurance.….on…` has its unsubscribe in `onScopeDispose`**, also when the store
   lives as long as the app: after a hot reload and in a test the old handler would run on.
   `tests/unit/store-subscriptions.test.ts` disposes each store and checks it.
+- **Shared helpers, plain functions** (`stores/tab-set.ts`, `stores/single-flight.ts`): the tab
+  that takes the place of a closed one (`neighbourAfterClose`: the right neighbour, after the
+  last the left one) for projects, file tabs, comparisons, sessions and terminals; the set of
+  tabs of sessions and terminals (`activateTab`, `removeTab`); and `singleFlight`, so that
+  closing a thing that asks a question starts once and answers every asker alike.
 - **A watcher made after an `await`** has no scope. Capture `getCurrentScope()` in the setup and
   `scope.run(...)` it (`state.report`), or stop it by hand.
 

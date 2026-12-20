@@ -14,6 +14,8 @@ import { createTerminalDisplay } from '../terminal/xterm-display'
 import { useLayoutStore } from './layout'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
+import { singleFlight } from './single-flight'
+import { activateTab, removeTab } from './tab-set'
 
 /** The pty is told a new size at most this often. */
 const resizeGapMs = 100
@@ -101,6 +103,8 @@ export const useTerminalStore = defineStore('terminal', () => {
   /** All terminals there are, by id. Their displays work whether or not a view shows them. */
   const links = new Map<string, Link>()
   const connections = new Map<string, TerminalConnection>()
+  /** A second ask while a terminal closes gets the answer of the first. */
+  const closeOnce = singleFlight<string, boolean>()
 
   // Before any terminal exists, so that no output can be missed.
   const stopData = bridge.onData(({ id, data }) => links.get(id)?.receive(data))
@@ -133,7 +137,6 @@ export const useTerminalStore = defineStore('terminal', () => {
     let state: 'starting' | 'running' | 'ended' = 'starting'
     /** Typed before the program ran. */
     const waiting: string[] = []
-    let closing: Promise<boolean> | null = null
 
     // Dragging a separator changes the size every frame, and the program redraws its screen for
     // each one (Claude does, on every SIGWINCH). A new size goes out at once if the last one is
@@ -191,16 +194,13 @@ export const useTerminalStore = defineStore('terminal', () => {
     const connection: TerminalConnection = {
       id,
       display,
-      close() {
-        closing ??= bridge
-          .close(id)
-          .then((closed) => {
+      close: () =>
+        closeOnce(id, () =>
+          bridge.close(id).then((closed) => {
             if (closed) dispose()
             return closed
-          })
-          .finally(() => (closing = null))
-        return closing
-      },
+          }),
+        ),
       dispose,
     }
     links.set(id, {
@@ -374,9 +374,7 @@ export const useTerminalStore = defineStore('terminal', () => {
 
   function activate(projectId: string, id: string, { focus } = { focus: true }): void {
     const view = stateOf(projectId)
-    if (!view?.tabs.some((tab) => tab.id === id)) return
-    view.activeId = id
-    if (focus) view.focusRequests++
+    if (view) activateTab(view, id, focus)
   }
 
   /**
@@ -406,14 +404,7 @@ export const useTerminalStore = defineStore('terminal', () => {
       return false
     }
     const view = stateOf(projectId)
-    const index = view?.tabs.findIndex((tab) => tab.id === id) ?? -1
-    if (!view || index < 0) return true
-    view.tabs.splice(index, 1)
-    if (view.activeId === id) {
-      // The right neighbour moves into its place; after the last tab it is the left one.
-      view.activeId = (view.tabs[index] ?? view.tabs[index - 1])?.id ?? null
-      view.focusRequests++
-    }
+    if (view) removeTab(view, id)
     return true
   }
 

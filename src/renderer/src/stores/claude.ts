@@ -15,6 +15,8 @@ import { newLineKey } from '../terminal/keys'
 import { useLayoutStore } from './layout'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
+import { singleFlight } from './single-flight'
+import { activateTab, removeTab } from './tab-set'
 import { useTerminalStore, type TerminalConnection } from './terminal'
 
 export type ClaudeSessionStatus = 'starting' | 'running' | 'exited' | 'failed'
@@ -78,7 +80,8 @@ export const useClaudeStore = defineStore('claude', () => {
 
   /** The terminals of the sessions, by session id. */
   const connections = new Map<string, TerminalConnection>()
-  const closing = new Map<string, Promise<boolean>>()
+  /** A second ask while a session closes gets the answer of the first. */
+  const closeOnce = singleFlight<string, boolean>()
 
   function drop(id: string): void {
     connections.get(id)?.dispose()
@@ -338,10 +341,8 @@ export const useClaudeStore = defineStore('claude', () => {
 
   function activate(projectId: string, id: string, { focus } = { focus: true }): void {
     const view = stateOf(projectId)
-    if (!view || !tabOf(projectId, id)) return
-    view.activeId = id
+    if (!view || !activateTab(view, id, focus)) return
     layout.reveal('right')
-    if (focus) view.focusRequests++
   }
 
   async function rename(projectId: string, id: string, title: string): Promise<void> {
@@ -367,26 +368,13 @@ export const useClaudeStore = defineStore('claude', () => {
       return false
     }
     drop(id)
-    const index = view?.tabs.findIndex((tab) => tab.id === id) ?? -1
-    if (!view || index < 0) return true
-    view.tabs.splice(index, 1)
-    if (view.activeId === id) {
-      // The right neighbour moves into its place; after the last tab it is the left one.
-      view.activeId = (view.tabs[index] ?? view.tabs[index - 1])?.id ?? null
-      view.focusRequests++
-    }
+    if (view) removeTab(view, id)
     return true
   }
 
   /** Closes a session. Resolves to false if the user keeps it. */
-  function close(projectId: string, id: string): Promise<boolean> {
-    let pending = closing.get(id)
-    if (!pending) {
-      pending = closeNow(projectId, id).finally(() => closing.delete(id))
-      closing.set(id, pending)
-    }
-    return pending
-  }
+  const close = (projectId: string, id: string): Promise<boolean> =>
+    closeOnce(id, () => closeNow(projectId, id))
 
   /** Starts a session again that could not be continued, in the way the user chose. */
   async function restart(projectId: string, id: string, mode: RestartMode): Promise<void> {

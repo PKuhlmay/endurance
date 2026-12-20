@@ -7,6 +7,8 @@ import {
   type Project,
 } from '../../../shared/projects'
 import { t } from '../i18n'
+import { singleFlight } from './single-flight'
+import { neighbourAfterClose } from './tab-set'
 
 /**
  * Asked before a project tab closes. Resolve to false to keep it open, after asking the user
@@ -50,7 +52,8 @@ export const useProjectsStore = defineStore('projects', () => {
 
   const guards = new Set<CloseGuard>()
   const closeListeners = new Set<CloseListener>()
-  const closing = new Map<string, Promise<boolean>>()
+  /** A second ask while a project closes gets the answer of the first. */
+  const closeOnce = singleFlight<string, boolean>()
 
   /**
    * The open projects by id. As long as the same project objects are open, in whatever order,
@@ -280,7 +283,7 @@ export const useProjectsStore = defineStore('projects', () => {
       const shown = [...unparked.value, ...parked.value]
       const index = shown.findIndex((each) => each.id === project.id)
       const others = shown.filter((each) => each.id !== project.id)
-      activeProjectId.value = (others[index] ?? others[index - 1])?.id ?? null
+      activeProjectId.value = neighbourAfterClose(others, index)?.id ?? null
     }
     setParked(project.id, false)
     open.value = rest
@@ -305,13 +308,10 @@ export const useProjectsStore = defineStore('projects', () => {
 
   /** Closes a project tab, unless a guard objects. Resolves to whether it was closed. */
   function close(id: string): Promise<boolean> {
-    const pending = closing.get(id)
-    if (pending) return pending
-    const project = find(id)
-    if (!project) return Promise.resolve(false)
-    const result = runClose(project).finally(() => closing.delete(id))
-    closing.set(id, result)
-    return result
+    return closeOnce(id, () => {
+      const project = find(id)
+      return project ? runClose(project) : Promise.resolve(false)
+    })
   }
 
   return {
