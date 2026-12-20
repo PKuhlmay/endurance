@@ -47,8 +47,15 @@ function privateFolder(path: string): void {
   chmodSync(path, 0o700)
 }
 
-/** `folder` is for these files alone. It may be shared with other runs on the same data. */
-export function createHookService(folder: string, receiver: HookReceiver): HookService {
+/**
+ * `folder` is for these files alone. It may be shared with other runs on the same data.
+ * `findCurl` names the curl of the user's PATH by its place; the bare name if there is none.
+ */
+export function createHookService(
+  folder: string,
+  receiver: HookReceiver,
+  findCurl: () => Promise<string> = async () => 'curl',
+): HookService {
   let run: string | null = null
 
   function runFolder(): string {
@@ -82,7 +89,12 @@ export function createHookService(folder: string, receiver: HookReceiver): HookS
           writeFileSync(file, content, { mode: 0o600, flag: 'wx' })
         }
         write(curlConfig, buildCurlConfig(endpoint.url))
-        const settings = buildHookSettings(curlConfig, currentPlatform(), process.env['SystemRoot'])
+        const settings = buildHookSettings(
+          curlConfig,
+          currentPlatform(),
+          process.env['SystemRoot'],
+          await findCurl(),
+        )
         write(settingsFile, JSON.stringify(settings))
         return { settingsFile, release }
       } catch (error) {

@@ -93,10 +93,16 @@ export function createPtyService({
   graceMs = defaultGraceMs,
   platform = 'darwin',
 }: PtyServiceOptions): PtyService {
-  /** What node-pty is given. Windows does not look up a bare name such as `pnpm` (`pnpm.cmd`). */
+  /**
+   * What node-pty is given. A bare name such as `pnpm` (`pnpm.cmd` on Windows) is looked up here,
+   * in the absolute folders of the PATH only: node-pty would also take a relative entry, which
+   * leads into the folder of the program, where a project could have put one (IDE-134).
+   */
   function launch({ file, args, env }: PtySpec): { file: string; args: string[] | string } {
-    if (platform !== 'win32') return { file, args: [...args] }
-    const found = /[\\/]/.test(file) ? file : (findOnPath(file, env['PATH'], undefined, platform) ?? file)
+    const bare = !/[\\/]/.test(file)
+    const found = bare ? findOnPath(file, env['PATH'], undefined, platform) : file
+    if (found === null) throw new Error(`File not found: ${file}`)
+    if (platform !== 'win32') return { file: found, args: [...args] }
     return commandLine(found, args, platform, env['ComSpec'] ?? 'C:\\Windows\\System32\\cmd.exe')
   }
   const live = new Map<PtySession, Running>()

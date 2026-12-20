@@ -689,8 +689,10 @@ event attribute of raw HTML while DOMPurify parses it; the handler never runs.
 
 `window.endurance.search` (`shared/search.ts`): `listFiles(projectId)` for quick open,
 `searchContent(projectId, query)` and `cancel(projectId, kind)`. The UI names no path; the
-main process runs the installed `rg` in the project folder, with the user environment, without
-a shell, and with the query behind `--`. Only `stores/search.ts` calls the bridge.
+main process runs the installed `rg` with the user environment, without a shell, and with the
+query behind `--`. `rg` is named by its place (`programFile`; relative `PATH` entries do not
+count) and runs in `/`, with the project folder as its path argument, so nothing in the project
+can be started as `rg` (IDE-134). Only `stores/search.ts` calls the bridge.
 
 - **What is searched** (`main/search/queries.ts`): hidden files too, but nothing that Git or
   ripgrep ignore files exclude, no `.git`, no `node_modules`. Links are not followed, so results
@@ -3151,9 +3153,11 @@ two seconds, so a `PATH` changed after the start counts. There is one `PATH` ent
 registry calls it, plus `~\.local\bin`. The shell is `pwsh` if installed, otherwise Windows
 PowerShell, started with `-NoLogo`.
 
-- **Starting programs:** Windows looks for a bare name in the working folder first. A program that
-  starts in a folder of the user (`rg`, `git clone`) therefore gets its full path from
-  `programFile` in `platform/`. Every `spawn` sets `windowsHide`, and no process group (`detached`
+- **Starting programs:** Windows looks for a bare name in the working folder first, and the other
+  systems in a relative entry of the `PATH` (IDE-134). A program that starts in a folder of the
+  user (`rg`, `git clone`) therefore gets its full path from `programFile` in `platform/`;
+  it and `findOnPath` skip every relative entry. `git` of the start screen, `ps` and the hook's
+  `curl` start in `/` or by their place; node-pty gets the program of a terminal the same way. Every `spawn` sets `windowsHide`, and no process group (`detached`
   would open a console). `signalTree` ends a tree with `taskkill /t /f`; there is no polite signal,
   so a git that is stopped there can leave a lock file behind.
 - **Scripts** (`claude.cmd`, `pnpm.cmd`) start only through cmd: `commandLine` in `platform/`

@@ -77,6 +77,9 @@ function run(
         encoding: 'utf8',
         maxBuffer: 16 * 1024 * 1024,
         timeout,
+        // Not the folder the app was started in, which can be a project: no relative entry of the
+        // PATH may lead there (IDE-134).
+        cwd: '/',
         // Numbers must not depend on the user's language.
         env: { ...env, LC_ALL: 'C' },
       },

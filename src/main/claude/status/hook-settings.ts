@@ -63,10 +63,13 @@ const shellWord = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
  * Posts the payload that claude puts on stdin. It has to say nothing, because claude reads what
  * some hooks print, and to succeed, also when Endurance is gone or does not answer.
  */
-export function buildHookCommand(curlConfigFile: string): string {
+export function buildHookCommand(curlConfigFile: string, curl = 'curl'): string {
   return [
+    // A found curl is named by its place: claude runs the hook in the project, where a relative
+    // entry of the PATH would lead to a program of that name (IDE-134).
+    curl === 'curl' ? curl : shellWord(curl),
     // -q has to come first: without it curl reads the user's .curlrc.
-    'curl -q --silent --output /dev/null',
+    '-q --silent --output /dev/null',
     "--noproxy '*'",
     `--connect-timeout ${curlSeconds} --max-time ${curlSeconds}`,
     // The empty "Expect" keeps curl from waiting before it sends a large payload.
@@ -113,11 +116,12 @@ export function buildHookSettings(
   curlConfigFile: string,
   platform: Platform = 'darwin',
   systemRoot = 'C:\\Windows',
+  curl = 'curl',
 ): HookSettings {
   const hook: HookCommand =
     platform === 'win32'
       ? windowsHook(curlConfigFile, systemRoot)
-      : { type: 'command', command: buildHookCommand(curlConfigFile), timeout: hookTimeout }
+      : { type: 'command', command: buildHookCommand(curlConfigFile, curl), timeout: hookTimeout }
   return {
     hooks: Object.fromEntries(subscribedHookEvents.map((event) => [event, [{ hooks: [hook] }]])),
   }

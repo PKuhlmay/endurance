@@ -42,7 +42,11 @@ export interface SearchContext {
  * On Windows it prints "\" (IDE-117).
  */
 export function searchPath(root: string, path: string): string {
-  const slashed = isWindowsPath(root) ? path.replaceAll('\\', '/') : path
+  const windows = isWindowsPath(root)
+  const slashed = windows ? path.replaceAll('\\', '/') : path
+  // The project is the path argument (IDE-134), so ripgrep prints every path with it in front.
+  const base = `${(windows ? root.replaceAll('\\', '/') : root).replace(/\/+$/, '')}/`
+  if (slashed.startsWith(base)) return slashed.slice(base.length)
   return slashed.startsWith('./') ? slashed.slice(2) : slashed
 }
 
@@ -52,7 +56,8 @@ const run = (
 ): Promise<RipgrepEnd> =>
   runRipgrep({
     ...options,
-    cwd: context.root,
+    // Not the project's folder: nothing in it may be found as a program (IDE-134).
+    cwd: '/',
     env: context.env,
     maxRecordBytes: context.limits.lineBytes,
     timeoutMs: context.limits.timeoutMs,
@@ -83,7 +88,7 @@ export async function listProjectFiles(context: SearchContext): Promise<FileList
   const files: string[] = []
   let more = false
   const end = await run(context, {
-    args: [...everyRun, '--files', '--null'],
+    args: [...everyRun, '--files', '--null', '--', context.root],
     separator: 0,
     onRecord(record) {
       if (files.length === context.limits.files) {
@@ -180,7 +185,7 @@ export async function searchProjectContent(
       `--max-filesize=${maxOpenBytes}`,
       '--',
       query,
-      './',
+      context.root,
     ],
     separator: 0x0a,
     onRecord: (record) => take(JSON.parse(record.toString('utf8')) as Message),

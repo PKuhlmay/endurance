@@ -2,6 +2,7 @@
 import { app, dialog, Notification, shell } from 'electron'
 import { join } from 'node:path'
 import type { MainContext } from '../domain'
+import { currentPlatform, findOnPath } from '../platform'
 import type { SessionStore } from '../state/session'
 import { getUserEnvironment, refreshUserEnvironment } from '../environment'
 import type { TerminalHost } from '../terminal'
@@ -18,7 +19,10 @@ export function registerClaudeIpc(
 ): void {
   // Holds the settings and tokens of the running sessions; nothing else belongs into it.
   const folder = join(app.getPath('userData'), 'claude-hooks')
-  const hooks = createHookService(folder, createHookReceiver())
+  const hooks = createHookService(folder, createHookReceiver(), async () => {
+    const { env } = await getUserEnvironment()
+    return findOnPath('curl', env['PATH'], undefined, currentPlatform()) ?? 'curl'
+  })
   // After the terminals have ended, which holds `will-quit` back: their SessionEnd hooks run
   // until then.
   app.on('quit', () => hooks.dispose())

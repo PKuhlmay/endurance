@@ -206,6 +206,9 @@ describe('search', () => {
       'src/a.ts',
     ])
     expect(searchPath('/p', './a\\b.ts')).toBe('a\\b.ts')
+    // The project is the path argument: ripgrep prints it in front (IDE-134).
+    expect(searchPath(root, `${root}\\src\\a.ts`)).toBe('src/a.ts')
+    expect(searchPath('/p', '/p/src/a.ts')).toBe('src/a.ts')
   })
 })
 

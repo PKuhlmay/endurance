@@ -65,8 +65,18 @@ describe('a program that is started in a folder of the user', () => {
     expect(programFile('rg', {}, 'win32', found)).toBeNull()
   })
 
-  it('keeps its bare name elsewhere', () => {
-    expect(programFile('rg', { PATH: '/usr/bin' }, 'darwin', only())).toBe('rg')
+  // IDE-134: a relative entry (".", "bin", "node_modules/.bin") is found in the working folder.
+  it('is named by its place elsewhere too, and never taken from a relative entry', () => {
+    const found = only('/usr/bin/rg', 'rg', 'bin/rg', './rg', 'node_modules/.bin/rg')
+
+    expect(programFile('rg', { PATH: ':.:bin:node_modules/.bin:/usr/bin' }, 'darwin', found)).toBe('/usr/bin/rg')
+    expect(programFile('rg', { PATH: '.:bin:node_modules/.bin' }, 'linux', found)).toBeNull()
+    expect(programFile('rg', {}, 'linux', found)).toBeNull()
+  })
+
+  it('is not taken from a relative entry by findOnPath either', () => {
+    expect(findOnPath('pnpm', 'bin:/opt/pnpm', only('bin/pnpm', '/opt/pnpm/pnpm'), 'linux')).toBe('/opt/pnpm/pnpm')
+    expect(findOnPath('pnpm', '.;C:\\npm', only('.\\pnpm.cmd', 'C:\\npm\\pnpm.cmd'), 'win32')).toBe('C:\\npm\\pnpm.cmd')
   })
 
   // The bare name would start these; the Windows way looks for an .exe and finds none.

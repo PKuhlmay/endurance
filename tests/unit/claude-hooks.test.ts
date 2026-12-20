@@ -384,6 +384,17 @@ describe('the hooks of a session', () => {
     expect(readFileSync(settingsFile, 'utf8')).not.toContain(url.split('/').at(-1))
   })
 
+  // IDE-134: claude runs the hook in the project, where a relative PATH entry finds a "curl".
+  it('name the curl that was found in the PATH by its place', async () => {
+    const hooks = createHookService(join(box, 'claude-hooks'), receiver, async () => '/opt/my tools/curl')
+
+    const { settingsFile } = await hooks.open(() => {})
+    const command = (JSON.parse(readFileSync(settingsFile, 'utf8')) as ReturnType<typeof buildHookSettings>).hooks
+      .Stop?.[0]?.hooks[0]?.command
+
+    expect(command?.startsWith("'/opt/my tools/curl' -q --silent")).toBe(true)
+  })
+
   it('end with the session: the files go, and the endpoint is unknown', async () => {
     const { hooks } = service()
     const one = await hooks.open(() => {})

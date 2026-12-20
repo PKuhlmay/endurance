@@ -361,6 +361,7 @@ describe.skipIf(onWindows)('running ripgrep (not on Windows: a fake rg that is a
       join(bin, 'rg'),
       `#!/bin/sh
 echo "$$ $*" >> '${log}'
+pwd > '${log}.cwd'
 /bin/cat '${join(box.base, 'output')}'
 exec /bin/sleep 30
 `,
@@ -405,9 +406,33 @@ exec /bin/sleep 30
     void search.search('--pre=evil; x')
     await running(1)
 
-    expect(started()[0]?.args).toMatch(/ -- --pre=evil; x \.\/$/)
+    expect(started()[0]?.args).toMatch(/ -- --pre=evil; x /)
+    expect(started()[0]?.args.endsWith(` ${box.project.root}`)).toBe(true)
     expect(started()[0]?.args).toContain('--no-config')
     expect(started()[0]?.args).toContain('--no-follow')
+  })
+
+  // IDE-134: the project is an argument, not the folder ripgrep runs in.
+  it('runs in the root folder, and gets the project as its path', async () => {
+    const search = searching(endlessRg())
+    void search.search('a')
+    void search.list()
+    await running(2)
+
+    await vi.waitFor(() => expect(existsSync(`${log}.cwd`)).toBe(true))
+    expect(readFileSync(`${log}.cwd`, 'utf8').trim()).toBe('/')
+    expect(started().map(({ args }) => args.endsWith(` ${box.project.root}`))).toEqual([true, true])
+  })
+
+  it('does not start a ripgrep of the project that a relative PATH entry leads to', async () => {
+    const marker = join(box.base, 'project-rg-ran')
+    box.put('tools/rg', `#!/bin/sh\necho ran > '${marker}'\n`)
+    chmodSync(join(box.project.root, 'tools', 'rg'), 0o755)
+    const search = searching({ PATH: `tools:.:${join(box.base, 'no-such-folder')}` })
+
+    expect(await search.search('needle')).toEqual({ status: 'failed', reason: 'rg-missing' })
+    expect(await search.list()).toEqual({ status: 'failed', reason: 'rg-missing' })
+    expect(existsSync(marker)).toBe(false)
   })
 
   it('kills a search that a newer one of the same kind replaces', async () => {
@@ -432,7 +457,7 @@ exec /bin/sleep 30
     expect(await soon(first)).toEqual(cancelled)
     await running(1)
     await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(started().map(({ args }) => args.endsWith(' -- ab ./'))).toEqual([true])
+    expect(started().map(({ args }) => args.endsWith(` -- ab ${box.project.root}`))).toEqual([true])
   })
 
   it('lets the two kinds of search and two projects run side by side', async () => {

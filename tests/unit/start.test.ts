@@ -26,6 +26,7 @@ import {
 } from '../../src/renderer/src/components/start/recent-list'
 import { useStartStore } from '../../src/renderer/src/stores/start'
 import { startChannels, type RecentProject, type StartApi } from '../../src/shared/start'
+import { onWindows } from './mac-only'
 
 let base: string
 
@@ -179,6 +180,19 @@ describe('recent projects file', () => {
     expect(recent.entries()).toEqual([{ root: p('weather'), openedAt: 1000 }])
     expect(console.error).toHaveBeenCalled()
     expect(readdirSync(join(base, 'data'))).toEqual(['recent-projects.json'])
+  })
+})
+
+// IDE-134: the name "git" must not lead into the folder of the project, whatever the PATH holds.
+describe.skipIf(onWindows)('git of the start screen (not on Windows: a fake git that is a shell script)', () => {
+  it('is started in the root folder, not in the folder it is asked about', async () => {
+    const bin = folder('bin')
+    const log = join(base, 'git.cwd')
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\npwd > '${log}'\n`, { mode: 0o755 })
+
+    await readBranch(folder('weather'), { PATH: bin })
+
+    expect(readFileSync(log, 'utf8').trim()).toBe('/')
   })
 })
 

@@ -1,8 +1,12 @@
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { footprintArguments, parseFootprint } from '../../src/main/usage/footprint'
 import { processName } from '../../src/main/usage/names'
 import { parseProcessTable, summarizeTree } from '../../src/main/usage/processes'
-import { createTreeSampler } from '../../src/main/usage/sample'
+import { createTreeSampler, systemSources } from '../../src/main/usage/sample'
+import { onWindows } from './mac-only'
 
 const MB = 1024 * 1024
 const app = '/Applications/Endurance IDE.app/Contents'
@@ -275,5 +279,24 @@ describe('usage domain, biggest processes', () => {
     // 20, 10 and the 5 MB of the root.
     expect(result.others).toEqual({ processes: 3, memoryBytes: 35 * MB, cpuPercent: 2 })
     expect(result.total.processes).toBe(11)
+  })
+})
+
+// IDE-134: ps is started by its name; the working folder of the app is not where it is looked for.
+describe.skipIf(onWindows)('usage domain, system sources (not on Windows: a fake ps that is a shell script)', () => {
+  it('starts ps in the root folder, not in the folder the app was started from', async () => {
+    const box = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-usage-')))
+    try {
+      const log = join(box, 'ps.cwd')
+      const ps = join(box, 'ps')
+      writeFileSync(ps, `#!/bin/sh\npwd > '${log}'\n`)
+      chmodSync(ps, 0o755)
+
+      await systemSources({ PATH: box }, 'linux').readTable()
+
+      expect(readFileSync(log, 'utf8').trim()).toBe('/')
+    } finally {
+      rmSync(box, { recursive: true, force: true })
+    }
   })
 })

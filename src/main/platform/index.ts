@@ -32,7 +32,14 @@ export function installFolders(platform: Platform, homeDir: string): string[] {
 /** The endings of what Windows can start, in the order it tries them. */
 const windowsEndings = ['.exe', '.cmd', '.bat']
 
-/** The first executable called `name` in the folders of a PATH, or null. */
+/** A drive or UNC path: what on Windows does not depend on the working folder. */
+const windowsAbsolute = /^(?:[a-z]:[\\/]|\\\\[^\\])/i
+
+/**
+ * The first executable called `name` in the folders of a PATH, or null. A relative entry (".",
+ * "bin", "node_modules/.bin") is skipped: it would lead into whatever folder the program is
+ * started in, which can be a project of someone else (IDE-134).
+ */
 export function findOnPath(
   name: string,
   path: string | undefined,
@@ -42,7 +49,7 @@ export function findOnPath(
   const windows = platform === 'win32'
   const names = windows && !/\.[a-z]+$/i.test(name) ? windowsEndings.map((end) => name + end) : [name]
   for (const folder of (path ?? '').split(windows ? ';' : ':')) {
-    if (folder === '') continue
+    if (windows ? !windowsAbsolute.test(folder) : !folder.startsWith('/')) continue
     for (const each of names) {
       const file = windows ? `${folder.replace(/\\+$/, '')}\\${each}` : `${folder}/${each}`
       if (isExecutable(file)) return file
@@ -52,9 +59,10 @@ export function findOnPath(
 }
 
 /**
- * What to give `spawn` for a program of the user's PATH, or null if Windows does not have it.
- * Windows looks for a bare name in the working folder first, where a project could have put a
- * program of that name; so there it is named by its place, and only an absolute folder counts.
+ * What to give `spawn` for a program of the user's PATH, or null if there is none. A bare name
+ * would be looked for in the working folder first on Windows, and in a relative entry of the PATH
+ * elsewhere, where a project could have put a program of that name; so the program is named by
+ * its place, and only an absolute folder counts.
  */
 export function programFile(
   name: string,
@@ -62,12 +70,9 @@ export function programFile(
   platform: Platform = currentPlatform(),
   isExecutable: (file: string) => boolean = canExecute,
 ): string | null {
-  if (platform !== 'win32') return name
   const path = Object.entries(env).find(([variable]) => variable.toUpperCase() === 'PATH')?.[1] ?? ''
-  const folders = path
-    .split(';')
-    .map((folder) => folder.replaceAll('"', ''))
-    .filter((folder) => /^(?:[a-z]:[\\/]|\\\\[^\\])/i.test(folder))
+  if (platform !== 'win32') return findOnPath(name, path, isExecutable, platform)
+  const folders = path.split(';').map((folder) => folder.replaceAll('"', ''))
   return findOnPath(`${name}.exe`, folders.join(';'), isExecutable, platform)
 }
 

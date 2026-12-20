@@ -1,6 +1,6 @@
 // The PTY service with real pseudo-terminals. zsh runs without any startup file (-f), so nothing
 // of the user's profile or history is involved.
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node-pty'
@@ -10,6 +10,7 @@ import {
   createPtyService,
   type PtyExit,
   type PtyService,
+  type SpawnPty,
   type PtySession,
   type PtySpec,
 } from '../../src/main/terminal/pty-service'
@@ -312,5 +313,47 @@ describePosix('PTY service (not on Windows: needs zsh, sh, process groups and si
     expect(dropped).not.toHaveBeenCalled()
     expect(reported).toHaveBeenCalled()
     reported.mockRestore()
+  })
+})
+
+// IDE-134: a bare name such as `pnpm` is looked up by the PATH of the terminal, which node-pty
+// would do by itself, but also in the relative entries of it, that is, in the project.
+describe.skipIf(onWindows)('starting a program by its bare name', () => {
+  function stubbed(): { service: PtyService; started: string[] } {
+    const started: string[] = []
+    const stub: SpawnPty = (file) => {
+      started.push(file)
+      throw new Error('stopped here')
+    }
+    service = createPtyService({ spawn: stub, processes: systemProcesses, platform: 'linux' })
+    return { service, started }
+  }
+  const spec = (path: string): PtySpec => ({
+    owner: 'a',
+    file: 'pnpm',
+    args: ['run', 'dev'],
+    cwd: folder,
+    env: { PATH: path },
+    size: { cols: 80, rows: 24 },
+  })
+
+  it('starts the one of an absolute folder, not one of a relative entry', () => {
+    mkdirSync(join(folder, 'bin'), { recursive: true })
+    mkdirSync(join(folder, 'tools'), { recursive: true })
+    writeFileSync(join(folder, 'bin', 'pnpm'), '', { mode: 0o755 })
+    writeFileSync(join(folder, 'tools', 'pnpm'), '', { mode: 0o755 })
+    const { service: own, started } = stubbed()
+
+    expect(() => own.spawn(spec(`bin:.:${join(folder, 'tools')}`))).toThrow('stopped here')
+
+    expect(started).toEqual([join(folder, 'tools', 'pnpm')])
+  })
+
+  it('does not start anything if the PATH has only relative entries', () => {
+    const { service: own, started } = stubbed()
+
+    expect(() => own.spawn(spec('bin:.'))).toThrow('File not found: pnpm')
+
+    expect(started).toEqual([])
   })
 })
