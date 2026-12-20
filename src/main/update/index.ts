@@ -7,7 +7,7 @@ import { currentPlatform } from '../platform'
 import { cancelRestartForUpdate, confirmRestartForUpdate, type TerminalHost } from '../terminal'
 import { isHiddenTestRun } from '../window/test-run'
 import { createUpdater, type Updater } from './controller'
-import { installBlock, releasesUrl, updatesCanReplaceThemselves } from './rules'
+import { installBlock, releasesUrl } from './rules'
 import { readUpdateSettings, saveUpdateSettings } from './settings'
 import { createReleaseChecker } from './updater'
 
@@ -29,7 +29,7 @@ export function registerUpdateIpc(
   const updater = createUpdater({
     enabled: app.isPackaged,
     currentVersion: app.getVersion(),
-    blockReason: installBlock(updatesCanReplaceThemselves(currentPlatform(), process.env)),
+    blockReason: installBlock(currentPlatform()),
     check: createReleaseChecker(cancelRestartForUpdate),
     confirmRestart: () => {
       const main = window()

@@ -5,14 +5,20 @@
 import { autoUpdater, type AppUpdater } from 'electron-updater'
 import { currentPlatform } from '../platform'
 import type { AvailableUpdate } from './controller'
-import { releaseFeed, releaseNotesText, updatesCanReplaceThemselves } from './rules'
+import { releaseFeed, releaseNotesText } from './rules'
+
+/** Where the feed is: the GitHub releases of the app, or another one for the update run (scripts/update-run.mts). */
+export type UpdateFeed = Parameters<AppUpdater['setFeedURL']>[0]
+
+const githubFeed: UpdateFeed = { provider: 'github', ...releaseFeed }
 
 let configured: AppUpdater | null = null
 
-function updater(): AppUpdater {
+function updater(feed: UpdateFeed): AppUpdater {
   if (configured !== null) return configured
-  // The feed is set here, so the app needs no `app-update.yml` next to it.
-  autoUpdater.setFeedURL({ provider: 'github', ...releaseFeed })
+  // The feed is set here. The `app-update.yml` in the Resources folder (scripts/updater-package.mts)
+  // is still needed: electron-updater reads the name of its cache folder from it when it downloads.
+  autoUpdater.setFeedURL(feed)
   // The user decides, in the dialog: nothing is downloaded or installed on its own.
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = false
@@ -20,11 +26,9 @@ function updater(): AppUpdater {
   // The releases carry no blockmaps and no web installer.
   autoUpdater.disableDifferentialDownload = true
   autoUpdater.disableWebInstaller = true
-  // A Linux app that is not an AppImage cannot install an update, but it can still tell that
-  // there is one; electron-updater would answer "nothing" for it without this.
-  if (currentPlatform() === 'linux' && !updatesCanReplaceThemselves('linux', process.env)) {
-    autoUpdater.forceDevUpdateConfig = true
-  }
+  // A Linux app does not install an update (rules.ts), but it can still tell that there is one;
+  // electron-updater would answer "nothing" for a copy that is not an AppImage without this.
+  if (currentPlatform() === 'linux') autoUpdater.forceDevUpdateConfig = true
   // An emitted `error` without a listener would throw; the callers get the rejection as well.
   autoUpdater.on('error', (error) => console.error('Updater:', error))
   configured = autoUpdater
@@ -36,9 +40,12 @@ function updater(): AppUpdater {
  * is called if the install did not end the app: the question before the restart has to be
  * taken back then.
  */
-export function createReleaseChecker(onRestartFailed: () => void): () => Promise<AvailableUpdate | null> {
+export function createReleaseChecker(
+  onRestartFailed: () => void,
+  feed: UpdateFeed = githubFeed,
+): () => Promise<AvailableUpdate | null> {
   return async () => {
-    const updates = updater()
+    const updates = updater(feed)
     const result = await updates.checkForUpdates()
     // `null`: electron-updater is off here; `isUpdateAvailable`: the feed has a newer version.
     if (result === null || !result.isUpdateAvailable) return null

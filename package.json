@@ -26,7 +26,8 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.node.json && vue-tsc -p tsconfig.web.json && vue-tsc -p tsconfig.test.json",
     "test": "vitest run",
-    "test:e2e": "electron-vite build && playwright test"
+    "test:e2e": "electron-vite build && playwright test",
+    "test:update": "node scripts/update-run.mts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",

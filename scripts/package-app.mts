@@ -28,13 +28,14 @@ import {
 import { copyNodePty } from './node-pty.mts'
 import { verifyPackagedImports } from './packaged-imports.mts'
 import { signNodePty, verifyPackagedPty } from './packaged-pty.mts'
-import { updaterPackages, verifyPackagedUpdater } from './updater-package.mts'
+import { updaterPackages, verifyPackagedUpdater, writeUpdateConfig } from './updater-package.mts'
 
 interface Manifest {
   name: string
   productName: string
   version: string
   main: string
+  repository: { url: string }
   dependencies: Record<string, string>
   devDependencies: { electron: string }
 }
@@ -86,6 +87,13 @@ await packager({
   appBundleId: bundleId,
   appVersion: version,
   appCategoryType: 'public.app-category.developer-tools',
+  // The questions macOS asks when a program in a terminal of the app wants to use the microphone,
+  // the camera or another app; the matching entitlements are in resources/entitlements.mac.plist.
+  extendInfo: {
+    NSMicrophoneUsageDescription: 'A program running in a terminal of Endurance wants to use the microphone.',
+    NSCameraUsageDescription: 'A program running in a terminal of Endurance wants to use the camera.',
+    NSAppleEventsUsageDescription: 'A program running in a terminal of Endurance wants to control another app.',
+  },
   electronVersion: manifest.devDependencies.electron,
   platform: buildPlatform as 'darwin' | 'linux' | 'win32',
   arch: buildArch as 'arm64' | 'x64',
@@ -105,6 +113,9 @@ mkdirSync(licenseFolder, { recursive: true })
 cpSync(join(root, 'LICENSE'), join(licenseFolder, 'Endurance-LICENSE.txt'))
 cpSync(join(packagerFolder, 'LICENSE'), join(licenseFolder, 'Electron-LICENSE.txt'))
 cpSync(join(packagerFolder, 'LICENSES.chromium.html'), join(licenseFolder, 'Chromium-LICENSES.html'))
+
+// What electron-updater reads before it downloads (updater-package.mts). Before the signature.
+writeUpdateConfig(resourcesOf(builtApp), manifest.repository.url)
 
 // Switches off what only tools need, so that the installed app cannot be made to run other code
 // through its environment, its arguments or changed files. The one exception is running as Node:

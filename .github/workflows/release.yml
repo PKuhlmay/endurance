@@ -135,9 +135,12 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          mkdir -p dist/Endurance-darwin-arm64
-          ditto -x -k "unsigned/Endurance_${VERSION}_macOS-arm64.zip" dist/Endurance-darwin-arm64
-          test -d dist/Endurance-darwin-arm64/Endurance.app
+          # The folder and the file are named by the architecture of the machine that built them;
+          # the scripts of this job look for the one of the machine they run on (app-bundle.mts).
+          arch=$(node -p process.arch)
+          mkdir -p "dist/Endurance-darwin-$arch"
+          ditto -x -k "unsigned/Endurance_${VERSION}_macOS-$arch.zip" "dist/Endurance-darwin-$arch"
+          test -d "dist/Endurance-darwin-$arch/Endurance.app"
 
       # The certificate lives in a keychain of its own that is deleted at the end of the job. Only
       # the signing tools may use the key (-T), not every application.
@@ -177,7 +180,7 @@ jobs:
       # Signing can make an app that no longer starts (a missing entitlement), so it is started
       # before the installers are made from it.
       - name: Start the signed app
-        run: node scripts/smoke-start.mts 20 dist/Endurance-darwin-arm64/Endurance.app/Contents/MacOS/Endurance
+        run: node scripts/smoke-start.mts 20 dist/Endurance-darwin-*/Endurance.app/Contents/MacOS/Endurance
 
       # The disk image, signed and notarized, the zip of the app and the update file.
       - name: Make the installer
@@ -217,12 +220,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # For the script that checks the files (it needs Node, no package).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
       # Only the installers: the unsigned Mac files of the package workflow are not named so.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: files
           pattern: installer-*
           merge-multiple: true
+      # Installed apps update from these files, and a published release is never changed: a file
+      # that is missing, from another version or of another size than its update file names stops
+      # the draft here (IDE-201).
+      - name: The update files fit the installers
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: node scripts/check-release-files.mts files "$VERSION"
       - name: Release notes from the changelog
         env:
           VERSION: ${{ needs.check.outputs.version }}

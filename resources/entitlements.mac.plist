@@ -7,5 +7,17 @@
   <true/>
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
   <true/>
+  <!--
+    What a program in the terminal of Endurance may ask for (IDE-201). macOS holds the app
+    responsible for the programs it starts, so with the hardened runtime a request for the
+    microphone, the camera or AppleScript from such a program is refused without a question unless
+    the app has these entitlements and the matching texts in the Info.plist (package-app.mts).
+  -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <key>com.apple.security.device.camera</key>
+  <true/>
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
 </dict>
 </plist>

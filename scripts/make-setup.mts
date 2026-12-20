@@ -1,7 +1,9 @@
 // `pnpm release` on Windows: after `pnpm build`, puts the app folder into an installer (NSIS).
-// It installs for one user, without administrator rights, and leaves the data folder alone when
-// the app is updated or removed. Like make-appimage.mts, electron-builder only does this last step
-// (`prepackaged`). The installer is not signed yet, so Windows warns before it runs (IDE-121).
+// It installs for the current user in one step, without administrator rights and without a choice
+// of folder, and leaves the data folder alone when the app is updated or removed. Like
+// make-appimage.mts, electron-builder only does this last step (`prepackaged`). The installer is
+// not signed yet, so Windows warns before it runs (IDE-121) and an installed app does not update
+// itself (src/main/update/rules.ts).
 import { build, Arch, Platform } from 'electron-builder'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -39,9 +41,11 @@ try {
       artifactName: file,
       win: { icon },
       nsis: {
-        oneClick: false,
+        // One click, for the current user. With `oneClick: false` and `perMachine: false`
+        // electron-builder shows a page "for me / for all users", and "all users" asks for
+        // administrator rights (IDE-201).
+        oneClick: true,
         perMachine: false,
-        allowToChangeInstallationDirectory: true,
         deleteAppDataOnUninstall: false,
       },
     },

@@ -2,7 +2,7 @@
 export const update = {
   // Why "Installieren und neu starten" is not possible, and what went wrong (src/main/update)
   'update.installBlocked':
-    'Diese Installation kann sich nicht selbst aktualisieren. Lade die neue Version von der Download-Seite herunter.',
+    'Unter Windows und Linux installiert Endurance Updates nicht selbst: Die Dateien sind nicht signiert. Lade die neue Version von der Download-Seite herunter.',
   'update.downloadedRestart':
     'Das Update ist geladen. Beende Endurance und starte es neu, um es zu verwenden.',
   'update.restartCancelled': 'Der Neustart wurde abgebrochen.',

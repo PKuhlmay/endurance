@@ -141,17 +141,21 @@ describe('checkOutcome', () => {
 })
 
 describe('what can install an update by itself', () => {
-  it('is the installed Mac and Windows app, and a Linux app that runs as an AppImage', () => {
-    expect(updatesCanReplaceThemselves('darwin', {})).toBe(true)
-    expect(updatesCanReplaceThemselves('win32', {})).toBe(true)
-    expect(updatesCanReplaceThemselves('linux', { APPIMAGE: '/home/me/Endurance.AppImage' })).toBe(true)
-    expect(updatesCanReplaceThemselves('linux', {})).toBe(false)
-    expect(updatesCanReplaceThemselves('linux', { APPIMAGE: '' })).toBe(false)
+  // IDE-201: Squirrel.Mac refuses an update that is not signed like the running app. The Windows
+  // installer and the AppImage are not signed, so the one check there is a checksum from the same
+  // release: whoever could publish a release would reach every installed app.
+  it('is the installed Mac app only, whatever a Linux app says about being an AppImage', () => {
+    expect(updatesCanReplaceThemselves('darwin')).toBe(true)
+    expect(updatesCanReplaceThemselves('win32')).toBe(false)
+    expect(updatesCanReplaceThemselves('linux')).toBe(false)
   })
 
   it('says why not, and points to the page of the releases', () => {
-    expect(installBlock(true)).toBeNull()
-    expect(resolve('de', installBlock(false) ?? '')).toMatch(/kann sich nicht selbst aktualisieren/)
+    expect(installBlock('darwin')).toBeNull()
+    for (const platform of ['win32', 'linux']) {
+      expect(resolve('de', installBlock(platform) ?? '')).toMatch(/nicht signiert.*Download-Seite/)
+      expect(resolve('en', installBlock(platform) ?? '')).toMatch(/not signed.*download page/)
+    }
     expect(releasesUrl).toBe('https://github.com/PKuhlmay/endurance/releases')
   })
 })

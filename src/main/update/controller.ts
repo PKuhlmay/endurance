@@ -2,7 +2,7 @@
 // its three answers, "Installieren und neu starten". What electron-updater, the clock, the
 // settings file and the question before a restart do comes in through `UpdaterDeps`, so the flow
 // is a unit test (tests/unit/update-controller.test.ts) and updater.ts supplies the real calls.
-// The rules themselves are in rules.ts. Modelled on the updater of the Siderea apps.
+// The rules themselves are in rules.ts.
 import { message, type LocalizedText } from '../../shared/i18n'
 import type { UpdateDialog, UpdateOffer } from '../../shared/update'
 import {

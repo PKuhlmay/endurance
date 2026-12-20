@@ -48,6 +48,30 @@ export function updateFeedText({
   ].join('\n')
 }
 
+/**
+ * Reads a feed file back, the shape `updateFeedText` writes: one file, the same one under
+ * `path`. Throws for anything else, so that a feed that is not what the release makes is
+ * noticed (check-release-files.mts).
+ */
+export function parseUpdateFeed(text: string): {
+  version: string
+  file: UpdateFile
+  path: string
+  sha512: string
+} {
+  const value = (key: string, indent: string): string => {
+    const match = new RegExp(`^${indent}${key}: (.+)$`, 'm').exec(text)
+    if (match?.[1] === undefined) throw new Error(`The feed has no "${key}".`)
+    return match[1].trim()
+  }
+  const version = value('version', '')
+  const name = value('- url', '  ')
+  const sha512 = value('sha512', '    ')
+  const size = Number(value('size', '    '))
+  if (!Number.isSafeInteger(size) || size < 0) throw new Error('The feed has no usable "size".')
+  return { version, file: { name, sha512, size }, path: value('path', ''), sha512: value('sha512', '') }
+}
+
 export function describeUpdateFile(path: string): UpdateFile {
   return {
     name: basename(path),

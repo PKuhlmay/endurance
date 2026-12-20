@@ -1026,8 +1026,9 @@ no chart library; the item is disabled until the first sample.
 ### Updates (`update`, IDE-188)
 
 The installed app looks for a new version of itself in the GitHub releases of
-`PKuhlmay/endurance` and installs it, modelled on the updater of the Siderea apps. The flow
-lives in the main process (`main/update/`); the page only shows a dialog.
+`PKuhlmay/endurance`; a Mac installs it, Windows and Linux point to the download page (see
+"Where it cannot replace itself"). The flow lives in the main process (`main/update/`); the page
+only shows a dialog.
 
 - **Rules** (`main/update/rules.ts`, pure): version order including pre-releases, `isCheckDue`
   (a day; a last check in the future counts as due, the clock was moved back), `checkOutcome`
@@ -1055,11 +1056,16 @@ lives in the main process (`main/update/`); the page only shows a dialog.
   "Diese Version überspringen" / "Später" / "Installieren und neu starten", progress while
   downloading. Escape means "Später", but not while the update is on its way. The main process
   pushes the state (`update:changed`, `null` closes); a page loaded later asks `update:get-state`.
-- **Where it cannot replace itself** (a Linux app that is not an AppImage, i.e. has no
-  `APPIMAGE`), "Installieren" is disabled with a tooltip and the dialog has "Download-Seite
-  öffnen" (`update:open-release-page`, `shell.openExternal` in the main process). The check
-  itself still works there (`forceDevUpdateConfig`, otherwise electron-updater answers "nothing
-  new").
+- **Where it cannot replace itself** (IDE-201): everywhere but on a Mac (`updatesCanReplaceThemselves`
+  in `rules.ts`). Squirrel.Mac installs an update only if it is signed with the identity of the
+  running app, so a swapped file stops there. The Windows installer and the AppImage are not
+  signed, and electron-updater checks nothing on them but the SHA-512 from the `latest*.yml` of
+  the same release, which whoever can publish a release controls. So on Windows and Linux
+  "Installieren" is disabled with a tooltip and the dialog has "Download-Seite öffnen"
+  (`update:open-release-page`, `shell.openExternal` in the main process). The check itself still
+  works there (on Linux with `forceDevUpdateConfig`, otherwise electron-updater answers
+  "nothing new" for a copy that is not an AppImage). Signing the Windows installer is what would
+  make the install possible there.
 - **Restart safety:** the download comes first, then, while jobs or Claude sessions run, the
   same kind of question as for quitting (`closeQuestion({ what: 'update' })`,
   `confirmRestartForUpdate` in `main/terminal`). "Abbrechen" keeps the downloaded update and the
@@ -1068,17 +1074,29 @@ lives in the main process (`main/update/`); the page only shows a dialog.
   unsaved text still comes (`will-prevent-unload`); if the user keeps the page then, the restart
   did not happen: the dialog shows "Der Neustart wurde abgebrochen." and the install button
   stays disabled (electron-updater ignores a second `quitAndInstall`).
-- **electron-updater:** `setFeedURL({ provider: 'github', … })` in code, so no `app-update.yml`;
-  `autoDownload`, `autoInstallOnAppQuit`, `allowPrerelease` off; no differential download, no
-  web installer. It reads the release that GitHub marks as the latest (`/releases/latest`), so a
-  draft or a pre-release is not seen until it is published, and fetches `latest-mac.yml`,
-  `latest.yml` or `latest-linux.yml` from it. The feed files are written by
-  `scripts/update-feed.mts` (see "Packaging" and `docs/release.md`).
-- **Not covered by a test:** an update that is really downloaded and installed. The updater only
-  works from a version that contains it; a 1.7.0 app has to be replaced once by hand. A copy
-  built on this Mac (`pnpm install:app`) is packaged too, so it checks as well, but it is signed
-  ad hoc: Squirrel.Mac only installs an update that is signed by the same identity as the running
-  app, so the install fails there with the error of the system, shown in the dialog.
+- **electron-updater:** `setFeedURL({ provider: 'github', … })` in code (`createReleaseChecker`
+  takes another feed for the update run); `autoDownload`, `autoInstallOnAppQuit`,
+  `allowPrerelease` off; no differential download, no web installer. It reads the release that
+  GitHub marks as the latest (`/releases/latest`), so a draft or a pre-release is not seen until
+  it is published, and fetches `latest-mac.yml`, `latest.yml` or `latest-linux.yml` from it. The
+  feed files are written by `scripts/update-feed.mts` (see "Packaging" and `docs/release.md`).
+  **`app-update.yml` in the Resources folder is needed all the same:** before a download
+  electron-updater reads the name of its cache folder from it, also when the feed was set in
+  code. `scripts/package-app.mts` writes it (`writeUpdateConfig`, provider, owner and repository
+  from `package.json`) and `verifyPackagedUpdater` stops the build without it. 1.8.0 and 1.8.1
+  shipped without it and could check but not download.
+- **Tested by a run, not by the unit tests** (`pnpm test:update`, `scripts/update-run.mts`): an
+  Electron main process without a window asks a server on `127.0.0.1` that serves a release of
+  the files the release scripts make, with `createReleaseChecker` and the real electron-updater,
+  in a temporary home and data folder: a newer version is found and downloaded with its SHA-512
+  checked, the same version offers nothing, changed bytes are refused (`ERR_CHECKSUM_MISMATCH`),
+  a missing installer or update file fails the download or the check. **Not covered:** the
+  install, which on a Mac is Squirrel.Mac checking the signature of the new app against the
+  running one and needs a signed app (steps by hand in `docs/release.md`); and the GitHub
+  provider itself, which only talks to github.com. The updater works from a version that has
+  `app-update.yml`; older apps are replaced once by hand. A copy built on this Mac
+  (`pnpm install:app`) is packaged too, so it checks as well, but it is signed ad hoc: the install
+  fails there with the error of the system, shown in the dialog.
 
 ### State
 
@@ -3789,9 +3807,12 @@ A sandboxed preload script has to be a single CommonJS file. So `package.json` m
 ## Packaging
 
 `pnpm build` runs electron-vite (into `out/`) and then `scripts/package-app.mts`, which makes
-`dist/Endurance-darwin-arm64/Endurance.app` with `@electron/packager`: arm64 only, signed ad
-hoc, no notarization (the release build is different, see "Release" below; an installed app
-updates itself, see "Updates"). `pnpm test:e2e` stops after electron-vite and tests the
+`dist/Endurance-darwin-<arch>/Endurance.app` with `@electron/packager` for the architecture of the
+machine (released for arm64 only), signed ad hoc, not notarized (the release build is different,
+see "Release" below; an installed app looks for updates, see "Updates"). It also writes
+`app-update.yml` into the Resources folder and the usage texts for microphone, camera and
+AppleScript into the `Info.plist` (`extendInfo`; with the matching entitlements in
+`resources/entitlements.mac.plist` a program in a terminal of the app may ask for them). `pnpm test:e2e` stops after electron-vite and tests the
 unpackaged app. The scripts are TypeScript that Node runs as it is, so they only use syntax that
 can be erased and import each other with the `.mts` extension.
 
@@ -3885,11 +3906,16 @@ can be erased and import each other with the `.mts` extension.
   electron-builder only writes it when it publishes). On a Mac `make-installer.mts` zips the app
   of `pnpm build` (`ditto -c -k --sequesterRsrc --keepParent`: the signed and notarized app, not
   signed again), checks the app in the zip like the one in the image, and writes `latest-mac.yml`
-  for `Endurance_<version>_macOS-arm64.zip` (Squirrel.Mac wants a zip, not an image). Windows
+  for `Endurance_<version>_macOS-<arch>.zip` (Squirrel.Mac wants a zip, not an image; the
+  architecture is the one the app was built for, `buildArch`). Windows
   gets `latest.yml` for the setup program, Linux `latest-linux.yml` for the AppImage
   (`latest-linux-arm64.yml` on arm64). Each has `version`, `files` (`url` is the exact name of
   the asset, `sha512` as base64, `size`), `path`, `sha512` and `releaseDate`; a name with a space
-  is refused, because GitHub would rename the asset.
+  is refused, because GitHub would rename the asset. `parseUpdateFeed` reads such a file back, and
+  `scripts/check-release-files.mts` (run by the job `draft` before anything is created, with
+  nothing but Node) requires the four installers and three update files of the release, each
+  update file of this version, naming its installer, with the size and SHA-512 of the file in
+  the folder, and nothing else in it.
 
 Not checked by any of this: that a shell starts in the app that was installed to
 `/Applications` and opened from Finder.
@@ -3916,8 +3942,13 @@ itself (`buildPlatform` and `buildArch` in `scripts/app-bundle.mts`).
 
 `pnpm build` makes `dist/Endurance-win32-x64/` with `Endurance.exe`, `pnpm release` from it
 `dist/Endurance_<version>_Windows-x64-setup.exe` (`scripts/make-setup.mts`, NSIS through
-electron-builder): per user, without administrator rights, keeping the data folder on update and
-removal. It is not signed. The icon is an `.ico` written by `scripts/icon.mts`; node-pty comes
+electron-builder): one click, for the current user, without administrator rights and without a
+choice of folder (`oneClick: true`; with `false` electron-builder shows a page "for me / for all
+users" whose second answer needs administrator rights), keeping the data folder on update and
+removal. It is not signed. The installer is multi-language (electron-builder builds one unless
+`multiLanguageInstaller` is `false`), so it is not English only; which language it shows on a
+German Windows has not been looked at. Nobody has run it by hand yet; CI only installs it with
+`/S`. The icon is an `.ico` written by `scripts/icon.mts`; node-pty comes
 with its ConPTY and winpty files. The package workflow (below) builds it, installs it silently
 and starts it once with a screenshot; `tests/e2e/windows-smoke.spec.ts` runs in the E2E matrix.
 
@@ -3956,8 +3987,10 @@ the unsigned app, imports the certificate into a keychain of its own (`-T` for `
 limit, staples), starts the signed app, and only then runs `scripts/make-installer.mts` for the
 dmg (signed and notarized as well), the zip and `latest-mac.yml`. It runs no `pnpm install` and
 restores no cache, so no package of the dependency tree and no cache entry runs next to the
-key. The job `draft` takes the signed Mac files and those of the other two systems, adds the
-checksums and a provenance attestation, and refuses to touch a release that is published.
+key. The job `draft` takes the signed Mac files and those of the other two systems, first runs
+`scripts/check-release-files.mts` on them (a missing file, or an update file that does not fit
+its installer, ends the job), adds the checksums and a provenance attestation, and refuses to
+touch a release that is published.
 
 ## TypeScript
 

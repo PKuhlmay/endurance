@@ -1,7 +1,6 @@
 // The rules of the updater (IDE-188): when the app looks for a new version, which versions it
 // reports, when it can install one. Nothing of Electron in here, so that each rule is a unit test;
-// updater.ts connects them to electron-updater, controller.ts to the dialog. Modelled on the
-// updater of the Siderea apps.
+// updater.ts connects them to electron-updater, controller.ts to the dialog.
 import { message, type LocalizedText } from '../../shared/i18n'
 
 /** The automatic check runs at most once in this time. */
@@ -96,18 +95,18 @@ export function checkOutcome(
 }
 
 /**
- * Whether an installed app can replace itself. A Mac and Windows always can. On Linux that is
- * the AppImage (it names its own file in `APPIMAGE`); a copy that was unpacked, or started from
- * a package of a distribution, is replaced by hand.
+ * Whether an installed app replaces itself (IDE-201). Only a Mac does: Squirrel.Mac installs an
+ * update only if it is signed with the identity of the running app, so a swapped file stops
+ * there. The Windows installer and the AppImage are not signed, and electron-updater checks
+ * nothing on them but a checksum that comes from the same release: whoever can publish a release
+ * would reach every installed app. They are told that there is a new version and sent to the
+ * download page. Signing the installer is what would make this `true` for Windows.
  */
-export const updatesCanReplaceThemselves = (
-  platform: string,
-  env: Readonly<Record<string, string | undefined>>,
-): boolean => platform !== 'linux' || (env.APPIMAGE !== undefined && env.APPIMAGE !== '')
+export const updatesCanReplaceThemselves = (platform: string): boolean => platform === 'darwin'
 
 /** Why "Installieren und neu starten" is not possible here (its tooltip), or null if it is. */
-export const installBlock = (supported: boolean): LocalizedText | null =>
-  supported ? null : message('update.installBlocked')
+export const installBlock = (platform: string): LocalizedText | null =>
+  updatesCanReplaceThemselves(platform) ? null : message('update.installBlocked')
 
 /** The message of an error comes from the system or the feed, so it is a value of our sentence. */
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error))

@@ -126,6 +126,21 @@ describe('release.yml (IDE-141)', () => {
     expect(draft).toContain('pattern: installer-*')
   })
 
+  // IDE-201: a feed that does not fit its installer makes every update of that system fail, and a
+  // published release is not changed afterwards, so the draft is the last place to notice.
+  it('checks the update files against the installers before anything is released', () => {
+    const check = draft.indexOf('node scripts/check-release-files.mts files')
+    expect(check).toBeGreaterThan(draft.indexOf('pattern: installer-*'))
+    expect(check).toBeLessThan(draft.indexOf('sha256sum'))
+    expect(check).toBeLessThan(draft.indexOf('gh release create'))
+    // The script needs a Node that runs TypeScript files; the runner's own is older.
+    expect(draft).toMatch(/uses: actions\/setup-node@[0-9a-f]{40}[^\n]*\n\s+with:\n\s+node-version-file: \.nvmrc/)
+  })
+
+  it('names no architecture in the signing job: it follows the machine that runs it', () => {
+    expect(sign).not.toMatch(/arm64/)
+  })
+
   it('attests where the files come from, and does not overwrite a published release', () => {
     expect(draft).toMatch(/uses: actions\/attest-build-provenance@[0-9a-f]{40}/)
     expect(draft).toMatch(/attestations: write/)

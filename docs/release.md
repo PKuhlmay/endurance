@@ -14,7 +14,11 @@ Pushing a tag `v<version>` runs `.github/workflows/release.yml`, in four steps:
    no code of the dependency tree, only Node's own modules and Apple's tools.
 4. **`draft`**: collects the files of the three systems in a **draft** release, with the text of
    the version from `CHANGELOG.md` as the release notes, `SHA256SUMS.txt`, and an attestation
-   of where the files come from.
+   of where the files come from. Before anything else it runs `scripts/check-release-files.mts`:
+   all four installers and the three update files have to be there, each update file has to be of
+   this version and name the right installer (the zip on a Mac), and the size and SHA-512 it gives
+   have to be those of the file. A file that is missing, of another architecture or changed after
+   its update file was written stops the job; nothing is created.
 
 It leaves `Endurance_<version>_macOS-arm64.dmg`, `Endurance_<version>_Linux-x64.AppImage`,
 `Endurance_<version>_Windows-x64-setup.exe` and `SHA256SUMS.txt`. The AppImage and the Windows
@@ -36,9 +40,89 @@ which a draft and a pre-release are not. They show the text of the release as "W
 Do not publish a release without the feed files, and do not rename or replace a file after the
 fact: the checksum in the feed has to fit it.
 
-The updater only works from a version that contains it, which is 1.8.0 and later. Whoever has
-1.7.0 or older installs 1.8.0 once by hand; from then on the app finds the following versions
-itself.
+**Who installs what by itself.** Only the Mac app. Squirrel.Mac installs an update only if it is
+signed with the same identity as the running app, so a swapped file stops there. The Windows
+installer and the AppImage are not signed, and electron-updater checks nothing on them but the
+SHA-512 from the `latest*.yml` of the same release: whoever can publish a release would reach
+every installed app. So on Windows and Linux the app tells that a version is out and opens the
+download page; the button "Installieren und neu starten" stays off (`updatesCanReplaceThemselves`
+in `src/main/update/rules.ts`). Signing the Windows installer (Authenticode, which needs a
+certificate) is what would turn the installation back on there.
+
+**The first versions that can update.** The updater is in 1.8.0, but 1.8.0 and 1.8.1 cannot
+download an update: electron-updater reads `app-update.yml` from the Resources folder before it
+downloads, and the packaging did not write that file. The check worked, the download failed with
+`ENOENT … app-update.yml` (found by `pnpm test:update`, see below). `scripts/package-app.mts` writes
+the file now and `verifyPackagedUpdater` fails the build without it. Whoever has 1.8.1 or older
+installs the first version with the file once by hand; from then on the app finds the following
+versions itself. Say so in the changelog of that version.
+
+## The update run
+
+`pnpm test:update` (`scripts/update-run.mts`) is the nearest thing to a real update that runs
+without a signed app. It builds a release in a temporary folder with the scripts that build the
+real one (names from `release-assets.mts`, update files from `update-feed.mts`, checked by
+`check-release-files.mts`), serves it on `127.0.0.1`, and starts an Electron main process without a
+window that asks it with the code of the app (`src/main/update/updater.ts`) and the real
+electron-updater. The home folder, the data folder and the download cache of the run are
+temporary; it sends nothing to GitHub and never starts or changes an installed Endurance. Five
+steps: a newer version is found and downloaded with a checked SHA-512; the same version offers
+nothing; an installer whose bytes differ from the update file is refused (`ERR_CHECKSUM_MISMATCH`);
+an update file that names a file the release lacks fails the download; a release without the
+update file fails the check. Run it after changing anything in `src/main/update/`, the packaging
+or the update files; on Linux under `xvfb-run`.
+
+What it cannot reach, and what to do by hand:
+
+- **The install on a Mac.** After the download, Squirrel.Mac checks the signature of the new app
+  against the running one, and the run has neither a signed app nor a signed update. Do this once
+  per release with the real files: install the previous version from the disk image on a Mac,
+  publish the new release, choose "Nach Updates suchen…", then "Installieren und neu starten".
+  Expected: the notes of the new version, a progress bar, Endurance restarts as the new version
+  (Endurance menu, "Über Endurance"), the tabs are back. A draft or a pre-release is never
+  offered (`allowPrerelease` is off), so the real feed can only be tried by publishing. Do it with
+  a release you would publish anyway, on your own Mac first, and keep "Broken release" below at
+  hand.
+- **Windows and Linux** do not install by themselves (see above). Check that "Nach Updates
+  suchen…" shows the new version, that the install button is off and that "Download-Seite öffnen"
+  opens the releases page.
+- **The Windows installer.** It is made for the current user in one step (`oneClick: true` in
+  `scripts/make-setup.mts`); nobody has run it by hand yet. On a Windows machine run it, check
+  that no question for administrator rights comes and that the app starts afterwards.
+- **Permissions of programs in the terminal on a Mac** (microphone, camera, AppleScript): the
+  entitlements and texts are set (`resources/entitlements.mac.plist`, `extendInfo` in
+  `scripts/package-app.mts`) but were not tried in a signed app. In the signed app,
+  `codesign -d --entitlements - /Applications/Endurance.app` lists them; in an Endurance terminal
+  `osascript -e 'tell application "Finder" to get name of startup disk'` has to show the question
+  "Endurance wants to control Finder" (reset with `tccutil reset AppleEvents de.kuhlmay.endurance`).
+
+## Broken release
+
+Installed apps look once a day at most (`checkIntervalMs` in `src/main/update/rules.ts`), and a
+published release is on every Mac that checks within 24 hours. There is no downgrade: the app only
+offers a version that is *newer* than the one that runs. So a broken release is not taken back,
+it is replaced:
+
+1. **Stop the spreading, at once.** Mark the release as a pre-release (`gh release edit v<version>
+   --prerelease`, or "Set as a pre-release" in the release on GitHub). GitHub's "latest" is then
+   the release before it again, which Macs that have not updated yet already have, so they are
+   offered nothing. Do not delete the release: it holds the files that tell what went wrong. Do
+   not change its files either; a published release is never replaced (the workflow refuses).
+2. **Tell people who already have it.** Those apps stay on the broken version; they are only
+   offered a newer one. If it starts, say what to do in the next release's notes. If it does not
+   start, the app cannot update itself: the fix has to be installed by hand from the disk image,
+   the AppImage or the setup file (the start check of `package.yml` exists to make this case
+   rare).
+3. **Make the fix a new, higher version.** Raise `version` (a patch), add the changelog section,
+   merge, wait for CI, tag, approve, publish. Do not reuse the number of the broken one: the tag
+   exists, the release exists, and an app that has the broken version would not see an equal one.
+4. **Check it** on a Mac that has the broken version: "Nach Updates suchen…" offers the new one.
+5. Write down what happened and which check would have caught it (a test, or a step in
+   `package.yml`).
+
+If a release goes out with a wrong update file (the draft job should have stopped it), the same
+steps apply: pre-release, then a new version. Do not edit the `latest*.yml` of a published release
+by hand.
 
 ## Making a release
 

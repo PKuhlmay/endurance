@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { builtApp, bundleId, bundleName, outputFolder, readBundleId } from './app-bundle.mts'
+import { buildArch, builtApp, bundleId, bundleName, outputFolder, readBundleId } from './app-bundle.mts'
 import { appleSettings } from './apple-settings.mts'
 import { notarize, signImage } from './apple-signing.mts'
 import { releaseAssetName } from './release-assets.mts'
@@ -18,14 +18,16 @@ const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 }
 
 const volumeName = `${bundleName} ${version}`
+// The architecture the app was built for (app-bundle.mts), not a fixed one: on an Intel Mac this
+// makes an x64 image under an x64 name, which the updater of an Apple Silicon Mac does not take.
 const image = join(
   outputFolder,
-  releaseAssetName({ version, platform: 'darwin', arch: 'arm64', extension: 'dmg' }),
+  releaseAssetName({ version, platform: 'darwin', arch: buildArch, extension: 'dmg' }),
 )
 // The same app in a zip, for the updater of installed apps (and `latest-mac.yml` next to it).
 const archive = join(
   outputFolder,
-  releaseAssetName({ version, platform: 'darwin', arch: 'arm64', extension: 'zip' }),
+  releaseAssetName({ version, platform: 'darwin', arch: buildArch, extension: 'zip' }),
 )
 
 /** The version in the Info.plist of the app that was built: it has to be the one of the name. */
@@ -105,7 +107,7 @@ try {
   if (readBundleId(unzipped) !== bundleId) throw new Error('Die App im Zip hat eine andere Kennung.')
   if (builtVersion(unzipped) !== version) throw new Error('Die App im Zip hat eine andere Version.')
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', unzipped], { stdio: 'inherit' })
-  const feed = writeUpdateFeed(archive, { version, platform: 'darwin', arch: 'arm64' })
+  const feed = writeUpdateFeed(archive, { version, platform: 'darwin', arch: buildArch })
   console.log(`\nUpdate: ${archive}\nUpdate feed: ${feed}`)
 } finally {
   rmSync(work, { recursive: true, force: true })

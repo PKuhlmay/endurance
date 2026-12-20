@@ -5,7 +5,7 @@ import type { update as german } from '../de/update'
 export const update: Translated<typeof german> = {
   // Why "Install and restart" is not possible, and what went wrong (src/main/update)
   'update.installBlocked':
-    'This installation can’t update itself. Download the new version from the download page.',
+    'On Windows and Linux Endurance doesn’t install updates itself: the files are not signed. Download the new version from the download page.',
   'update.downloadedRestart': 'The update is downloaded. Quit Endurance and start it again to use it.',
   'update.restartCancelled': 'The restart was cancelled.',
   'update.checkFailed': 'Checking for updates failed: {reason}',
