@@ -912,8 +912,19 @@ project. Read only.
   children then hang under "Ohne Epic"); a parent that was asked for is not asked for again.
   The open tickets are read up to 500; with more, `openIssues` says `truncated` and the window
   says that the list ends early.
-- **Input** is checked in `input.ts`: the instance must be a plain `https` host name, the project
-  key letters, digits and `_`.
+- **Input** is checked in `input.ts`: the instance must be `<name>.atlassian.net` over `https`
+  (Jira Cloud, as the README says; a site of another kind, an IP address or an internal host
+  would get the e-mail and the token as Basic auth, IDE-142), the project key letters, digits
+  and `_`. What `jira.json` holds is checked again when it is read, because the file is not
+  trusted: a site that `parseSite` does not accept and a project key that `parseProjectKey` does
+  not make of itself are not used, and the token is encrypted together with its site, so that
+  a changed site in the file does not decrypt it for another host. A token stored before that
+  (the blob is the bare token) still works and is tied to its site on the first read. An
+  account that cannot be used (such a site, a changed site, a token that cannot be decrypted)
+  makes `status` say `{ signedIn: false, again }`: the window shows "Die gespeicherte Anmeldung
+  gilt nicht mehr …" above the sign-in, which starts from the e-mail (and the site if it was
+  good). Nothing else of the file is dropped for it: views and project keys stay. After a
+  sign-in, failed or not, the token is cleared from the field.
 - **Descriptions** arrive as Atlassian Document Format and become plain text (`adf.ts`).
 - **Tests.** `tests/unit/jira.test.ts` (client with a mocked `fetch`, store, input, ADF).
   `tests/e2e/jira.spec.ts` runs against a mock server: only the hidden test run

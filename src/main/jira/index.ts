@@ -81,7 +81,11 @@ export const registerJiraIpc: RegisterDomain = ({ ipc, projects }) => {
   const rootOf = (projectId: string): string | null =>
     projects.list().find((project) => project.id === projectId)?.root ?? null
 
-  ipc.handle(jiraChannels.status, [], () => status(store().account()))
+  ipc.handle(jiraChannels.status, [], (): JiraStatus => {
+    const account = store().account()
+    const again = account === null ? store().unusableAccount() : null
+    return again === null ? status(account) : { signedIn: false, again }
+  })
 
   ipc.handle(
     jiraChannels.signIn,

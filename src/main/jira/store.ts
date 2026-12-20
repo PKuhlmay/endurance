@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { writeFileAtomically } from '../atomic-write'
 import type { JiraView } from '../../shared/jira'
 import type { JiraCredentials } from './client'
-import { sanitizeView } from './input'
+import { parseProjectKey, parseSite, sanitizeView } from './input'
 
 /** Encrypts the token for the disk. Production uses Electron's safeStorage (the keychain). */
 export interface TokenCipher {
@@ -52,13 +52,34 @@ function read(file: string): Stored {
       typeof account.token === 'string'
         ? { site: account.site, email: account.email, token: account.token }
         : null,
+    // A key goes into a query and into an address, so only what `parseProjectKey` makes of a
+    // key is taken. What the app saved always passes.
     projectKeys: isRecord(projectKeys)
       ? Object.fromEntries(
           Object.entries(projectKeys).filter(
-            (entry): entry is [string, string] => typeof entry[1] === 'string',
+            (entry): entry is [string, string] =>
+              typeof entry[1] === 'string' && parseProjectKey(entry[1]) === entry[1],
           ),
         )
       : {},
+  }
+}
+
+/**
+ * What is encrypted is the token together with the site it belongs to, so that a changed site in
+ * the file is noticed: the blob alone would decrypt for any host (IDE-142).
+ */
+const bind = (site: string, token: string): string => JSON.stringify({ site, token })
+
+/** The token and site of a decrypted blob; null for one from before they were tied together. */
+function unbind(plain: string): { site: string; token: string } | null {
+  try {
+    const value: unknown = JSON.parse(plain)
+    return isRecord(value) && typeof value.site === 'string' && typeof value.token === 'string'
+      ? { site: value.site, token: value.token }
+      : null
+  } catch {
+    return null
   }
 }
 
@@ -71,14 +92,38 @@ export function openJiraStore(file: string, cipher: TokenCipher) {
   const save = (): void => writeFileAtomically(file, `${JSON.stringify(stored, null, 2)}\n`)
 
   return {
-    /** The account with its decrypted token; null if signed out or if the token is unreadable. */
+    /**
+     * The account with its decrypted token; null if signed out, if the token is unreadable, or if
+     * the file names a site that is not Jira Cloud or not the one the token was stored for.
+     */
     account(): JiraCredentials | null {
       if (stored.account === null) return null
-      const token = cipher.decrypt(stored.account.token)
-      return token === null ? null : { site: stored.account.site, email: stored.account.email, token }
+      const { site, email } = stored.account
+      if (parseSite(site) !== site) return null
+      const plain = cipher.decrypt(stored.account.token)
+      if (plain === null) return null
+      const bound = unbind(plain)
+      if (bound !== null) return bound.site === site ? { site, email, token: bound.token } : null
+      // Stored by an older version: it goes on working, and is tied to its site from now on.
+      try {
+        stored.account = { site, email, token: cipher.encrypt(bind(site, plain)) }
+        save()
+      } catch (error) {
+        console.error(error)
+      }
+      return { site, email, token: plain }
+    },
+    /**
+     * An account that is in the file and cannot be used, for the sign-in to say so: its e-mail,
+     * and its site if that is a good one. Null if there is none, or it works.
+     */
+    unusableAccount(): { site: string; email: string } | null {
+      if (stored.account === null || this.account() !== null) return null
+      const { site, email } = stored.account
+      return { site: parseSite(site) === site ? site : '', email }
     },
     signIn({ site, email, token }: JiraCredentials): void {
-      stored.account = { site, email, token: cipher.encrypt(token) }
+      stored.account = { site, email, token: cipher.encrypt(bind(site, token)) }
       save()
     },
     signOut(): void {

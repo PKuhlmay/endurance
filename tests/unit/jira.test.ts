@@ -17,6 +17,16 @@ describe('what the user types', () => {
     ['https://example.atlassian.net/jira/software/projects/IDE', 'example.atlassian.net'],
     ['http://example.atlassian.net', null],
     ['example.atlassian.net:8443', null],
+    // Jira Cloud only, as the README says: the token goes nowhere else (IDE-142).
+    ['example.com', null],
+    ['jira.example.com', null],
+    ['192.168.0.1', null],
+    ['10.0.0.1', null],
+    ['localhost', null],
+    ['atlassian.net', null],
+    ['evilatlassian.net', null],
+    ['example.atlassian.net.evil.com', null],
+    ['https://evil.com/example.atlassian.net', null],
     ['not a host', null],
     ['user@example.atlassian.net', null],
     ['', null],
@@ -485,6 +495,83 @@ describe('the Jira store', () => {
 
     writeFileSync(file, '{ nope')
     expect(openJiraStore(file, cipher).account()).toBeNull()
+  })
+
+  describe('a file that somebody else wrote (IDE-142)', () => {
+    const stored = (account: unknown, rest: Record<string, unknown> = {}): void =>
+      writeFileSync(file, JSON.stringify({ account, ...rest }))
+
+    it('never hands the token to a host that is not Jira Cloud', () => {
+      stored(
+        { site: 'evil.example.com', email: 'me@example.com', token: cipher.encrypt('s3cret') },
+        { projectKeys: { '/p/ide': 'IDE' } },
+      )
+      const store = openJiraStore(file, cipher)
+
+      expect(store.account()).toBeNull()
+      // The user is told, and the rest of the file stays.
+      expect(store.unusableAccount()).toEqual({ site: '', email: 'me@example.com' })
+      expect(store.keyOf('/p/ide')).toBe('IDE')
+    })
+
+    it('keeps the views and keys when the account has to go, until the user signs in again', () => {
+      stored(
+        { site: 'evil.example.com', email: 'me@example.com', token: cipher.encrypt('s3cret') },
+        { projectKeys: { '/p/ide': 'IDE' }, views: { IDE: defaultJiraView('de') } },
+      )
+      const store = openJiraStore(file, cipher)
+      store.setKey('/p/garden', 'GARDEN')
+
+      const kept = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Record<string, unknown>>
+      expect(kept.projectKeys).toEqual({ '/p/ide': 'IDE', '/p/garden': 'GARDEN' })
+      expect(Object.keys(kept.views ?? {})).toEqual(['IDE'])
+    })
+
+    it('does not use a site that was changed after the token was stored', () => {
+      openJiraStore(file, cipher).signIn(credentials)
+      const content = JSON.parse(readFileSync(file, 'utf8')) as { account: { site: string } }
+      content.account.site = 'other.atlassian.net'
+      writeFileSync(file, JSON.stringify(content))
+
+      const store = openJiraStore(file, cipher)
+
+      expect(store.account()).toBeNull()
+      expect(store.unusableAccount()).toEqual({ site: 'other.atlassian.net', email: 'me@example.com' })
+    })
+
+    it('still reads a token that was stored before it was tied to the site, and ties it', () => {
+      stored({ site: 'example.atlassian.net', email: 'me@example.com', token: cipher.encrypt('s3cret') })
+
+      expect(openJiraStore(file, cipher).account()).toEqual(credentials)
+
+      // From now on a changed site is noticed.
+      const content = JSON.parse(readFileSync(file, 'utf8')) as { account: { site: string } }
+      content.account.site = 'other.atlassian.net'
+      writeFileSync(file, JSON.stringify(content))
+      expect(openJiraStore(file, cipher).account()).toBeNull()
+    })
+
+    it('says an account is unusable only when there is one', () => {
+      expect(openJiraStore(file, cipher).unusableAccount()).toBeNull()
+      const store = openJiraStore(file, cipher)
+      store.signIn(credentials)
+      expect(store.unusableAccount()).toBeNull()
+      stored({ site: 'example.atlassian.net', email: 'me@example.com', token: 'AAAA' })
+      expect(openJiraStore(file, cipher).unusableAccount()).toEqual({
+        site: 'example.atlassian.net',
+        email: 'me@example.com',
+      })
+    })
+
+    it('reads only project keys that are keys, as they go into a query', () => {
+      stored(null, { projectKeys: { '/p/ide': 'IDE', '/p/bad': 'IDE) OR (1=1', '/p/low': 'ide', '/p/n': 5 } })
+      const store = openJiraStore(file, cipher)
+
+      expect(store.keyOf('/p/ide')).toBe('IDE')
+      expect(store.keyOf('/p/bad')).toBeNull()
+      expect(store.keyOf('/p/low')).toBeNull()
+      expect(store.keyOf('/p/n')).toBeNull()
+    })
   })
 })
 

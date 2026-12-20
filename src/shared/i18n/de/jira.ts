@@ -51,6 +51,8 @@ export const jira = {
   'jira.signIn.againTitle': 'Neu anmelden',
   'jira.signIn.againIntro':
     'Atlassian nimmt den gespeicherten Token nicht mehr an. Lege auf id.atlassian.com einen neuen an und füge ihn hier ein.',
+  'jira.signIn.unusable':
+    'Die gespeicherte Anmeldung gilt nicht mehr: Adresse und Token passen nicht zusammen, oder sie lassen sich auf diesem Rechner nicht lesen. Melde dich bitte neu an. Filter und Projekt-Keys bleiben erhalten.',
   'jira.signIn.cancel': 'Abbrechen',
   'jira.window.noOpenTickets': 'Keine offenen Tickets in {project}.',
   'jira.window.truncated':

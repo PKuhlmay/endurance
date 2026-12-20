@@ -14,8 +14,14 @@ export const jiraChannels = {
   setView: 'jira:set-view',
 } as const
 
-/** Who is signed in. The token never leaves the main process. */
-export type JiraStatus = { signedIn: false } | { signedIn: true; site: string; email: string }
+/**
+ * Who is signed in. The token never leaves the main process. `again` is set when an account is
+ * saved that cannot be used any more (IDE-142): the sign-in says so and starts from its e-mail,
+ * and its site if that was a good one (empty if not).
+ */
+export type JiraStatus =
+  | { signedIn: false; again?: { site: string; email: string } }
+  | { signedIn: true; site: string; email: string }
 
 export type JiraSignInResult = { ok: true; status: JiraStatus } | { ok: false; message: LocalizedText }
 

@@ -1083,3 +1083,51 @@ test('asks before signing out, and signs in again with the account filled in (ID
   await expect(window.getByRole('alert')).toHaveCount(0)
   expect(errors.filter((message) => !message.includes('Failed to load resource'))).toEqual([])
 })
+
+test('does not keep the token in the field after a sign-in that failed (IDE-142)', async ({
+  endurance,
+}) => {
+  const { page } = endurance
+  await endurance.openProjects('ide')
+  await railButton(page).click()
+  const window = jiraWindow(page)
+
+  // Not a Jira Cloud address: refused before anything is asked.
+  await window.getByLabel('Jira-Adresse').fill('jira.example.com')
+  await window.getByLabel('E-Mail').fill(email)
+  await window.getByLabel('API-Token').fill(goodToken)
+  await window.getByRole('button', { name: 'Anmelden' }).click()
+
+  await expect(window.getByRole('alert')).toContainText('Die Adresse ist ungültig')
+  await expect(window.getByLabel('API-Token')).toHaveValue('')
+  await expect(window.getByLabel('E-Mail')).toHaveValue(email)
+  expect(requests).toEqual([])
+})
+
+test('says so when the saved account cannot be used, and keeps the rest of the file (IDE-142)', async ({
+  endurance,
+}) => {
+  const { page, userData } = endurance
+  // A sign-in from before the address was limited to Jira Cloud, with the token of a test run.
+  writeFileSync(
+    join(userData, 'jira.json'),
+    JSON.stringify({
+      account: {
+        site: 'jira.example.com',
+        email: 'old@example.com',
+        token: Buffer.from(goodToken).toString('base64'),
+      },
+      projectKeys: {},
+      views: { IDE: { collapsed: ['IDE-1'], filters: [], activeFilter: 'all' } },
+    }),
+  )
+  await endurance.openProjects('ide')
+  await railButton(page).click()
+  const window = jiraWindow(page)
+
+  await expect(window.getByRole('alert')).toContainText('Die gespeicherte Anmeldung gilt nicht mehr')
+  await expect(window.getByLabel('E-Mail')).toHaveValue('old@example.com')
+  await expect(window.getByLabel('Jira-Adresse')).toHaveValue('')
+  expect(requests, 'the token went nowhere').toEqual([])
+  expect(readFileSync(join(userData, 'jira.json'), 'utf8')).toContain('IDE-1')
+})

@@ -144,9 +144,24 @@ function fold(id: string): void {
 
 async function signIn(): Promise<void> {
   if (!projectId.value) return
-  await jira.signIn(projectId.value, site.value, email.value, token.value)
-  if (jira.status?.signedIn) token.value = ''
+  try {
+    await jira.signIn(projectId.value, site.value, email.value, token.value)
+  } finally {
+    // Failed or not: the secret does not stay in the page or in the field (IDE-142).
+    token.value = ''
+  }
 }
+
+// A saved account that cannot be used any more: the sign-in starts from what is still good of it.
+watch(
+  () => jira.status,
+  (status) => {
+    if (status === null || status.signedIn || !status.again) return
+    if (site.value === '') site.value = status.again.site
+    if (email.value === '') email.value = status.again.email
+  },
+  { immediate: true },
+)
 
 function saveKey(): void {
   if (projectId.value) void jira.setProjectKey(projectId.value, keyText.value)
@@ -190,6 +205,9 @@ function refresh(): void {
         </span>
         <h3>{{ jira.signingAgain ? t('jira.signIn.againTitle') : t('jira.signIn.title') }}</h3>
         <p>{{ jira.signingAgain ? t('jira.signIn.againIntro') : t('jira.signIn.intro') }}</p>
+        <p v-if="!jira.status.signedIn && jira.status.again" role="alert" class="problem">
+          {{ t('jira.signIn.unusable') }}
+        </p>
       </div>
 
       <label>

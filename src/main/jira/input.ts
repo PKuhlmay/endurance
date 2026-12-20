@@ -19,13 +19,14 @@ export function parseSite(input: string): string | null {
   } catch {
     return null
   }
-  // Jira Cloud only: https, a plain host name, no port and no login in the address.
+  // Jira Cloud only: https, a name below atlassian.net, no port and no login in the address. The
+  // README and the architecture say so, and the e-mail and the token go to this host as Basic
+  // auth: a name that is not Atlassian's, an IP address or an internal host must not get them
+  // (IDE-142). A site of another kind needs OAuth or a native question, which this is not.
   if (url.protocol !== 'https:' || url.port !== '' || url.username !== '' || url.password !== '') {
     return null
   }
-  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(url.hostname)
-    ? url.hostname
-    : null
+  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.atlassian\.net$/.test(url.hostname) ? url.hostname : null
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

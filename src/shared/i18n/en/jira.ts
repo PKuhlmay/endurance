@@ -53,6 +53,8 @@ export const jira: Translated<typeof german> = {
   'jira.signIn.againTitle': 'Sign in again',
   'jira.signIn.againIntro':
     'Atlassian no longer accepts the saved token. Create a new one on id.atlassian.com and paste it here.',
+  'jira.signIn.unusable':
+    'The saved sign-in is no longer valid: the address and the token do not match, or they cannot be read on this computer. Please sign in again. Filters and project keys are kept.',
   'jira.signIn.cancel': 'Cancel',
   'jira.window.noOpenTickets': 'No open tickets in {project}.',
   'jira.window.truncated':
