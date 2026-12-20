@@ -81,6 +81,22 @@ describe('git worktrees store: the list (IDE-151)', () => {
     expect(listWorktrees).toHaveBeenCalledTimes(2)
   })
 
+  it('forgets the count of a worktree that is gone (IDE-187)', async () => {
+    const store = useGitWorktreesStore()
+    const state = store.stateOf(app.id)
+    ;(window as unknown as { endurance: { git: Record<string, unknown> } }).endurance.git.worktreeChanges =
+      async () => 3
+    listWorktrees.mockResolvedValue(listing('app', 'side'))
+    await store.refresh(app.id, true)
+    await store.loadChanges(app.id, ['/p/app', '/p/side'])
+    expect(Object.keys(state?.changes ?? {})).toEqual(['/p/app', '/p/side'])
+
+    listWorktrees.mockResolvedValue(listing('app'))
+    await store.refresh(app.id, true)
+
+    expect(Object.keys(state?.changes ?? {})).toEqual(['/p/app'])
+  })
+
   it('shows an error where the read is refused, instead of waiting for ever', async () => {
     listWorktrees.mockRejectedValue(new Error('boom'))
     const store = useGitWorktreesStore()

@@ -390,6 +390,25 @@ describe('claude store', () => {
       expect(store().stateOf('a')?.copies.sessions[id]).toEqual(inCopy)
     })
 
+    it('keeps what it has when the answer is the same again, so that nothing is drawn again (IDE-187)', async () => {
+      bridge.copies.mockImplementation(async () => ({ own: null, sessions: { s: inCopy } }))
+      store()
+      await settle()
+      const view = store().stateOf('a')
+      const before = view?.copies
+
+      await store().refreshCopies('a')
+      await store().refreshCopies('a')
+
+      // A new object, equal in content, would make every view that reads it redraw.
+      expect(view?.copies).toBe(before)
+
+      bridge.copies.mockImplementation(async () => ({ own: null, sessions: {} }))
+      await store().refreshCopies('a')
+      expect(view?.copies).not.toBe(before)
+      expect(view?.copies.sessions).toEqual({})
+    })
+
     it('asks again when another project comes to the front', async () => {
       store()
       await settle()

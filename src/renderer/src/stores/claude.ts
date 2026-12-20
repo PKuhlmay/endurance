@@ -192,7 +192,12 @@ export const useClaudeStore = defineStore('claude', () => {
     const request = ++state.copyRequests
     try {
       const copies = await bridge.copies(projectId)
-      if (states.of(projectId) === state && state.copyRequests === request) {
+      // Asked every few seconds: the same answer must not make every view of it draw again.
+      if (
+        states.of(projectId) === state &&
+        state.copyRequests === request &&
+        JSON.stringify(state.view.copies) !== JSON.stringify(copies)
+      ) {
         state.view.copies = copies
       }
     } catch (cause) {

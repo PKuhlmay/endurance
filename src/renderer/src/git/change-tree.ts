@@ -185,6 +185,21 @@ export interface CheckState {
   disabled: boolean
 }
 
+/**
+ * The checkbox of each folder among `rows`, by row id, worked out once for each. A row reads
+ * three values of it, and each is a walk over every change below the folder (IDE-187).
+ */
+export function folderCheckStates(
+  rows: readonly ChangeRow[],
+  isChecked: (change: GitChange) => boolean,
+): Map<string, CheckState> {
+  const states = new Map<string, CheckState>()
+  for (const row of rows) {
+    if (row.kind === 'folder') states.set(row.id, folderCheckState(row.changes, isChecked))
+  }
+  return states
+}
+
 /** The checkbox of a folder. Changes that cannot be checked are left out, as in "select all". */
 export function folderCheckState(
   changes: GitChange[],

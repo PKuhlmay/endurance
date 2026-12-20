@@ -7,6 +7,7 @@ import { belowRoot, changeLetter, changeWord, folderOf, nameOf } from '../../git
 import {
   changeTreeOf,
   folderCheckState,
+  folderCheckStates,
   visibleRows,
   type ChangeRow,
   type FolderRow,
@@ -147,7 +148,16 @@ function choose(index: number, row: ChangeRow): void {
   else folders.toggle(props.project.id, row.top)
 }
 
+// Once for each folder that is drawn: the row reads it three times, and a walk over the changes
+// below a folder is not cheap in a big repository (IDE-187).
+const checkStates = computed(() =>
+  folderCheckStates(
+    drawn.value.map(({ row }) => row),
+    (change) => git.isChecked(props.project.id, change),
+  ),
+)
 const stateOf = (row: FolderRow): ReturnType<typeof folderCheckState> =>
+  checkStates.value.get(row.id) ??
   folderCheckState(row.changes, (change) => git.isChecked(props.project.id, change))
 
 function onToggle(event: Event, change: GitChange): void {

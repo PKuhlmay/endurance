@@ -92,6 +92,13 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
     if (states.of(projectId) !== state || state.requests !== request) return
     // The same list again changes nothing, and must not make the window redraw.
     if (JSON.stringify(state.listing) !== JSON.stringify(listing)) state.listing = listing
+    // The count of a worktree that is gone would stay for as long as the project is open.
+    if (listing.kind === 'worktrees') {
+      const folders = new Set(listing.worktrees.map(({ folder }) => folder))
+      state.changes = Object.fromEntries(
+        Object.entries(state.changes).filter(([folder]) => folders.has(folder)),
+      )
+    }
   }
 
   /** Counts the changed files of these worktrees, a few at a time on the main process' side. */

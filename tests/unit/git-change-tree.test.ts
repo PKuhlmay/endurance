@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildChangeTree,
   folderCheckState,
+  folderCheckStates,
   visibleRows,
   type ChangeRow,
   type TreeNode,
@@ -290,5 +291,36 @@ describe('folderCheckState', () => {
       disabled: true,
     })
     expect(folderCheckState([], () => false).disabled).toBe(true)
+  })
+})
+
+describe('folderCheckStates (IDE-187)', () => {
+  const files = ['src/a.ts', 'src/b.ts', 'lib/c.ts', 'lib/d.ts', 'top.ts'].map((path) => change(path))
+  const rows = visibleRows(buildChangeTree(root, files), () => true)
+
+  it('asks about each file below a folder once, however often the row reads its state', () => {
+    let asked = 0
+    const states = folderCheckStates(rows, () => {
+      asked++
+      return true
+    })
+
+    // Four files in two folders: one question each. The row reads three values of its state.
+    expect(asked).toBe(4)
+    expect(states.get('folder:src')).toEqual({ checked: true, indeterminate: false, disabled: false })
+    expect(states.get('folder:lib')?.checked).toBe(true)
+    // A file row has none.
+    expect(states.has(`${root}/top.ts`)).toBe(false)
+  })
+
+  it('is the state that `folderCheckState` gives for each folder', () => {
+    const first = files[0]
+    const isChecked = (each: GitChange): boolean => each !== first
+    const states = folderCheckStates(rows, isChecked)
+
+    for (const row of rows) {
+      if (row.kind === 'folder') expect(states.get(row.id)).toEqual(folderCheckState(row.changes, isChecked))
+    }
+    expect(states.get('folder:src')?.indeterminate).toBe(true)
   })
 })
