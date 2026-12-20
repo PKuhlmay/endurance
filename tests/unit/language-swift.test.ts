@@ -209,6 +209,34 @@ describe('the forwarder of file changes to the Swift server', () => {
     ])
   })
 
+  it('sends a burst after the one before it, also when that is still being looked at (IDE-147)', async () => {
+    let finishSlow: (file: { birthtimeMs: number } | null) => void = () => undefined
+    const events = createSwiftFilesForwarder({
+      isActive: () => true,
+      projectRoot: () => demo,
+      send: (projectId, changes) => sent.push({ projectId, changes }),
+      look: (file) =>
+        file === path('Slow.swift')
+          ? new Promise((resolve) => {
+              finishSlow = resolve
+            })
+          : Promise.resolve({ birthtimeMs: now - 3_600_000 }),
+      now: () => now,
+    })
+
+    events.onPath('p', 'Slow.swift')
+    await vi.advanceTimersByTimeAsync(200)
+    events.onPath('p', 'Quick.swift')
+    await vi.advanceTimersByTimeAsync(200)
+    finishSlow(null)
+    await vi.advanceTimersByTimeAsync(10)
+
+    expect(sent.flatMap(({ changes }) => changes.map((change) => change.uri))).toEqual([
+      uri('Slow.swift'),
+      uri('Quick.swift'),
+    ])
+  })
+
   it('sends one message for a burst, once it is quiet, with each path once', async () => {
     ages.set(path('a.swift'), 3_600_000)
     const events = forwarder()

@@ -58,7 +58,16 @@ const mergers: Readonly<Record<string, (answers: readonly unknown[]) => unknown>
   'textDocument/rename': mergeRename,
 }
 
-const tsserverReadyTimeoutMs = 30_000
+/** How long the hub waits for what it asks of a server, and for tsserver to start (IDE-147). */
+export interface HubOptions {
+  /** One request of the hub to a server; then it is given up, and the request that needed it fails. */
+  requestTimeoutMs?: number
+  /** Everything that `waitForTsserver` may take. */
+  tsserverReadyTimeoutMs?: number
+}
+
+const defaultRequestTimeoutMs = 30_000
+const defaultTsserverReadyTimeoutMs = 30_000
 const tsserverPollMs = 100
 const hubPrefix = 'hub:'
 
@@ -104,12 +113,19 @@ export class LanguageHub implements Endpoint {
   /** The characters that vtsls itself opens a completion with. */
   private typescriptTriggers = new Set<string>()
   private readonly diagnostics = new Map<string, Partial<Record<Side, unknown[]>>>()
+  /** The requests of the UI that the hub itself answers, and has not yet. */
+  private readonly answering = new Set<number | string>()
+  private readonly requestTimeoutMs: number
+  private readonly tsserverReadyTimeoutMs: number
 
   constructor(
     spec: LaunchSpec,
     private readonly launch: (spec: LaunchSpec) => ChildProcessWithoutNullStreams,
     private readonly handlers: ConnectionHandlers,
+    options: HubOptions = {},
   ) {
+    this.requestTimeoutMs = options.requestTimeoutMs ?? defaultRequestTimeoutMs
+    this.tsserverReadyTimeoutMs = options.tsserverReadyTimeoutMs ?? defaultTsserverReadyTimeoutMs
     if (!spec.companion) throw new Error('The hub needs a Vue server to run beside the server')
     this.vueSpec = spec.companion
     this.typescript = this.connect('typescript', spec)
@@ -149,6 +165,13 @@ export class LanguageHub implements Endpoint {
     for (const entry of this.pending.values()) entry.reject(new Error(reason))
     this.pending.clear()
     this.forUi.clear()
+    // The requests that the hub would have answered itself: nothing will, so the page is told.
+    for (const id of this.answering) {
+      this.handlers.toUi(
+        JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: `The language server ended (${reason})` } }),
+      )
+    }
+    this.answering.clear()
     if (!this.shuttingDown) {
       for (const connection of [this.typescript, this.vue]) void connection?.shutdown()
     }
@@ -271,10 +294,14 @@ export class LanguageHub implements Endpoint {
       const stand: Stand = { calls: [], cancelled: false }
       this.forUi.set(id, stand)
       try {
-        const [fromTypescript, fromVue] = await Promise.all([
+        const asked = [
           this.ask('typescript', method, params, stand),
           this.ask('vue', method, params, stand),
-        ])
+        ]
+        // A rename is all or nothing: half of it would break the code. For anything else the
+        // server that has an answer is enough; only when both fail does the request.
+        const [fromTypescript, fromVue] =
+          method === 'textDocument/rename' ? await Promise.all(asked) : await this.eitherOrBoth(asked)
         if (method === 'textDocument/completion') {
           return mergeCompletion([
             { answer: fromTypescript, tag: false },
@@ -288,15 +315,30 @@ export class LanguageHub implements Endpoint {
     })
   }
 
+  /** The answers of both servers; one that failed counts as no answer if the other has one. */
+  private async eitherOrBoth(asked: Promise<unknown>[]): Promise<unknown[]> {
+    const settled = await Promise.allSettled(asked)
+    const failure = settled.find((each) => each.status === 'rejected')
+    if (failure && settled.every((each) => each.status === 'rejected')) throw failure.reason
+    return settled.map((each) => {
+      if (each.status === 'fulfilled') return each.value
+      this.handlers.log(`a request failed, the other answer is used: ${messageOf(each.reason)}`)
+      return null
+    })
+  }
+
   /** Sends what `compute` returns as the answer to a request of the UI, or its failure as an error. */
   private async answer(id: number | string, compute: () => Promise<unknown>): Promise<void> {
+    this.answering.add(id)
     let response: Json
     try {
       response = { id, result: (await compute()) ?? null }
     } catch (error) {
       response = { id, error: { code: -32603, message: messageOf(error) } }
     }
-    if (!this.ended) this.handlers.toUi(JSON.stringify({ jsonrpc: '2.0', ...response }))
+    // Not there any more: the pair ended meanwhile and the page has its error (`end`).
+    if (!this.answering.delete(id) || this.ended) return
+    this.handlers.toUi(JSON.stringify({ jsonrpc: '2.0', ...response }))
   }
 
   // ---- requests of the hub --------------------------------------------------------------
@@ -315,24 +357,45 @@ export class LanguageHub implements Endpoint {
     method: string,
     params: unknown,
     stand?: Stand,
+    timeoutMs = this.requestTimeoutMs,
   ): Promise<unknown> {
-    if (side === 'typescript') return this.send(this.typescript, side, method, params, stand)
+    if (side === 'typescript') return this.send(this.typescript, side, method, params, stand, timeoutMs)
     await this.vueQueue
-    return this.send(await this.startVue(), side, method, params, stand)
+    return this.send(await this.startVue(), side, method, params, stand, timeoutMs)
   }
 
+  /**
+   * One request to a server. It is given up after `timeoutMs`: the server is told to cancel it,
+   * the entry is removed, and the one who waits gets an error (IDE-147).
+   */
   private send(
     connection: ServerConnection,
     side: Side,
     method: string,
     params: unknown,
     stand?: Stand,
+    timeoutMs = this.requestTimeoutMs,
   ): Promise<unknown> {
     if (this.ended) return Promise.reject(new Error('The language server ended'))
     const id = `${hubPrefix}${this.nextId++}`
     stand?.calls.push({ side, id })
     const answered = new Promise<unknown>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
+      const timer = setTimeout(() => {
+        if (!this.pending.delete(id)) return
+        this.sendTo(side, { method: '$/cancelRequest', params: { id } })
+        reject(new Error(`${method} timed out after ${timeoutMs} ms`))
+      }, timeoutMs)
+      timer.unref()
+      this.pending.set(id, {
+        resolve: (result) => {
+          clearTimeout(timer)
+          resolve(result)
+        },
+        reject: (error) => {
+          clearTimeout(timer)
+          reject(error)
+        },
+      })
     })
     connection.fromUi(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
     if (stand?.cancelled) this.sendTo(side, { method: '$/cancelRequest', params: { id } })
@@ -381,10 +444,14 @@ export class LanguageHub implements Endpoint {
 
   /** Polls until tsserver says its version: only then does it answer for a project. */
   private async waitForTsserver(): Promise<void> {
-    const deadline = Date.now() + tsserverReadyTimeoutMs
+    const deadline = Date.now() + this.tsserverReadyTimeoutMs
     while (Date.now() < deadline) {
       if (this.ended) throw new Error('The language server ended')
-      const status = await this.tsserver('status', {}).catch(() => null)
+      // A question that is not answered must not outlast the deadline.
+      const remaining = Math.max(1, deadline - Date.now())
+      const status = await this.tsserver('status', {}, Math.min(this.requestTimeoutMs, remaining)).catch(
+        () => null,
+      )
       if (isRecord(status) && typeof status['version'] === 'string') return
       await new Promise<void>((resolve) => setTimeout(resolve, tsserverPollMs))
     }
@@ -392,11 +459,14 @@ export class LanguageHub implements Endpoint {
   }
 
   /** A command for tsserver, through vtsls. The `body` of the answer, or null. */
-  private async tsserver(command: string, args: unknown): Promise<unknown> {
-    const response = await this.ask('typescript', 'workspace/executeCommand', {
-      command: 'typescript.tsserverRequest',
-      arguments: [command, args],
-    })
+  private async tsserver(command: string, args: unknown, timeoutMs?: number): Promise<unknown> {
+    const response = await this.ask(
+      'typescript',
+      'workspace/executeCommand',
+      { command: 'typescript.tsserverRequest', arguments: [command, args] },
+      undefined,
+      timeoutMs,
+    )
     return isRecord(response) ? (response['body'] ?? null) : null
   }
 

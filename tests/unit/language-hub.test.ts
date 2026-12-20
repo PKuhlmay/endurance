@@ -5,6 +5,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HubOptions } from '../../src/main/language/hub'
 import type { ServerPaths } from '../../src/main/language/servers'
 import { LanguageClient, uriOf } from './language-client'
 import { onWindows } from './mac-only'
@@ -31,10 +32,11 @@ afterEach(async () => {
 })
 
 /** A client whose servers are the stand-ins; `env` is what the stand-ins are told. */
-async function started(env: Record<string, string> = {}): Promise<LanguageClient> {
+async function started(env: Record<string, string> = {}, hub?: HubOptions): Promise<LanguageClient> {
   client = new LanguageClient(root, paths, {
     childEnv: (label) => ({ FAKE_ROLE: label, ...env }),
     delayMs: 50,
+    hub,
   })
   await client.start()
   return client
@@ -218,6 +220,65 @@ describe('requests for a .vue file', () => {
     client.notify('$/cancelRequest', { id: forTypescript })
     await vi.waitFor(() => expect(cancels('typescript-cancel')).toBe(2))
     expect(cancels('vue-cancel')).toBe(1)
+  })
+})
+
+describe('requests that get no answer (IDE-147)', () => {
+  const references = (uri: string) => ({ textDocument: { uri }, position: zero })
+
+  it('gives up on a request of the hub that is not answered, and answers the page with an error', async () => {
+    await started({}, { requestTimeoutMs: 200 })
+    client.open(page(), 'vue', '<template />\n')
+    await vi.waitFor(() => expect(eventNames()).toContain('vue-open'))
+
+    // The stand-ins never answer a request for references.
+    await expect(client.request('textDocument/references', references(uriOf(page())), 3000)).rejects.toThrow(
+      /timed out/,
+    )
+  })
+
+  it('ends the pair, instead of waiting for ever, when tsserver never says it is ready', async () => {
+    await started({ FAKE_TS_SILENT: '1' }, { requestTimeoutMs: 100, tsserverReadyTimeoutMs: 500 })
+
+    client.open(page(), 'vue', '<template />\n')
+
+    await vi.waitFor(() => expect(client.statuses[0]?.reason).toContain('did not become ready'), {
+      timeout: 4000,
+      interval: 50,
+    })
+    expect(client.statuses[0]?.state).toBe('restarting')
+  })
+
+  it('answers the requests of the page that were open when vtsls ended', async () => {
+    await started()
+    client.open(page(), 'vue', '<template />\n')
+    client.open(script(), 'typescript', 'export {}\n')
+    await vi.waitFor(() => expect(eventNames()).toContain('vue-open'))
+    const forVue = client.request('textDocument/references', references(uriOf(page())), 2500)
+    const forTypescript = client.request('textDocument/references', references(uriOf(script())), 2500)
+    const failures = Promise.allSettled([forVue, forTypescript])
+
+    client.notify('fake/crash', null)
+
+    const [vue, typescript] = await failures
+    expect(vue).toMatchObject({ status: 'rejected', reason: { message: expect.stringContaining('ended') as string } })
+    expect(typescript).toMatchObject({
+      status: 'rejected',
+      reason: { message: expect.stringContaining('ended') as string },
+    })
+  })
+
+  it('uses the answer of the server that has one when the other fails', async () => {
+    await started({ FAKE_VUE_HOVER_FAILS: '1' })
+    client.open(page(), 'vue', '<template />\n')
+    await vi.waitFor(() => expect(eventNames()).toContain('vue-open'))
+
+    const hover = await client.ask<{ contents: { value: string } }>('textDocument/hover', {
+      textDocument: { uri: uriOf(page()) },
+      position: zero,
+    })
+
+    expect(hover.contents.value).toBe('hover of typescript')
   })
 })
 

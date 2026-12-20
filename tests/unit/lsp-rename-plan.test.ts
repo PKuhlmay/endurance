@@ -82,6 +82,19 @@ describe('a rename that is allowed', () => {
     })
   })
 
+  it('reads only documentChanges when an answer has both it and changes, as the protocol says (IDE-147)', () => {
+    const same = [edit(0, 9, 12)]
+    const plan = planRename(
+      {
+        documentChanges: [{ textDocument: { uri: uri('src/a.ts') }, edits: same }],
+        changes: { [uri('src/a.ts')]: same },
+      },
+      root,
+    )
+
+    expect(plan).toEqual({ ok: true, files: [{ path: `${root}/src/a.ts`, edits: same }] })
+  })
+
   it('lets edits that touch each other at a point stand', () => {
     const plan = planRename({ changes: { [uri('a.ts')]: [edit(0, 0, 2), edit(0, 2, 4)] } }, root)
 

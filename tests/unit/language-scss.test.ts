@@ -100,6 +100,36 @@ describe('the forwarder of file changes', () => {
     ])
   })
 
+  it('sends a burst after the one before it, also when that is still being looked at (IDE-147)', async () => {
+    let finishSlow: (isThere: boolean) => void = () => undefined
+    const events = createWatchedFilesForwarder({
+      isActive: () => true,
+      projectRoot: () => demo,
+      isOpen: () => false,
+      send: (projectId, changes) => sent.push({ projectId, changes }),
+      isFile: (file) =>
+        file === path('slow.scss')
+          ? new Promise<boolean>((resolve) => {
+              finishSlow = resolve
+            })
+          : Promise.resolve(true),
+    })
+
+    events.onPath('p', 'slow.scss')
+    await vi.advanceTimersByTimeAsync(200)
+    events.onPath('p', 'quick.scss')
+    await vi.advanceTimersByTimeAsync(200)
+    finishSlow(false)
+    await vi.advanceTimersByTimeAsync(10)
+
+    // The file that was deleted first is not told after the one that was created later.
+    expect(sent.flatMap(({ changes }) => changes.map((change) => change.uri))).toEqual([
+      uri('slow.scss'),
+      uri('quick.scss'),
+      uri('quick.scss'),
+    ])
+  })
+
   it('says a file that is gone was deleted', async () => {
     forwarder().onPath('p', 'gone.scss')
     await vi.advanceTimersByTimeAsync(200)

@@ -81,7 +81,28 @@ function stripJsonComments(text: string): string {
       result += char
     }
   }
-  return result.replace(/,(\s*[}\]])/g, '$1')
+  return dropTrailingCommas(result)
+}
+
+/** The JSON text without a comma in front of a closing brace or bracket; strings stay as they are. */
+function dropTrailingCommas(text: string): string {
+  let result = ''
+  for (let index = 0; index < text.length; index++) {
+    const char = text.charAt(index)
+    if (char === '"') {
+      let end = index + 1
+      while (end < text.length && text.charAt(end) !== '"') end += text.charAt(end) === '\\' ? 2 : 1
+      result += text.slice(index, end + 1)
+      index = end
+    } else if (char === ',') {
+      let next = index + 1
+      while (/\s/.test(text.charAt(next))) next++
+      if (text.charAt(next) !== '}' && text.charAt(next) !== ']') result += char
+    } else {
+      result += char
+    }
+  }
+  return result
 }
 
 /** The interpreter named in `.vscode/settings.json`, if it names a file that is there. */

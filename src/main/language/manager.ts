@@ -6,7 +6,7 @@ import type {
 } from '../../shared/language'
 import { message, type LocalizedText } from '../../shared/i18n'
 import { ServerConnection, type ConnectionHandlers } from './connection'
-import { LanguageHub, type Endpoint } from './hub'
+import { LanguageHub, type Endpoint, type HubOptions } from './hub'
 import { LanguageSetupError, watchState, type Prepared, type StateWatch } from './prepare'
 import type { LaunchSpec } from './servers'
 
@@ -92,6 +92,8 @@ export interface ManagerOptions {
   sendStatus(status: LanguageServerStatus): void
   log?(line: string): void
   policy?: RestartPolicy
+  /** How long the hub of a server pair waits for the servers; the defaults are 30 s. */
+  hub?: HubOptions
 }
 
 /** A server of a project, from the first `start` until the project closes. */
@@ -207,7 +209,7 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     }
     // A server with a companion (vtsls and the Vue server) is one process pair for the UI.
     const connection: Endpoint = spec.companion
-      ? new LanguageHub(spec, (each) => launch(each, entry.env), handlers)
+      ? new LanguageHub(spec, (each) => launch(each, entry.env), handlers, options.hub)
       : new ServerConnection(launch(spec, entry.env), spec, handlers)
     entry.connection = connection
   }

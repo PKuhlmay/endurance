@@ -1,4 +1,5 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import { StringDecoder } from 'node:string_decoder'
 import {
   StreamMessageReader,
   StreamMessageWriter,
@@ -38,6 +39,7 @@ interface DidChangeParams extends DocumentParams {
 
 const shutdownId = 'endurance-shutdown'
 const exitTimeoutMs = 2000
+const maxPartialLine = 64 * 1024
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
@@ -59,6 +61,9 @@ export class ServerConnection {
   private readonly documents = new DocumentMirror()
   private ended = false
   private answerShutdown: (() => void) | null = null
+  private shutdownDone: Promise<void> | null = null
+  /** The requests of the UI that the server has not answered yet. */
+  private readonly openRequests = new Set<number | string>()
 
   constructor(
     private readonly child: ChildProcessWithoutNullStreams,
@@ -67,8 +72,26 @@ export class ServerConnection {
   ) {
     // A server that died closes its pipes; writing to them then is not an error to report.
     child.stdin.on('error', () => undefined)
+    // A chunk ends anywhere: only a complete line is logged, and a character is not cut in two.
+    const decoder = new StringDecoder('utf8')
+    let partial = ''
+    const logLines = (lines: string[]): void => {
+      for (const line of lines) if (line.trim()) handlers.log(line)
+    }
     child.stderr.on('data', (chunk: Buffer) => {
-      for (const line of chunk.toString().split('\n')) if (line.trim()) handlers.log(line)
+      partial += decoder.write(chunk)
+      const lines = partial.split('\n')
+      partial = lines.pop() ?? ''
+      logLines(lines)
+      // A server that never ends its line does not fill the memory.
+      if (partial.length > maxPartialLine) {
+        logLines([partial])
+        partial = ''
+      }
+    })
+    child.stderr.on('end', () => {
+      logLines([partial + decoder.end()])
+      partial = ''
     })
     this.writer = new StreamMessageWriter(child.stdin)
     const reader = new StreamMessageReader(child.stdout)
@@ -105,6 +128,9 @@ export class ServerConnection {
 
   private toServer(message: Rpc): void {
     const { method, params } = message
+    if (method !== undefined && message.id !== undefined && message.id !== null) {
+      this.openRequests.add(message.id)
+    }
     if (method === 'initialize' && this.spec.workspaceFolders) {
       this.write({ ...message, params: withWorkspaceFolder(params) })
       return
@@ -140,7 +166,13 @@ export class ServerConnection {
   }
 
   /** Asks the server to end, and makes sure it does. Resolves when the process is gone. */
-  async shutdown(): Promise<void> {
+  shutdown(): Promise<void> {
+    // Two callers share one goodbye: a second one would take over the answer of the first.
+    this.shutdownDone ??= this.shutdownNow()
+    return this.shutdownDone
+  }
+
+  private async shutdownNow(): Promise<void> {
     if (this.ended) return
     const gone = new Promise<void>((resolve) => this.child.once('close', () => resolve()))
     const answered = new Promise<void>((resolve) => {
@@ -172,6 +204,7 @@ export class ServerConnection {
       const uri = this.documents.uiUri(published.uri)
       this.handlers.toUi(JSON.stringify({ ...message, params: { ...published, uri } }))
     } else {
+      if (method === undefined && id !== undefined && id !== null) this.openRequests.delete(id)
       if (id === shutdownId) this.answerShutdown?.()
       else this.handlers.toUi(JSON.stringify(message))
     }
@@ -182,6 +215,13 @@ export class ServerConnection {
     if (method === 'workspace/configuration') {
       const { items } = params as { items: { section?: string }[] }
       result = items.map((item) => settingFor(this.spec.settings, item.section))
+    } else if (method === 'workspace/applyEdit') {
+      // LSP wants `{ applied }`, not null. The editor applies the edits of a code action itself
+      // (completion, rename); an edit that a server pushes is not carried out, and the server is
+      // told so, instead of being left to think it was.
+      const { label } = isObject(params) ? params : {}
+      this.handlers.log(`refused workspace/applyEdit${typeof label === 'string' ? ` (${label})` : ''}`)
+      result = { applied: false, failureReason: 'The editor does not apply edits that a server asks for' }
     }
     const response: ResponseMessage = { jsonrpc: '2.0', id, result }
     this.write(response)
@@ -191,6 +231,13 @@ export class ServerConnection {
     if (this.ended) return
     this.ended = true
     this.answerShutdown?.()
+    // What the UI still waits for will not come: it gets an error answer, not a request that hangs.
+    for (const id of this.openRequests) {
+      this.handlers.toUi(
+        JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: `The language server ended (${reason})` } }),
+      )
+    }
+    this.openRequests.clear()
     this.handlers.onEnd(reason)
   }
 }

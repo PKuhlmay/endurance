@@ -227,9 +227,10 @@ export function createSwiftFilesForwarder(options: SwiftForwarderOptions): Swift
   const { delayMs = 150, look = lookAtFile, now = Date.now } = options
   const pending = new Map<string, Set<string>>()
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** The flush that runs or ran last: the next one starts after it, so that the messages keep their order. */
+  let flushing: Promise<void> = Promise.resolve()
 
   async function flush(): Promise<void> {
-    timer = undefined
     const batches = [...pending]
     pending.clear()
     for (const [projectId, paths] of batches) {
@@ -254,7 +255,10 @@ export function createSwiftFilesForwarder(options: SwiftForwarderOptions): Swift
       const paths = pending.get(projectId)
       if (paths) paths.add(relative)
       else pending.set(projectId, new Set([relative]))
-      timer ??= setTimeout(() => void flush(), delayMs)
+      timer ??= setTimeout(() => {
+        timer = undefined
+        flushing = flushing.then(flush).catch(() => undefined)
+      }, delayMs)
     },
     close() {
       clearTimeout(timer)

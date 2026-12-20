@@ -2687,6 +2687,20 @@ the connection). A message that waits in the `inbox` for the `didOpen` check goe
 it was sent for; if that was replaced while it waited, it is dropped, so it never reaches a new
 process before its `initialize`.
 
+**Requests that get no answer (IDE-147).** Every request that the hub makes to vtsls or the Vue
+server (for the merged `.vue` answers, `tsserver/request` and the wait for tsserver) is given up
+after 30 s (`HubOptions.requestTimeoutMs`): the entry is removed, the server is told
+`$/cancelRequest`, and the request that needed it ends with an error. `waitForTsserver` bounds
+each question by what is left of its 30 s, so a vtsls that never answers ends the pair (and the
+manager starts it again) instead of hanging `startVue` and every `.vue` request. When a process
+ends, the requests of the page that it had not answered get an error response (`The language
+server ended …`, code -32603): `ServerConnection` keeps the open ids, and the hub the ones it
+answers itself. For `.vue` requests other than rename, one server failing leaves the answer of
+the other; a rename stays all or nothing. `workspace/applyEdit` of a server is answered with
+`{ applied: false, failureReason }` and logged: the editor applies the edits of a rename or an
+auto import itself, and no server edit that is pushed. Lines of the error output are logged
+whole, never cut at a chunk; two `shutdown()` calls at once share one goodbye.
+
 **What the page may send (IDE-142, `guard.ts`).** `language:send` is the less trusted side of the
 bridge, and a server loads code from its settings (`typescript.tsdk`, `python.pythonPath`) and
 runs commands. `screenUiMessage` therefore lets through only what the editor's client sends: the

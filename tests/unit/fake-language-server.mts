@@ -47,6 +47,12 @@ function handle(message: Rpc): void {
     send({ method: 'window/logMessage', params: { type: 1, message: 'Command setContext not found' } })
     send({ method: 'window/logMessage', params: { type: 1, message: 'something went wrong' } })
     send({ id, result: { capabilities: { textDocumentSync: 2 } } })
+  } else if (method === 'fake/stderr') {
+    // Pieces of the error output, which a reader may get cut anywhere.
+    const { chunks } = params as { chunks: string[] }
+    chunks.forEach((chunk, index) => setTimeout(() => process.stderr.write(chunk), index * 40))
+  } else if (method === 'fake/askApplyEdit') {
+    request('workspace/applyEdit', { label: 'a code action', edit: { changes: {} } })
   } else if (method === 'fake/lateOnShutdown') {
     lateOnShutdown = true
   } else if (method === 'shutdown' && id !== undefined) {

@@ -49,9 +49,12 @@ export function planRename(edit: WorkspaceEdit | null, root: string): RenamePlan
     const problem = add(change.textDocument.uri, change.edits)
     if (problem) return refuse(problem)
   }
-  for (const [uri, edits] of Object.entries(edit?.changes ?? {})) {
-    const problem = add(uri, edits)
-    if (problem) return refuse(problem)
+  // The editor says it takes `documentChanges`, and then `changes` is not to be read beside it.
+  if (edit?.documentChanges === undefined) {
+    for (const [uri, edits] of Object.entries(edit?.changes ?? {})) {
+      const problem = add(uri, edits)
+      if (problem) return refuse(problem)
+    }
   }
 
   const files: FileEdits[] = []

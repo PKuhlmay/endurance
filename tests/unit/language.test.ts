@@ -14,6 +14,7 @@ import {
   endOf,
   replaceRange,
 } from '../../src/main/language/documents'
+import { ServerConnection } from '../../src/main/language/connection'
 import {
   createLanguageManager,
   type LanguageManager,
@@ -595,6 +596,72 @@ describe('starts that overlap (IDE-145)', () => {
     await new Promise((done) => setTimeout(done, 150))
 
     expect(harness.received('textDocument/didOpen')).toEqual([])
+  })
+})
+
+describe('requests and answers of a process (IDE-147)', () => {
+  it('answers workspace/applyEdit of the server with applied: false, and logs it', async () => {
+    const lines: string[] = []
+    harness = makeHarness(quick, {}, undefined, { log: (line) => lines.push(line) })
+    await harness.manager.start('p1', 'typescript')
+
+    harness.ui({ method: 'fake/askApplyEdit' })
+
+    await vi.waitFor(() => {
+      const answer = rpcs(harness).find(
+        (rpc) => rpc.method === 'fake/answer' && (rpc.params as { to: string }).to === 'workspace/applyEdit',
+      )
+      expect(answer?.params).toMatchObject({ result: { applied: false, failureReason: expect.any(String) as string } })
+    }, wait)
+    expect(lines.some((line) => line.includes('workspace/applyEdit'))).toBe(true)
+  })
+
+  it('keeps a line of the error output together when it arrives in pieces', async () => {
+    const lines: string[] = []
+    harness = makeHarness(quick, {}, undefined, { log: (line) => lines.push(line) })
+    await harness.manager.start('p1', 'typescript')
+
+    harness.ui({ method: 'fake/stderr', params: { chunks: ['first li', 'ne\nsecond ', 'line\n', 'no newline'] } })
+
+    await vi.waitFor(() => {
+      expect(lines.filter((line) => /line|newline/.test(line)).map((line) => line.replace(/^\[[^\]]*\] /, ''))).toEqual([
+        'first line',
+        'second line',
+      ])
+    }, wait)
+  })
+
+  it('lets two shutdowns at once end together, not one after the other', async () => {
+    const child = spawn(process.execPath, [fakeServer], { stdio: 'pipe' })
+    const connection = new ServerConnection(
+      child,
+      { label: 'fake', script: fakeServer, args: [], cwd: box, settings },
+      { toUi: () => undefined, log: () => undefined, onEnd: () => undefined },
+    )
+    const started = Date.now()
+
+    await Promise.all([connection.shutdown(), connection.shutdown()])
+
+    // The stand-in answers `shutdown` at once; the wait for an answer is 2 s.
+    expect(Date.now() - started).toBeLessThan(1500)
+  })
+
+  it('answers the requests of the UI that were open when the process ended', async () => {
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+    harness.ui({ id: 11, method: 'fake/hang', params: {} })
+    harness.ui({ id: 12, method: 'fake/echo', params: 'done' })
+    await vi.waitFor(() => expect(rpcs(harness).some((rpc) => rpc.id === 12)).toBe(true), wait)
+
+    harness.ui({ method: 'fake/crash' })
+
+    await vi.waitFor(() => {
+      const answer = harness.messages.find(({ message }) => message.includes('"id":11'))
+      expect(answer?.generation).toBe(1)
+      expect(JSON.parse(answer?.message ?? '{}')).toMatchObject({ id: 11, error: { message: expect.stringContaining('ended') as string } })
+    }, wait)
+    // The one that was answered is not answered a second time.
+    expect(rpcs(harness).filter((rpc) => rpc.id === 12)).toHaveLength(1)
   })
 })
 

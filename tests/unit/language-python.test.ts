@@ -84,6 +84,14 @@ describe('the interpreter of a project', () => {
     expect(findInterpreter(project, { home })).toEqual({ path: chosen, source: 'settings' })
   })
 
+  it('leaves a comma inside of a string alone, also in front of a closing brace (IDE-147)', () => {
+    file(join(project, '.venv/bin/python'))
+    const chosen = file(join(box, 'odd,} folder/bin/python'))
+    file(join(project, '.vscode/settings.json'), `{\n  "python.defaultInterpreterPath": ${JSON.stringify(chosen)},\n}\n`)
+
+    expect(findInterpreter(project, { home })).toEqual({ path: chosen, source: 'settings' })
+  })
+
   it('takes python.pythonPath too, with ${workspaceFolder}, ~ and relative paths', () => {
     const inside = file(join(project, 'tools/py/bin/python'))
     const homeBound = file(join(home, 'envs/a/bin/python'))

@@ -4,6 +4,7 @@
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { expect, vi } from 'vitest'
+import type { HubOptions } from '../../src/main/language/hub'
 import { createLanguageManager, type LanguageManager } from '../../src/main/language/manager'
 import { launchSpec, type LaunchSpec, type ServerPaths } from '../../src/main/language/servers'
 import type { LanguageServerId, LanguageServerStatus } from '../../src/shared/language'
@@ -72,6 +73,8 @@ export class LanguageClient {
       delayMs?: number
       /** The server to talk to; the label of its process is the same. */
       server?: LanguageServerId
+      /** The times that the hub of a pair waits, for tests that do not want to wait 30 s. */
+      hub?: HubOptions
     } = {},
   ) {
     this.server = options.server ?? 'typescript'
@@ -97,6 +100,7 @@ export class LanguageClient {
       sendMessage: ({ message }) => this.received.push(JSON.parse(message) as Rpc),
       sendStatus: (status) => this.statuses.push(status),
       policy: { maxCrashes: 3, windowMs: 60_000, delayMs: options.delayMs ?? 100 },
+      hub: options.hub,
     })
   }
 

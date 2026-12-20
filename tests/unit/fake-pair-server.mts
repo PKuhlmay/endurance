@@ -69,6 +69,10 @@ function handle(message: Rpc): void {
       return
     case 'workspace/executeCommand': {
       const [command = '', args] = params.arguments ?? []
+      if (command === 'status' && process.env.FAKE_TS_SILENT === '1') {
+        // tsserver that never answers.
+        return
+      }
       if (command === 'status') {
         statusCalls += 1
         log('typescript-status', statusCalls)
@@ -131,6 +135,10 @@ function handle(message: Rpc): void {
       }
       return
     case 'textDocument/hover':
+      if (role === 'vue' && process.env.FAKE_VUE_HOVER_FAILS === '1') {
+        send({ id, error: { code: -32603, message: 'the Vue server cannot hover' } })
+        return
+      }
       answer({ contents: { kind: 'markdown', value: `hover of ${role}` } })
       return
     case 'textDocument/references':
