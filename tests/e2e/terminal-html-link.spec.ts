@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fakeDoes } from './fake-claude'
 import { expect, input, openSession, pane as claudePane, test } from './claude-fixtures'
+import { clickMenu } from './harness'
 import { openedUrls, stubOpenExternal } from './path-support'
 
 /*
@@ -276,5 +277,32 @@ test('opens a path in the output of a Claude session on a click', async ({ claud
   await clickPath(page, claudeTerminal(page), 'claude', report)
 
   await expect.poll(() => openedUrls(app)).toEqual([`file://${other}/%C3%9Cbersicht/index.html`])
+  expect(errors).toEqual([])
+})
+
+// IDE-170
+test('opens the last path of a terminal with F9 and from the menu, and says when there is none', async ({
+  claudes,
+}) => {
+  const { app, page, errors, createFolder } = claudes
+  await claudes.openProjects('weather')
+  const terminal = shellTerminal(page)
+  await expect(page.getByRole('tab', { name: 'zsh', exact: true })).toBeVisible()
+  await terminal.click()
+  const other = createFolder('re-local')
+
+  await page.keyboard.press('F9')
+  await expect(page.getByTestId('live-polite')).toHaveText('Im Terminal steht kein Pfad zu einer HTML-Datei.')
+  expect(await openedUrls(app)).toEqual([])
+
+  const first = makePage(other, 'one.html')
+  const last = makePage(other, 'two.html')
+  await enter(page, `print -r -- '${first}'; print -r -- 'Fertig: ${last}.'`)
+  await pointAt(page, 'terminal', 'Fertig: ', 0)
+  await page.keyboard.press('F9')
+  await expect.poll(() => openedUrls(app)).toEqual([`file://${other}/two.html`])
+
+  await clickMenu(app, 'shortcut-openHtmlPath')
+  await expect.poll(() => openedUrls(app)).toHaveLength(2)
   expect(errors).toEqual([])
 })

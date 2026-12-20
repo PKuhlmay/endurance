@@ -548,7 +548,51 @@ the Control key on a Mac too, since ⌘P, ⇧⌘F, ⇧⌘B, ⌘S, ⌘W and ⌘R 
 `components/layout/area-focus.ts` knows the areas by their `data-testid="area-…"` and where the
 focus goes in each (the terminal's input, the editor's `.cm-content`, else the first element that
 Tab reaches). A new area goes into `areaOrder`. The way out of a terminal is named in the
-accessible description of its input; there is no keyboard overview yet (IDE-170).
+accessible description of its input. F9 is the fourth key of `navigation-keys.ts`: it opens the
+last path to an HTML file of a terminal (IDE-170, below).
+
+### Shortcuts, menu and keyboard overview (IDE-170)
+
+`src/shared/shortcuts.ts` is the one list of the keys of the app: per function an `id`, the
+keys (`mod` is ⌘ on a Mac and Ctrl elsewhere, `ctrl` is Control everywhere; `otherKeys` where
+Windows and Linux differ), the `group` of the overview, the `scope` (where the key works: the same
+key may mean different things, ⇧F6 is "Voriger Bereich" in the window and "Symbol umbenennen" in
+the editor), and the `menu` that holds it. The text of a function is `keyboard.shortcut.<id>`, the
+same in the menu and in the overview. Three readers use the list:
+
+- **The application menu** (`main/editor/menu.ts`) makes an item with the accelerator for every
+  function that has a `menu`, and labels every item, also those with a role, itself, so that
+  nothing is worded by Electron in the language of the system; the app is "Endurance" there
+  (`productName` stays "Endurance IDE", it names the data folder, so a Mac's menu bar title is
+  still that). An item that `main` marks (⌘W, ⇧⌘W, ⌘R, ⇧⌘R) is done by the main process. Every
+  other item sends `menu:command` with the id and has `registerAccelerator: false`: the page has
+  these keys with the context of the focus (the editor, a terminal, a list), and a Mac would take
+  the key from it before the page sees it. On Windows an accelerator only sees keys that the page
+  did not use. The menu does not know whether a function applies, so it is never disabled for that.
+- **The page** (`renderer/src/menu-commands.ts`) does a command by pressing its key: the same
+  `keydown` goes to the focused element (to `body` from a terminal, which would hand Ctrl+S to the
+  shell), so a menu item and its key cannot differ and each handler keeps its own context. If
+  nobody calls `preventDefault`, nothing happened, and the page says "… geht hier gerade nicht" with
+  `announce`. `keyboardOverview` is the one command without a key: it opens
+  `components/app/KeyboardOverview.vue`, a modal `<dialog>` built from the list.
+- **Labels and `aria-keyshortcuts`** come from `shortcutKeys(id)` / `shortcutAria(id)` in
+  `platform.ts` (⌘ on a Mac, Strg elsewhere; no label is written out). `docs/tastatur-und-barrierefreiheit.md`
+  has the table for both platforms.
+
+`tests/unit/shortcuts.test.ts` compares list, menu (ids, labels, accelerators, `registerAccelerator`),
+the key bindings of the editor and the page in docs/; a function added to the list without a text, a
+menu item or a row in the page fails there. A new key goes into the list first.
+
+Keys that only the mouse had: `F1` shows type, documentation and the text of a problem at the
+cursor (`editor/lsp/cursor-info.ts`: `activateHover` asks every hover source as the mouse does, then
+the tooltip's text is said; Escape closes it), `F8` / `⇧F8` go to the next / previous problem
+(CodeMirror's `nextDiagnostic`, plus the same announcement), `⇧⌘F10` runs the script of the line
+(`package-scripts.ts`), `⇧⌘F9` shows the commit of the line (`git-blame.ts`), F9 opens the last HTML
+path of a terminal (`terminal/html-links.ts`: terminals register as sources; the focused one wins),
+the button "Größe ändern" in the head of a resizable `FloatingWindow` moves its corner with the
+arrow keys (`layout/window-size.ts`), and an empty file tree takes the focus itself and opens the
+menu of the project folder with the menu key or ⇧F10. The editor says in `aria-description` how to
+leave it (Escape, then Tab).
 
 ### Announcements and a lost focus (IDE-171, IDE-172)
 
@@ -860,8 +904,9 @@ running clone.
 **Menu.** `main/editor/menu.ts` is the application menu: ⌘W is "Tab schließen" and sends
 `editor:close-tab`, ⇧⌘W closes the window. "Neu laden" goes through the app (see "Terminal").
 The Mac's application menu is written out (the items of Electron's `appMenu` role, plus the two
-for updates, see "Updates"). The other menus are Electron's standard ones. Another domain that
-needs a menu item adds it there.
+for updates, see "Updates"). Every function with a key is built from the list of shortcuts, and
+all items are worded in the app's language (see "Shortcuts, menu and keyboard overview"). A
+function that has a key goes into `shared/shortcuts.ts`, other items are added in the menu.
 
 **⌘W belongs to the tabs with the focus.** On `editor:close-tab`, the editor store first sends
 the DOM event `closeTabEvent` (`renderer/src/close-tab.ts`) from the focused element. An area
@@ -1125,8 +1170,8 @@ only shows a dialog.
   is the switch.
 - **Menu:** `applicationMenuTemplate` writes the Mac's application menu out (instead of
   `role: 'appMenu'`, with the same standard items) and puts the two items after "Über …". On
-  Windows and Linux they are in a new menu "Hilfe". The menu is built again when the switch is
-  toggled, like for the blame item.
+  Windows and Linux they are in the menu "Hilfe", after "Tastaturübersicht"; on a Mac "Hilfe"
+  has the overview only. The menu is built again when the switch is toggled, like for the blame item.
 - **Dialog** (`components/app/UpdateDialog.vue`, `stores/update.ts`): a native `<dialog>` shown
   modally: "Endurance {version} ist verfügbar", the version that runs, the notes as plain text,
   "Diese Version überspringen" / "Später" / "Installieren und neu starten", progress while
