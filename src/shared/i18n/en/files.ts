@@ -58,7 +58,10 @@ export const files: Translated<typeof german> = {
   // The native question before something goes to the Trash
   'files.main.trash.title': 'Move “{name}” to the Trash?',
   'files.main.trash.detail.file': 'The file can be restored from the Trash.',
-  'files.main.trash.detail.folder': 'The folder is moved to the Trash with all of its contents.',
+  'files.main.trash.detail.folder':
+    'The folder is moved to the Trash with all of its contents. It can be restored from there.',
   'files.main.trash.detail.link': 'Only the link is removed, not its target.',
+  'files.main.trash.unsaved':
+    'Open with unsaved text: {names}. The text stays in the editor, where it can be saved.',
   'files.main.trash.confirm': 'Move to Trash',
 }

@@ -59,6 +59,8 @@ export const editor: Translated<typeof german> = {
     '“{name}” was changed outside Endurance while it had unsaved changes here. Which version should apply?',
   'editor.notice.deleted':
     '“{name}” was deleted or renamed outside. Your text stays here.',
+  'editor.notice.trashed':
+    '“{name}” is in the Trash. Your text stays here and can be saved again.',
   'editor.notice.unreadable':
     '“{name}” was changed outside and can no longer be shown. {reason} Your text stays here.',
   'editor.notice.recreate': 'Recreate file',

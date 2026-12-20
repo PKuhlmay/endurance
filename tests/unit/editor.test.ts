@@ -1133,13 +1133,89 @@ describe('editor store with files', () => {
 
     expect(buffer.disk).toEqual({ kind: 'deleted' })
     expect(textOf(buffer)).toBe('precious')
-    expect(isUnsaved(buffer), 'the only copy').toBe(true)
+    expect(isUnsaved(buffer), 'nothing was typed (IDE-189)').toBe(false)
     expect(await store().save(id(), box.path('a'))).toBe(false)
     expect(box.entries()).toEqual([])
 
     await store().keepMine(id(), box.path('a'))
     expect(box.read('a').toString()).toBe('precious')
     expect(buffer.disk).toBeNull()
+  })
+
+  it('counts a deleted file as unsaved only if text was typed into it (IDE-189)', async () => {
+    box.put('a', 'a')
+    box.put('b', 'b')
+    const untouched = await open('a')
+    const typed = await open('b')
+    type(typed, 'x', 0)
+
+    rmSync(box.path('a'))
+    rmSync(box.path('b'))
+    await notice(untouched)
+    await notice(typed)
+
+    expect(isUnsaved(untouched)).toBe(false)
+    expect(isUnsaved(typed)).toBe(true)
+    expect(unloadBlocked(), 'the typed text asks').toBe(true)
+    expect(await store().unsavedFiles(id())).toEqual([box.path('b')])
+    expect(await store().closeFile(id(), box.path('a')), 'closes without a question').toBe(true)
+    expect(store().prompt).toBeNull()
+  })
+
+  describe('trashed in the tree (IDE-189)', () => {
+    it('closes the tabs without typed text below the path, and keeps the typed ones', async () => {
+      box.put('a', 'a')
+      box.put('dir/b', 'b')
+      box.put('dir/c', 'c')
+      box.put('d', 'd')
+      await open('a')
+      await open('dir/b')
+      const typed = await open('dir/c')
+      await open('d')
+      type(typed, 'x', 0)
+      rmSync(box.path('dir'), { recursive: true })
+
+      await store().trashed(id(), box.path('dir'))
+      // The reading that follows ends before the test does.
+      await vi.waitFor(() => expect(typed.disk).toEqual({ kind: 'deleted' }))
+
+      expect(store().stateOf(id())?.openPaths).toEqual([
+        box.path('a'),
+        box.path('dir/c'),
+        box.path('d'),
+      ])
+      expect(typed.trashed).toBe(true)
+      expect(textOf(typed)).toBe('xc')
+    })
+
+    it('closes the tab of a trashed file, also one that was never read', async () => {
+      box.put('a', 'a')
+      box.put('b', 'b')
+      await open('a')
+      store().restoreTabs(id(), [{ path: box.path('b'), cursor: null, scroll: null }], null)
+
+      await store().trashed(id(), box.path('a'))
+      await store().trashed(id(), box.path('b'))
+
+      expect(store().stateOf(id())?.openPaths).toEqual([])
+      expect(watched).toEqual([])
+    })
+
+    it('says that typed text of a trashed file lies in the Trash, and still saves it', async () => {
+      box.put('a', 'a')
+      const buffer = await open('a')
+      type(buffer, 'x', 0)
+      rmSync(box.path('a'))
+      await store().trashed(id(), box.path('a'))
+      await vi.waitFor(() => expect(buffer.disk).toEqual({ kind: 'deleted' }))
+
+      expect(buffer.trashed).toBe(true)
+      expect(isUnsaved(buffer)).toBe(true)
+
+      await store().keepMine(id(), box.path('a'))
+      expect(box.read('a').toString()).toBe('xa')
+      expect(buffer.trashed).toBe(false)
+    })
   })
 
   it('notices a deletion when saving, without creating the file', async () => {
@@ -1246,6 +1322,7 @@ describe('editor store with files', () => {
   it('offers no plain save for a file with something to decide', async () => {
     box.put('a', 'only copy')
     const buffer = await open('a')
+    type(buffer, 'x', 0)
     rmSync(box.path('a'))
     await notice(buffer)
 
@@ -1362,7 +1439,10 @@ describe('editor store with files', () => {
 
     rmSync(box.path('a'))
     await notice(buffer)
-    expect(unloadBlocked(), 'deleted outside').toBe(true)
+    expect(unloadBlocked(), 'deleted outside, nothing typed').toBe(false)
+
+    type(buffer, 'x', 0)
+    expect(unloadBlocked(), 'deleted outside, typed into').toBe(true)
   })
 
   describe('shown at a place, for quick open and the search', () => {
@@ -1649,6 +1729,7 @@ describe('editor store with files', () => {
       box.put('src/b', 'only copy')
       await open('a')
       const gone = await open('src/b')
+      type(gone, 'typed ', 0)
       rmSync(box.path('src'), { recursive: true })
       await notice(gone)
       const act = vi.fn(async (): Promise<FileResult> => ({ ok: true }))
@@ -1661,7 +1742,7 @@ describe('editor store with files', () => {
 
       expect(act).not.toHaveBeenCalled()
       expect(tabs()).toEqual(['a', 'src/b'])
-      expect(textOf(gone)).toBe('only copy')
+      expect(textOf(gone)).toBe('typed only copy')
     })
 
     it('looks at the disk first: a deletion that nobody has noticed counts', async () => {
@@ -1669,11 +1750,12 @@ describe('editor store with files', () => {
       box.put('b', 'only copy')
       await open('a')
       const gone = await open('b')
+      type(gone, 'typed ', 0)
       rmSync(box.path('b'))
 
       expect(await rename('a', 'b')).toMatchObject({ ok: false, reason: 'tab-in-the-way' })
 
-      expect(textOf(gone)).toBe('only copy')
+      expect(textOf(gone)).toBe('typed only copy')
       expect(box.entries()).toEqual(['a'])
     })
 
@@ -1743,7 +1825,8 @@ describe('editor store with files', () => {
     type(first, 'x', 0)
     expect(await store().unsavedFiles(id())).toEqual([box.path('a')])
 
-    // A file that is deleted outside holds text that nothing else has either.
+    // A file that is deleted outside holds text that nothing else has either, once typed into.
+    type(second, 'y', 0)
     rmSync(box.path('b'))
     await notice(second)
     expect(await store().unsavedFiles(id())).toEqual([box.path('a'), box.path('b')])

@@ -365,8 +365,8 @@ describe('moving to the Trash', () => {
       trashItem: vi.fn<TrashActions['trashItem']>(async () => {}),
     }
   }
-  const trash = (path: string, using: TrashActions) =>
-    trashEntry(projects, project.id, path, using)
+  const trash = (path: string, using: TrashActions, unsaved: string[] = []) =>
+    trashEntry(projects, project.id, path, using, unsaved)
 
   it.each([
     ['file', 'file'],
@@ -377,8 +377,20 @@ describe('moving to the Trash', () => {
 
     await expect(trash(path, using)).resolves.toEqual({ ok: true })
 
-    expect(using.confirmTrash).toHaveBeenCalledExactlyOnceWith({ name: 'entry', kind })
+    expect(using.confirmTrash).toHaveBeenCalledExactlyOnceWith({ name: 'entry', kind, unsaved: [] })
     expect(using.trashItem).toHaveBeenCalledExactlyOnceWith(path)
+  })
+
+  it('hands the open files with typed text to the question (IDE-189)', async () => {
+    const using = actions()
+
+    await trash(folder('entry'), using, ['entry/a.ts', 'entry/b.ts'])
+
+    expect(using.confirmTrash).toHaveBeenCalledExactlyOnceWith({
+      name: 'entry',
+      kind: 'folder',
+      unsaved: ['entry/a.ts', 'entry/b.ts'],
+    })
   })
 
   it('trashes a link itself, wherever it leads', async () => {
@@ -387,7 +399,7 @@ describe('moving to the Trash', () => {
 
     await expect(trash(at('link'), using)).resolves.toEqual({ ok: true })
 
-    expect(using.confirmTrash).toHaveBeenCalledWith({ name: 'link', kind: 'link' })
+    expect(using.confirmTrash).toHaveBeenCalledWith({ name: 'link', kind: 'link', unsaved: [] })
     expect(using.trashItem).toHaveBeenCalledExactlyOnceWith(at('link'))
   })
 
@@ -827,7 +839,10 @@ describe('file channels', () => {
       ok: true,
     })
     await expect(call(filesChannels.rename, project.id, at('x'), 'y')).resolves.toEqual({ ok: true })
-    await expect(call(filesChannels.trash, project.id, at('y'))).resolves.toEqual({
+    await expect(call(filesChannels.trash, project.id, at('y'), [7])).rejects.toThrow(
+      'invalid arguments',
+    )
+    await expect(call(filesChannels.trash, project.id, at('y'), [])).resolves.toEqual({
       ok: false,
       reason: 'cancelled',
     })

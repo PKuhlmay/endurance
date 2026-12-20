@@ -9,7 +9,8 @@ export const filesBridge: FilesApi = {
     ipcRenderer.invoke(filesChannels.create, projectId, folder, name, kind),
   rename: (projectId, path, name) =>
     ipcRenderer.invoke(filesChannels.rename, projectId, path, name),
-  trash: (projectId, path) => ipcRenderer.invoke(filesChannels.trash, projectId, path),
+  trash: (projectId, path, unsaved) =>
+    ipcRenderer.invoke(filesChannels.trash, projectId, path, unsaved),
   reveal: (projectId, path) => ipcRenderer.invoke(filesChannels.reveal, projectId, path),
   copyPath: (projectId, path, kind) =>
     ipcRenderer.invoke(filesChannels.copyPath, projectId, path, kind),

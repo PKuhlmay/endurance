@@ -27,6 +27,8 @@ import {
 } from './watcher'
 
 const isString = (value: unknown): value is string => typeof value === 'string'
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isString)
 const isNewEntryKind = (value: unknown): value is NewEntryKind =>
   value === 'file' || value === 'folder'
 const isPathKind = (value: unknown): value is PathKind =>
@@ -108,11 +110,15 @@ export function registerFileHandlers(
   }
 
   /** One question at a time. */
-  async function trash(projectId: string, path: string): Promise<TrashResult> {
+  async function trash(
+    projectId: string,
+    path: string,
+    unsaved: string[],
+  ): Promise<TrashResult> {
     if (confirming) return { ok: false, reason: 'cancelled' }
     confirming = true
     try {
-      return await trashEntry(projects, projectId, path, actions)
+      return await trashEntry(projects, projectId, path, actions, unsaved)
     } finally {
       confirming = false
     }
@@ -128,7 +134,7 @@ export function registerFileHandlers(
   ipc.handle(filesChannels.rename, [isString, isString, isString], (projectId, path, name) =>
     renameEntry(projects, projectId, path, name),
   )
-  ipc.handle(filesChannels.trash, [isString, isString], trash)
+  ipc.handle(filesChannels.trash, [isString, isString, isStringList], trash)
   ipc.handle(filesChannels.reveal, [isString, isString], (projectId, path) =>
     revealEntry(projects, projectId, path, actions.showInFinder),
   )

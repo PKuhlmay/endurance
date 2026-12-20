@@ -26,6 +26,8 @@ import { hasCode } from './errors'
 export interface TrashCandidate {
   name: string
   kind: 'file' | 'folder' | 'link'
+  /** Open files below it that hold typed text, as the page names them. */
+  unsaved: string[]
 }
 
 export interface TrashActions {
@@ -155,11 +157,12 @@ export async function trashEntry(
   projectId: string,
   path: string,
   actions: TrashActions,
+  unsaved: string[],
 ): Promise<TrashResult> {
   const found = await lookUp(await projects.resolveEntry(projectId, path))
   if (found === null) return failed('missing')
   const kind = found.isSymbolicLink() ? 'link' : found.isDirectory() ? 'folder' : 'file'
-  if (!(await actions.confirmTrash({ name: basename(path), kind }))) {
+  if (!(await actions.confirmTrash({ name: basename(path), kind, unsaved }))) {
     return { ok: false, reason: 'cancelled' }
   }
   // Checked again: the user took their time, and the project may be closed by now.

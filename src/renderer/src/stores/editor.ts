@@ -88,6 +88,8 @@ export interface FileBuffer {
   /** The text differs from what was last read from or written to the disk. */
   dirty: boolean
   disk: DiskIssue | null
+  /** The file was moved to the Trash from the file tree while the buffer held typed text. */
+  trashed: boolean
   saveFailure: SaveFailure | null
   /** Of the cursor, both counted from 1. */
   line: number
@@ -175,9 +177,13 @@ const centerCursor = (state: DocumentState): StateEffect<unknown> =>
 const keyOf = ({ projectId, path }: WatchedFile): string => `${projectId}\0${path}`
 const formatOf = ({ eol, bom }: TextFormat): TextFormat => ({ eol, bom })
 
-/** Whether closing the buffer could lose text that is nowhere else. */
+/**
+ * Whether closing the buffer could lose text that was typed and is nowhere else. A buffer
+ * without typed changes never counts, whatever happened to its file: it shows what the file
+ * held (IDE-189).
+ */
 export const isUnsaved = (buffer: FileBuffer): boolean =>
-  buffer.status === 'ready' && (buffer.dirty || buffer.disk !== null)
+  buffer.status === 'ready' && buffer.dirty
 
 export const useEditorStore = defineStore('editor', () => {
   const projects = useProjectsStore()
@@ -314,6 +320,7 @@ export const useEditorStore = defineStore('editor', () => {
     content.version = file.version
     content.format = formatOf(file)
     buffer.disk = null
+    buffer.trashed = false
     buffer.saveFailure = null
     apply(buffer, content, replaceDocument(content.state, file))
   }
@@ -352,6 +359,8 @@ export const useEditorStore = defineStore('editor', () => {
       buffer.disk = { kind: 'deleted' }
       return
     }
+    // Back from the Trash, or never gone.
+    buffer.trashed = false
     // As it was last read or written; this is also how a save of our own comes back.
     if (file.version === content.version) {
       buffer.disk = null
@@ -471,6 +480,7 @@ export const useEditorStore = defineStore('editor', () => {
       content.saved = sent
       content.version = result.version
       buffer.disk = null
+      buffer.trashed = false
       buffer.saveFailure = null
       describe(buffer, content)
       return !buffer.dirty
@@ -629,6 +639,7 @@ export const useEditorStore = defineStore('editor', () => {
       revision: 0,
       dirty: false,
       disk: null,
+      trashed: false,
       saveFailure: null,
       line: 1,
       column: 1,
@@ -661,6 +672,29 @@ export const useEditorStore = defineStore('editor', () => {
     state.buffers.delete(path)
     live.delete(keyOf(buffer))
     syncWatches()
+  }
+
+  /**
+   * The file tree moved `path` (a file or a folder) to the Trash. The tabs at or below it close,
+   * except those with typed text: they stay, and say that their file lies in the Trash (IDE-189).
+   */
+  async function trashed(projectId: string, path: string): Promise<void> {
+    const state = states.of(projectId)
+    if (!state) return
+    for (const open of state.tabs.openPaths.filter((each) => isAtOrBelowPath(each, path))) {
+      const buffer = state.buffers.get(open)
+      // A save that is under way may still settle the text.
+      if (buffer) await settled(buffer)
+      // Checked and acted on without a wait in between: nothing typed since is lost.
+      const current = buffer?.path ?? open
+      if (buffer && isLive(buffer) && isUnsaved(buffer)) {
+        buffer.trashed = true
+        // The file is gone now: the next reading says so, after what was under way.
+        void enqueue(buffer, () => refresh(buffer))
+      } else if (state.tabs.openPaths.includes(current)) {
+        removeTab(projectId, current)
+      }
+    }
   }
 
   // --- Across restarts ------------------------------------------------------------------
@@ -998,5 +1032,6 @@ export const useEditorStore = defineStore('editor', () => {
     answer,
     connect,
     unsavedFiles,
+    trashed,
   }
 })

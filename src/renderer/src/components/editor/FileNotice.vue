@@ -17,7 +17,10 @@ const message = computed(() => {
   const current = issue.value
   if (current === null) return null
   if (current.kind === 'changed') return t('editor.notice.changed', { name: name.value })
-  if (current.kind === 'deleted') return t('editor.notice.deleted', { name: name.value })
+  if (current.kind === 'deleted') {
+    const key = props.buffer.trashed ? 'editor.notice.trashed' : 'editor.notice.deleted'
+    return t(key, { name: name.value })
+  }
   return t('editor.notice.unreadable', {
     name: name.value,
     reason: refusalMessage(current.reason),

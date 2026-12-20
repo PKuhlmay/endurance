@@ -519,10 +519,15 @@ Only `stores/files.ts` calls the bridge.
 - **Writing:** `create` and `rename` never overwrite; a change of case works. Files are renamed
   by hard link and unlink, which cannot replace anything. For folders and links, the free name
   is checked right before `rename`. `trash` asks with a native dialog in the main process,
-  so the page cannot delete without the user.
+  so the page cannot delete without the user. The page passes the open files below the entry
+  that hold typed text (`unsavedFiles` of the editor, spelled from the folder of the entry), and
+  the question names them (IDE-189).
 - The tree opens files with `useEditorStore().openFile`, and renames through
-  `followRename` of the editor, so that open tabs move along. It does not tell the editor about
-  deleted files.
+  `followRename` of the editor, so that open tabs move along. After a successful `trash` it
+  calls `trashed` of the editor (IDE-189): the tabs at and below the path close, except those
+  with typed text; they stay, `buffer.trashed` is set, and the notice says "liegt im Papierkorb"
+  instead of "außerhalb gelöscht". Saving the text again (`Datei neu anlegen`) ends it. A file
+  that goes elsewhere is only noticed through its watch.
 - **Show the active file** (IDE-63): the target button in `FilesPane.vue` is enabled while the
   editor has an active file inside the project (not while a comparison is in front). It calls
   `reveal` of the files store, which expands the folders above the file and leaves all others
@@ -611,8 +616,10 @@ buffer can therefore change between two steps: after an `await`, take it from th
 refuses (`tab-in-the-way`) if a tab at the new path, whose file is gone, holds unsaved text.
 
 **Unsaved text.** The store owns the CodeMirror state of every open file; a view only shows one.
-A file counts as unsaved while it differs from the disk or something waits for a decision.
-Closing a file tab asks, closing a project tab asks through a close guard (both with the dialog
+A file counts as unsaved while its text differs from the disk (`isUnsaved`: typed changes
+only, IDE-189). A buffer without typed changes never counts, also if its file was deleted or
+changed outside: closing it, closing the project, quitting and switching branches do not ask
+about it (the notice above the editor still tells). Closing a file tab asks, closing a project tab asks through a close guard (both with the dialog
 `components/editor/UnsavedDialog.vue`, which also calls `connect()`). Closing the window,
 quitting and reloading go through `beforeunload`; Electron then reports `will-prevent-unload`,
 and `main/editor/unload.ts` asks "Abbrechen" or "Verwerfen". Unlike a browser, Electron asks

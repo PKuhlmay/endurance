@@ -532,9 +532,36 @@ describe('files store: opening, creating, renaming, deleting', () => {
 
     await useFilesStore().trash(app.id, src)
 
-    expect(bridge.trash).toHaveBeenCalledExactlyOnceWith(app.id, src)
+    expect(bridge.trash).toHaveBeenCalledExactlyOnceWith(app.id, src, [])
     expect(drawn(state)).toEqual(['> node_modules', 'package.json'])
     expect(state.current).toBe('/p/app/package.json')
+  })
+
+  it('names the open files with typed text in the Trash question, and tells the editor (IDE-189)', async () => {
+    await expanded(src, lib)
+    const editor = useEditorStore()
+    vi.spyOn(editor, 'unsavedFiles').mockResolvedValue([`${lib}/a.ts`, '/p/app/package.json'])
+    const trashed = vi.spyOn(editor, 'trashed').mockResolvedValue()
+    bridge.trash.mockImplementation(async () => {
+      remove(src)
+      return { ok: true }
+    })
+
+    await useFilesStore().trash(app.id, src)
+
+    // Only what lies below the entry, spelled from the folder it is in.
+    expect(bridge.trash).toHaveBeenCalledExactlyOnceWith(app.id, src, ['src/lib/a.ts'])
+    expect(trashed).toHaveBeenCalledExactlyOnceWith(app.id, src)
+  })
+
+  it('leaves the editor alone when nothing was trashed (IDE-189)', async () => {
+    await expanded(src)
+    const trashed = vi.spyOn(useEditorStore(), 'trashed').mockResolvedValue()
+    bridge.trash.mockResolvedValue({ ok: false, reason: 'cancelled' })
+
+    await useFilesStore().trash(app.id, src)
+
+    expect(trashed).not.toHaveBeenCalled()
   })
 
   it('changes nothing when the user cancels the Trash question', async () => {

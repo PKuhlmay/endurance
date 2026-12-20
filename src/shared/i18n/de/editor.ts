@@ -56,6 +56,8 @@ export const editor = {
     '„{name}“ wurde außerhalb von Endurance geändert, während hier ungespeicherte Änderungen waren. Welche Fassung soll gelten?',
   'editor.notice.deleted':
     '„{name}“ wurde außerhalb gelöscht oder umbenannt. Dein Text bleibt hier erhalten.',
+  'editor.notice.trashed':
+    '„{name}“ liegt im Papierkorb. Dein Text bleibt hier erhalten und lässt sich neu speichern.',
   'editor.notice.unreadable':
     '„{name}“ wurde außerhalb geändert und lässt sich nicht mehr anzeigen. {reason} Dein Text bleibt hier erhalten.',
   'editor.notice.recreate': 'Datei neu anlegen',

@@ -599,13 +599,20 @@ export const useFilesStore = defineStore('files', () => {
     const tree = treeOf(projectId)
     if (!tree) return
     tree.view.error = null
+    // The question names the open files with typed text below the entry (IDE-189).
+    const editor = useEditorStore()
+    const inFolder = parentPath(path).length + 1
+    const unsaved = (await editor.unsavedFiles(projectId))
+      .filter((file) => isAtOrBelowPath(file, path))
+      .map((file) => file.slice(inFolder))
+    if (!isAlive(tree)) return
     // Decided now: the report of the change can arrive before the answer.
     const { current, rows } = tree.view
     const losesFocus = current !== null && isAtOrBelowPath(current, path)
     const neighbor = neighborOf(rows, path)
     let result: TrashResult
     try {
-      result = await window.endurance.files.trash(projectId, path)
+      result = await window.endurance.files.trash(projectId, path, unsaved)
     } catch (error) {
       console.error(error)
       result = { ok: false, reason: 'failed' }
@@ -618,6 +625,8 @@ export const useFilesStore = defineStore('files', () => {
       return
     }
     if (losesFocus) tree.view.selected = neighbor
+    // Tabs without typed text go with the file; the others keep their text.
+    await editor.trashed(projectId, path)
     forget(tree, path)
     await load(tree, parentPath(path))
   }

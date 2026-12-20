@@ -13,19 +13,30 @@ function detailOf(kind: TrashCandidate['kind']): string {
   }
 }
 
+/** More names than this end in an ellipsis. */
+const namedAtMost = 6
+
+function unsavedOf(unsaved: string[]): string | null {
+  if (unsaved.length === 0) return null
+  const names = unsaved.slice(0, namedAtMost).join(', ')
+  return t('files.main.trash.unsaved', {
+    names: unsaved.length > namedAtMost ? `${names}, …` : names,
+  })
+}
+
 /**
  * The native question before something goes to the Trash. It is asked here and not in the UI,
  * so that no call from the page can delete without the user's answer.
  */
 export async function confirmTrash(
   window: BrowserWindow | null,
-  { name, kind }: TrashCandidate,
+  { name, kind, unsaved }: TrashCandidate,
 ): Promise<boolean> {
   if (window === null) return false
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
     message: t('files.main.trash.title', { name }),
-    detail: detailOf(kind),
+    detail: [detailOf(kind), unsavedOf(unsaved)].filter(Boolean).join('\n\n'),
     buttons: [t('files.main.trash.confirm'), t('common.cancel')],
     defaultId: 0,
     cancelId: 1,

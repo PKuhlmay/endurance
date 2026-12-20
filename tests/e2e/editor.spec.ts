@@ -452,6 +452,9 @@ test('keeps the text of a file that is deleted or renamed outside, and says so',
   renameSync(join(root, 'a.ts'), join(root, 'renamed.ts'))
 
   await expect(notice(page)).toContainText('gelöscht oder umbenannt')
+  // Nothing was typed: closing and quitting have nothing to ask about (IDE-189).
+  await expect(fileTab(page, 'a.ts')).toBeVisible()
+  await expect(unsavedTab(page, 'a.ts')).toHaveCount(0)
   await expect(lines(page, 'a.ts').first()).toHaveText('precious')
   await code(page, 'a.ts').focus()
   await page.keyboard.press('ControlOrMeta+s')
@@ -466,6 +469,75 @@ test('keeps the text of a file that is deleted or renamed outside, and says so',
   await expect(notice(page)).toContainText('gelöscht oder umbenannt')
   put(root, 'a.ts', 'precious\n')
   await expect(notice(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('closes the tabs of what the tree moves to the Trash, and keeps typed text', async ({
+  endurance,
+}) => {
+  const { app, page, tempDir, errors } = endurance
+  const bin = join(tempDir, 'bin')
+  mkdirSync(bin)
+  // The Trash question never shows, and nothing goes into the real Trash: it moves into `bin`.
+  await app.evaluate(({ dialog, shell }, folder) => {
+    const fs = process.getBuiltinModule('node:fs')
+    const questions: Electron.MessageBoxOptions[] = []
+    ;(globalThis as unknown as { trashQuestions: typeof questions }).trashQuestions = questions
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      questions.push(args.at(-1) as Electron.MessageBoxOptions)
+      return { response: 0, checkboxChecked: false }
+    }) as typeof dialog.showMessageBox
+    let count = 0
+    shell.trashItem = async (path) => {
+      fs.renameSync(path, `${folder}/${++count}`)
+    }
+  }, bin)
+  const questions = (): Promise<Electron.MessageBoxOptions[]> =>
+    app.evaluate(
+      () =>
+        (globalThis as unknown as { trashQuestions: Electron.MessageBoxOptions[] })
+          .trashQuestions,
+    )
+  const root = await projectWith(endurance, {
+    'a.ts': 'one\n',
+    'dir/b.ts': 'two\n',
+    'dir/c.ts': 'three\n',
+    'keep.ts': 'four\n',
+  })
+  const treeRow = (name: string): Locator =>
+    page.getByRole('tree').getByRole('treeitem', { name, exact: true })
+  const trash = async (name: string): Promise<void> => {
+    await treeRow(name).click({ button: 'right' })
+    await page.getByRole('menu').getByRole('menuitem', { name: 'In den Papierkorb legen', exact: true }).click()
+  }
+  await open(page, root, 'a.ts')
+  await open(page, root, 'dir/b.ts')
+  await open(page, root, 'keep.ts')
+  const typedInto = await open(page, root, 'dir/c.ts')
+  await typedInto.focus()
+  await page.keyboard.press(documentStart)
+  await page.keyboard.type('typed ')
+  await expect(unsavedTab(page, 'c.ts')).toBeVisible()
+
+  await trash('a.ts')
+
+  await expect(fileTab(page, 'a.ts')).toHaveCount(0)
+  await expect(fileTab(page, 'b.ts')).toBeVisible()
+  expect((await questions())[0]?.detail).not.toContain('ungespeichert')
+
+  await trash('dir')
+
+  await expect(fileTab(page, 'b.ts')).toHaveCount(0)
+  await expect(unsavedTab(page, 'c.ts')).toBeVisible()
+  expect((await questions())[1]?.detail).toContain('Offen mit ungespeichertem Text: dir/c.ts.')
+  await expect(notice(page)).toContainText('liegt im Papierkorb')
+  await expect(lines(page, 'c.ts').first()).toHaveText('typed three')
+  await expect(fileTab(page, 'keep.ts')).toBeVisible()
+
+  // The text is not lost: it can be written again.
+  await notice(page).getByRole('button', { name: 'Datei neu anlegen' }).click()
+  await expect(notice(page)).toHaveCount(0)
+  expect(readFileSync(join(root, 'dir/c.ts'), 'utf8')).toBe('typed three\n')
   expect(errors).toEqual([])
 })
 

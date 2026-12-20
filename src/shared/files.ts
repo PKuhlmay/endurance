@@ -61,8 +61,11 @@ export interface FilesApi {
   create(projectId: string, folder: string, name: string, kind: NewEntryKind): Promise<FileResult>
   /** Renames within the same folder. Never overwrites anything. */
   rename(projectId: string, path: string, name: string): Promise<FileResult>
-  /** Asks the user to confirm, then moves the entry to the Trash. */
-  trash(projectId: string, path: string): Promise<TrashResult>
+  /**
+   * Asks the user to confirm, then moves the entry to the Trash. `unsaved`: the open files below
+   * the entry that hold typed text, spelled from the folder the entry is in; the question names them.
+   */
+  trash(projectId: string, path: string, unsaved: string[]): Promise<TrashResult>
   /** Shows the entry, or the project folder itself, selected in a Finder window. */
   reveal(projectId: string, path: string): Promise<FileResult>
   /**

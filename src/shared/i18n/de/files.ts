@@ -57,7 +57,9 @@ export const files = {
   'files.main.trash.title': '„{name}“ in den Papierkorb legen?',
   'files.main.trash.detail.file': 'Die Datei lässt sich aus dem Papierkorb zurückholen.',
   'files.main.trash.detail.folder':
-    'Der Ordner wird mit seinem gesamten Inhalt in den Papierkorb gelegt.',
+    'Der Ordner wird mit seinem gesamten Inhalt in den Papierkorb gelegt. Er lässt sich von dort zurückholen.',
   'files.main.trash.detail.link': 'Entfernt wird nur die Verknüpfung, nicht ihr Ziel.',
+  'files.main.trash.unsaved':
+    'Offen mit ungespeichertem Text: {names}. Der Text bleibt im Editor und lässt sich dort speichern.',
   'files.main.trash.confirm': 'In den Papierkorb',
 } as const
