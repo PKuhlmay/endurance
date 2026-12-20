@@ -55,6 +55,7 @@ vi.mock('../../src/renderer/src/terminal/xterm-display', () => ({
       size: { cols: 80, rows: 24 },
       receive: () => {},
       notice: () => {},
+      setTitle: () => {},
       disposed: false,
       dispose: () => {
         display.disposed = true
