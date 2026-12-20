@@ -434,6 +434,8 @@ test('works with the keyboard', async ({ endurance }) => {
 
   // Into the files and back with Escape, which closes them.
   await page.keyboard.press('Tab')
+  await expect(detail(page).getByTestId('git-log-copy-id')).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(detail(page).getByTestId('git-log-message')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(files(page).getByRole('button').first()).toBeFocused()

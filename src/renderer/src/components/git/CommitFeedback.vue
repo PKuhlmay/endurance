@@ -2,28 +2,49 @@
 import { show, t } from '../../i18n'
 import type { CommitFailure } from '../../stores/git-commit'
 
-/** What the last commit did: why it failed, with git's and the hook's own words, or what it made. */
-defineProps<{ failure: CommitFailure | null; notice: string | null }>()
+/**
+ * What the last commit did: why it failed, with git's and the hook's own words, or what it made.
+ * The two live regions are always there and only their text comes and goes: a region that is
+ * inserted together with its text is not read out reliably (IDE-172).
+ */
+defineProps<{
+  failure: CommitFailure | null
+  notice: string | null
+  /**
+   * No live regions: for a host that is hidden while it is empty, as a popover is, and that
+   * says its text through `announce` instead.
+   */
+  quiet?: boolean
+}>()
 defineEmits<{ dismiss: [] }>()
 </script>
 
 <template>
-  <div v-if="failure" class="feedback feedback--failure" role="alert" data-testid="commit-failure">
-    <div class="text">
-      <p>{{ failure.text }}</p>
-      <pre v-if="failure.detail" class="detail" tabindex="0" data-testid="commit-detail">{{
-        show(failure.detail)
-      }}</pre>
+  <div class="live" :role="quiet ? undefined : 'alert'">
+    <div v-if="failure" class="feedback feedback--failure" data-testid="commit-failure">
+      <div class="text">
+        <p>{{ failure.text }}</p>
+        <pre v-if="failure.detail" class="detail" tabindex="0" data-testid="commit-detail">{{
+          show(failure.detail)
+        }}</pre>
+      </div>
+      <button type="button" :aria-label="t('git.dismiss')" @click="$emit('dismiss')">×</button>
     </div>
-    <button type="button" :aria-label="t('git.dismiss')" @click="$emit('dismiss')">×</button>
   </div>
-  <div v-else-if="notice" class="feedback feedback--notice" role="status" data-testid="commit-notice">
-    <p class="text">{{ notice }}</p>
-    <button type="button" :aria-label="t('git.dismiss')" @click="$emit('dismiss')">×</button>
+  <div class="live" :role="quiet ? undefined : 'status'">
+    <div v-if="!failure && notice" class="feedback feedback--notice" data-testid="commit-notice">
+      <p class="text">{{ notice }}</p>
+      <button type="button" :aria-label="t('git.dismiss')" @click="$emit('dismiss')">×</button>
+    </div>
   </div>
 </template>
 
 <style scoped>
+/* An empty region takes no room: the gap of the form that holds it is taken back. */
+.live:empty {
+  margin-bottom: -8px;
+}
+
 .feedback {
   display: flex;
   align-items: flex-start;

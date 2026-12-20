@@ -11,6 +11,7 @@ import {
 } from 'vue'
 import type { BranchListing } from '../../../../shared/git-branches'
 import type { Worktree } from '../../../../shared/git-worktrees'
+import { keepFocus } from '../../a11y/focus'
 import { entriesOf, filterBranches, type BranchEntry } from '../../git/branch-list'
 import { nameOf } from '../../git/change-text'
 import { useBranchSwitch } from '../../git/use-branch-switch'
@@ -162,7 +163,11 @@ async function act(kind: ActionKind, worktree: Worktree): Promise<void> {
             ? await worktrees.removeCopy(asked, worktree.copy.name)
             : problem(t('git.worktree.onlyCopies'))
     if (asked === projectId.value) actionMessage.value = note
-    if (kind === 'remove') void loadBranches()
+    if (kind === 'remove') {
+      void loadBranches()
+      // The row with the button that was pressed is gone: the focus goes to the list (IDE-171).
+      keepFocus(() => firstStop() ?? null)
+    }
     // A modal window would stay over the project it has just opened.
     if (kind === 'open' && note === null && !worktrees.windowPinned) emit('close')
   } finally {
@@ -298,6 +303,7 @@ const { failure, busy, pending, pick, confirm, dismissQuestion, create } = useBr
 )
 
 function createBranch(): Promise<void> {
+  if (busy.value) return Promise.resolve()
   const taken = (name: string): boolean =>
     listing.value?.ok === true && listing.value.local.some((branch) => branch.name === name)
   return create(newName.value.trim(), taken)
@@ -331,7 +337,7 @@ function refreshQuietly(): void {
 }
 
 function measureAgain(): void {
-  if (projectId.value) void sizeStore.measure(projectId.value)
+  if (projectId.value && snapshot.value?.measuring !== true) void sizeStore.measure(projectId.value)
 }
 
 let listTimer: ReturnType<typeof setInterval> | undefined
@@ -359,6 +365,14 @@ watch(
   },
   { immediate: true },
 )
+/** The row in the tab order: the chosen one, else the first (a roving tabindex). */
+const tabStopIndex = computed(() => {
+  const chosen = rows.value.findIndex(
+    (row) => row.kind === 'worktree' && row.worktree.folder === selectedFolder.value,
+  )
+  return Math.max(chosen, 0)
+})
+
 // A worktree that is gone cannot stay chosen.
 watch(rows, (now) => {
   if (selectedFolder.value === null) return
@@ -480,19 +494,29 @@ watch(
 
       <div v-show="!pending">
         <h3 id="worktrees-heading">{{ t('git.worktree.heading') }}</h3>
-        <p v-if="state?.listing === null || state === undefined" class="note" role="status">
-          {{ t('git.worktree.loading') }}
-        </p>
-        <p v-else-if="state.listing?.kind === 'error'" class="note failure" role="alert">
-          {{ show(state.listing.detail) }}
-        </p>
-        <ul v-else class="rows" aria-labelledby="worktrees-heading" data-testid="worktree-list">
+        <!-- The live regions of this window are always there, only their text comes (IDE-172). -->
+        <div role="status">
+          <p v-if="state?.listing === null || state === undefined" class="note">
+            {{ t('git.worktree.loading') }}
+          </p>
+        </div>
+        <div role="alert">
+          <p v-if="state?.listing?.kind === 'error'" class="note failure">
+            {{ show(state.listing.detail) }}
+          </p>
+        </div>
+        <ul
+          v-if="state?.listing && state.listing.kind !== 'error'"
+          class="rows"
+          aria-labelledby="worktrees-heading"
+          data-testid="worktree-list"
+        >
           <WorktreeRow
             v-for="(row, index) in rows"
             :key="rowKey(row)"
             :row="row"
             :selected="row.kind === 'worktree' && row.worktree.folder === selectedFolder"
-            :tab-stop="index === 0"
+            :tab-stop="index === tabStopIndex"
             :indicator="row.kind === 'worktree' ? indicatorOf(row.worktree) : null"
             :changes="state?.changes ?? {}"
             :size="cells[index] ?? { kind: 'pending' }"
@@ -506,15 +530,20 @@ watch(
             @menu="(x, y) => row.kind === 'worktree' && openMenu(row.worktree, x, y)"
           />
         </ul>
-        <p
-          v-if="actionMessage"
-          class="note"
-          :class="{ failure: actionMessage.problem }"
-          :role="actionMessage.problem ? 'alert' : 'status'"
-          data-testid="worktree-action-message"
-        >
-          {{ show(actionMessage.text) }}
-        </p>
+        <div role="status">
+          <p v-if="actionMessage && !actionMessage.problem" class="note" data-testid="worktree-action-message">
+            {{ show(actionMessage.text) }}
+          </p>
+        </div>
+        <div role="alert">
+          <p
+            v-if="actionMessage?.problem"
+            class="note failure"
+            data-testid="worktree-action-message"
+          >
+            {{ show(actionMessage.text) }}
+          </p>
+        </div>
 
         <div class="branches-head">
           <h3 id="branches-heading">{{ t('git.worktree.branches') }}</h3>
@@ -551,7 +580,7 @@ watch(
               'branch--unavailable': entry.elsewhere !== null,
             }"
             role="option"
-            tabindex="-1"
+            :tabindex="entry.id === (focusedBranchId ?? matches.shown[0]?.id) ? 0 : -1"
             data-nav
             :data-branch="entry.id"
             :aria-selected="focusedBranchId === entry.id"
@@ -565,13 +594,19 @@ watch(
             <span class="hint">{{ hintOf(entry) }}</span>
           </li>
         </ul>
-        <p v-if="branchMessage" class="note" role="status">{{ branchMessage }}</p>
+        <div role="status">
+          <p v-if="branchMessage" class="note">{{ branchMessage }}</p>
+        </div>
         <p v-if="more" class="note small">{{ more }}</p>
 
-        <p v-if="busy" class="note" role="status">{{ t('git.branch.working') }}</p>
-        <p v-if="failure" class="note failure" role="alert" data-testid="worktrees-failure">
-          {{ show(failure) }}
-        </p>
+        <div role="status">
+          <p v-if="busy" class="note">{{ t('git.branch.working') }}</p>
+        </div>
+        <div role="alert">
+          <p v-if="failure" class="note failure" data-testid="worktrees-failure">
+            {{ show(failure) }}
+          </p>
+        </div>
       </div>
       <ContextMenu
         v-if="menu && menuWorktree"
@@ -595,11 +630,15 @@ watch(
           type="text"
           :aria-label="t('git.branch.newName')"
           :placeholder="t('git.branch.newName')"
-          :disabled="busy"
+          :readonly="busy"
           autocomplete="off"
           spellcheck="false"
         />
-        <button type="submit" :disabled="busy || newName.trim() === ''">
+        <!-- `aria-disabled`: an inactive button keeps the focus (IDE-171). -->
+        <button
+          type="submit"
+          :aria-disabled="busy || newName.trim() === '' ? true : undefined"
+        >
           {{ t('git.branch.create') }}
         </button>
         <button type="button" @click="closeCreating">{{ t('git.cancel') }}</button>
@@ -619,13 +658,15 @@ watch(
         </button>
         <span class="measured">
           <span v-if="measuredText" data-testid="sizes-age">{{ measuredText }}</span>
-          <span v-if="snapshot?.measuring" role="status" data-testid="sizes-measuring">
-            {{ t('git.size.pending') }}
+          <span role="status">
+            <span v-if="snapshot?.measuring" data-testid="sizes-measuring">
+              {{ t('git.size.pending') }}
+            </span>
           </span>
           <button
             type="button"
             data-testid="sizes-remeasure"
-            :disabled="snapshot?.measuring === true"
+            :aria-disabled="snapshot?.measuring === true ? true : undefined"
             @click="measureAgain"
           >
             {{ t('git.worktree.remeasure') }}
@@ -853,7 +894,8 @@ button {
   cursor: pointer;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   color: var(--color-text-muted);
   cursor: default;
 }

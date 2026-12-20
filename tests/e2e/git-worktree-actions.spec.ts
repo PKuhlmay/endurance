@@ -132,7 +132,8 @@ test('makes a copy with a session from the window, and removes it once the sessi
   // While the session works there, the copy cannot be removed, and the button says why.
   await rowOf(page, 'charts').click()
   await expect(remove(page)).toHaveAttribute('aria-disabled', 'true')
-  await expect(remove(page)).toHaveAttribute('title', /Claude-Sitzung/)
+  await expect(page.getByTestId('worktree-remove-reason')).toContainText(/Claude-Sitzung/)
+  await expect(remove(page)).toHaveAccessibleDescription(/Claude-Sitzung/)
   await remove(page).click({ force: true })
   expect(await questions(app)).toEqual([])
 
@@ -183,7 +184,7 @@ test('does not offer to remove a locked copy, and says why', async ({ claudes })
   await expect(rowOf(page, 'charts')).toContainText('gesperrt')
   await rowOf(page, 'charts').click()
   await expect(remove(page)).toHaveAttribute('aria-disabled', 'true')
-  await expect(remove(page)).toHaveAttribute('title', /gesperrt/)
+  await expect(page.getByTestId('worktree-remove-reason')).toContainText(/gesperrt/)
   expect(existsSync(copy)).toBe(true)
   expect(errors).toEqual([])
 })

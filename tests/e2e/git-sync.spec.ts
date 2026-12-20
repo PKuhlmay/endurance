@@ -60,7 +60,7 @@ test('pushes the branch from the status bar and says so', async ({ endurance }) 
   localCommit(root, 'a.txt', 'a pushed\n')
   await openFolders(endurance, root)
 
-  await expect(pushButton(page)).toHaveText('1 Push')
+  await expect(pushButton(page)).toHaveText('1 zum Senden')
   await expect(pushButton(page)).toHaveAttribute('title', /1 Commit nach origin\/main/)
   await pushButton(page).click()
 
@@ -83,14 +83,14 @@ test('learns what is behind by itself, and pulls it with changes that are not co
   await openFolders(endurance, root)
 
   // Nobody has fetched: the quiet fetch at the start brings it in.
-  await expect(pullButton(page)).toHaveText('1 Pull')
+  await expect(pullButton(page)).toHaveText('1 zum Holen')
   await expectChanges(page, ['M a.txt'])
   await pullButton(page).click()
 
   await expect(message(page)).toContainText('Pull abgeschlossen.')
   // The commit that is still local remains to be pushed, so the push chip is there.
   await expect(pullButton(page)).toBeHidden()
-  await expect(pushButton(page)).toHaveText('1 Push')
+  await expect(pushButton(page)).toHaveText('1 zum Senden')
   expect(git(root, 'log', '--format=%s', '-3')).toBe('local\nremote\ninit')
   // What was not committed is back, and still a change.
   await expectChanges(page, ['M a.txt'])
@@ -108,7 +108,7 @@ test('keeps a file unchecked that was unchecked before the pull', async ({ endur
   await expectChanges(page, ['M a.txt', 'M c.txt sub'])
   await checkbox(page, 'a.txt').uncheck()
   await expectChanges(page, ['-M a.txt', 'M c.txt sub'])
-  await expect(pullButton(page)).toHaveText('1 Pull')
+  await expect(pullButton(page)).toHaveText('1 zum Holen')
 
   await pullButton(page).click()
   await expect(message(page)).toContainText('Pull abgeschlossen.')
@@ -127,11 +127,12 @@ test('shows git\'s words when the server rejects the push, and changes nothing',
   const remote = git(bare, 'rev-parse', 'main')
   const local = git(root, 'rev-parse', 'HEAD')
   await openFolders(endurance, root)
-  await expect(pullButton(page)).toHaveText('1 Pull')
+  await expect(pullButton(page)).toHaveText('1 zum Holen')
 
   await pushButton(page).click()
 
-  const alert = message(page).getByRole('alert')
+  // The popover is hidden while it is empty, so it says its text through the announcer.
+  const alert = message(page).getByTestId('commit-failure')
   await expect(alert).toContainText('Der Server hat den Push abgelehnt')
   await expect(alert).toContainText('„Pull“')
   await expect(message(page).getByTestId('commit-detail')).toContainText('rejected')
@@ -153,11 +154,11 @@ test('says clearly when a pull ends in a conflict, and leaves it to the terminal
   write(root, 'b.txt', 'b not committed\n')
   const local = git(root, 'rev-parse', 'HEAD')
   await openFolders(endurance, root)
-  await expect(pullButton(page)).toHaveText('1 Pull')
+  await expect(pullButton(page)).toHaveText('1 zum Holen')
 
   await pullButton(page).click()
 
-  const alert = message(page).getByRole('alert')
+  const alert = message(page).getByTestId('commit-failure')
   await expect(alert).toContainText('Konflikt')
   await expect(alert).toContainText('git rebase --continue')
   await expect(alert).toContainText('git rebase --abort')
@@ -180,7 +181,7 @@ test('creates a new branch on the server from the status bar, and follows it fro
   localCommit(root, 'a.txt', 'a on the branch\n')
   await openFolders(endurance, root)
 
-  await expect(pushButton(page)).toHaveText('Anlegen')
+  await expect(pushButton(page)).toHaveText('Auf dem Server anlegen')
   await expect(pushButton(page)).toHaveAttribute('title', /Auf dem Server anlegen/)
   // There is nothing on the server to pull from yet.
   await expect(pullButton(page)).toBeHidden()
@@ -208,11 +209,13 @@ test('creates the branch on the server after the commit, with "Commit und anlege
   await expectChanges(page, ['M a.txt'])
 
   await commitMessage(page).fill('Create it')
-  await changes(page).getByRole('button', { name: 'Commit und anlegen', exact: true }).click()
+  await changes(page)
+    .getByRole('button', { name: 'Commit und auf dem Server anlegen', exact: true })
+    .click()
 
   await expect(commitNotice(page)).toContainText('Der Zweig ist jetzt auf dem Server.')
   expect(git(bare, 'log', '-1', '--format=%s', 'feature/ide-56-new')).toBe(
-    '[FEATURE] IDE-56 - Create it',
+    'Create it',
   )
   await expect(pullButton(page)).toHaveText('Synchron')
   expect(errors).toEqual([])
@@ -223,11 +226,11 @@ test('explains that there is no server to create the branch on', async ({ endura
   const root = createRepository(endurance, 'weather', sample)
   await openFolders(endurance, root)
 
-  await expect(pushButton(page)).toHaveText('Anlegen')
+  await expect(pushButton(page)).toHaveText('Auf dem Server anlegen')
   await pushButton(page).click()
 
   await expect(message(page)).toContainText('noch keinen Server')
-  await expect(pushButton(page)).toHaveText('Anlegen')
+  await expect(pushButton(page)).toHaveText('Auf dem Server anlegen')
   expect(errors).toEqual([])
 })
 
@@ -248,7 +251,7 @@ test('commits and pushes in one go', async ({ endurance }) => {
   await expect(commitNotice(page)).toContainText('Push abgeschlossen.')
   await expect(commitNotice(page)).toContainText('erstellt')
   expect(git(bare, 'log', '-1', '--format=%s', 'feature/ide-35-sync')).toBe(
-    '[FEATURE] IDE-35 - Sync it',
+    'Sync it',
   )
   expect(git(root, 'status', '--porcelain')).toBe('')
   await expect(commitMessage(page)).toHaveValue('')
@@ -275,7 +278,7 @@ test('keeps the commit when the push fails, and says which of the two it was', a
   await expect(commitFailure(page)).toContainText('ist da, aber der Push hat nicht geklappt')
   await expect(commitFailure(page)).toContainText('nicht erreichbar')
   await expect(commitMessage(page)).toHaveValue('')
-  expect(git(root, 'log', '-1', '--format=%s')).toBe('[FEATURE] Sync it')
+  expect(git(root, 'log', '-1', '--format=%s')).toBe('Sync it')
   expect(git(bare, 'log', '-1', '--format=%s', 'main')).toBe('init')
   await expectChanges(page, [])
   // The commit stands, and the status bar says nothing a second time.
@@ -295,6 +298,6 @@ test('has nothing to push while no branch is checked out', async ({ endurance })
   await expect(pullButton(page)).toBeHidden()
   await commitMessage(page).fill('Detached')
   await expect(commitAndPushButton(page)).toBeDisabled()
-  await expect(commitAndPushButton(page)).toHaveAttribute('title', /nichts zu pushen/)
+  await expect(changes(page).getByTestId('commit-reason')).toHaveText(/nichts zu pushen/)
   expect(errors).toEqual([])
 })

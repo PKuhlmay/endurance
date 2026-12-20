@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { projectIndicatorText, type ProjectIndicator } from '../../claude/status-summary'
 import { cellText, type SizeCell } from '../../git/size-text'
 import { t } from '../../i18n'
@@ -38,6 +38,7 @@ const emit = defineEmits<{
   menu: [x: number, y: number]
 }>()
 
+const reasonId = useId()
 const removeBlocked = computed(() =>
   props.actions?.remove.kind === 'blocked' ? props.actions.remove.reason : null,
 )
@@ -157,12 +158,16 @@ const subline = computed(() => {
           class="danger"
           data-testid="worktree-remove"
           :aria-disabled="removeBlocked !== null ? true : undefined"
-          :title="removeBlocked ?? undefined"
+          :aria-describedby="removeBlocked !== null ? reasonId : undefined"
           @click.stop="removeBlocked === null && emit('remove')"
         >
           {{ t('git.worktree.remove') }}
         </button>
       </div>
+      <!-- Why "Entfernen" does nothing, as text: a tooltip is not for the keyboard (IDE-173). -->
+      <p v-if="selected && actions && removeBlocked" :id="reasonId" class="reason" data-testid="worktree-remove-reason">
+        {{ removeBlocked }}
+      </p>
     </div>
     <div class="space">
       <span class="amount" :class="{ 'amount--none': size.kind !== 'size' }" data-testid="worktree-size">
@@ -190,6 +195,12 @@ const subline = computed(() => {
   padding: 8px 14px;
   border-bottom: 1px solid var(--color-rail);
   cursor: default;
+}
+
+.reason {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
 }
 
 .row--nested {

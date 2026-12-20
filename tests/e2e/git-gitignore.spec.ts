@@ -78,17 +78,23 @@ test('adds an untracked file or folder from the list of changes', async ({ endur
 
   // A folder whose files are all new.
   await folderRow(page, 'build').click({ button: 'right' })
-  await expect(menu(page).getByRole('menuitem')).toHaveText([/Zu \.gitignore hinzufügen/])
+  // The folder also offers to discard everything in it (IDE-193).
+  await expect(menu(page).getByRole('menuitem')).toHaveText([
+    /Alles in diesem Ordner verwerfen/,
+    /Zu \.gitignore hinzufügen/,
+  ])
   await ignoreItem(page).click()
   await expect(changeRows(page)).toHaveCount(2)
   expect(gitignore(root)).toBe('node_modules/\n/secret.env\n/build/\n')
-  await expect(changes(page).getByRole('alert')).toHaveCount(0)
+  // The live region is always there; it has no text.
+  await expect(changes(page).getByTestId('git-changes-error')).toHaveText('')
 
-  // A folder with a tracked file in it has no menu: nothing in it can be added as a whole.
+  // A folder with a tracked file in it only offers to discard: nothing in it can be added as a whole.
   write(root, 'src/b.ts', 'export const b = 1\n')
   await expect(changeRow(page, 'b.ts')).toBeVisible()
   await folderRow(page, 'src').click({ button: 'right' })
-  await expect(menu(page)).toHaveCount(0)
+  await expect(menu(page).getByRole('menuitem')).toHaveText([/Alles in diesem Ordner verwerfen/])
+  await expect(ignoreItem(page)).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -102,7 +108,7 @@ test('adds from the keyboard, and creates the .gitignore if there is none', asyn
   await expect(changeRow(page, 'junk.tmp')).toBeVisible()
   expect(existsSync(join(root, '.gitignore'))).toBe(false)
 
-  await changeRow(page, 'junk.tmp').locator('input').focus()
+  await changeRow(page, 'junk.tmp').focus()
   await page.keyboard.press('Shift+F10')
   await expect(menu(page)).toBeVisible()
   await page.keyboard.press('ArrowDown')
@@ -188,7 +194,7 @@ test('does not write while the .gitignore has unsaved changes in the editor', as
   await treeRow(page, 'secret.env').click({ button: 'right' })
   await ignoreItem(page).click()
 
-  await expect(changes(page).getByRole('alert')).toContainText(
+  await expect(changes(page).getByTestId('git-changes-error')).toContainText(
     'In der .gitignore stehen ungespeicherte Änderungen. „secret.env“ wurde nicht eingetragen.',
   )
   expect(gitignore(root)).toBe('node_modules/\n')

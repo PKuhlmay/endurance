@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
+import { announce } from '../../a11y/announcer'
+import { keepFocus } from '../../a11y/focus'
 import { locale, t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { useGitSyncStore } from '../../stores/git-sync'
@@ -65,6 +67,25 @@ const runningName = computed(() =>
 function cancel(): void {
   if (project.value) void sync.cancel(project.value.id)
 }
+
+// Said once when a push or pull starts. The result comes with the message (IDE-172).
+watch(isRunning, (running) => {
+  if (running) announce(t('git.sync.runningAnnounce', { name: runningName.value }))
+})
+
+// The cancel button is there while it runs. If it has the focus when it goes, the chip gets it.
+watch(
+  isRunning,
+  (running) => {
+    if (running !== null) return
+    if (document.activeElement?.closest('[data-testid="git-sync-cancel"]')) {
+      keepFocus(() =>
+        document.querySelector<HTMLElement>('[data-testid="git-pull"], [data-testid="git-push"]'),
+      )
+    }
+  },
+  { flush: 'pre' },
+)
 
 const pullHint = computed(() => {
   const behind = upstream.value?.behind

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
+import { announce } from '../../a11y/announcer'
 import { entriesOf, filterBranches } from '../../git/branch-list'
 import { nameOf } from '../../git/change-text'
 import { show, t } from '../../i18n'
@@ -122,6 +123,7 @@ function onMouseDown(event: MouseEvent): void {
 }
 
 function createBranch(): Promise<void> {
+  if (busy.value) return Promise.resolve()
   const taken = (name: string): boolean =>
     listing.value?.ok === true && listing.value.local.some((branch) => branch.name === name)
   return create(newName.value.trim(), taken)
@@ -154,6 +156,19 @@ watch(query, () => {
   chosenId.value = null
   if (optionList.value) optionList.value.scrollTop = 0
 })
+
+// How many branches match, said once typing has paused, not with every key (IDE-172).
+const hitDelay = 600
+let hitTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => [query.value, matches.value.total] as const,
+  ([text, total]) => {
+    clearTimeout(hitTimer)
+    if (text.trim() === '' || total === 0) return
+    hitTimer = setTimeout(() => announce(t('git.branch.hits', { count: total })), hitDelay)
+  },
+)
+onBeforeUnmount(() => clearTimeout(hitTimer))
 // Something else brought another project to the front: this is not its list.
 watch(() => projects.activeId, (id) => {
   if (id !== props.project.id) close()
@@ -202,7 +217,8 @@ onBeforeUnmount(() => dialog.value?.close())
         :aria-expanded="matches.shown.length > 0"
         :aria-activedescendant="activeId"
         :placeholder="t('git.branch.search')"
-        :disabled="busy"
+        :readonly="busy"
+        :aria-busy="busy"
         autocomplete="off"
         spellcheck="false"
         autofocus
@@ -237,7 +253,10 @@ onBeforeUnmount(() => dialog.value?.close())
           }}</span>
         </li>
       </ul>
-      <p v-if="message" class="message" role="status">{{ message }}</p>
+      <!-- The live regions are always there: their text comes and goes (IDE-172). -->
+      <div role="status">
+        <p v-if="message" class="message">{{ message }}</p>
+      </div>
       <p v-if="more" class="notice">{{ more }}</p>
 
       <form class="create" @submit.prevent="createBranch">
@@ -250,19 +269,27 @@ onBeforeUnmount(() => dialog.value?.close())
             type="text"
             class="field"
             :placeholder="t('git.branch.newName')"
-            :disabled="busy"
+            :readonly="busy"
             autocomplete="off"
             spellcheck="false"
           />
-          <button type="submit" :disabled="busy || newName.trim() === ''">{{
+          <!-- `aria-disabled`: a button that is inactive keeps the focus (IDE-171). -->
+          <button
+            type="submit"
+            :aria-disabled="busy || newName.trim() === '' ? true : undefined"
+          >{{
             t('git.branch.create')
           }}</button>
         </div>
         <p class="start">{{ startText }}</p>
       </form>
 
-      <p v-if="busy" class="message" role="status">{{ t('git.branch.working') }}</p>
-      <p v-if="failure" class="failure" role="alert" data-testid="branch-failure">{{ show(failure) }}</p>
+      <div role="status">
+        <p v-if="busy" class="message">{{ t('git.branch.working') }}</p>
+      </div>
+      <div role="alert">
+        <p v-if="failure" class="failure" data-testid="branch-failure">{{ show(failure) }}</p>
+      </div>
     </div>
   </dialog>
 </template>
@@ -431,7 +458,7 @@ button {
   cursor: pointer;
 }
 
-button:disabled {
+button[aria-disabled='true'] {
   color: var(--color-text-muted);
   cursor: default;
 }

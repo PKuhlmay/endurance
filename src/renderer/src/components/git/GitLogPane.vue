@@ -99,10 +99,15 @@ function readMore(): void {
           :info="page.info"
           :has-more="page.hasMore"
         />
-        <p v-if="state.loadingMore" class="hint" role="status">{{ t('git.log.loadingMore') }}</p>
-        <div v-else-if="state.moreError" class="hint failure" role="alert">
-          <p>{{ t('git.log.moreFailed') }}<br />{{ show(state.moreError) }}</p>
-          <button type="button" class="retry" @click="readMore">{{ t('git.retry') }}</button>
+        <!-- The live regions are always there, only their text comes (IDE-172). -->
+        <div role="status">
+          <p v-if="state.loadingMore" class="hint">{{ t('git.log.loadingMore') }}</p>
+        </div>
+        <div role="alert">
+          <div v-if="!state.loadingMore && state.moreError" class="hint failure">
+            <p>{{ t('git.log.moreFailed') }}<br />{{ show(state.moreError) }}</p>
+            <button type="button" class="retry" @click="readMore">{{ t('git.retry') }}</button>
+          </div>
         </div>
         <p class="hint note" data-testid="git-log-note">{{ noteText(page.info) }}</p>
         <LogDetail

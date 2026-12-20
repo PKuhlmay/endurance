@@ -25,6 +25,9 @@ const ticket = (page: Page) => page.getByRole('textbox', { name: 'Ticket' })
 const message = (page: Page) => page.getByRole('textbox', { name: 'Commit-Nachricht' })
 /** "Commit" with what is selected: "Commit (2 von 3)". Not "Commit und Push". */
 const commitButton = (page: Page) => changes(page).getByRole('button', { name: /^Commit( \(|$)/ })
+/** The template "[TYPE] TICKET - …" is off for a new folder (IDE-193): the tests that use it turn it on. */
+const enableTemplate = (page: Page) => changes(page).getByTestId('commit-template').check()
+const reason = (page: Page) => changes(page).getByTestId('commit-reason')
 const failure = (page: Page) => changes(page).getByTestId('commit-failure')
 const notice = (page: Page) => changes(page).getByTestId('commit-notice')
 const projectTab = (page: Page, name: string) =>
@@ -54,12 +57,17 @@ test('commits the checked files with type, ticket from the branch and message', 
   await openFolders(endurance, root)
   await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
 
+  // Off by default: no type and no ticket, and a message is committed as it was typed.
+  await expect(type(page)).toHaveCount(0)
+  await expect(ticket(page)).toHaveCount(0)
+  await enableTemplate(page)
   await expect(ticket(page)).toHaveValue('IDE-34')
   await expect(type(page)).toHaveValue('FEATURE')
   await expect(type(page).locator('option')).toHaveText(['[FEATURE]', '[TASK]', '[BUGFIX]'])
-  // Nothing to commit without a message, and the button says why.
+  // Nothing to commit without a message, and the text beside the button says why.
   await expect(commitButton(page)).toBeDisabled()
-  await expect(commitButton(page)).toHaveAttribute('title', 'Schreib eine Nachricht.')
+  await expect(reason(page)).toHaveText('Schreib eine Nachricht.')
+  await expect(commitButton(page)).toHaveAccessibleDescription('Schreib eine Nachricht.')
 
   await checkbox(page, 'b.txt').click()
   await message(page).fill('Add the commit form')
@@ -79,6 +87,32 @@ test('commits the checked files with type, ticket from the branch and message', 
 })
 
 // IDE-190: after `git add -p` in the terminal, the commit takes what is staged, and says so.
+test('commits the message as it was typed while the template is off, and remembers the switch (IDE-193)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = editedRepository(endurance)
+  await openFolders(endurance, root)
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
+
+  await expect(changes(page).getByTestId('commit-template')).not.toBeChecked()
+  await message(page).fill('fix: plain words')
+  await commitButton(page).click()
+  await expect(notice(page)).toContainText('erstellt')
+  expect(lastMessage(root)).toBe('fix: plain words')
+
+  // The switch is a setting of the folder: it stays when the folder is looked at again.
+  write(root, 'a.txt', 'again\n')
+  await expectChanges(page, ['M a.txt'])
+  await enableTemplate(page)
+  await expect(ticket(page)).toHaveValue('IDE-34')
+  await message(page).fill('Templated')
+  await commitButton(page).click()
+  await expect(notice(page)).toContainText('erstellt')
+  expect(lastMessage(root)).toBe('[FEATURE] IDE-34 - Templated')
+  expect(errors).toEqual([])
+})
+
 test('commits only the staged part of a file that is staged in part, and says so', async ({
   endurance,
 }) => {
@@ -126,6 +160,7 @@ test('leaves out the ticket and its hyphen, and keeps what was typed or cleared'
   await openFolders(endurance, root)
   await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
 
+  await enableTemplate(page)
   await ticket(page).fill('')
   await type(page).selectOption('TASK')
   // The status is read again: the cleared ticket is not filled in anew.
@@ -160,6 +195,7 @@ test('sends a message of several lines and a first line with # unchanged', async
   await openFolders(endurance, root)
   await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
 
+  await enableTemplate(page)
   const text = '#123 fix the form\n\nBody line\n# not a comment\n\n\nAfter two blank lines  \n  indented'
   await message(page).fill(text)
   await commitButton(page).click()
@@ -176,12 +212,14 @@ test('keeps the draft per project across tab switches', async ({ endurance }) =>
   await openFolders(endurance, root, other)
   await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
 
+  await enableTemplate(page)
   await type(page).selectOption('BUGFIX')
   await ticket(page).fill('FM-3')
   await message(page).fill('Half written\nsecond line')
 
   await projectTab(page, 'cash').click()
   await expectChanges(page, ['M x.txt'])
+  await enableTemplate(page)
   await expect(ticket(page)).toHaveValue('')
   await expect(message(page)).toHaveValue('')
   await message(page).fill('Other draft')
@@ -212,6 +250,7 @@ test('shows what a rejecting hook said, keeps the draft and leaves the index as 
   await openFolders(endurance, root)
   await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
 
+  await enableTemplate(page)
   await type(page).selectOption('TASK')
   await message(page).fill('Will be rejected')
   await commitButton(page).click()
@@ -274,7 +313,7 @@ test('asks for a file, and tells about a detached HEAD', async ({ endurance }) =
   await message(page).fill('Detached')
   await changes(page).getByRole('checkbox', { name: 'Alle Änderungen auswählen' }).click()
   await expect(commitButton(page)).toBeDisabled()
-  await expect(commitButton(page)).toHaveAttribute('title', 'Wähle mindestens eine Datei aus.')
+  await expect(reason(page)).toHaveText('Wähle mindestens eine Datei aus.')
   // The keyboard asks anyway, and is told.
   await message(page).press('ControlOrMeta+Enter')
   await expect(failure(page)).toHaveText(/Wähle mindestens eine Datei/)

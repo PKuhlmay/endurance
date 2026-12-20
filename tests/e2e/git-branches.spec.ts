@@ -237,9 +237,12 @@ test('shows what git says when it refuses, and changes nothing', async ({ endura
   await expect(picker(page).getByTestId('branch-warning-unsaved')).toHaveCount(0)
   await picker(page).getByRole('button', { name: 'Trotzdem wechseln' }).click()
 
-  // git's own words, in the language of the user's git; they name the file.
+  // What did not happen and what to do first (IDE-193), then git's own words, in the
+  // language of the user's git; they name the file.
+  await expect(failure(page)).toContainText('Zu „other“ wurde nicht gewechselt.')
+  await expect(failure(page)).toContainText('committe oder verwirf sie')
+  await expect(failure(page)).toContainText('git meldet:')
   await expect(failure(page)).toContainText('a.txt')
-  await expect(failure(page)).not.toContainText('Zu „other“')
   await expect(picker(page)).toBeVisible()
   expect(head(root)).toBe('main')
   expect(git(root, 'status', '--porcelain')).toBe(' M a.txt')

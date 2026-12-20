@@ -11,7 +11,7 @@ import {
   createRepository,
   expect,
   expectChanges,
-  folderCheckbox,
+  folderRow,
   git,
   openFolders,
   stubTrash,
@@ -64,7 +64,7 @@ test('lists changed, new and deleted files, and shows branch and count below', a
   for (const path of ['useForecast.ts', 'ForecastChart.vue', 'useForecast.spec.ts']) {
     await expect(checkbox(page, path)).toBeChecked()
   }
-  await expect(checkbox(page, 'ForecastChart.vue')).toHaveAccessibleName(
+  await expect(changeRow(page, 'ForecastChart.vue')).toHaveAccessibleName(
     'ForecastChart.vue, app/components, gelöscht',
   )
   // As in the design: branch, changes, then what Claude does.
@@ -181,8 +181,10 @@ test('discards one file by right click, only after the native question', async (
   await changeRow(page, 'useForecast.spec.ts').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Verwerfen …' }).click()
   await expectChanges(page, [edited[0]] as string[])
-  expect(await trashed(app)).toEqual([join(root, 'tests/unit/useForecast.spec.ts')])
-  expect(readFileSync(join(bin, '1'), 'utf8')).toBe('test\n')
+  // The edited file is in the Trash too, before it was overwritten (IDE-193).
+  expect(await trashed(app)).toEqual([file, join(root, 'tests/unit/useForecast.spec.ts')])
+  expect(readFileSync(join(bin, '1'), 'utf8')).toBe('export const hours = 2\n')
+  expect(readFileSync(join(bin, '2'), 'utf8')).toBe('test\n')
   expect(git(root, 'status', '--porcelain')).toBe(' D app/components/ForecastChart.vue')
   expect(errors).toEqual([])
 })
@@ -232,7 +234,7 @@ test('works with the keyboard, and gives a click to the comparison', async ({ en
     page.evaluate(() => (window as unknown as { diffs: unknown[] }).diffs)
 
   await changeRow(page, 'useForecast.ts').getByText('useForecast.ts', { exact: true }).click()
-  await expect(checkbox(page, 'useForecast.ts')).toBeFocused()
+  await expect(changeRow(page, 'useForecast.ts')).toBeFocused()
   await expect(checkbox(page, 'useForecast.ts'), 'a click on the name only shows').toBeChecked()
   const projectId = await page.evaluate(async () => (await window.endurance.projects.list())[0]?.id)
   const request = {
@@ -244,7 +246,7 @@ test('works with the keyboard, and gives a click to the comparison', async ({ en
   expect(await diffs()).toEqual([['openDiff', request]])
 
   // One stop in the tab order; the arrows move, Space checks, Enter shows.
-  await expect(changeList(page).locator('input[tabindex="0"]')).toHaveCount(1)
+  await expect(changeList(page).locator('li[tabindex="0"]')).toHaveCount(1)
   await page.keyboard.press('Space')
   await expect(checkbox(page, 'useForecast.ts')).not.toBeChecked()
   await page.keyboard.press('Enter')
@@ -252,18 +254,18 @@ test('works with the keyboard, and gives a click to the comparison', async ({ en
   await expect(checkbox(page, 'useForecast.ts')).not.toBeChecked()
   // The folder "tests/unit" (one row for the chain) is the row after the file.
   await page.keyboard.press('ArrowDown')
-  await expect(folderCheckbox(page, 'tests/unit')).toBeFocused()
+  await expect(folderRow(page, 'tests/unit')).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await expect(checkbox(page, 'useForecast.spec.ts')).toBeFocused()
+  await expect(changeRow(page, 'useForecast.spec.ts')).toBeFocused()
   await page.keyboard.press('Home')
-  await expect(folderCheckbox(page, 'app')).toBeFocused()
+  await expect(folderRow(page, 'app')).toBeFocused()
   await page.keyboard.press('End')
-  await expect(checkbox(page, 'useForecast.spec.ts')).toBeFocused()
+  await expect(changeRow(page, 'useForecast.spec.ts')).toBeFocused()
 
   await page.keyboard.press('Shift+F10')
   await expect(page.getByRole('menuitem', { name: 'Verwerfen …' })).toBeFocused()
   await page.keyboard.press('Escape')
-  await expect(checkbox(page, 'useForecast.spec.ts')).toBeFocused()
+  await expect(changeRow(page, 'useForecast.spec.ts')).toBeFocused()
 
   await answerQuestions(app, agree)
   await page.keyboard.press('ControlOrMeta+Backspace')
@@ -272,12 +274,12 @@ test('works with the keyboard, and gives a click to the comparison', async ({ en
     '-M useForecast.ts app/composables',
   ])
   // The row that took its place has the focus now.
-  await expect(checkbox(page, 'useForecast.ts')).toBeFocused()
+  await expect(changeRow(page, 'useForecast.ts')).toBeFocused()
   expect(await trashed(app)).toHaveLength(1)
   expect(errors).toEqual([])
 })
 
-test('cannot check a conflict, and offers nothing for it', async ({ endurance }) => {
+test('cannot check a conflict, and offers only to mark it as resolved', async ({ endurance }) => {
   const { page, errors } = endurance
   const root = createRepository(endurance, 'weather', { 'a.txt': 'base\n' })
   git(root, 'switch', '--quiet', '--create', 'other')
@@ -291,12 +293,18 @@ test('cannot check a conflict, and offers nothing for it', async ({ endurance })
   await openFolders(endurance, root)
 
   await expectChanges(page, ['-K a.txt'])
-  await expect(checkbox(page, 'a.txt')).toHaveAttribute('aria-disabled', 'true')
+  await expect(changeRow(page, 'a.txt')).toHaveAttribute('aria-disabled', 'true')
   await checkbox(page, 'a.txt').click({ force: true })
   await expect(checkbox(page, 'a.txt')).not.toBeChecked()
-  await checkbox(page, 'a.txt').press('Space')
+  await changeRow(page, 'a.txt').focus()
+  await page.keyboard.press('Space')
   await expect(checkbox(page, 'a.txt')).not.toBeChecked()
-  await changeRow(page, 'a.txt').click({ button: 'right' })
+  await expect(changeRow(page, 'a.txt')).toHaveAttribute('aria-checked', 'false')
+  // Not "Verwerfen": a conflict is solved in the file. The one thing to do is to mark it.
+  // Playwright takes aria-disabled for "not enabled", so the click is forced.
+  await changeRow(page, 'a.txt').click({ button: 'right', force: true })
+  await expect(page.getByRole('menuitem')).toHaveText(['Als gelöst markieren'])
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(allCheckbox(page)).toBeDisabled()
   expect(errors).toEqual([])
@@ -334,9 +342,9 @@ test('stays quick and in its place with very many files and long names', async (
   const header = changes(page).getByText('Änderungen', { exact: true })
   const before = await header.boundingBox()
 
-  await checkbox(page, 'many/file-0000.txt').focus()
+  await changeRow(page, 'many/file-0000.txt').focus()
   await page.keyboard.press('End')
-  await expect(checkbox(page, 'many/file-2999.txt')).toBeFocused()
+  await expect(changeRow(page, 'many/file-2999.txt')).toBeFocused()
   await expect(checkbox(page, 'many/file-2999.txt')).toBeInViewport()
   expect(await header.boundingBox()).toEqual(before)
   expect(await changeRows(page).count()).toBeLessThan(80)
@@ -346,7 +354,7 @@ test('stays quick and in its place with very many files and long names', async (
     if (list.parentElement) list.parentElement.scrollTop = 0
   })
   await expect(checkbox(page, 'many/file-0001.txt')).toBeVisible()
-  await expect(checkbox(page, 'many/file-2999.txt')).toBeFocused()
+  await expect(changeRow(page, 'many/file-2999.txt')).toBeFocused()
   expect(errors).toEqual([])
 })
 

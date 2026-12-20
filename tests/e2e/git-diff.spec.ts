@@ -3,7 +3,6 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   changeRow,
-  checkbox,
   createRepository,
   expect,
   git,
@@ -99,7 +98,7 @@ test('shows old and new side by side with the differences highlighted, read only
   await compare(page, forecast)
 
   await expect(diffTab(page, 'useForecast.ts')).toHaveAttribute('aria-selected', 'true')
-  await expect(checkbox(page, forecast), 'the list keeps the focus').toBeFocused()
+  await expect(changeRow(page, forecast), 'the list keeps the focus').toBeFocused()
   await expect(view(page).getByTestId('git-diff-path')).toHaveText(
     'app › composables › useForecast.ts',
   )
@@ -183,7 +182,7 @@ test('is a tab beside the files, closable like them, also with ⌘W', async ({ e
 
   // Also with the focus in the list, where a click leaves it, and with the cross.
   await compare(page, forecast)
-  await expect(checkbox(page, forecast)).toBeFocused()
+  await expect(changeRow(page, forecast)).toBeFocused()
   await clickMenu(app, 'close-file-tab')
   await expect(editorTabs(page)).toHaveCount(1)
   await expect(fileTab(page, 'README.md')).toHaveAttribute('aria-selected', 'true')

@@ -100,6 +100,7 @@ export const git = {
   'git.branch.loading': 'Zweige werden gelesen …',
   'git.branch.none': 'Keine Zweige.',
   'git.branch.noMatch': 'Kein passender Zweig.',
+  'git.branch.hits': { one: '{count} Zweig passt.', other: '{count} Zweige passen.' },
   'git.branch.more': '{shown} von {total} Zweigen. Tippe mehr, um einzugrenzen.',
   'git.branch.checkedOut': 'ausgecheckt',
   'git.branch.checkedOutIn': 'in „{folder}“ ausgecheckt',
@@ -224,6 +225,7 @@ export const git = {
   'git.conflicts.abortFailed': 'Das Abbrechen hat nicht geklappt. Alles ist noch, wie es war.',
 
   // --- Push and pull ------------------------------------------------------------------------
+  'git.sync.runningAnnounce': '{name} läuft.',
   'git.sync.push': 'Push',
   'git.sync.pull': 'Pull',
   'git.sync.group': 'Pull und Push',

@@ -66,7 +66,18 @@ function abortActivity(): void {
   if (!project.value || conflictState.value?.busy) return
   void conflicts.abort(project.value.id)
   // The button goes with what it ends: the focus goes to the list of changes.
-  keepFocus(() => pane.value?.querySelector<HTMLElement>('[role="tree"] input, .header input') ?? null)
+  keepFocus(listStop)
+}
+
+/** Where the focus goes when the element that had it is gone. */
+const listStop = (): HTMLElement | null =>
+  pane.value?.querySelector<HTMLElement>('[role="tree"] [tabindex="0"], .header input') ?? null
+
+/** The button goes with the message: the focus goes to the list of changes. */
+function dismissError(): void {
+  if (!project.value) return
+  git.dismissError(project.value.id)
+  keepFocus(listStop)
 }
 
 function retry(): void {
@@ -99,11 +110,12 @@ function retry(): void {
       />
     </div>
 
-    <div v-if="state?.error" class="failure" role="alert">
-      <p>{{ state.error }}</p>
-      <button type="button" :aria-label="t('git.dismiss')" @click="git.dismissError(project.id)">
-        ×
-      </button>
+    <!-- Always there, so that a screen reader has the region before the text comes (IDE-172). -->
+    <div role="alert" data-testid="git-changes-error">
+      <div v-if="state?.error" class="failure">
+        <p>{{ state.error }}</p>
+        <button type="button" :aria-label="t('git.dismiss')" @click="dismissError">×</button>
+      </div>
     </div>
 
     <!-- A merge, rebase or the like that is not finished: where its conflicts are solved from. -->

@@ -130,7 +130,7 @@ test('closes and opens a folder by click and with the arrow keys, kept per proje
   await expect(folderRow(page, 'docs')).toHaveAttribute('aria-expanded', 'false')
   await expect(changeRows(page)).toHaveCount(4)
   await expect(changeRow(page, 'guide.md')).toHaveCount(0)
-  await expect(folderCheckbox(page, 'docs')).toBeFocused()
+  await expect(folderRow(page, 'docs')).toBeFocused()
   await folderName(page, 'docs').click()
   await expect(folderRow(page, 'docs')).toHaveAttribute('aria-expanded', 'true')
   await expectChanges(page, allRows)
@@ -143,31 +143,31 @@ test('closes and opens a folder by click and with the arrow keys, kept per proje
   await expectChanges(page, allRows)
 
   // ←: closes an open folder; on a closed one, or on a file, goes up to the folder.
-  await folderCheckbox(page, 'src/api').focus()
+  await folderRow(page, 'src/api').focus()
   await page.keyboard.press('ArrowLeft')
   await expect(folderRow(page, 'src/api')).toHaveAttribute('aria-expanded', 'false')
   await expect(changeRow(page, 'client.ts')).toHaveCount(0)
   await page.keyboard.press('ArrowLeft')
-  await expect(folderCheckbox(page, 'src')).toBeFocused()
+  await expect(folderRow(page, 'src')).toBeFocused()
   // →: opens a closed folder; on an open one goes to its first row.
-  await folderCheckbox(page, 'src/api').focus()
+  await folderRow(page, 'src/api').focus()
   await page.keyboard.press('ArrowRight')
   await expect(folderRow(page, 'src/api')).toHaveAttribute('aria-expanded', 'true')
-  await expect(folderCheckbox(page, 'src/api')).toBeFocused()
+  await expect(folderRow(page, 'src/api')).toBeFocused()
   await page.keyboard.press('ArrowRight')
-  await expect(checkbox(page, 'src/api/client.ts')).toBeFocused()
+  await expect(changeRow(page, 'src/api/client.ts')).toBeFocused()
   await page.keyboard.press('ArrowLeft')
-  await expect(folderCheckbox(page, 'src/api')).toBeFocused()
+  await expect(folderRow(page, 'src/api')).toBeFocused()
   // On a file, → does nothing.
-  await checkbox(page, 'src/api/client.ts').focus()
+  await changeRow(page, 'src/api/client.ts').focus()
   await page.keyboard.press('ArrowRight')
-  await expect(checkbox(page, 'src/api/client.ts')).toBeFocused()
+  await expect(changeRow(page, 'src/api/client.ts')).toBeFocused()
   // Enter on a folder opens and closes it, too.
-  await folderCheckbox(page, 'docs').focus()
+  await folderRow(page, 'docs').focus()
   await page.keyboard.press('Enter')
   await expect(folderRow(page, 'docs')).toHaveAttribute('aria-expanded', 'false')
   // One stop in the tab order, folders included.
-  await expect(changeList(page).locator('input[tabindex="0"]')).toHaveCount(1)
+  await expect(changeList(page).locator('li[tabindex="0"]')).toHaveCount(1)
 
   // The choice stays for this project while the app runs, and is not the other's.
   await projectTab(page, 'cash').click()
@@ -220,7 +220,7 @@ test('the checkbox of a folder checks only the files below it, with a partial st
   await expect(checkbox(page, 'docs/guide.md')).not.toBeChecked()
 
   // Space on the folder, as on a file; "select all" in the header reaches everything.
-  await folderCheckbox(page, 'src/api').focus()
+  await folderRow(page, 'src/api').focus()
   await page.keyboard.press('Space')
   await expect(checkbox(page, 'src/api/server.ts')).not.toBeChecked()
   await expect(checkbox(page, 'src/ui/view.ts')).toBeChecked()
@@ -259,7 +259,7 @@ test('Enter on a file shows its comparison, a click on its name too', async ({ e
       .getByRole('tablist', { name: 'Offene Dateien' })
       .getByRole('tab', { name: `${name} Vergleich`, exact: true })
 
-  await checkbox(page, 'docs/guide.md').focus()
+  await changeRow(page, 'docs/guide.md').focus()
   await page.keyboard.press('Enter')
   await expect(tab('guide.md')).toHaveAttribute('aria-selected', 'true')
   // The file's row stays as it is: Enter did not check or close anything.

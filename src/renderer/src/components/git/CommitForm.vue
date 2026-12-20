@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId, useTemplateRef, watch } from 'vue'
+import { announce } from '../../a11y/announcer'
+import { keepFocus } from '../../a11y/focus'
 import { isCheckable } from '../../../../shared/git'
 import { commitTypes } from '../../../../shared/git-commit'
 import type { Project } from '../../../../shared/projects'
@@ -44,6 +46,7 @@ const canCommit = computed(
   () => commits.canCommit(props.project.id) && syncState.value?.running == null,
 )
 const canCommitAndPush = computed(() => sync.canCommitAndPush(props.project.id))
+const ids = { type: useId(), ticket: useId(), message: useId(), reason: useId() }
 
 const hint = computed(() => {
   if (!draft.value) return ''
@@ -61,6 +64,11 @@ const pushHint = computed(() => {
   if (creates.value) return t('git.commitForm.hintCreates')
   return ''
 })
+/**
+ * Why a button does nothing, or what "Commit und Push" will do: as text beside the buttons, not
+ * as a tooltip, which neither the keyboard nor a screen reader gets (IDE-173).
+ */
+const reason = computed(() => (canCommit.value ? pushHint.value : hint.value))
 /** Both halves of "Commit und Push" show where it is. */
 const pushLabel = computed(() => {
   if (syncState.value?.running === 'push' && syncState.value.afterCommit) {
@@ -107,15 +115,51 @@ function commitOnMainKey(event: KeyboardEvent): void {
   void commit()
 }
 
-function commit(): void {
-  // The shortcut gets here too, with the button disabled.
-  if (syncState.value?.running) return
-  void commits.commit(props.project.id)
+const form = useTemplateRef<HTMLElement>('form')
+const messageField = useTemplateRef<HTMLElement>('messageField')
+
+/**
+ * After a commit the form can be gone, with the button that had the focus: the focus then goes
+ * to the list of changes, and not to the page (IDE-171).
+ */
+function keepFocusInPane(): void {
+  const pane = form.value?.closest('[data-testid="changes-pane"]') ?? null
+  keepFocus(
+    () =>
+      pane?.querySelector<HTMLElement>('[role="tree"] [tabindex="0"], .header input') ?? null,
+  )
 }
 
-function commitAndPush(): void {
-  void sync.commitAndPush(props.project.id)
+function commit(): void {
+  // The shortcut gets here too, with the button inactive: the store then says what is missing.
+  if (syncState.value?.running) return
+  void commits.commit(props.project.id)
+  keepFocusInPane()
 }
+
+/** An inactive button (`aria-disabled`) does nothing; its reason is in the text beside it. */
+function onCommitClick(): void {
+  if (canCommit.value) commit()
+}
+
+function onCommitAndPushClick(): void {
+  if (!canCommitAndPush.value) return
+  void sync.commitAndPush(props.project.id)
+  keepFocusInPane()
+}
+
+function dismiss(): void {
+  commits.dismiss(props.project.id)
+  keepFocus(() => messageField.value)
+}
+
+// Said once when it starts, not with every key (IDE-172). The result is in the live region.
+watch(
+  () => draft.value?.committing === true,
+  (committing) => {
+    if (committing) announce(t('git.commitForm.committing'))
+  },
+)
 
 function toggleTemplate(event: Event): void {
   if (event.target instanceof HTMLInputElement) {
@@ -129,72 +173,93 @@ function clearNotice(): void {
 </script>
 
 <template>
-  <div v-if="draft && isShown" class="commit-form" data-testid="commit-form">
-    <label class="template-switch">
-      <input
-        type="checkbox"
-        :checked="draft.template"
-        data-testid="commit-template"
-        @change="toggleTemplate"
-      />
-      {{ t('git.commitForm.template') }}
-    </label>
-    <div v-if="draft.template" class="line">
-      <select v-model="draft.type" :aria-label="t('git.commitForm.type')" data-testid="commit-type">
-        <option v-for="type in commitTypes" :key="type" :value="type">[{{ type }}]</option>
-      </select>
-      <input
-        v-model="draft.ticket"
-        :aria-label="t('git.commitForm.ticket')"
-        :placeholder="t('git.commitForm.ticket')"
-        autocomplete="off"
-        spellcheck="false"
-        data-testid="commit-ticket"
-        @keydown.enter="commitOnMainKey"
-      />
-    </div>
-    <textarea
-      v-model="draft.message"
-      :aria-label="t('git.commitForm.messageLabel')"
-      :placeholder="t('git.commitForm.message')"
-      spellcheck="false"
-      data-testid="commit-message"
-      @input="clearNotice"
-      @keydown.enter="commitOnMainKey"
-    />
-    <p v-if="isDetached" class="hint">
-      {{ t('git.commitForm.detached') }}
-    </p>
-    <p v-if="partlyStagedHint" class="hint" data-testid="commit-partly-staged">
-      {{ partlyStagedHint }}
-    </p>
-    <CommitFeedback
-      :failure="draft.failure"
-      :notice="draft.notice"
-      @dismiss="commits.dismiss(project.id)"
-    />
-    <div class="actions">
-      <button
-        type="button"
-        class="commit"
-        :disabled="!canCommit"
-        :title="hint"
-        data-testid="commit-button"
-        @click="commit"
-      >
-        {{ commitLabel }}
-      </button>
-      <button
-        type="button"
-        class="commit-push"
-        :disabled="!canCommitAndPush"
-        :title="pushHint"
-        data-testid="commit-push-button"
-        @click="commitAndPush"
-      >
-        {{ pushLabel }}
-      </button>
-    </div>
+  <!--
+    Always there with a draft: the live regions in it (the result of a commit) have to be in the
+    page before their text comes. Without anything to show it takes no room.
+  -->
+  <div
+    v-if="draft"
+    ref="form"
+    class="commit-form"
+    :class="{ 'commit-form--idle': !isShown }"
+    :data-testid="isShown ? 'commit-form' : undefined"
+  >
+    <template v-if="isShown">
+      <label class="template-switch">
+        <input
+          type="checkbox"
+          :checked="draft.template"
+          data-testid="commit-template"
+          @change="toggleTemplate"
+        />
+        {{ t('git.commitForm.template') }}
+      </label>
+      <div v-if="draft.template" class="line">
+        <div class="field field--type">
+          <label :for="ids.type">{{ t('git.commitForm.type') }}</label>
+          <select :id="ids.type" v-model="draft.type" data-testid="commit-type">
+            <option v-for="type in commitTypes" :key="type" :value="type">[{{ type }}]</option>
+          </select>
+        </div>
+        <div class="field">
+          <label :for="ids.ticket">{{ t('git.commitForm.ticket') }}</label>
+          <input
+            :id="ids.ticket"
+            v-model="draft.ticket"
+            autocomplete="off"
+            spellcheck="false"
+            data-testid="commit-ticket"
+            @keydown.enter="commitOnMainKey"
+          />
+        </div>
+      </div>
+      <div class="field">
+        <label :for="ids.message">{{ t('git.commitForm.messageLabel') }}</label>
+        <textarea
+          :id="ids.message"
+          ref="messageField"
+          v-model="draft.message"
+          :placeholder="t('git.commitForm.message')"
+          spellcheck="false"
+          data-testid="commit-message"
+          @input="clearNotice"
+          @keydown.enter="commitOnMainKey"
+        />
+      </div>
+      <p v-if="isDetached" class="hint">
+        {{ t('git.commitForm.detached') }}
+      </p>
+      <p v-if="partlyStagedHint" class="hint" data-testid="commit-partly-staged">
+        {{ partlyStagedHint }}
+      </p>
+    </template>
+    <CommitFeedback :failure="draft.failure" :notice="draft.notice" @dismiss="dismiss" />
+    <template v-if="isShown">
+      <p v-if="reason" :id="ids.reason" class="hint" data-testid="commit-reason">{{ reason }}</p>
+      <div class="actions">
+        <!-- `aria-disabled`, not `disabled`: a button that is inactive keeps the focus (IDE-171). -->
+        <button
+          type="button"
+          class="commit"
+          :aria-disabled="canCommit ? undefined : true"
+          :aria-describedby="reason ? ids.reason : undefined"
+          data-testid="commit-button"
+          @click="onCommitClick"
+        >
+          {{ commitLabel }}
+        </button>
+        <button
+          type="button"
+          class="commit-push"
+          :aria-disabled="canCommitAndPush ? undefined : true"
+          :aria-describedby="reason ? ids.reason : undefined"
+          data-testid="commit-push-button"
+          @click="onCommitAndPushClick"
+        >
+          {{ pushLabel }}
+        </button>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -210,6 +275,30 @@ function clearNotice(): void {
 .line {
   display: flex;
   gap: 6px;
+}
+
+/* Nothing to show but the live regions: no padding, no gap. */
+.commit-form--idle {
+  gap: 0;
+  padding: 0;
+}
+
+/* A field with its visible label above it. */
+.field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.field--type {
+  flex: none;
+}
+
+.field label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
 }
 
 /* The switch for the template: a checkbox with its words, not a field of the form. */
@@ -309,8 +398,8 @@ button:focus-visible {
   cursor: pointer;
 }
 
-.commit:disabled,
-.commit-push:disabled {
+.commit[aria-disabled='true'],
+.commit-push[aria-disabled='true'] {
   opacity: 0.5;
   cursor: default;
 }

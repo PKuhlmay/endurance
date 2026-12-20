@@ -23,9 +23,11 @@ import { mainKey, otherKey, shortcutLabel } from '../../platform'
 
 /**
  * The changed files of one project as a tree of folders, with their checkboxes. With many
- * rows, only those in sight are drawn, and the one with the focus. The checkboxes are the
- * stops of the keyboard: one at a time is in the tab order, the arrows move (→ and ← open and
- * close a folder), Space checks, and Enter shows a file's change or opens a folder.
+ * rows, only those in sight are drawn, and the one with the focus. It is the "tree with
+ * checkboxes" of the ARIA authoring practices: the tree items are the stops of the keyboard,
+ * one at a time is in the tab order, the arrows move (→ and ← open and close a folder), Space
+ * checks (`aria-checked`, `mixed` for a folder), and Enter shows a file's change or opens a
+ * folder. The checkbox in a row is for the mouse and hidden from assistive technology.
  */
 const props = defineProps<{ project: Project; changes: GitChange[] }>()
 
@@ -86,10 +88,11 @@ function onScroll(): void {
   scrollTop.value = viewport.value?.scrollTop ?? 0
 }
 
-const checkboxOf = (id: string): HTMLElement | null | undefined =>
-  [...(viewport.value?.querySelectorAll<HTMLElement>('li') ?? [])]
-    .find((row) => row.dataset.row === id)
-    ?.querySelector('input')
+/** The tree item of a row: it has the focus, and the checkbox in it is only for the mouse. */
+const itemOf = (id: string): HTMLElement | undefined =>
+  [...(viewport.value?.querySelectorAll<HTMLElement>('li') ?? [])].find(
+    (row) => row.dataset.row === id,
+  )
 
 /** Draws the row, scrolls it into sight and gives it the focus. */
 async function focusRow(index: number): Promise<void> {
@@ -97,9 +100,9 @@ async function focusRow(index: number): Promise<void> {
   if (!row) return
   current.value = row.id
   await nextTick()
-  const checkbox = checkboxOf(row.id)
-  checkbox?.closest('li')?.scrollIntoView({ block: 'nearest' })
-  checkbox?.focus()
+  const item = itemOf(row.id)
+  item?.scrollIntoView({ block: 'nearest' })
+  item?.focus()
 }
 
 // A change can remove the row that has the focus: committed, or discarded.
@@ -160,10 +163,36 @@ function onToggleFolder(event: Event, row: FolderRow): void {
   }
 }
 
-/** A checkbox that must not be checked still takes the focus, so it is not `disabled`. */
-function onCheckboxClick(event: Event, row: ChangeRow): void {
+/** Space on the row: checks or unchecks it, or every file below a folder. */
+function toggleRow(row: ChangeRow): void {
+  if (row.kind === 'file') {
+    if (isCheckable(row.change)) {
+      git.setChecked(props.project.id, row.change.path, !git.isChecked(props.project.id, row.change))
+    }
+    return
+  }
+  const state = stateOf(row)
+  if (state.disabled) return
+  for (const change of row.changes) {
+    if (isCheckable(change)) git.setChecked(props.project.id, change.path, !state.checked)
+  }
+}
+
+/** The state of a row for `aria-checked`: a folder with some files checked is `mixed`. */
+function ariaChecked(row: ChangeRow): 'true' | 'false' | 'mixed' {
+  if (row.kind === 'file') return git.isChecked(props.project.id, row.change) ? 'true' : 'false'
+  const state = stateOf(row)
+  return state.indeterminate ? 'mixed' : state.checked ? 'true' : 'false'
+}
+
+/**
+ * The checkbox is for the mouse: the focus goes to the tree item, where the keys are. One that
+ * must not be checked stays as it is.
+ */
+function onCheckboxClick(event: Event, index: number, row: ChangeRow): void {
   const possible = row.kind === 'file' ? isCheckable(row.change) : !stateOf(row).disabled
   if (!possible) event.preventDefault()
+  void focusRow(index)
 }
 
 async function discard(change: GitChange): Promise<void> {
@@ -254,7 +283,7 @@ function openMenu(row: ChangeRow, x: number, y: number): void {
 function closeMenu(back: boolean): void {
   const id = menu.value?.id
   menu.value = null
-  if (back && id !== undefined) void nextTick(() => checkboxOf(id)?.focus())
+  if (back && id !== undefined) void nextTick(() => itemOf(id)?.focus())
 }
 
 function chooseMenuItem(action: MenuAction): void {
@@ -292,9 +321,10 @@ function onKeydown(event: KeyboardEvent, index: number, row: ChangeRow): void {
       else if (row.kind === 'folder') void discardFolder(row)
     }
   } else if (key === 'ContextMenu' || (key === 'F10' && event.shiftKey)) {
-    const box = checkboxOf(row.id)?.getBoundingClientRect()
+    const box = itemOf(row.id)?.getBoundingClientRect()
     openMenu(row, (box?.left ?? 0) + 16, box?.bottom ?? 0)
-  } else if (key === 'ArrowDown') void focusRow(index + 1)
+  } else if (key === ' ') toggleRow(row)
+  else if (key === 'ArrowDown') void focusRow(index + 1)
   else if (key === 'ArrowUp') void focusRow(index - 1)
   else if (key === 'Home') void focusRow(0)
   else if (key === 'End') void focusRow(rows.value.length - 1)
@@ -348,35 +378,38 @@ const indent = (level: number): { paddingLeft: string } => ({
         :aria-posinset="row.position"
         :aria-setsize="row.setSize"
         :aria-expanded="row.kind === 'folder' ? row.expanded : undefined"
+        :aria-checked="ariaChecked(row)"
+        :aria-disabled="
+          (row.kind === 'file' ? !isCheckable(row.change) : stateOf(row).disabled) ? true : undefined
+        "
+        :aria-label="row.kind === 'file' ? label(row.change) : folderLabel(row)"
+        :tabindex="index === currentIndex ? 0 : -1"
+        @focusin="current = row.id"
+        @keydown.self="onKeydown($event, index, row)"
         @contextmenu.prevent="openMenu(row, $event.clientX, $event.clientY)"
       >
         <span class="chevron" aria-hidden="true" data-chevron>{{
           row.kind !== 'folder' ? '' : row.expanded ? '▾' : '▸'
         }}</span>
+        <!-- For the mouse only: the tree item has the focus, and says "checked" itself. -->
         <input
           v-if="row.kind === 'file'"
           type="checkbox"
           :checked="git.isChecked(project.id, row.change)"
-          :tabindex="index === currentIndex ? 0 : -1"
-          :aria-label="label(row.change)"
-          :aria-disabled="isCheckable(row.change) ? undefined : true"
-          @focus="current = row.id"
-          @click="onCheckboxClick($event, row)"
+          tabindex="-1"
+          aria-hidden="true"
+          @click="onCheckboxClick($event, index, row)"
           @change="onToggle($event, row.change)"
-          @keydown="onKeydown($event, index, row)"
         />
         <input
           v-else
           type="checkbox"
           :checked="stateOf(row).checked"
           :indeterminate="stateOf(row).indeterminate"
-          :tabindex="index === currentIndex ? 0 : -1"
-          :aria-label="folderLabel(row)"
-          :aria-disabled="stateOf(row).disabled ? true : undefined"
-          @focus="current = row.id"
-          @click="onCheckboxClick($event, row)"
+          tabindex="-1"
+          aria-hidden="true"
+          @click="onCheckboxClick($event, index, row)"
           @change="onToggleFolder($event, row)"
-          @keydown="onKeydown($event, index, row)"
         />
         <!-- For the mouse. The keyboard uses Enter on the checkbox. -->
         <div class="file" @mousedown.prevent @click="choose(index, row)">
@@ -452,6 +485,12 @@ const indent = (level: number): { paddingLeft: string } => ({
 
 .row:focus-within {
   background: var(--color-selection);
+}
+
+/* The tree item has the focus (it is not the checkbox in it any more). */
+.row:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 input {

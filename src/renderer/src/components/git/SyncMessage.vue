@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { announce } from '../../a11y/announcer'
+import { keepFocus } from '../../a11y/focus'
 import type { CommitFailure } from '../../stores/git-commit'
 import CommitFeedback from './CommitFeedback.vue'
 
@@ -38,12 +40,31 @@ function show(): void {
   startTimer()
 }
 
+/** The button that closes the message goes with it: the focus goes to the push or pull chip. */
+function dismiss(): void {
+  const had = panel.value?.contains(document.activeElement) ?? false
+  emit('dismiss')
+  if (had) {
+    keepFocus(() =>
+      document.querySelector<HTMLElement>('[data-testid="git-pull"], [data-testid="git-push"]'),
+    )
+  }
+}
+
 function hold(value: boolean): void {
   held = value
   startTimer()
 }
 
 watch(() => [props.failure, props.notice] as const, show, { flush: 'post' })
+// The popover is hidden while it is empty, so it cannot be a live region: it is said instead.
+watch(
+  () => [props.failure, props.notice] as const,
+  ([failure, notice]) => {
+    if (failure) announce(failure.text, 'assertive')
+    else if (notice) announce(notice)
+  },
+)
 // A failure that is already there when the status bar is built again shows at once.
 onMounted(show)
 onBeforeUnmount(() => clearTimeout(timer))
@@ -60,7 +81,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     @focusin="hold(true)"
     @focusout="hold(false)"
   >
-    <CommitFeedback :failure="failure" :notice="notice" @dismiss="emit('dismiss')" />
+    <CommitFeedback quiet :failure="failure" :notice="notice" @dismiss="dismiss" />
   </div>
 </template>
 

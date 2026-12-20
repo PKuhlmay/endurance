@@ -99,7 +99,8 @@ export const git: Translated<typeof german> = {
   'git.branch.list': 'Branches',
   'git.branch.loading': 'Reading branches …',
   'git.branch.none': 'No branches.',
-  'git.branch.noMatch': 'No matching branch.',
+  'git.branch.hits': { one: '{count} branch matches.', other: '{count} branches match.' },
+  'git.branch.noMatch':'No matching branch.',
   'git.branch.more': '{shown} of {total} branches. Type more to narrow down.',
   'git.branch.checkedOut': 'checked out',
   'git.branch.checkedOutIn': 'checked out in “{folder}”',
@@ -223,6 +224,7 @@ export const git: Translated<typeof german> = {
   'git.conflicts.abortFailed': 'Aborting did not work. Everything is as it was.',
 
   // --- Push and pull ------------------------------------------------------------------------
+  'git.sync.runningAnnounce': '{name} is running.',
   'git.sync.push': 'Push',
   'git.sync.pull': 'Pull',
   'git.sync.group': 'Pull and push',
