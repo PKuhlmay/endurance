@@ -199,6 +199,7 @@ export const claude = {
 
   // The native question whether a copy goes
   'claude.main.removal.title': 'Kopie „{name}“ auch entfernen?',
+  'claude.main.removal.titleOnRequest': 'Kopie „{name}“ entfernen?',
   'claude.main.removal.nothingLost': 'In ihr ist nichts, was in keinem Commit steht.',
   'claude.main.removal.somethingLost': 'Achtung, in ihr liegt, was in keinem Commit steht:',
   'claude.main.removal.loss.changed': 'Nicht committete Änderungen',

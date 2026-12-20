@@ -200,6 +200,7 @@ export const claude: Translated<typeof german> = {
 
   // The native question whether a copy goes
   'claude.main.removal.title': 'Also remove copy “{name}”?',
+  'claude.main.removal.titleOnRequest': 'Remove copy “{name}”?',
   'claude.main.removal.nothingLost': 'It contains nothing that is not in a commit.',
   'claude.main.removal.somethingLost': 'Careful, it contains things that are in no commit:',
   'claude.main.removal.loss.changed': 'Uncommitted changes',

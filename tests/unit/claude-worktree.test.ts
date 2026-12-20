@@ -1325,7 +1325,7 @@ describe('removing a copy from the window of worktrees', () => {
     return made
   }
 
-  it('asks the question that follows a session, and then moves the copy to the Trash', async () => {
+  it('asks the question of a removal on request, without the "also" of the one that follows a session (IDE-194), and then moves the copy to the Trash', async () => {
     const { root, app, project, copy } = await idleCopy()
     app.answer.remove = true
 
@@ -1334,7 +1334,7 @@ describe('removing a copy from the window of worktrees', () => {
     expect(result).toEqual({ status: 'removed', notice: null })
     expect(app.asked).toHaveLength(1)
     expect(app.asked[0]).toMatchObject({
-      message: 'Kopie „charts“ auch entfernen?',
+      message: 'Kopie „charts“ entfernen?',
       buttons: ['Kopie behalten', 'Kopie entfernen'],
       defaultId: 0,
       cancelId: 0,

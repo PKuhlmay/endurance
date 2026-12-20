@@ -159,7 +159,7 @@ test('makes a copy with a session from the window, and removes it once the sessi
   expect(git(weather, 'worktree', 'list', '--porcelain')).not.toContain('charts')
   expect(git(weather, 'branch', '--format=%(refname:short)')).toBe('main')
   const asked = await questions(app)
-  expect(asked.at(-1)).toMatchObject({ message: 'Kopie „charts“ auch entfernen?', defaultId: 0 })
+  expect(asked.at(-1)).toMatchObject({ message: 'Kopie „charts“ entfernen?', defaultId: 0 })
   expect(errors).toEqual([])
 })
 

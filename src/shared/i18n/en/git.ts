@@ -440,12 +440,13 @@ export const git: Translated<typeof german> = {
   'git.worktree.inCopy': 'in copy “{name}”',
   'git.worktree.onlyCopies': 'Only copies created by Endurance can be removed here.',
   'git.worktree.newBranch': 'New branch …',
-  'git.worktree.newCopy': 'New copy …',
+  'git.worktree.newCopy': 'New Claude session in a copy …',
   'git.worktree.remeasure': 'Measure again',
   'git.worktree.measuredAt': 'Sizes measured {age}',
   'git.worktree.openFailed': 'The copy couldn’t be opened as a project.',
   'git.worktree.revealFailed': 'The folder couldn’t be shown in the {fileManager}.',
   'git.worktree.removeFailed': 'The copy couldn’t be removed.',
+  'git.worktree.removed': 'The copy “{name}” is removed.',
 
   // --- Disk space ---------------------------------------------------------------------------
   'git.size.pending': 'measuring …',

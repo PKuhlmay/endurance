@@ -36,7 +36,7 @@ import {
 import { useClaudeStore } from '../../stores/claude'
 import { useGitBranchesStore } from '../../stores/git-branches'
 import { useGitWorktreeSizesStore } from '../../stores/git-worktree-sizes'
-import { useGitWorktreesStore } from '../../stores/git-worktrees'
+import { useGitWorktreesStore, type ActionNote } from '../../stores/git-worktrees'
 import { useProjectsStore } from '../../stores/projects'
 import NewSessionChoice from '../claude/NewSessionChoice.vue'
 import ContextMenu from '../files/ContextMenu.vue'
@@ -140,24 +140,26 @@ const actionsOf = (worktree: Worktree): WorktreeActionState =>
   worktreeActions(worktree, users.value)
 
 /** What the last action has to tell the user: why it did nothing, or what is left to know. */
-const actionMessage = ref<LocalizedText | null>(null)
+const actionMessage = ref<ActionNote | null>(null)
 
 async function act(kind: ActionKind, worktree: Worktree): Promise<void> {
   const asked = projectId.value
   if (!asked) return
   actionMessage.value = null
-  const message =
+  const problem = (text: LocalizedText | null): ActionNote | null =>
+    text === null ? null : { text, problem: true }
+  const note =
     kind === 'open'
-      ? await worktrees.openAsProject(asked, worktree.folder)
+      ? problem(await worktrees.openAsProject(asked, worktree.folder))
       : kind === 'reveal'
-        ? await worktrees.reveal(asked, worktree.folder)
+        ? problem(await worktrees.reveal(asked, worktree.folder))
         : worktree.copy
           ? await worktrees.removeCopy(asked, worktree.copy.name)
-          : t('git.worktree.onlyCopies')
-  if (asked === projectId.value) actionMessage.value = message
+          : problem(t('git.worktree.onlyCopies'))
+  if (asked === projectId.value) actionMessage.value = note
   if (kind === 'remove') void loadBranches()
   // A modal window would stay over the project it has just opened.
-  if (kind === 'open' && message === null && !worktrees.windowPinned) emit('close')
+  if (kind === 'open' && note === null && !worktrees.windowPinned) emit('close')
 }
 
 const menu = ref<{ worktree: Worktree; x: number; y: number } | null>(null)
@@ -482,8 +484,14 @@ watch(
             @menu="(x, y) => row.kind === 'worktree' && openMenu(row.worktree, x, y)"
           />
         </ul>
-        <p v-if="actionMessage" class="note failure" role="alert" data-testid="worktree-action-message">
-          {{ show(actionMessage) }}
+        <p
+          v-if="actionMessage"
+          class="note"
+          :class="{ failure: actionMessage.problem }"
+          :role="actionMessage.problem ? 'alert' : 'status'"
+          data-testid="worktree-action-message"
+        >
+          {{ show(actionMessage.text) }}
         </p>
 
         <div class="branches-head">

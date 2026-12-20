@@ -12,6 +12,12 @@ import { fileManagerName } from '../platform'
 /** Two reads of the list that are closer together than this are one. */
 const minGapMs = 1000
 
+/** What an action has to tell the user, and whether it is a problem or only news. */
+export interface ActionNote {
+  text: LocalizedText
+  problem: boolean
+}
+
 interface WorktreeState {
   /** Null until the first answer. */
   listing: WorktreeListing | null
@@ -133,21 +139,26 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
 
   /**
    * "Entfernen …": the main process asks the question and does the rest. Afterwards the list
-   * is read again, whatever the answer was. Resolves to what the user has to be told, or null.
+   * is read again, whatever the answer was. Resolves to what the user has to be told, or null
+   * where they answered "keep": a removal says that it happened, and only a refusal is a problem.
    */
-  async function removeCopy(projectId: string, name: string): Promise<LocalizedText | null> {
-    let message: LocalizedText | null
+  async function removeCopy(projectId: string, name: string): Promise<ActionNote | null> {
+    let note: ActionNote | null
     try {
       const result = await window.endurance.claude.removeCopy(projectId, name)
-      message =
-        result.status === 'refused' ? result.message : result.status === 'removed' ? result.notice : null
+      note =
+        result.status === 'refused'
+          ? { text: result.message, problem: true }
+          : result.status === 'removed'
+            ? { text: result.notice ?? t('git.worktree.removed', { name }), problem: false }
+            : null
     } catch (cause) {
       console.error(cause)
-      message = t('git.worktree.removeFailed')
+      note = { text: t('git.worktree.removeFailed'), problem: true }
     }
     await refresh(projectId, true)
     void claude.refreshCopies(projectId)
-    return message
+    return note
   }
 
   // The status of the project's own repository changes with every commit and branch switch.

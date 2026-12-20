@@ -442,12 +442,13 @@ export const git = {
   'git.worktree.inCopy': 'in Kopie „{name}“',
   'git.worktree.onlyCopies': 'Nur Kopien, die Endurance angelegt hat, lassen sich hier entfernen.',
   'git.worktree.newBranch': 'Neuer Zweig …',
-  'git.worktree.newCopy': 'Neue Kopie …',
+  'git.worktree.newCopy': 'Neue Claude-Sitzung in Kopie …',
   'git.worktree.remeasure': 'Neu messen',
   'git.worktree.measuredAt': 'Größen gemessen {age}',
   'git.worktree.openFailed': 'Die Kopie konnte nicht als Projekt geöffnet werden.',
   'git.worktree.revealFailed': 'Der Ordner konnte nicht im {fileManager} gezeigt werden.',
   'git.worktree.removeFailed': 'Die Kopie konnte nicht entfernt werden.',
+  'git.worktree.removed': 'Die Kopie „{name}“ ist entfernt.',
 
   // --- Disk space ---------------------------------------------------------------------------
   'git.size.pending': 'wird gemessen …',

@@ -2,7 +2,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { useGitWorktreesStore } from '../../src/renderer/src/stores/git-worktrees'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
+import type { RemovedCopy } from '../../src/shared/claude'
 import type { WorktreeListing } from '../../src/shared/git-worktrees'
+import { message, resolve } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 
 // The store only calls it after a removal, which these tests do not do.
@@ -19,10 +21,12 @@ const listing = (...names: string[]): WorktreeListing => ({
 
 let listWorktrees: Mock<(projectId: string) => Promise<WorktreeListing>>
 let report: (projectId: string) => void
+let removeCopy: Mock<(projectId: string, name: string) => Promise<RemovedCopy>>
 
 beforeEach(() => {
   vi.useFakeTimers()
   setActivePinia(createPinia())
+  removeCopy = vi.fn(async () => ({ status: 'removed', notice: null }))
   listWorktrees = vi.fn(async () => listing('app'))
   vi.stubGlobal('window', {
     endurance: {
@@ -33,7 +37,7 @@ beforeEach(() => {
           return () => {}
         },
       },
-      claude: {},
+      claude: { removeCopy },
       projects: {},
     },
   })
@@ -96,5 +100,49 @@ describe('git worktrees store: the list (IDE-151)', () => {
     await store.refresh(app.id, true)
 
     expect(store.worktreesOf(app.id)?.map((each) => each.name)).toEqual(['app'])
+  })
+})
+
+describe('git worktrees store: the answer to a removal (IDE-194)', () => {
+  const note = async (): Promise<{ text: string; problem: boolean } | null> => {
+    const store = useGitWorktreesStore()
+    store.stateOf(app.id)
+    const result = await store.removeCopy(app.id, 'charts')
+    return result === null ? null : { text: resolve('de', result.text), problem: result.problem }
+  }
+
+  it('says that the copy is gone, as a note and not as a problem', async () => {
+    const result = await note()
+
+    expect(result?.problem).toBe(false)
+    expect(result?.text).toContain('charts')
+  })
+
+  it('passes on what is left, such as a branch, as a note and not as a problem', async () => {
+    removeCopy.mockResolvedValue({ status: 'removed', notice: 'Der Zweig claude/charts bleibt.' })
+
+    await expect(note()).resolves.toEqual({ text: 'Der Zweig claude/charts bleibt.', problem: false })
+  })
+
+  it('says nothing where the user answered "keep"', async () => {
+    removeCopy.mockResolvedValue({ status: 'kept' })
+
+    await expect(note()).resolves.toBeNull()
+  })
+
+  it('reports what was refused, and a failed call, as problems', async () => {
+    removeCopy.mockResolvedValueOnce({ status: 'refused', message: 'Gesperrt.' })
+    await expect(note()).resolves.toEqual({ text: 'Gesperrt.', problem: true })
+
+    removeCopy.mockRejectedValueOnce(new Error('boom'))
+    await expect(note()).resolves.toMatchObject({ problem: true })
+  })
+})
+
+describe('the button that makes a copy (IDE-194)', () => {
+  it('says that it starts a Claude session, in both languages', () => {
+    for (const locale of ['de', 'en'] as const) {
+      expect(resolve(locale, message('git.worktree.newCopy'))).toContain('Claude')
+    }
   })
 })

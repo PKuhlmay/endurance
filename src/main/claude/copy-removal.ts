@@ -70,7 +70,15 @@ function branchLine({ branch, mergedInto }: Removable): string[] {
   ]
 }
 
-export function removalQuestion(copy: Copy, check: Removable): MessageBoxOptions {
+/**
+ * The question before a removal. After a session it says "auch" (also): the session closes and
+ * the copy goes along; on request from the window nothing else is closed.
+ */
+export function removalQuestion(
+  copy: Copy,
+  check: Removable,
+  onRequest = false,
+): MessageBoxOptions {
   const losses = lossLines(check.losses)
   const content =
     losses.length === 0
@@ -78,7 +86,9 @@ export function removalQuestion(copy: Copy, check: Removable): MessageBoxOptions
       : [t('claude.main.removal.somethingLost'), ...losses]
   return {
     type: 'warning',
-    message: t('claude.main.removal.title', { name: copy.name }),
+    message: t(onRequest ? 'claude.main.removal.titleOnRequest' : 'claude.main.removal.title', {
+      name: copy.name,
+    }),
     detail: [
       copy.folder,
       content.join('\n'),
@@ -153,11 +163,11 @@ export function createCopyRemoval({
    * The question and, on a yes, the removal: the checks, the dialog, and all checks again after
    * the answer, which may come much later. Nothing is done unless the copy is as described.
    */
-  async function askAndRemove(copy: Copy): Promise<Outcome> {
+  async function askAndRemove(copy: Copy, onRequest = false): Promise<Outcome> {
     const env = await environment()
     const check = await checkCopy(copy, env)
     if (check.kind === 'blocked') return { kind: 'kept', reason: check.reason }
-    if (!(await confirm(removalQuestion(copy, check)))) return { kind: 'declined' }
+    if (!(await confirm(removalQuestion(copy, check, onRequest)))) return { kind: 'declined' }
 
     const user = userOf(copy.folder)
     if (user !== null) return { kind: 'kept', reason: user }
@@ -207,7 +217,7 @@ export function createCopyRemoval({
         busy.add(claimed)
         const early = userOf(copy.folder)
         if (early !== null) return { status: 'refused', message: reasonText(early) }
-        const outcome = await askAndRemove(copy)
+        const outcome = await askAndRemove(copy, true)
         if (outcome.kind === 'declined') return { status: 'kept' }
         if (outcome.kind === 'kept') return { status: 'refused', message: reasonText(outcome.reason) }
         return { status: 'removed', notice: outcome.problem }
