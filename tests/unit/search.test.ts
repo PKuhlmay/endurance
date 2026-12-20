@@ -535,6 +535,44 @@ exec /bin/sleep 30
     await hasEnded(started()[0]?.pid ?? 0)
   })
 
+  /** An `rg` that prints these lines, one per record, and ends. */
+  function printingRg(lines: string[]): Record<string, string> {
+    const bin = join(box.base, 'bin')
+    mkdirSync(bin, { recursive: true })
+    writeFileSync(join(box.base, 'lines'), lines.join('\n') + '\n')
+    writeFileSync(join(bin, 'rg'), `#!/bin/sh\n/bin/cat '${join(box.base, 'lines')}'\n`, { mode: 0o755 })
+    return { PATH: bin }
+  }
+  const matchIn = (path: object): string =>
+    JSON.stringify({
+      type: 'match',
+      data: {
+        path,
+        lines: { text: 'needle\n' },
+        line_number: 1,
+        submatches: [{ match: { text: 'needle' }, start: 0, end: 6 }],
+      },
+    })
+
+  // IDE-149: a file name that is not UTF-8 comes as `path.bytes`.
+  it('keeps a hit in a file whose name is not UTF-8, with the characters that can be shown', async () => {
+    const bytes = Buffer.concat([Buffer.from(`${box.project.root}/caf`), Buffer.from([0xe9]), Buffer.from('.txt')])
+    const search = searching(printingRg([matchIn({ bytes: bytes.toString('base64') })]))
+
+    const result = done(await search.search('needle'))
+
+    expect(result.files.map((file) => file.path)).toEqual(['caf\ufffd.txt'])
+  })
+
+  // IDE-149: one broken line of ripgrep must not take the main process down.
+  it('skips a line of ripgrep that is no JSON, and goes on with the rest', async () => {
+    const search = searching(printingRg(['{"type":"mat', matchIn({ text: `${box.project.root}/a.txt` })]))
+
+    const result = done(await search.search('needle'))
+
+    expect(result.files.map((file) => file.path)).toEqual(['a.txt'])
+  })
+
   it('reports a ripgrep that fails altogether', async () => {
     const bin = join(box.base, 'bin')
     mkdirSync(bin)

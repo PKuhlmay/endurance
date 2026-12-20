@@ -117,7 +117,7 @@ interface Message {
   type: 'begin' | 'match' | 'context' | 'end' | 'summary'
   data: {
     /** `bytes` (base64) takes the place of `text` for what is not UTF-8. */
-    path?: { text?: string }
+    path?: { text?: string; bytes?: string }
     lines?: { text?: string; bytes?: string }
     line_number?: number
     submatches?: Match[]
@@ -129,6 +129,25 @@ interface Message {
 const longMatch = /^\{"type":"match","data":\{"path":\{"text":("(?:[^"\\]|\\.)*")/
 
 const collator = new Intl.Collator('de', { numeric: true })
+
+/**
+ * The path in a message. A name that is not UTF-8 comes as base64 `bytes`; it is shown with the
+ * characters that can be, like in the list of files (IDE-149). Undefined if the message has none.
+ */
+function pathOf(path: Message['data']['path']): string | undefined {
+  if (path?.text !== undefined) return path.text
+  return path?.bytes === undefined ? undefined : Buffer.from(path.bytes, 'base64').toString('utf8')
+}
+
+/** One record of ripgrep as a message, or null if it is no JSON: that line is left out. */
+function parseMessage(record: Buffer): Message | null {
+  try {
+    return JSON.parse(record.toString('utf8')) as Message
+  } catch {
+    console.error('ripgrep printed a line that is no JSON:', record.toString('utf8').slice(0, 200))
+    return null
+  }
+}
 
 export async function searchProjectContent(
   context: SearchContext,
@@ -143,8 +162,9 @@ export async function searchProjectContent(
 
   function take({ type, data }: Message): boolean {
     if (type === 'summary') summarized = true
-    if (data.path?.text === undefined) return true
-    const path = searchPath(context.root, data.path.text)
+    const printed = pathOf(data.path)
+    if (printed === undefined) return true
+    const path = searchPath(context.root, printed)
     // Matches before the first zero byte of a binary file, which the editor cannot open.
     if (type === 'end' && typeof data.binary_offset === 'number') {
       count -= files.get(path)?.hits.length ?? 0
@@ -188,10 +208,18 @@ export async function searchProjectContent(
       context.root,
     ],
     separator: 0x0a,
-    onRecord: (record) => take(JSON.parse(record.toString('utf8')) as Message),
+    onRecord(record) {
+      const message = parseMessage(record)
+      return message === null ? true : take(message)
+    },
     onLongRecord(beginning) {
       const path = longMatch.exec(beginning.toString('utf8'))?.[1]
-      if (path !== undefined) longLines.add(searchPath(context.root, JSON.parse(path) as string))
+      if (path === undefined) return
+      try {
+        longLines.add(searchPath(context.root, JSON.parse(path) as string))
+      } catch {
+        // A path that is cut in the middle: the line is not named.
+      }
     },
   })
   if (context.signal.aborted) return { status: 'cancelled' }

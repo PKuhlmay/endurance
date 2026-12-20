@@ -3,7 +3,7 @@
  * HTML into their documentation, and the page it lands in can write files through the bridge.
  *
  * It does not clean the input but builds new HTML from it: only the tags in `allowed` are written,
- * and of their attributes only a plain `class`. Everything that is not a well-formed tag is text,
+ * and of their attributes only a `class` of the code highlighting. Everything that is not a well-formed tag is text,
  * with `<` and `>` escaped. So nothing the server sends can become a script, a handler, an image
  * that loads from the net, a frame or a form. Links stay as text: a click on one must not
  * navigate the app.
@@ -25,8 +25,13 @@ const withContent = new Set([
 
 const tag = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/y
 const classAttribute = /(?:^|\s)class\s*=\s*(?:"([^"]*)"|'([^']*)')/i
-/** Class names as the highlighting of the editor makes them, which are not all `\w`. */
-const plainClass = /^[^"'<>&=`]{1,200}$/
+/**
+ * The class names that the highlighting of code in documentation makes: the generated ones of
+ * CodeMirror's styles (`ͼ1b`), `tok-*` and the language of a code block (`language-c++`). Any
+ * other class could be one of the styles of the app, and a server could dress its text as part
+ * of the app with it (IDE-149).
+ */
+const highlightClass = /^(?:ͼ[0-9a-z]{1,8}|tok-[a-z0-9-]{1,40}|language-[A-Za-z0-9_+#.-]{1,40})$/
 
 const escapeText = (text: string): string => text.replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -82,11 +87,9 @@ export function sanitizeServerHtml(html: string): string {
       continue
     }
     const given = classAttribute.exec(attributes)
-    const classes = given?.[1] ?? given?.[2]
+    const classes = (given?.[1] ?? given?.[2] ?? '').split(/\s+/).filter((each) => highlightClass.test(each))
     const own = name === 'a' ? 'cm-lsp-link' : ''
-    const all = [own, classes !== undefined && plainClass.test(classes) ? classes : '']
-      .filter(Boolean)
-      .join(' ')
+    const all = [own, ...classes].filter(Boolean).join(' ')
     output += `<${written}${all ? ` class="${all}"` : ''}>`
     if (!voidTags.has(written)) open.push(written)
   }

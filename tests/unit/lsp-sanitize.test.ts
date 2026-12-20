@@ -36,10 +36,17 @@ describe('server documentation', () => {
     expect(html).not.toContain('href')
   })
 
-  it('writes only a plain class, and no other attribute', () => {
-    expect(clean('<span class="a b" data-x="1" title="t">x</span>')).toBe('<span class="a b">x</span>')
+  it('writes only a class of the highlighting, and no other attribute', () => {
+    expect(clean('<span class="ͼ1b ͼ2" data-x="1" title="t">x</span>')).toBe('<span class="ͼ1b ͼ2">x</span>')
+    expect(clean('<code class="language-c++">x</code>')).toBe('<code class="language-c++">x</code>')
     expect(clean('<span class="a&quot; onmouseover=&quot;x">x</span>')).toBe('<span>x</span>')
     expect(clean('<span class=\'"><script>\'>x</span>')).toBe('<span>x</span>')
+  })
+
+  it('drops a class that the styles of the app know, so that a server cannot dress its text as part of the app (IDE-149)', () => {
+    expect(clean('<div class="modal-backdrop">x</div>')).toBe('<div>x</div>')
+    expect(clean('<span class="ͼ1b modal-backdrop">x</span>')).toBe('<span class="ͼ1b">x</span>')
+    expect(clean('<span class="cm-lsp-link">x</span>')).toBe('<span>x</span>')
   })
 
   it('turns everything that is no tag into text, and closes what was left open', () => {
