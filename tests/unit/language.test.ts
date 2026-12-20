@@ -96,6 +96,62 @@ describe('document mirror', () => {
     })
   })
 
+  it('does the same as replacing in the whole text, also across "\\n", "\\r\\n" and "\\r" (IDE-182)', () => {
+    // Small pseudo-random numbers, the same every run.
+    let seed = 12345
+    const next = (limit: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed % limit
+    }
+    const pieces = ['a', 'bc', '\n', '\r\n', '\r', '', 'xyz\n', '\n\n', '\r\nq']
+    const piece = (): string => pieces[next(pieces.length)] ?? ''
+    const uri = 'file:///a.ts'
+    for (let run = 0; run < 40; run++) {
+      let reference = Array.from({ length: 1 + next(8) }, piece).join('')
+      const mirror = new DocumentMirror()
+      mirror.didOpen(uri, reference)
+      for (let step = 0; step < 25; step++) {
+        const end = endOf(reference)
+        const position = (): { line: number; character: number } => ({
+          line: next(end.line + 2),
+          character: next(5),
+        })
+        const [one, two] = [position(), position()]
+        const [start, finish] = one.line < two.line || (one.line === two.line && one.character <= two.character) ? [one, two] : [two, one]
+        const edit = { range: { start, end: finish }, text: Array.from({ length: next(3) }, piece).join('') }
+
+        mirror.didChange(uri, [edit])
+        reference = replaceRange(reference, edit.range, edit.text)
+
+        // A change of the whole text reports where the text of the mirror ends. It also puts the
+        // mirror back on the reference, so the changes in between build on each other for a few steps.
+        if (step % 4 !== 3) continue
+        const after = mirror.didChange(uri, full(reference))[0]?.range?.end
+        expect(after, `run ${run}, step ${step}: ${JSON.stringify(reference)}`).toEqual(endOf(reference))
+      }
+    }
+  })
+
+  it('applies a thousand changes of one message to a large text without a pass over the text for each', () => {
+    const lines = Array.from({ length: 20_000 }, (_, index) => `const value${index} = compute(${index}) // old`)
+    const mirror = new DocumentMirror()
+    mirror.didOpen('file:///big.ts', lines.join('\n'))
+    const changes = Array.from({ length: 1000 }, (_, index) => ({
+      range: {
+        start: { line: index * 20, character: 0 },
+        end: { line: index * 20, character: 5 },
+      },
+      text: 'let  ',
+    }))
+
+    const started = performance.now()
+    mirror.didChange('file:///big.ts', changes)
+    const took = performance.now() - started
+
+    // Measured before the change: about 1600 ms for this message; a pass over the text per change.
+    expect(took).toBeLessThan(500)
+  })
+
   it('drops the changes of a document that was never opened', () => {
     const mirror = new DocumentMirror()
 
@@ -644,6 +700,18 @@ describe('requests and answers of a process (IDE-147)', () => {
 
     // The stand-in answers `shutdown` at once; the wait for an answer is 2 s.
     expect(Date.now() - started).toBeLessThan(1500)
+  })
+
+  it('passes a message that needs no change on as the text the server wrote (IDE-182)', async () => {
+    harness = makeHarness()
+    await harness.manager.start('p1', 'typescript')
+
+    harness.ui({ id: 21, method: 'fake/raw', params: {} })
+
+    await vi.waitFor(() => expect(harness.messages.some(({ message }) => message.includes('"id":21,'))).toBe(true), wait)
+    const texts = harness.messages.map(({ message }) => message)
+    expect(texts).toContain('{"jsonrpc":"2.0","method":"fake/spaced","params":{"a":  1,  "b": [ 1, 2 ], "é": "ü"}}')
+    expect(texts).toContain('{"jsonrpc":"2.0","id":21,"result":{"a":  1,  "é": "ü"}}')
   })
 
   it('answers the requests of the UI that were open when the process ended', async () => {

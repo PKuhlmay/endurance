@@ -10,9 +10,12 @@ interface Rpc {
   result?: unknown
 }
 
-function send(message: Omit<Rpc, 'jsonrpc'>): void {
-  const body = JSON.stringify({ jsonrpc: '2.0', ...message })
+function rawSend(body: string): void {
   process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
+}
+
+function send(message: Omit<Rpc, 'jsonrpc'>): void {
+  rawSend(JSON.stringify({ jsonrpc: '2.0', ...message }))
 }
 
 if (process.env.FAKE_CRASH_ON_START === '1') process.exit(3)
@@ -47,6 +50,10 @@ function handle(message: Rpc): void {
     send({ method: 'window/logMessage', params: { type: 1, message: 'Command setContext not found' } })
     send({ method: 'window/logMessage', params: { type: 1, message: 'something went wrong' } })
     send({ id, result: { capabilities: { textDocumentSync: 2 } } })
+  } else if (method === 'fake/raw' && id !== undefined) {
+    // Text with spaces that JSON.stringify would not write, as a notification and as the answer.
+    rawSend('{"jsonrpc":"2.0","method":"fake/spaced","params":{"a":  1,  "b": [ 1, 2 ], "é": "ü"}}')
+    rawSend(`{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":{"a":  1,  "é": "ü"}}`)
   } else if (method === 'fake/stderr') {
     // Pieces of the error output, which a reader may get cut anywhere.
     const { chunks } = params as { chunks: string[] }

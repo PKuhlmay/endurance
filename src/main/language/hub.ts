@@ -12,6 +12,7 @@ import {
   mergeRename,
 } from './merge'
 import type { LaunchSpec } from './servers'
+import { peekMessage, type Rpc } from './wire'
 
 /** What the manager needs of a running server, whether it is one process or the pair. */
 export type Endpoint = Pick<
@@ -21,15 +22,6 @@ export type Endpoint = Pick<
 
 type Json = Record<string, unknown>
 type Side = 'typescript' | 'vue'
-
-/** What of a JSON-RPC message decides where it goes. */
-interface Rpc {
-  id?: number | string | null
-  method?: string
-  params?: unknown
-  result?: unknown
-  error?: { message?: string }
-}
 
 /** What stands for one request of the UI: the requests to the servers, and whether it was cancelled. */
 interface Stand {
@@ -472,36 +464,39 @@ export class LanguageHub implements Endpoint {
 
   // ---- from the servers -----------------------------------------------------------------
 
+  /**
+   * What a server says. Only what the hub itself reads is parsed: the answers to its own requests,
+   * the answer to `initialize`, diagnostics (merged) and `tsserver/request`. Every other message
+   * of vtsls, completion lists among them, goes on as the text it came as (IDE-182).
+   */
   private fromServer(side: Side, raw: string): void {
-    let message: Rpc
-    try {
-      message = JSON.parse(raw) as Rpc
-    } catch {
-      return
-    }
-    const { id, method } = message
-    if (method === undefined && id !== undefined && id !== null) {
-      this.response(side, message, raw)
+    const head = peekMessage(raw)
+    if (head === null) return
+    const { id, method } = head
+    const parsed = (): Rpc => head.parsed ?? (JSON.parse(raw) as Rpc)
+    if (method === undefined && id !== undefined) {
+      this.response(side, id, raw, parsed)
     } else if (method === 'textDocument/publishDiagnostics') {
-      this.publish(side, message)
+      this.publish(side, parsed())
     } else if (side === 'vue') {
-      if (method === 'tsserver/request') this.forwardToTsserver(message.params)
+      if (method === 'tsserver/request') this.forwardToTsserver(parsed().params)
       // Everything else the Vue server says is about itself.
     } else {
       this.handlers.toUi(raw)
     }
   }
 
-  private response(side: Side, message: Rpc, raw: string): void {
-    const id = String(message.id)
+  private response(side: Side, answered: number | string, raw: string, parsed: () => Rpc): void {
+    const id = String(answered)
     const waiting = this.pending.get(id)
     if (waiting) {
+      const message = parsed()
       this.pending.delete(id)
       if (message.error) waiting.reject(new Error(message.error.message ?? 'The server failed'))
       else waiting.resolve(message.result ?? null)
     } else if (side === 'typescript' && !id.startsWith(hubPrefix)) {
       // (An answer to a request of the hub that nobody waits for any more is dropped.)
-      this.handlers.toUi(message.id === this.initializeId ? this.withVue(message) : raw)
+      this.handlers.toUi(answered === this.initializeId ? this.withVue(parsed()) : raw)
     }
   }
 

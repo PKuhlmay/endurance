@@ -85,6 +85,48 @@ interface Open {
   /** The URI as the UI spelled it. */
   uri: string
   text: string
+  /** `lineStarts(text)`, worked out when the first change comes and kept up with the changes. */
+  starts: number[] | null
+}
+
+/** The index of the line that holds `offset`: the last start that is not behind it. */
+function lineAt(starts: readonly number[], offset: number): number {
+  let low = 0
+  let high = starts.length - 1
+  while (low < high) {
+    const middle = (low + high + 1) >> 1
+    if ((starts[middle] ?? 0) <= offset) low = middle
+    else high = middle - 1
+  }
+  return low
+}
+
+/**
+ * Replaces `text` from `from` to `to`, and brings `starts` up to date by looking at the lines
+ * around the change again, not at the whole text (IDE-182: "replace all" is a thousand of these
+ * in one message). The lines looked at again begin with the one that holds the character before
+ * the change, and end with the one that holds its end: a break of two characters ("\r\n") that is
+ * cut or made by the change lies inside them.
+ */
+function replaceAt(document: Open, starts: number[], from: number, to: number, replacement: string): void {
+  const { text } = document
+  const first = lineAt(starts, Math.max(0, from - 1))
+  const last = lineAt(starts, to)
+  const windowStart = starts[first] ?? 0
+  const nextLine = starts[last + 1]
+  const oldEnd = nextLine ?? text.length
+  const window = text.slice(windowStart, from) + replacement + text.slice(to, oldEnd)
+  const found = lineStarts(window).map((offset) => offset + windowStart)
+  // The window ends where the next line begins, which the tail has: not twice.
+  if (nextLine !== undefined) found.pop()
+  const shift = replacement.length - (to - from)
+  document.starts = starts
+    .slice(0, first)
+    .concat(
+      found,
+      starts.slice(last + 1).map((start) => start + shift),
+    )
+  document.text = text.slice(0, from) + replacement + text.slice(to)
 }
 
 /**
@@ -96,7 +138,7 @@ export class DocumentMirror {
   private readonly open = new Map<string, Open>()
 
   didOpen(uri: string, text: string): void {
-    this.open.set(keyOf(uri), { uri, text })
+    this.open.set(keyOf(uri), { uri, text, starts: null })
   }
 
   isOpen(uri: string): boolean {
@@ -112,8 +154,14 @@ export class DocumentMirror {
     const document = this.open.get(keyOf(uri))
     if (!document) return changes.filter((change) => change.range !== undefined)
     return changes.map((change) => {
-      const range = change.range ?? { start: { line: 0, character: 0 }, end: endOf(document.text) }
-      document.text = replaceRange(document.text, range, change.text)
+      const starts = (document.starts ??= lineStarts(document.text))
+      const range = change.range ?? {
+        start: { line: 0, character: 0 },
+        end: { line: starts.length - 1, character: document.text.length - (starts.at(-1) ?? 0) },
+      }
+      const from = offsetOf(document.text, starts, range.start)
+      const to = Math.max(from, offsetOf(document.text, starts, range.end))
+      replaceAt(document, starts, from, to, change.text)
       return { range, text: change.text }
     })
   }

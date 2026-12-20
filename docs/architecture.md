@@ -2687,6 +2687,26 @@ the connection). A message that waits in the `inbox` for the `didOpen` check goe
 it was sent for; if that was replaced while it waited, it is dropped, so it never reaches a new
 process before its `initialize`.
 
+**Messages as raw text (IDE-182, `wire.ts`).** `ServerConnection` reads the stdout of a server
+with its own `Content-Length` framing (the chunks of a big message are joined once, when it is
+complete) and looks only at the start of a message: `{"jsonrpc":"2.0",` and then an optional
+`"id"` and the `"method"`, or `"result"`/`"error"`, which is how the servers built on vscode-jsonrpc
+(vtsls, the Vue server, pyright, the SCSS server) write everything. What is not rewritten goes on
+as the text the server wrote; only `publishDiagnostics`, `window/logMessage`, the answers to
+`workspace/configuration` and `workspace/applyEdit`, and in the hub its own answers, diagnostics
+and the answer to `initialize` are parsed. Any other start (another order of keys, an `id` of
+null, sourcekit-lsp) is parsed as before, so such a server is only not faster. The same holds
+for the messages of the UI: only `initialize`, `didChange` and what the mirror needs are written
+again. `DocumentMirror` keeps the line starts of a document and brings them up to date by
+looking at the lines around a change again, so a message with a thousand changes ("replace all")
+is not a thousand passes over the text. Measured with the real vtsls on a generated project of
+54,000 exports (an 8 MB completion list): 60 ms of the main process per list before, 10 ms
+after; 1,000 changes in an 0.9 MB file: 1,580 ms before, 92 ms after. Not changed because
+measuring showed nothing to win: a hook call costs the main process 1.5 ms (4.7 ms for a 4 MB
+payload), and the 16 hook events are all read by the status (`state.ts`); "Verwendungen finden"
+reads 300 files in 40 ms in the main process (20 ms with 8 at once), the rest is the IPC of the
+page.
+
 **Requests that get no answer (IDE-147).** Every request that the hub makes to vtsls or the Vue
 server (for the merged `.vue` answers, `tsserver/request` and the wait for tsserver) is given up
 after 30 s (`HubOptions.requestTimeoutMs`): the entry is removed, the server is told

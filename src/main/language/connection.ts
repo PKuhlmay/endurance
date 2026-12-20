@@ -1,13 +1,8 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import {
-  StreamMessageReader,
-  StreamMessageWriter,
-  type Message,
-  type ResponseMessage,
-} from 'vscode-jsonrpc/node'
 import { DocumentMirror, type ContentChange } from './documents'
 import { settingFor, type LaunchSpec } from './servers'
+import { frame, MessageFrames, peekMessage, type Rpc } from './wire'
 
 export interface ConnectionHandlers {
   /** One JSON-RPC message that the UI is meant to get. */
@@ -16,13 +11,6 @@ export interface ConnectionHandlers {
   log(line: string): void
   /** Once: the process ended, or could not start. `reason` says how. */
   onEnd(reason: string): void
-}
-
-/** What of a JSON-RPC message decides where it goes. */
-interface Rpc {
-  id?: number | string | null
-  method?: string
-  params?: unknown
 }
 
 interface DocumentParams {
@@ -55,9 +43,12 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * - Changes of a document always have a range (see `DocumentMirror`).
  * - The URIs of diagnostics are spelled as the UI spelled them.
  * - `window/logMessage` goes to the log instead of the console of the page.
+ *
+ * Every other message is passed on as the text it came as, in both directions; the main process
+ * looks at the start of a message from the server (`wire.ts`) and parses it only if it has to
+ * change it (IDE-182).
  */
 export class ServerConnection {
-  private readonly writer: StreamMessageWriter
   private readonly documents = new DocumentMirror()
   private ended = false
   private answerShutdown: (() => void) | null = null
@@ -93,10 +84,17 @@ export class ServerConnection {
       logLines([partial + decoder.end()])
       partial = ''
     })
-    this.writer = new StreamMessageWriter(child.stdin)
-    const reader = new StreamMessageReader(child.stdout)
-    reader.onError((error) => handlers.log(`cannot read the message: ${error.message}`))
-    reader.listen((message) => this.fromServer(message))
+    const frames = new MessageFrames(
+      (raw) => {
+        try {
+          this.fromServer(raw)
+        } catch (error) {
+          handlers.log(`cannot read the message: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      },
+      (problem) => handlers.log(`cannot read the message: ${problem}`),
+    )
+    child.stdout.on('data', (chunk: Buffer) => frames.push(chunk))
     child.once('error', (error) => this.end(`could not start: ${error.message}`))
     child.once('exit', (code, signal) =>
       this.end(signal ? `ended by signal ${signal}` : `exited with code ${String(code)}`),
@@ -120,13 +118,13 @@ export class ServerConnection {
     }
     if (!isObject(message)) return
     try {
-      this.toServer(message)
+      this.toServer(message, raw)
     } catch (error) {
       this.handlers.log(`dropped a malformed message from the UI: ${String(error)}`)
     }
   }
 
-  private toServer(message: Rpc): void {
+  private toServer(message: Rpc, raw: string): void {
     const { method, params } = message
     if (method !== undefined && message.id !== undefined && message.id !== null) {
       this.openRequests.add(message.id)
@@ -147,7 +145,7 @@ export class ServerConnection {
       this.write({ ...message, params: { ...change, contentChanges } })
       return
     }
-    this.write(message)
+    this.send(raw)
   }
 
   /** Whether the UI has this file open, which the server then knows from the UI, not from disk. */
@@ -187,35 +185,53 @@ export class ServerConnection {
   }
 
   private write(message: object): void {
-    if (this.ended) return
-    this.writer.write(message as Message).catch(() => undefined)
+    this.send(JSON.stringify(message))
   }
 
-  private fromServer(message: Message): void {
-    const { id, method, params } = message as Rpc
-    if (method !== undefined && id !== undefined && id !== null) {
-      this.answerRequest(id, method, params)
-    } else if (method === 'window/logMessage') {
-      const { type, message: text } = params as { type: number; message: string }
-      // vtsls logs this leftover of VS Code as an error after every start.
-      if (type === 1 && text !== 'Command setContext not found') this.handlers.log(text)
-    } else if (method === 'textDocument/publishDiagnostics') {
-      const published = params as { uri: string }
-      const uri = this.documents.uiUri(published.uri)
-      this.handlers.toUi(JSON.stringify({ ...message, params: { ...published, uri } }))
-    } else {
-      if (method === undefined && id !== undefined && id !== null) this.openRequests.delete(id)
-      if (id === shutdownId) this.answerShutdown?.()
-      else this.handlers.toUi(JSON.stringify(message))
+  /** Writes a message that is ready, as one piece, so that the messages stay in their order. */
+  private send(body: string): void {
+    if (this.ended) return
+    try {
+      this.child.stdin.write(frame(body))
+    } catch {
+      // The process is on its way out: its end is reported by its exit.
     }
   }
 
-  private answerRequest(id: number | string, method: string, params: unknown): void {
+  private fromServer(raw: string): void {
+    const head = peekMessage(raw)
+    if (head === null) {
+      this.handlers.log('dropped a message from the server that is no JSON object')
+      return
+    }
+    const { id, method } = head
+    const parsed = (): Rpc => head.parsed ?? (JSON.parse(raw) as Rpc)
+    if (method !== undefined && id !== undefined) {
+      this.answerRequest(id, method, raw, head.parsed)
+    } else if (method === 'window/logMessage') {
+      const { type, message: text } = parsed().params as { type: number; message: string }
+      // vtsls logs this leftover of VS Code as an error after every start.
+      if (type === 1 && text !== 'Command setContext not found') this.handlers.log(text)
+    } else if (method === 'textDocument/publishDiagnostics') {
+      const message = parsed()
+      const published = message.params as { uri: string }
+      const uri = this.documents.uiUri(published.uri)
+      this.handlers.toUi(JSON.stringify({ ...message, params: { ...published, uri } }))
+    } else {
+      if (method === undefined && id !== undefined) this.openRequests.delete(id)
+      if (id === shutdownId) this.answerShutdown?.()
+      else this.handlers.toUi(raw)
+    }
+  }
+
+  /** Answers a request of the server; only the two that carry something are read. */
+  private answerRequest(id: number | string, method: string, raw: string, parsed: Rpc | null): void {
     let result: object | null = null
     if (method === 'workspace/configuration') {
-      const { items } = params as { items: { section?: string }[] }
+      const { items } = (parsed ?? (JSON.parse(raw) as Rpc)).params as { items: { section?: string }[] }
       result = items.map((item) => settingFor(this.spec.settings, item.section))
     } else if (method === 'workspace/applyEdit') {
+      const params = (parsed ?? (JSON.parse(raw) as Rpc)).params
       // LSP wants `{ applied }`, not null. The editor applies the edits of a code action itself
       // (completion, rename); an edit that a server pushes is not carried out, and the server is
       // told so, instead of being left to think it was.
@@ -223,8 +239,7 @@ export class ServerConnection {
       this.handlers.log(`refused workspace/applyEdit${typeof label === 'string' ? ` (${label})` : ''}`)
       result = { applied: false, failureReason: 'The editor does not apply edits that a server asks for' }
     }
-    const response: ResponseMessage = { jsonrpc: '2.0', id, result }
-    this.write(response)
+    this.write({ jsonrpc: '2.0', id, result })
   }
 
   private end(reason: string): void {
