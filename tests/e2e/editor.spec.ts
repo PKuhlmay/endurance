@@ -1122,3 +1122,41 @@ test('keeps ⌘S and ⌘W away from the files behind the project chooser', async
   await expect.poll(() => readFileSync(join(root, 'a.ts'), 'utf8')).toBe('xa\n')
   expect(errors).toEqual([])
 })
+
+test('tells tabs of the same name apart, and shows that more tabs exist than fit (IDE-196)', async ({
+  endurance,
+}) => {
+  const { page } = endurance
+  const files: Record<string, string> = { 'a/index.ts': 'a\n', 'b/index.ts': 'b\n', 'lone.ts': 'l\n' }
+  for (let each = 0; each < 40; each++) files[`many/file-with-a-longer-name-${each}.ts`] = `${each}\n`
+  const root = await projectWith(endurance, files)
+  const tablist = page.getByRole('tablist', { name: 'Offene Dateien' })
+
+  // Before a file is open, the editor says what to press.
+  const keys = page.getByTestId('empty-editor-keys')
+  await expect(keys).toContainText('Datei suchen…')
+  await expect(keys).toContainText(process.platform === 'darwin' ? '⌘P' : 'Strg+P')
+  await expect(keys).toContainText('Im Projekt suchen…')
+
+  await open(page, root, 'a/index.ts')
+  await expect(keys).toHaveCount(0)
+  await open(page, root, 'b/index.ts')
+  await open(page, root, 'lone.ts')
+
+  // The same name carries the folder; a name of its own does not, and nothing fills the strip yet.
+  await expect(tablist.getByRole('tab', { name: 'index.ts a', exact: true })).toBeVisible()
+  await expect(tablist.getByRole('tab', { name: 'index.ts b', exact: true })).toBeVisible()
+  await expect(tablist.getByRole('tab', { name: 'lone.ts', exact: true })).toBeVisible()
+  await expect(page.getByTestId('tabs-more-before')).toHaveCount(0)
+  await expect(page.getByTestId('tabs-more-after')).toHaveCount(0)
+
+  // The active tab stays in sight, so the tabs that went out of the strip are the ones before it.
+  for (let each = 0; each < 40; each++) await openFile(page, root, `many/file-with-a-longer-name-${each}.ts`)
+  await expect(page.getByTestId('tabs-more-before')).toBeVisible()
+  await expect(page.getByTestId('tabs-more-after')).toHaveCount(0)
+
+  // Back at the first tab, the others lie behind the right edge.
+  await tablist.evaluate((strip) => strip.scrollTo({ left: 0 }))
+  await expect(page.getByTestId('tabs-more-before')).toHaveCount(0)
+  await expect(page.getByTestId('tabs-more-after')).toBeVisible()
+})

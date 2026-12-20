@@ -13,6 +13,7 @@ import CodeNotice from '../code/CodeNotice.vue'
 import { canOpenInBrowser } from '../files/path-menu'
 import DiffView from '../git/DiffView.vue'
 import EmptyPanel from '../layout/EmptyPanel.vue'
+import { emptyEditorKeys } from './empty-keys'
 import BrowserButton from './BrowserButton.vue'
 import CodeView from './CodeView.vue'
 import FileNotice from './FileNotice.vue'
@@ -139,10 +140,39 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     </template>
     <DiffView :project="project" :active="active" />
   </template>
-  <EmptyPanel v-else header="bar" :hint="t('editor.pane.noFile')" />
+  <EmptyPanel v-else header="bar" :hint="t('editor.pane.noFile')">
+    <!-- The way to a file, with the keys of this platform from the list of shortcuts (IDE-196). -->
+    <dl class="keys" data-testid="empty-editor-keys">
+      <template v-for="each in emptyEditorKeys()" :key="each.id">
+        <dt>{{ each.label }}</dt>
+        <dd>
+          <kbd>{{ each.keys }}</kbd>
+        </dd>
+      </template>
+    </dl>
+  </EmptyPanel>
 </template>
 
 <style scoped>
+/* The empty editor: what to press to get a file, in two columns. */
+.keys {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0 var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.keys dd {
+  margin: 0;
+}
+
+.keys kbd {
+  color: var(--color-text-secondary);
+  font-family: var(--font-code);
+}
+
 /* The way to the file, and at the right the switch between its text and a rendered view. */
 .header {
   display: flex;

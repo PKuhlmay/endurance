@@ -21,6 +21,7 @@ defineProps<{
     {{ title }}
   </div>
   <p class="hint">{{ hint }}</p>
+  <slot />
 </template>
 
 <style scoped>

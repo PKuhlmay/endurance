@@ -467,6 +467,8 @@ edge of the parked group parks, also over the free room at the end of the title 
 cancels. While a tab is dragged, the title bar is `no-drag`, or the system would take the
 pointer away. The status of a project is an icon in a pill (`ProjectTab.vue`); its words are
 the tooltip and what `aria-describedby` points at, together with "geparkt" for a parked tab.
+"Parken" and "Wieder aufnehmen" say what they do in a line under the entry (`hint` of a
+`ContextMenu` item, also as its `aria-description`), because nothing else explains parking (IDE-196).
 
 ### State per project
 
@@ -845,6 +847,13 @@ fails as `busy` ("Ein anderes Programm hält die Datei gerade geöffnet"), not a
 the other systems (IDE-154). `main/editor/codec.ts` keeps line breaks, byte
 order mark and the end of the file byte for byte; binary files, other encodings and files over
 5 MB are refused.
+
+**Tab bar (IDE-196).** `FileTabs.vue` writes the end of the folder after the name of a tab when
+another tab has the same name (`editor/tab-names.ts` `folderHints`: as many of the last folders
+as it takes to tell them apart; a comparison counts apart from a file). The strip scrolls without
+a bar; `overflowOf` says whether tabs lie behind the left or the right edge, and a faded arrow
+marks that edge (`aria-hidden`: the tab list is the same for a screen reader). The empty editor
+names the keys of `editor/empty-keys.ts`, worded and written from `shared/shortcuts.ts`.
 
 **Changes from outside.** The editor watches its open files itself, by asking for their state
 (`main/editor/watcher.ts`); nobody has to tell it about changes. What it asks and how often
@@ -3980,7 +3989,7 @@ Window, menu and keys without a Mac (IDE-113):
   the strip of the page (`--titlebar-height`, the project tabs) is no drag area there
   (`-webkit-app-region: drag` only under `:root[data-platform='darwin']`, IDE-164), because the system's
   bar is the handle and a drag area would swallow clicks on the strip.
-- **Menu:** only a Mac has the application menu; elsewhere "Ablage" ends with "Beenden", and
+- **Menu:** only a Mac has the application menu; elsewhere "Datei" (a Mac's "Ablage", IDE-196) ends with "Beenden", and
   "Hilfe" has the items for updates, too.
 - **Main key:** `src/renderer/src/platform.ts` decides it: `mainKey(event)` is ⌘ on a Mac and Strg
   elsewhere, `otherKey(event)` the one that a shortcut must leave unpressed. Handlers that only

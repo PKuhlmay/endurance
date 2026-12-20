@@ -11,6 +11,7 @@ import { useGitDiffStore, type DiffTab } from '../../stores/git-diff'
 import { useProjectsStore } from '../../stores/projects'
 import ContextMenu from '../files/ContextMenu.vue'
 import { pathKinds, pathMenuItems, pathTargetOf, type PathMenuAction } from '../files/path-menu'
+import { folderHints, overflowOf, type Overflow } from './tab-names'
 import {
   closeInOrder,
   tabMenuItems,
@@ -116,6 +117,16 @@ const tabs = computed(() => [
   ...diffs.tabsOf(props.project.id).map(diffTab),
 ])
 const activeId = computed(() => tabs.value.find((tab) => tab.active)?.id)
+/** For tabs of the same name: the end of the folder that tells them apart (IDE-196). */
+const hints = computed(() => folderHints(tabs.value, props.project.root))
+
+/** Whether tabs lie behind the left or the right edge, which the strip does not show by itself. */
+const overflow = ref<Overflow>({ before: false, after: false })
+function measure(): void {
+  if (strip.value === null) return
+  const now = overflowOf(strip.value)
+  if (now.before !== overflow.value.before || now.after !== overflow.value.after) overflow.value = now
+}
 
 const buttons = (): HTMLElement[] => [
   ...(strip.value?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
@@ -129,14 +140,18 @@ function revealActive(): void {
   strip.value
     ?.querySelector('.tab--active')
     ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  measure()
 }
 watch([activeId, () => tabs.value.length, inFront], revealActive, { flush: 'post' })
+// A longer name (a folder added to a tab) can make the strip overflow without a new tab.
+watch(hints, () => void nextTick(measure))
 
 let observer: ResizeObserver | undefined
 onMounted(() => {
   if (strip.value === null) return
   observer = new ResizeObserver(revealActive)
   observer.observe(strip.value)
+  measure()
 })
 onBeforeUnmount(() => observer?.disconnect())
 
@@ -245,6 +260,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
       role="tablist"
       :aria-label="t('editor.tab.list')"
       @wheel.passive="scrollAlong"
+      @scroll.passive="measure"
     >
       <div
         v-for="(tab, index) in tabs"
@@ -270,6 +286,9 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
           @keydown="onKeydown($event, index, tab)"
         >
           <span class="name">{{ tab.name }}</span>
+          <template v-if="hints.get(tab.id)">
+            {{ ' ' }}<span class="detail" data-testid="tab-folder">{{ hints.get(tab.id) }}</span>
+          </template>
           <template v-if="tab.detail !== null">
             {{ ' ' }}<span class="detail">{{ tab.detail }}</span>
           </template>
@@ -291,6 +310,20 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
         </button>
       </div>
     </div>
+    <!-- Tabs behind an edge: a mark that fades the tabs out and points the way (IDE-196).
+         Only for the eye; the tab list is the same for a screen reader. -->
+    <span
+      v-if="overflow.before"
+      class="more more--before"
+      aria-hidden="true"
+      data-testid="tabs-more-before"
+    />
+    <span
+      v-if="overflow.after"
+      class="more more--after"
+      aria-hidden="true"
+      data-testid="tabs-more-after"
+    />
     <ContextMenu
       v-if="menu && menuTab"
       :label="t('editor.tab.actions', { name: menuTab.name })"
@@ -308,12 +341,47 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
 
 <style scoped>
 .file-tabs {
+  position: relative;
   display: flex;
   flex-shrink: 0;
   height: var(--panel-header-height);
   background: var(--color-ground);
   border-bottom: 1px solid var(--color-line);
   user-select: none;
+}
+
+.more {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}
+
+/* The arrow is drawn here, not written in the template: it is no text. */
+.more--before::before {
+  content: '‹';
+}
+
+.more--after::before {
+  content: '›';
+}
+
+.more--before {
+  left: 0;
+  background: linear-gradient(to right, var(--color-ground) 40%, transparent);
+  justify-items: start;
+  padding-left: var(--space-1);
+}
+
+.more--after {
+  right: 0;
+  background: linear-gradient(to left, var(--color-ground) 40%, transparent);
+  justify-items: end;
+  padding-right: var(--space-1);
 }
 
 .strip {
