@@ -112,7 +112,7 @@ export function htmlLinkQuestion(path: string): MessageBoxOptions {
   }
 }
 
-export const hasOpenWork =({ jobs, claude }: OpenWork): boolean =>
+export const hasOpenWork = ({ jobs, claude }: OpenWork): boolean =>
   jobs.length > 0 || claude.length > 0
 
 export function closeQuestion(closing: Closing, { jobs, claude }: OpenWork): MessageBoxOptions {

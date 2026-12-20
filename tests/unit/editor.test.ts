@@ -492,6 +492,29 @@ describe('files on disk', () => {
       expect(box.read('a').toString()).toBe('first')
       expect(box.entries()).toEqual(['a'])
     })
+
+    it('takes a lasting EPERM for a held file only on Windows: elsewhere the file is locked', async () => {
+      box.put('a', 'first')
+      const expected = await versionOf('a')
+      duringSave.renameFails = { times: 100, code: 'EPERM' }
+
+      expect(await write('a', lf('second'), expected)).toEqual({
+        kind: 'failed',
+        reason: process.platform === 'win32' ? 'busy' : 'no-access',
+      })
+    })
+
+    it('does not replace what the other program wrote while the save waited for it', async () => {
+      box.put('a', 'first')
+      const expected = await versionOf('a')
+      duringSave.committing = () => box.put('a', 'written by the holder')
+      duringSave.renameFails = { times: 1, code: 'EBUSY' }
+
+      expect(await write('a', lf('mine'), expected)).toEqual({ kind: 'conflict' })
+
+      expect(box.read('a').toString()).toBe('written by the holder')
+      expect(box.entries()).toEqual(['a'])
+    })
   })
 
   it('does not bring back a deleted file unless asked for no file', async () => {

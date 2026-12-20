@@ -9,6 +9,7 @@ import {
   type SaveFailure,
   type SaveResult,
 } from '../../shared/editor'
+import { currentPlatform } from '../platform'
 import type { ProjectRegistry } from '../projects/registry'
 import { decodeText, encodeText } from './codec'
 
@@ -39,24 +40,35 @@ const moveTries = 5
 const moveWaitMs = 50
 
 /**
- * Moves the new file over the old one, trying again a few times if the file is held. The
- * permission was checked before, so a file that stays held is reported as busy (`EBUSY`), not as
- * a missing permission (IDE-154).
+ * Moves the new file over the old one, trying again a few times if the file is held. Whoever
+ * holds it may write into it meanwhile, so before each new try `look` compares it again; its
+ * objection is the answer, and null means that the file is in place. On Windows the permission was
+ * checked before, so a file that stays held is reported as busy (`EBUSY`), not as a missing
+ * permission (IDE-154). Elsewhere those codes mean what they say (a locked file on the Mac).
  */
-async function moveIntoPlace(from: string, to: string): Promise<void> {
+async function moveIntoPlace(
+  from: string,
+  to: string,
+  look: () => Promise<SaveResult | null>,
+): Promise<SaveResult | null> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       await rename(from, to)
-      return
+      return null
     } catch (error) {
       if (!heldCodes.has(errorCode(error))) throw error
-      if (attempt >= moveTries) throw Object.assign(new Error('The file is held open', { cause: error }), { code: 'EBUSY' })
+      if (attempt >= moveTries) {
+        if (currentPlatform() !== 'win32') throw error
+        throw Object.assign(new Error('The file is held open', { cause: error }), { code: 'EBUSY' })
+      }
       await new Promise((resolve) => setTimeout(resolve, moveWaitMs))
+      const changed = await look()
+      if (changed) return changed
     }
   }
 }
 
-const versionOfBytes =(bytes: Uint8Array): string =>
+const versionOfBytes = (bytes: Uint8Array): string =>
   createHash('sha256').update(bytes).digest('hex')
 
 /** `location` is a path that the registry has checked. */
@@ -199,8 +211,10 @@ export async function writeProjectFile(
     temporary = join(dirname(location), `.endurance-save-${randomBytes(8).toString('hex')}`)
     await writeNewFile(temporary, bytes, before.mode)
 
+    const look = async (): Promise<SaveResult | null> =>
+      objection(await readLocation(location), expected)
     // Writing took a moment. Look again, right before replacing.
-    const late = objection(await readLocation(location), expected)
+    const late = await look()
     if (late) return late
     if (expected === null) {
       // Unlike `rename`, this refuses to replace a file that has appeared meanwhile.
@@ -209,12 +223,12 @@ export async function writeProjectFile(
       } catch (error) {
         if (!noHardLinks.has(errorCode(error))) throw error
         // exFAT and some network shares have no hard links: look once more, and move it.
-        const again = objection(await readLocation(location), expected)
+        const again = (await look()) ?? (await moveIntoPlace(temporary, location, look))
         if (again) return again
-        await moveIntoPlace(temporary, location)
       }
     } else {
-      await moveIntoPlace(temporary, location)
+      const changed = await moveIntoPlace(temporary, location, look)
+      if (changed) return changed
     }
     return { kind: 'saved', version: versionOfBytes(bytes) }
   } catch (error) {
