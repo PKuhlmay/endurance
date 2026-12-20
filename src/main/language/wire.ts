@@ -83,12 +83,13 @@ export interface Rpc {
 }
 
 /**
- * `{"jsonrpc":"2.0",`, then an optional id, then a method (not followed by an id: that would be
- * another order of keys), or `result`/`error` for an answer. This is how the servers of the app
- * (all built on vscode-jsonrpc) write every message.
+ * `{"jsonrpc":"2.0",`, then the id, then a method or the `result`/`error` of an answer. This is how
+ * the servers built on vscode-jsonrpc write every request and every answer, the large lists among
+ * them. The id has to be there: a method without one may still be a request whose id comes last
+ * (sourcekit-lsp promises no order of keys), and taken for a notification it would get no answer.
  */
 const startOfMessage =
-  /^\{"jsonrpc":"2\.0",(?:"id":(-?\d+|"(?:[^"\\]|\\.)*"),)?(?:"method":"([^"\\]*)"(?!,"id":)|"(?:result|error)":)/
+  /^\{"jsonrpc":"2\.0","id":(-?\d+|"(?:[^"\\]|\\.)*"),(?:"method":"([^"\\]*)"|"(?:result|error)":)/
 
 export interface Peeked {
   id: number | string | undefined
@@ -99,20 +100,17 @@ export interface Peeked {
 
 /**
  * What a message is, from its first characters if it starts the way those servers write it, so
- * that its text is not parsed. Any other start (another order of keys, an `id` of null, sourcekit-lsp)
- * is parsed as a whole. Null if the text is no JSON object.
+ * that its text is not parsed. Any other start (a notification, another order of keys, an `id` of
+ * null) is parsed as a whole. Null if the text is no JSON object.
  */
 export function peekMessage(raw: string): Peeked | null {
   const head = startOfMessage.exec(raw.length > 512 ? raw.slice(0, 512) : raw)
-  if (head !== null) {
-    const [, id, method] = head
-    // An answer has an id, a notification has none; a start with neither is not one.
-    if (id !== undefined || method !== undefined) {
-      return {
-        id: id === undefined ? undefined : id.startsWith('"') ? (JSON.parse(id) as string) : Number(id),
-        method,
-        parsed: null,
-      }
+  const id = head?.[1]
+  if (id !== undefined) {
+    return {
+      id: id.startsWith('"') ? (JSON.parse(id) as string) : Number(id),
+      method: head?.[2],
+      parsed: null,
     }
   }
   try {

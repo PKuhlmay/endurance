@@ -49,15 +49,10 @@ describe('the framing of messages', () => {
 })
 
 describe('the look at the start of a message', () => {
-  it('knows a request, a notification and an answer without parsing', () => {
+  it('knows a request and an answer without parsing', () => {
     expect(peekMessage('{"jsonrpc":"2.0","id":7,"method":"workspace/configuration","params":{}}')).toEqual({
       id: 7,
       method: 'workspace/configuration',
-      parsed: null,
-    })
-    expect(peekMessage('{"jsonrpc":"2.0","method":"window/logMessage","params":{}}')).toEqual({
-      id: undefined,
-      method: 'window/logMessage',
       parsed: null,
     })
     expect(peekMessage('{"jsonrpc":"2.0","id":"hub:3","result":{"items":[]}}')).toEqual({
@@ -73,10 +68,13 @@ describe('the look at the start of a message', () => {
   })
 
   it('parses a start it does not know, with the same answer', () => {
-    // Another order of keys, a method behind the id, an id of null, a different spelling.
+    // Another order of keys, an id behind the method, an id of null, a different spelling.
     const unknown = [
+      '{"jsonrpc":"2.0","method":"window/logMessage","params":{}}',
       '{"id":4,"jsonrpc":"2.0","result":1}',
       '{"jsonrpc":"2.0","method":"workspace/applyEdit","id":5,"params":{}}',
+      // sourcekit-lsp promises no order of keys, so the id of a request can come last.
+      '{"jsonrpc":"2.0","method":"workspace/applyEdit","params":{"edit":{}},"id":8}',
       '{"jsonrpc":"2.0","id":null,"error":{"code":1,"message":"x"}}',
       '{ "jsonrpc": "2.0", "id": 6, "result": 1 }',
       '{"jsonrpc":"2.0","method":"a\\"b","params":{}}',
@@ -84,8 +82,10 @@ describe('the look at the start of a message', () => {
     const peeked = unknown.map((raw) => peekMessage(raw))
 
     expect(peeked.map((each) => [each?.id, each?.method])).toEqual([
+      [undefined, 'window/logMessage'],
       [4, undefined],
       [5, 'workspace/applyEdit'],
+      [8, 'workspace/applyEdit'],
       [undefined, undefined],
       [6, undefined],
       [undefined, 'a"b'],
