@@ -26,6 +26,7 @@ import {
   verifyPackagedLanguageServers,
 } from './language-servers.mts'
 import { copyNodePty } from './node-pty.mts'
+import { verifyPackagedImports } from './packaged-imports.mts'
 import { signNodePty, verifyPackagedPty } from './packaged-pty.mts'
 import { updaterPackages, verifyPackagedUpdater } from './updater-package.mts'
 
@@ -47,7 +48,8 @@ rmSync(workFolder, { recursive: true, force: true })
 // electron-updater and the language servers. Vite has bundled every other npm package the code
 // uses. node-pty is native code and stays a package, electron-updater is left external by
 // electron-vite, and the servers are programs that load their own packages: a new one that main
-// or preload import has to be added here as well.
+// or preload import has to be added here as well; `verifyPackagedImports` fails the build when
+// one is missing.
 const appFolder = join(workFolder, 'app')
 mkdirSync(appFolder, { recursive: true })
 cpSync(join(root, 'out'), join(appFolder, 'out'), { recursive: true })
@@ -138,6 +140,8 @@ if (!mac) {
 verifyPackagedPty(builtApp)
 verifyPackagedLanguageServers(builtApp, executableOf(builtApp))
 verifyPackagedUpdater(builtApp, executableOf(builtApp))
+// Every package that the built main process and preload import has to be in the app (IDE-200).
+verifyPackagedImports(builtApp)
 
 rmSync(workFolder, { recursive: true })
 console.log(`\nFertig: ${builtApp}`)

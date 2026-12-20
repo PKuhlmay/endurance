@@ -1,0 +1,94 @@
+name: Package
+
+# Builds the installer of every system and starts the package once, with a data folder of its own
+# (IDE-200). ci.yml calls it for every push, release.yml for a tag: so CI tests the packaging a
+# release is made with, and a package that does not start never becomes a draft.
+#
+# Nothing is signed here, and there is no secret: macOS gets the ad-hoc signature of
+# `pnpm build`, and release.yml signs that app in a job of its own (IDE-141). No cache of the
+# package manager: what goes into a release comes from the lockfile alone.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The older Ubuntu on purpose: the AppImage then also runs on systems with an older glibc.
+        os: [macos-15, ubuntu-22.04, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The version of pnpm comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      # A virtual screen for the start of the AppImage.
+      - name: Install a virtual screen (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: pnpm install --frozen-lockfile
+      # The app, and the installer made from it: dmg, zip and update file on a Mac, the AppImage,
+      # the setup program. Fails if the app lacks a package its code imports.
+      - run: pnpm release
+
+      # Without the installers: the app of the package itself, which is what the dmg holds.
+      - name: Start the app (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        run: node scripts/smoke-start.mts 20 dist/Endurance-darwin-*/Endurance.app/Contents/MacOS/Endurance
+      # The AppImage runs without FUSE (the runner has none), on a virtual screen. Chromium's
+      # sandbox needs a setuid helper that an extracted AppImage cannot have.
+      - name: Start the AppImage (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: xvfb-run -a node scripts/smoke-start.mts 20 dist/*.AppImage --no-sandbox
+      # A wrong integrity hash of app.asar or a module that is missing from the package only shows
+      # when the app itself starts, so it is installed silently and run once.
+      - name: Install and start the app (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath (Get-Item dist\*-setup.exe).FullName -ArgumentList '/S'
+          $installed = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Endurance.exe |
+            Select-Object -First 1
+          if (-not $installed) { throw 'The installer left no Endurance.exe behind' }
+          $env:ENDURANCE_USER_DATA = "$env:RUNNER_TEMP\endurance-data"
+          $app = Start-Process -FilePath $installed.FullName -PassThru
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) { throw "Endurance ended with code $($app.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $image.Save("$env:GITHUB_WORKSPACE\windows-start.png")
+          Stop-Process -Id $app.Id -Force
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ runner.os == 'Windows' && !cancelled() }}
+        with:
+          name: windows-start-screenshot
+          path: windows-start.png
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # What the release takes: the unsigned Mac files are only the input of the signing job.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ runner.os == 'macOS' && 'unsigned' || 'installer' }}-${{ matrix.os }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.AppImage
+            dist/*.exe
+            dist/latest*.yml
+          retention-days: 14
+          if-no-files-found: error

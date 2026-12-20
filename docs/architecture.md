@@ -3376,9 +3376,14 @@ can be erased and import each other with the `.mts` extension.
   (`updaterPackages` in `scripts/updater-package.mts`, laid out by `scripts/language-servers.mts`),
   and `pnpm build` checks it like them: the packaged binary runs as Node and requires the
   updaters of all three systems and the GitHub provider (`verifyPackagedUpdater`), so a missing
-  dependency stops the build instead of the first update check. **Any further package that main or preload import has to be added to the
-  package by hand** (`package-app.mts`); nothing in the build notices if it is missing, and the
-  installed app then fails at start. Packages that main only starts as programs (the servers)
+  dependency stops the build instead of the first update check. **Any further package that main
+  or preload import has to be added to the package by hand** (`package-app.mts`); the build
+  stops if one is missing (IDE-200): `scripts/check-packaged-imports.mts` runs as Node in the
+  Electron of the checkout, reads `out/main` and `out/preload` from the packaged `app.asar`,
+  takes every package they load by name (`externalImports` in `scripts/packaged-imports.mts`:
+  `require`, `import`, dynamic `import()`; not Node's own modules, `electron` or relative
+  files) and resolves each of them from inside the archive. A package that is only loaded by a
+  computed name, like the servers, is not seen. Packages that main only starts as programs (the servers)
   are not imported; they are in `dependencies` and copied by `scripts/language-servers.mts`.
   Packages that are bundled into main (`vscode-jsonrpc`) are `devDependencies`.
 - **Language servers** (`scripts/language-servers.mts`) go below `node_modules` with their
@@ -3484,8 +3489,21 @@ itself (`buildPlatform` and `buildArch` in `scripts/app-bundle.mts`).
 `dist/Endurance_<version>_Windows-x64-setup.exe` (`scripts/make-setup.mts`, NSIS through
 electron-builder): per user, without administrator rights, keeping the data folder on update and
 removal. It is not signed. The icon is an `.ico` written by `scripts/icon.mts`; node-pty comes
-with its ConPTY and winpty files. The CI job `windows` builds it, installs it, starts it once with
-a screenshot and runs `tests/e2e/windows-smoke.spec.ts`.
+with its ConPTY and winpty files. The package workflow (below) builds it, installs it silently
+and starts it once with a screenshot; `tests/e2e/windows-smoke.spec.ts` runs in the E2E matrix.
+
+### Packages in CI and in the release (IDE-200)
+
+`.github/workflows/package.yml` is a reusable workflow, called by `ci.yml` on every push and by
+`release.yml` on a tag, so CI builds exactly what a release is made with. On `macos-15`,
+`ubuntu-22.04` (the older glibc the AppImage is shipped for) and `windows-2025` it runs
+`pnpm release` without any secret and then **starts the package** with a data folder of its own
+and requires it to be running after 20 s: `scripts/smoke-start.mts` for the app of the Mac build
+and for the AppImage (on a virtual screen, `--no-sandbox`, extracted instead of mounted), and the
+installed `Endurance.exe` on Windows. A start that ends early fails with the exit code and the
+output. The macOS leg is unsigned (ad hoc, as `pnpm build` makes it); the signed app is started
+again in the signing job of the release. What these start checks cannot show: the Chromium
+sandbox, a real desktop, FUSE, and a signature that only Gatekeeper rejects.
 
 ## TypeScript
 

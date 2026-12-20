@@ -10,6 +10,29 @@ const read = (path: string): string => readFileSync(join(root, path), 'utf8')
 
 const ci = read('.github/workflows/ci.yml')
 const release = read('.github/workflows/release.yml')
+const packageWorkflow = read('.github/workflows/package.yml')
+
+describe('the package workflow (IDE-200)', () => {
+  it('is the one build that CI calls (and the release, see below)', () => {
+    expect(packageWorkflow).toMatch(/workflow_call:/)
+    expect(ci).toContain('uses: ./.github/workflows/package.yml')
+  })
+
+  it('builds on macOS and on the Ubuntu that the AppImage is shipped from', () => {
+    expect(packageWorkflow).toMatch(/os: \[macos-15, ubuntu-22\.04, windows-2025\]/)
+    expect(ci).not.toMatch(/Build the AppImage/)
+  })
+
+  it('starts the package it built, for 20 s, on every system', () => {
+    expect(packageWorkflow).toMatch(/node scripts\/smoke-start\.mts 20 dist\/Endurance-darwin-\*\/Endurance\.app/)
+    expect(packageWorkflow).toMatch(/node scripts\/smoke-start\.mts 20 dist\/\*\.AppImage/)
+    expect(packageWorkflow).toMatch(/Start-Sleep -Seconds 20/)
+  })
+
+  it('has no secrets: what it builds is not signed', () => {
+    expect(packageWorkflow).not.toMatch(/secrets\./)
+  })
+})
 
 describe('ci.yml (IDE-199)', () => {
   it('cancels a running run only for a pull request, never on main', () => {
