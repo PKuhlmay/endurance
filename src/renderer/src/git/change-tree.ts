@@ -14,8 +14,13 @@ export interface FileNode {
 
 export interface FolderNode {
   kind: 'folder'
-  /** The folder's path below the project's folder. Stands for the folder in the open state. */
+  /** The path below the project's folder of the last folder of the row: of a chain, the innermost. */
   key: string
+  /**
+   * The path of the first folder of the row. The open state hangs on this one: a chain that
+   * splits below it, or grows, keeps the row's state, which its `key` would not.
+   */
+  top: string
   /** What the row says: one part, or several joined with "/" for a chain of folders. */
   name: string
   children: TreeNode[]
@@ -60,6 +65,7 @@ function folderNodes(directory: Directory, parentKey: string): FolderNode[] {
     let last = first
     let name = first.name
     let key = parentKey === '' ? first.name : `${parentKey}/${first.name}`
+    const top = key
     while (last.files.length === 0 && last.directories.size === 1) {
       const [only] = last.directories.values() as IterableIterator<Directory>
       if (!only) break
@@ -71,6 +77,7 @@ function folderNodes(directory: Directory, parentKey: string): FolderNode[] {
     return {
       kind: 'folder',
       key,
+      top,
       name,
       children,
       changes: children.flatMap((child) => (child.kind === 'file' ? [child.change] : child.changes)),
@@ -102,9 +109,9 @@ export function changeTreeOf(root: string, changes: GitChange[]): TreeNode[] {
   return tree
 }
 
-/** The `key` of every folder row of the tree, open or not. */
+/** The `top` of every folder row of the tree, open or not: what the open state hangs on. */
 export function folderKeys(tree: TreeNode[]): string[] {
-  return tree.flatMap((node) => (node.kind === 'folder' ? [node.key, ...folderKeys(node.children)] : []))
+  return tree.flatMap((node) => (node.kind === 'folder' ? [node.top, ...folderKeys(node.children)] : []))
 }
 
 interface RowBase {
@@ -127,6 +134,8 @@ export interface FileRow extends RowBase {
 export interface FolderRow extends RowBase {
   kind: 'folder'
   key: string
+  /** See `FolderNode.top`: what `expanded` and the buttons of the row hang on. */
+  top: string
   name: string
   expanded: boolean
   changes: GitChange[]
@@ -149,13 +158,14 @@ export function visibleRows(
         rows.push({ ...base, kind: 'file', id: node.change.path, change: node.change })
         return
       }
-      const expanded = isExpanded(node.key)
+      const expanded = isExpanded(node.top)
       const id = folderId(node.key)
       rows.push({
         ...base,
         kind: 'folder',
         id,
         key: node.key,
+        top: node.top,
         name: node.name,
         expanded,
         changes: node.changes,

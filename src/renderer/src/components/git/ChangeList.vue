@@ -138,7 +138,7 @@ function show({ path, originalPath }: GitChange): void {
 function choose(index: number, row: ChangeRow): void {
   void focusRow(index)
   if (row.kind === 'file') show(row.change)
-  else folders.toggle(props.project.id, row.key)
+  else folders.toggle(props.project.id, row.top)
 }
 
 const stateOf = (row: FolderRow): ReturnType<typeof folderCheckState> =>
@@ -254,14 +254,14 @@ function onKeydown(event: KeyboardEvent, index: number, row: ChangeRow): void {
     if (row.kind !== 'folder') return
     // Open it; on an open one, go to its first row.
     if (row.expanded) void focusRow(index + 1)
-    else folders.setExpanded(props.project.id, row.key, true)
+    else folders.setExpanded(props.project.id, row.top, true)
   } else if (key === 'ArrowLeft') {
-    if (row.kind === 'folder' && row.expanded) folders.setExpanded(props.project.id, row.key, false)
+    if (row.kind === 'folder' && row.expanded) folders.setExpanded(props.project.id, row.top, false)
     else if (row.parent !== null) void focusRow(rows.value.findIndex((each) => each.id === row.parent))
     else return
   } else if (key === 'Enter') {
     if (file) show(file)
-    else if (row.kind === 'folder') folders.toggle(props.project.id, row.key)
+    else if (row.kind === 'folder') folders.toggle(props.project.id, row.top)
   } else return
   event.preventDefault()
 }

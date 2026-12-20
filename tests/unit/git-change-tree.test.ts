@@ -187,6 +187,19 @@ describe('visibleRows', () => {
     expect(show(rows)).toContain('3 src/b/z.ts')
   })
 
+  it('keeps a closed folder closed when its chain splits below it (IDE-151)', () => {
+    // One row for src/a/b: the user closes it.
+    const [chain] = buildChangeTree(root, [change('src/a/b/c.ts')])
+    const closed = new Set<string>()
+    if (chain?.kind === 'folder') closed.add(chain.top)
+
+    // A file next to it: the chain is now src, and a/b below it.
+    const split = buildChangeTree(root, [change('src/a/b/c.ts'), change('src/d.ts')])
+    const rows = visibleRows(split, (top) => !closed.has(top))
+
+    expect(show(rows)).toEqual(['1 -src'])
+  })
+
   it('numbers the rows among their siblings, for screen readers', () => {
     const rows = visibleRows(sample, () => true)
     const by = (id: string): ChangeRow | undefined => rows.find((row) => row.id === id)
