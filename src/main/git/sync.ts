@@ -143,7 +143,9 @@ async function remoteForNewBranch(
     },
     names,
   )
-  return { remote }
+  // The name comes from the repository's configuration: only one that `git remote` lists is
+  // handed on, so that it can never be read as an option (or as a URL).
+  return { remote: remote !== null && names.includes(remote) ? remote : null }
 }
 
 async function syncTask(
@@ -174,7 +176,7 @@ async function syncTask(
     if (found.remote === null) {
       return { ok: false, reason: 'git', problem: 'no-remote', detail: null, activity: null }
     }
-    pushArgs = ['push', '--set-upstream', found.remote, branch]
+    pushArgs = ['push', '--set-upstream', '--end-of-options', found.remote, branch]
   }
 
   const before = await commitOf(git)
@@ -246,7 +248,15 @@ const fetchProtocols = 'file:http:https:ssh'
  * the scope of each value tells whether the user's own (system, global, command line) or the
  * repository's (local, worktree) has set it.
  */
-export const trustedSettingsPattern = '^(core\\.sshcommand|credential\\..*)$'
+export const trustedSettingsPattern =
+  '^(core\\.sshcommand|credential\\..*|http\\..*|url\\..*|remote\\..*\\.proxy.*)$'
+
+/**
+ * Settings that send a fetch somewhere else than where the URL says: a proxy, another host name,
+ * a rewritten URL. Set by the repository, they would let a middleman answer "log in" and be
+ * handed what the credential helpers of the user know about the real host.
+ */
+const redirectingSetting = /^(http\..*|url\..*|remote\..*\.proxy.*)$/
 
 export interface QuietFetchSetup {
   /** `-c` options, in front of `fetch`. */
@@ -279,29 +289,37 @@ export function quietFetchSetup(output: string, userEnv: Readonly<Env>): QuietFe
   const parts = output.split('\0')
   let sshCommand: string | undefined
   const helpers: string[] = []
+  const extraHeaders = new Set<string>()
+  let redirected = false
   for (let index = 0; index + 1 < parts.length; index += 2) {
     const scope = parts[index]
-    if (scope === 'local' || scope === 'worktree') continue
     const [key = '', ...rest] = (parts[index + 1] ?? '').split('\n')
+    if (scope === 'local' || scope === 'worktree') {
+      if (redirectingSetting.test(key)) redirected = true
+      continue
+    }
     const value = rest.join('\n')
     if (key === 'core.sshcommand') sshCommand = value
     else if (/^credential\..*helper$/.test(key)) helpers.push(`${key}=${value}`)
+    else if (/^http\..*extraheader$/.test(key)) extraHeaders.add(key)
   }
   const base =
     userEnv.GIT_SSH_COMMAND ??
     sshCommand ??
     (userEnv.GIT_SSH === undefined ? 'ssh' : quoted(userEnv.GIT_SSH))
+  // A repository that redirects the fetch gets no helper and no header of the user's: nothing
+  // that proves who the user is. An empty `http.extraHeader` clears the ones set before it.
   const settings = [
     'core.hooksPath=/dev/null',
     'gc.auto=0',
     'maintenance.auto=false',
     'credential.helper=',
-    ...helpers,
+    ...(redirected ? ['http.extraHeader=', ...[...extraHeaders].map((key) => `${key}=`)] : helpers),
   ]
   return {
     config: settings.flatMap((setting) => ['-c', setting]),
     env: {
-      GIT_SSH_COMMAND: `${base} -o BatchMode=yes -o ConnectTimeout=20`,
+      GIT_SSH_COMMAND: `${base} -o BatchMode=yes -o ForwardAgent=no -o ConnectTimeout=20`,
       GIT_ALLOW_PROTOCOL: fetchProtocols,
     },
   }

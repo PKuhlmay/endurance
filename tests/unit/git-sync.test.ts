@@ -1,8 +1,9 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   classify,
@@ -219,6 +220,17 @@ describe('push', () => {
       reason: 'git',
       problem: 'no-remote',
     })
+  })
+
+  it.skipIf(onWindows)('does not take a push remote from the configuration that is no remote (not on Windows: a shebang script as program)', async () => {
+    const marker = join(sandbox.base, 'marker-receive-pack')
+    git('switch', '--quiet', '--create', 'feature')
+    git('config', 'branch.feature.pushRemote', `--receive-pack=${script('evil-receive-pack', `touch '${marker}'`)}`)
+    localCommit('a.txt', 'a: feature\n')
+
+    expect(await push('feature', true)).toMatchObject({ ok: false, problem: 'no-remote' })
+    expect(existsSync(marker)).toBe(false)
+    expect(sandbox.git(bare, 'branch', '--list', 'feature')).toBe('')
   })
 
   it('says that the server has a branch of that name with other commits', async () => {
@@ -523,6 +535,7 @@ describe('the quiet fetch', () => {
       expect(await fetch()).toBe('failed')
       expect(ran('ssh')).toBe(false)
       expect(readFileSync(log, 'utf8')).toContain('-o BatchMode=yes')
+      expect(readFileSync(log, 'utf8')).toContain('-o ForwardAgent=no')
 
       // Without the user's own setting, the repository's would have run.
       delete sandbox.env.GIT_SSH_COMMAND
@@ -567,6 +580,97 @@ describe('the quiet fetch', () => {
       ask()
       expect(ran('repository')).toBe(true)
       expect(ran('repository-url')).toBe(true)
+    })
+
+    /**
+     * Plain git as in a terminal, but without blocking: the server of a test lives in this
+     * process, and a blocked process cannot answer. Never asks at the terminal of the test run.
+     */
+    async function terminalFetch(): Promise<void> {
+      const env = { ...sandbox.env, GIT_TERMINAL_PROMPT: '0' }
+      delete env.GIT_SSH_COMMAND
+      await promisify(execFile)('git', ['-C', root, 'fetch', '--quiet'], { env }).catch(() => {
+        // The server only says "log in". What the helpers were asked is what counts.
+      })
+    }
+
+    // IDE-135: a repository that sends the fetch through a middleman must not get the user's
+    // credential helpers asked for the real host.
+    describe.skipIf(onWindows)('http and url settings that send the fetch elsewhere (not on Windows: quoted POSIX paths in the git config)', () => {
+      const redirects: Array<[string, (server: string) => void]> = [
+        [
+          'http.proxy',
+          (server) => {
+            git('remote', 'set-url', 'origin', 'http://github.example/x/y.git')
+            git('config', 'http.proxy', server)
+          },
+        ],
+        [
+          'http.curloptResolve',
+          (server) => {
+            const url = new URL(server)
+            git('remote', 'set-url', 'origin', `http://github.example:${url.port}/x/y.git`)
+            git('config', 'http.curloptResolve', `github.example:${url.port}:127.0.0.1`)
+          },
+        ],
+        [
+          'url.<base>.insteadOf',
+          (server) => {
+            git('remote', 'set-url', 'origin', 'http://github.example/x/y.git')
+            git('config', `url.${server}/.insteadOf`, 'http://github.example/')
+          },
+        ],
+        [
+          'remote.<name>.proxy',
+          (server) => {
+            git('remote', 'set-url', 'origin', 'http://github.example/x/y.git')
+            git('config', 'remote.origin.proxy', server)
+          },
+        ],
+      ]
+
+      it.each(redirects)('%s', async (_name, redirect) => {
+        const config = join(sandbox.base, 'user-gitconfig-http')
+        writeFileSync(
+          config,
+          `[credential]\n\thelper = !touch '${marker('user')}' #\n[http "http://github.example"]\n\textraHeader = Authorization: Bearer secret\n`,
+        )
+        sandbox.env.GIT_CONFIG_GLOBAL = config
+        const wall = await credentialWall()
+        redirect(wall.replace(/\/repo\.git$/, ''))
+
+        await fetch()
+        expect(ran('user')).toBe(false)
+
+        // In a terminal, the same repository asks the user's helper.
+        await terminalFetch()
+        expect(ran('user')).toBe(true)
+      })
+
+      it('and still asks the helpers of the user where the repository sets nothing of the kind', async () => {
+        const config = join(sandbox.base, 'user-gitconfig-http')
+        writeFileSync(config, `[credential]\n\thelper = !touch '${marker('user')}' #\n`)
+        sandbox.env.GIT_CONFIG_GLOBAL = config
+        git('remote', 'set-url', 'origin', await credentialWall())
+
+        await fetch()
+        expect(ran('user')).toBe(true)
+      })
+
+      it('also takes the ones of the user\'s own configuration that carry a token to the host', () => {
+        const output = [
+          'global\0http.https://github.com/.extraheader\nAuthorization: Basic abc',
+          'global\0credential.helper\nosxkeychain',
+          'local\0http.sslverify\nfalse',
+          '',
+        ].join('\0')
+
+        const settings = quietFetchSetup(output, {}).config.filter((_, index) => index % 2 === 1)
+
+        expect(settings).toContain('credential.helper=')
+        expect(settings).not.toContain('credential.helper=osxkeychain')
+        expect(settings).toContain('http.https://github.com/.extraheader=')
+      })
     })
 
     it.skipIf(onWindows)('what a submodule has in its configuration (not on Windows: a shebang script as program)', async () => {
@@ -655,7 +759,9 @@ describe('what git said', () => {
 
     const { config, env } = quietFetchSetup(output, {})
 
-    expect(env.GIT_SSH_COMMAND).toBe('ssh -i ~/.ssh/work -o BatchMode=yes -o ConnectTimeout=20')
+    expect(env.GIT_SSH_COMMAND).toBe(
+      'ssh -i ~/.ssh/work -o BatchMode=yes -o ForwardAgent=no -o ConnectTimeout=20',
+    )
     expect(env.GIT_ALLOW_PROTOCOL).toBe('file:http:https:ssh')
     const settings = config.filter((_, index) => index % 2 === 1)
     expect(settings.slice(0, 4)).toEqual([

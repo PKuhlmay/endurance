@@ -2382,6 +2382,13 @@ pull run as they would in a terminal.
 | `git://`, where `core.gitProxy` runs a command | `GIT_ALLOW_PROTOCOL` without `git` (`file:http:https:ssh`) |
 | Submodules, with a configuration of their own | `--recurse-submodules=no` wins over `fetch.recurseSubmodules` |
 | `.git/FETCH_HEAD` | `--no-write-fetch-head`: no file for `git pull` to trip over |
+| `http.*`, `url.<base>.insteadOf` or `remote.<name>.proxy` of the repository (IDE-135): a proxy, `curloptResolve` or a rewritten URL sends the fetch to a middleman, who answers "log in" and gets what the user's helpers know about the real host | If the `local` or `worktree` scope sets one of them: no credential helper at all (the user's are not put back) and every `http.*extraHeader` cleared. The fetch still runs, for a public repository or over ssh; a private one over https fails quietly until the setting is gone |
+| An agent forwarded to the server (ssh) | `-o ForwardAgent=no` next to `BatchMode` |
+
+A setting cannot be overridden from the command line the way a helper is: `-c` adds a value to
+a multi-valued key such as `insteadOf` and has no "unset". That is why the answer to a
+redirecting setting is to take away what could be handed over, not to correct the setting. The
+list of keys is `trustedSettingsPattern`, read with `--show-scope`.
 
 It never reads the index or the working tree, so filters, `fsmonitor` and attributes cannot
 run. Hooks, the ssh command, the credential helpers, `uploadpack` and submodules are checked in
@@ -2398,10 +2405,12 @@ closed port and a server that asks for a login it ends quickly and quietly.
   worked. Push and pull are not affected.
 - A key of a trusted credential helper that contains `=` (a URL with a query) is left out
   when the helpers are put back.
-- Not switched off: `remote.<name>.vcs` (runs `git-remote-<name>` if it is in the `PATH`),
-  `http.*` settings, and what the user's own ssh configuration says (`ProxyCommand`). The first
-  two cannot start a program of the repository's choice without help from outside; the third is
-  the user's.
+- Not switched off: `remote.<name>.vcs` (runs `git-remote-<name>` if it is in the `PATH`), and
+  what the user's own ssh configuration says (`ProxyCommand`). The first cannot start a program
+  of the repository's choice without help from outside; the second is the user's. `http.*`
+  settings of the repository run as set, but without anything to hand over (see the table).
+- Push, a new branch: the remote that `branch.<name>.pushRemote` or `remote.pushDefault` names
+  is only used if `git remote` lists it, and is passed after `--end-of-options`.
 - Push and pull take the user's `pull.rebase`, and only `--autostash` is added. With neither
   `pull.rebase` nor `pull.ff` set and diverged branches, git refuses to guess and its words are
   shown as `other`.
