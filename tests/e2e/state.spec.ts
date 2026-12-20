@@ -276,6 +276,24 @@ test('loses little when the app is killed: it saves while you work', async ({ en
   expect(next.errors).toEqual([])
 })
 
+test('keeps a change that was made right before quitting', async ({ endurance }) => {
+  const { app, page, openProjects } = endurance
+  const [weather = ''] = await openProjects('weather')
+  put(weather, 'a.ts', numbered(40))
+  await openFromTree(page, 'a.ts')
+  await code(page, 'a.ts').focus()
+  await page.keyboard.press(documentStart)
+  await expect.poll(() => stateText(endurance)).toContain('"line": 1,')
+
+  // Changes are reported in bursts (IDE-148): quitting must not wait for the next one.
+  await page.keyboard.press(documentEnd)
+  const next = await restart(endurance, app)
+
+  await expectTabs(next.page, ['a.ts'], 'a.ts')
+  await expect(cursor(next.page)).toHaveText('Zeile 41, Spalte 1')
+  expect(next.errors).toEqual([])
+})
+
 test('restores nothing while the switch is off, and goes on saving', async ({ endurance }) => {
   const { app, page, openProjects } = endurance
   const [weather = ''] = await openProjects('weather', 'cash')

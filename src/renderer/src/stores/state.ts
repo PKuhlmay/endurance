@@ -6,14 +6,14 @@ import { useEditorStore } from './editor'
 import { useLayoutStore } from './layout'
 import { useProjectsStore } from './projects'
 
-/**
- * What is kept across restarts, on the side of the UI: it takes over what the main process
- * has restored, and from then on tells it every change. The main process saves it.
- */
 /** How often the saved state is asked for, and how long to wait between two tries. */
 const loadAttempts = 3
 const loadRetryMs = 300
 
+/**
+ * What is kept across restarts, on the side of the UI: it takes over what the main process
+ * has restored, and from then on tells it every change. The main process saves it.
+ */
 export const useStateStore = defineStore('state', () => {
   const projects = useProjectsStore()
   const editor = useEditorStore()
