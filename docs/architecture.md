@@ -3295,6 +3295,12 @@ package; an app whose local packages lie below it (`ios/App.xcodeproj`,
 top with an example app below is the package. A `.xcworkspace` is not looked for (CocoaPods
 workspaces are not covered); the project is bound, not the workspace.
 
+The walk is asynchronous (IDE-179): each folder is read once (`readdir` and the manifest `stat`),
+the folders of one level at the same time, and the main process stays free for the window. Before,
+it ran synchronously, twice per start (`prepareSwift` and `swiftLaunchSpec`) and again on every
+restart after a crash. Now `prepareSwift` does it once per start and `swiftLaunchSpec` does not
+look at the disk.
+
 **Getting xcode-build-server: found, never installed or bundled.** The user installs it with
 `brew install xcode-build-server`; the app looks for an executable of that name in the `PATH` of
 `getUserEnvironment()` (`findOnPath`). Without it the start of the Swift server fails and the status

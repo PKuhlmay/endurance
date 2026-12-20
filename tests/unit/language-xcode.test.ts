@@ -56,52 +56,65 @@ function put(path: string, content = ''): string {
 }
 
 describe('which kind of Swift project a folder is', () => {
-  it('is an Xcode project when a folder has an .xcodeproj and no package', () => {
+  it('is an Xcode project when a folder has an .xcodeproj and no package', async () => {
     put('ios/App.xcodeproj/project.pbxproj')
 
-    expect(findSwiftProject(box)).toEqual({ kind: 'xcode', folder: join(box, 'ios'), project: 'App.xcodeproj' })
+    expect(await findSwiftProject(box)).toEqual({ kind: 'xcode', folder: join(box, 'ios'), project: 'App.xcodeproj' })
   })
 
-  it('is the package when the same folder has both', () => {
+  it('is the package when the same folder has both', async () => {
     put('Package.swift')
     put('App.xcodeproj/project.pbxproj')
 
-    expect(findSwiftProject(box)).toEqual({ kind: 'package', folder: box })
+    expect(await findSwiftProject(box)).toEqual({ kind: 'package', folder: box })
   })
 
-  it('is the Xcode project when it is nearer than the local packages of the app', () => {
+  it('is the Xcode project when it is nearer than the local packages of the app', async () => {
     put('ios/App.xcodeproj/project.pbxproj')
     put('ios/Packages/Core/Package.swift')
 
-    expect(findSwiftProject(box)).toMatchObject({ kind: 'xcode', folder: join(box, 'ios') })
+    expect(await findSwiftProject(box)).toMatchObject({ kind: 'xcode', folder: join(box, 'ios') })
   })
 
-  it('is the package when it is nearer than a project of an example app', () => {
+  it('is the package when it is nearer than a project of an example app', async () => {
     put('Package.swift')
     put('Example/App.xcodeproj/project.pbxproj')
 
-    expect(findSwiftProject(box)).toEqual({ kind: 'package', folder: box })
+    expect(await findSwiftProject(box)).toEqual({ kind: 'package', folder: box })
   })
 
-  it('takes the first of several projects in a folder by name', () => {
+  it('takes the first of several projects in a folder by name', async () => {
     put('Zeta.xcodeproj/project.pbxproj')
     put('Alpha.xcodeproj/project.pbxproj')
 
-    expect(findSwiftProject(box)).toMatchObject({ project: 'Alpha.xcodeproj' })
+    expect(await findSwiftProject(box)).toMatchObject({ project: 'Alpha.xcodeproj' })
   })
 
-  it('does not look inside Xcode bundles, hidden, installed or built folders, nor deeper than three levels', () => {
+  it('does not look inside Xcode bundles, hidden, installed or built folders, nor deeper than three levels', async () => {
     put('App.xcworkspace/Nested/Package.swift')
     put('.build/x/Other.xcodeproj/project.pbxproj')
     put('Pods/Lib/Lib.xcodeproj/project.pbxproj')
     put('a/b/c/d/Deep.xcodeproj/project.pbxproj')
 
-    expect(findSwiftProject(box)).toBeNull()
-    expect(findSwiftProject(join(box, 'gone'))).toBeNull()
+    expect(await findSwiftProject(box)).toBeNull()
+    expect(await findSwiftProject(join(box, 'gone'))).toBeNull()
   })
 
-  it('starts the server for an Xcode project and still refuses a folder with neither', () => {
-    expect(() => swiftLaunchSpec(box, '/X/sourcekit-lsp')).toThrow(/Package\.swift or \.xcodeproj/)
+  it('is looked for without holding up the main process, which is busy with the window (IDE-179)', async () => {
+    // Three levels down: the search takes several turns of the event loop, not one pass.
+    put('a/b/c/Package.swift')
+    const order: string[] = []
+    setImmediate(() => order.push('other work'))
+
+    await findSwiftProject(box)
+    order.push('found')
+
+    expect(order).toEqual(['other work', 'found'])
+  })
+
+  it('is left to prepareSwift: starting the server again after a crash does not look at the disk', async () => {
+    expect(() => swiftLaunchSpec(box, '/X/sourcekit-lsp')).not.toThrow()
+    await expect(prepareSwift(box, {}, vi.fn())).rejects.toThrow(/Package\.swift or \.xcodeproj/)
 
     put('App.xcodeproj/project.pbxproj')
 

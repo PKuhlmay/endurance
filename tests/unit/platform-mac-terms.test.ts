@@ -87,10 +87,10 @@ describe('Swift without Xcode', () => {
 
   it('does not look for Xcode projects', async () => {
     mkdirSync(join(box, 'App.xcodeproj'))
-    expect(findSwiftProject(box, 'darwin')).toMatchObject({ kind: 'xcode', project: 'App.xcodeproj' })
-    expect(findSwiftProject(box, 'linux')).toBeNull()
+    expect(await findSwiftProject(box, 'darwin')).toMatchObject({ kind: 'xcode', project: 'App.xcodeproj' })
+    expect(await findSwiftProject(box, 'linux')).toBeNull()
     writeFileSync(join(box, 'Package.swift'), '// swift-tools-version:5.9\n')
-    expect(findSwiftProject(box, 'linux')).toMatchObject({ kind: 'package' })
+    expect(await findSwiftProject(box, 'linux')).toMatchObject({ kind: 'package' })
     await expect(prepareSwift(box, {}, undefined, 'linux')).resolves.toBeUndefined()
   })
 })

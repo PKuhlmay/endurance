@@ -3,8 +3,7 @@
  * the Node servers do not: the program itself, and the folder of the package.
  */
 import { execFile } from 'node:child_process'
-import { readdirSync, statSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { fileChangeType, type WatchedFileChange } from './scss'
@@ -28,82 +27,77 @@ const maxDepth = 3
 /** Folders that hold other people's packages, or build output, and never the project's own. */
 const skippedFolders: ReadonlySet<string> = new Set(['node_modules', 'Pods', 'Carthage', 'DerivedData'])
 
-const hasManifest = (folder: string): boolean => {
-  try {
-    return statSync(join(folder, 'Package.swift')).isFile()
-  } catch {
-    return false
-  }
-}
-
 /** An Xcode project or workspace is a folder, but what is in it is Xcode's, not the project's. */
 const isXcodeBundle = (name: string): boolean => /\.(xcodeproj|xcworkspace)$/.test(name)
 
-/** The folders directly inside `folder` that a package can be in, by name. */
-function subfolders(folder: string): string[] {
-  try {
-    return readdirSync(folder, { withFileTypes: true })
-      .filter(
-        (entry) =>
-          entry.isDirectory() &&
-          !entry.name.startsWith('.') &&
-          !skippedFolders.has(entry.name) &&
-          !isXcodeBundle(entry.name),
-      )
-      .map((entry) => join(folder, entry.name))
-      .sort()
-  } catch {
-    return []
-  }
+const hasManifest = (folder: string): Promise<boolean> =>
+  stat(join(folder, 'Package.swift')).then(
+    (stats) => stats.isFile(),
+    () => false,
+  )
+
+/** What one folder holds that matters for the search: its manifest, its Xcode project, its subfolders. */
+interface Look {
+  folder: string
+  manifest: boolean
+  /** The `.xcodeproj`, the first by name if there are several. */
+  xcodeProject: string | undefined
+  /** The folders directly inside that a package can be in, by name. */
+  subfolders: string[]
 }
 
-/**
- * The folder with the `Package.swift` of a project: the project folder if it has one, otherwise
- * the nearest one below it (level by level, by name within a level). Never a folder above the
- * project: its files would lie outside what the IDE opens and renames. Null if the project has
- * no package, for example an Xcode project.
- */
-export function findPackageRoot(projectRoot: string): string | null {
-  let level = [projectRoot]
-  for (let depth = 0; depth <= maxDepth && level.length > 0; depth += 1) {
-    const found = level.find(hasManifest)
-    if (found !== undefined) return found
-    level = level.flatMap(subfolders)
+async function look(folder: string, platform: Platform): Promise<Look> {
+  const [manifest, entries] = await Promise.all([
+    hasManifest(folder),
+    readdir(folder, { withFileTypes: true }).catch(() => []),
+  ])
+  const folders = entries.filter((entry) => entry.isDirectory())
+  return {
+    folder,
+    manifest,
+    // Xcode projects are a Mac feature: elsewhere there is no Xcode to build them, so none is found.
+    xcodeProject:
+      platform === 'darwin'
+        ? folders
+            .map((entry) => entry.name)
+            .filter((name) => name.endsWith('.xcodeproj'))
+            .sort()[0]
+        : undefined,
+    subfolders: folders
+      .filter(
+        (entry) => !entry.name.startsWith('.') && !skippedFolders.has(entry.name) && !isXcodeBundle(entry.name),
+      )
+      .map((entry) => join(folder, entry.name))
+      .sort(),
   }
-  return null
 }
 
 export type SwiftProject = { kind: 'package'; folder: string } | ({ kind: 'xcode' } & XcodeProject)
 
-/** The `.xcodeproj` in a folder, the first by name if there are several. */
-function xcodeProjectIn(folder: string, platform: Platform): string | undefined {
-  // Xcode projects are a Mac feature: elsewhere there is no Xcode to build them, so none is found.
-  if (platform !== 'darwin') return undefined
-  try {
-    return readdirSync(folder, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name.endsWith('.xcodeproj'))
-      .map((entry) => entry.name)
-      .sort()[0]
-  } catch {
-    return undefined
-  }
-}
-
 /**
- * What kind of Swift project this is, and where: the nearest folder (as for `findPackageRoot`)
- * that has a `Package.swift` or an `.xcodeproj`. In one folder the package wins. The nearest
- * wins over a deeper one, so an app with its local packages three levels down (`ios/Packages/Core`)
- * is the Xcode project in `ios`, not the package. Null if there is neither.
+ * What kind of Swift project this is, and where: the nearest folder (level by level, by name
+ * within a level, never a folder above the project: its files would lie outside what the IDE
+ * opens and renames) that has a `Package.swift` or an `.xcodeproj`. In one folder the package
+ * wins. The nearest wins over a deeper one, so an app with its local packages three levels down
+ * (`ios/Packages/Core`) is the Xcode project in `ios`, not the package. Null if there is
+ * neither. It reads without holding up the main process: in a monorepo the search touches
+ * hundreds of folders, and `prepareSwift` runs it once per start (IDE-179).
  */
-export function findSwiftProject(projectRoot: string, platform: Platform = 'darwin'): SwiftProject | null {
+export async function findSwiftProject(
+  projectRoot: string,
+  platform: Platform = 'darwin',
+): Promise<SwiftProject | null> {
   let level = [projectRoot]
   for (let depth = 0; depth <= maxDepth && level.length > 0; depth += 1) {
-    for (const folder of level) {
-      if (hasManifest(folder)) return { kind: 'package', folder }
-      const project = xcodeProjectIn(folder, platform)
-      if (project !== undefined) return { kind: 'xcode', folder, project }
+    // The folders of a level are read at the same time; the first in order that qualifies wins.
+    const looks = await Promise.all(level.map((folder) => look(folder, platform)))
+    for (const each of looks) {
+      if (each.manifest) return { kind: 'package', folder: each.folder }
+      if (each.xcodeProject !== undefined) {
+        return { kind: 'xcode', folder: each.folder, project: each.xcodeProject }
+      }
     }
-    level = level.flatMap(subfolders)
+    level = looks.flatMap((each) => each.subfolders)
   }
   return null
 }
@@ -272,14 +266,12 @@ export function createSwiftFilesForwarder(options: SwiftForwarderOptions): Swift
  * sourcekit-lsp is a native program: it is run itself, not as a script of Node. It is started
  * on the project folder like the other servers and finds the packages below it by itself (a
  * package three levels down worked, with its `.build` there). The check for a package is the
- * app's: a project with neither a package nor an Xcode project gets no server, and the start
- * fails with that reason. An Xcode project is prepared by `prepareSwift` before this runs.
- * Throws if the project is neither or the program was not looked up.
+ * app's, made once per start by `prepareSwift`: a project with neither a package nor an Xcode
+ * project gets no server, and the start fails with that reason before this runs. This does not
+ * look at the disk again, so a restart after a crash costs no search (IDE-179). Throws if the
+ * program was not looked up.
  */
 export function swiftLaunchSpec(projectRoot: string, program: string | undefined): LaunchSpec {
-  if (findSwiftProject(projectRoot) === null) {
-    throw new Error(`no Package.swift or .xcodeproj in ${projectRoot} or the folders below it`)
-  }
   if (program === undefined) throw new Error('the path of sourcekit-lsp is not known')
   // It asks `workspace/configuration` for nothing it cannot do without: `null` is its default.
   return { label: 'swift', script: program, native: true, args: [], cwd: projectRoot, settings: {} }
@@ -296,7 +288,7 @@ export async function prepareSwift(
   run: RunTool = runTool,
   platform: Platform = 'darwin',
 ): Promise<Prepared | undefined> {
-  const found = findSwiftProject(projectRoot, platform)
+  const found = await findSwiftProject(projectRoot, platform)
   if (found === null) {
     throw new Error(`no Package.swift or .xcodeproj in ${projectRoot} or the folders below it`)
   }

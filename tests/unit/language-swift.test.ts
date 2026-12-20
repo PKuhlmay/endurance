@@ -16,8 +16,8 @@ import { launchSpec, type LaunchSpec, type ServerPaths } from '../../src/main/la
 import type { WatchedFileChange } from '../../src/main/language/scss'
 import {
   createSwiftFilesForwarder,
-  findPackageRoot,
   findSourcekitLsp,
+  findSwiftProject,
   isSwiftPath,
   swiftLaunchSpec,
   type RunTool,
@@ -63,41 +63,47 @@ describe('which files the Swift server takes', () => {
 })
 
 describe('the folder of the package', () => {
-  it('is the project folder when it holds Package.swift', () => {
+  // Without Xcode (any platform but a Mac) only packages count, which is what these look at.
+  const packageFolder = async (): Promise<string | null> => {
+    const found = await findSwiftProject(box, 'linux')
+    return found?.folder ?? null
+  }
+
+  it('is the project folder when it holds Package.swift', async () => {
     touch('Package.swift')
     touch('Sub', 'Package.swift')
 
-    expect(findPackageRoot(box)).toBe(box)
+    expect(await packageFolder()).toBe(box)
   })
 
-  it('is the nearest package below the project folder when the project has none', () => {
+  it('is the nearest package below the project folder when the project has none', async () => {
     touch('app', 'ios', 'Deep', 'Package.swift')
     touch('app', 'Core', 'Package.swift')
 
-    expect(findPackageRoot(box)).toBe(join(box, 'app', 'Core'))
+    expect(await packageFolder()).toBe(join(box, 'app', 'Core'))
   })
 
-  it('takes the first of several packages on one level by name', () => {
+  it('takes the first of several packages on one level by name', async () => {
     touch('Packages', 'Zeta', 'Package.swift')
     touch('Packages', 'Alpha', 'Package.swift')
 
-    expect(findPackageRoot(box)).toBe(join(box, 'Packages', 'Alpha'))
+    expect(await packageFolder()).toBe(join(box, 'Packages', 'Alpha'))
   })
 
-  it('does not look into hidden folders, installed or built ones, nor deeper than three levels', () => {
+  it('does not look into hidden folders, installed or built ones, nor deeper than three levels', async () => {
     touch('.build', 'checkouts', 'dep', 'Package.swift')
     touch('node_modules', 'pkg', 'Package.swift')
     touch('Pods', 'Lib', 'Package.swift')
     touch('a', 'b', 'c', 'd', 'Package.swift')
 
-    expect(findPackageRoot(box)).toBeNull()
+    expect(await packageFolder()).toBeNull()
   })
 
-  it('is none for a project without Package.swift, and for one that is not there', () => {
+  it('is none for a project without Package.swift, and for one that is not there', async () => {
     touch('App.xcodeproj', 'project.pbxproj')
 
-    expect(findPackageRoot(box)).toBeNull()
-    expect(findPackageRoot(join(box, 'gone'))).toBeNull()
+    expect(await packageFolder()).toBeNull()
+    expect(await findSwiftProject(join(box, 'gone'), 'linux')).toBeNull()
   })
 })
 
@@ -309,10 +315,6 @@ describe('launching the Swift server', () => {
     const spec = swiftLaunchSpec(box, '/X/sourcekit-lsp')
 
     expect(spec.cwd).toBe(box)
-  })
-
-  it('refuses a project that has no package, and says why', () => {
-    expect(() => swiftLaunchSpec(box, '/X/sourcekit-lsp')).toThrow(/Package\.swift/)
   })
 
   it('has no program without a lookup', () => {

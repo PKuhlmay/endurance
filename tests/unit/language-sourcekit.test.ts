@@ -359,7 +359,7 @@ describe.skipIf(!installed)('sourcekit-lsp for a project that holds the package 
 
   beforeAll(async () => {
     project = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-sourcekit-nested-')))
-    // Three levels down: the deepest that `findPackageRoot` looks.
+    // Three levels down: the deepest that `findSwiftProject` looks.
     mkdirSync(join(project, 'ios', 'Packages'), { recursive: true })
     copyFixture(join(project, packageFolder))
     session = new Session(project)
