@@ -68,6 +68,23 @@ describe('usage domain, process names', () => {
     )
   })
 
+  it('names a script that the app binary itself runs by the script, not as the app (IDE-147)', () => {
+    const script = '/Users/someone/dev/app/node_modules/@vtsls/language-server/bin/vtsls.js'
+    // A language server runs through the main binary without a type, with ELECTRON_RUN_AS_NODE.
+    expect(processName(`${app}/MacOS/Endurance IDE ${script} --stdio`, false)).toBe('node (vtsls.js)')
+    expect(processName(`${app}/MacOS/Endurance IDE --max-old-space-size=4096 ${script}`, false)).toBe(
+      'node (vtsls.js)',
+    )
+    expect(processName(`/opt/Endurance/endurance ${script} --stdio`, false)).toBe('node (vtsls.js)')
+    expect(processName(`/x/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ${script}`, false)).toBe(
+      'node (vtsls.js)',
+    )
+    // The binary without a script is still the app's own.
+    expect(processName(`${app}/MacOS/Endurance IDE --flag`, false)).toBe('Endurance IDE')
+    // A program that only has a script as an argument is not node.
+    expect(processName('/usr/bin/git hash-object x.js', false)).toBe('git')
+  })
+
   it('falls back to the name of the program, also when its path has spaces', () => {
     expect(processName('/usr/bin/git status --porcelain', false)).toBe('git')
     expect(processName('rg --json foo', false)).toBe('rg')

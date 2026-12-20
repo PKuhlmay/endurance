@@ -95,8 +95,11 @@ export function processName(command: string, isMain: boolean): string {
 
   const { executable, args } = split(command)
   if (executable === 'claude') return 'Claude-Sitzung'
-  // Electron's own binary without a type runs a script (ELECTRON_RUN_AS_NODE), as node does.
-  if (executable === 'node' || helper) {
+  // Electron's own binary without a type runs a script (ELECTRON_RUN_AS_NODE), as node does:
+  // the language servers do, and the name of the app would hide which one it is (IDE-147).
+  const ownBinary = command.includes(appBinary) || ownWindowsBinary.test(executable)
+  const runsScript = ownBinary && /\.[cm]?js$/i.test(scriptOf(args) ?? '')
+  if (executable === 'node' || helper || runsScript) {
     // A relative path does not show that it is one of Windows.
     const script = scriptOf(args)?.replaceAll('\\', '/')
     if (script === undefined) return 'node'
