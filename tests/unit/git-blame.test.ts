@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -108,6 +109,44 @@ describe('blame (main process, real git)', () => {
     const project = await app.open(root)
 
     expect(await ask(project, 'cr.txt', { text: 'a\nb\n', eol: 'cr', bom: false })).toBeNull()
+  })
+
+  it('has nothing for a file with line breaks of both kinds that has "\\r" alone, too (IDE-151)', async () => {
+    const root = sandbox.repository('p')
+    writeFileSync(join(root, 'mixed.txt'), 'a\rb\nc\n')
+    commitAs(root, 'Ada', 'mixed')
+    const project = await app.open(root)
+
+    // The editor counts three lines, git two.
+    expect(await ask(project, 'mixed.txt', { text: 'a\rb\nc\n', eol: 'mixed', bom: false })).toBeNull()
+    // "\r\n" and "\n" together are split alike by both.
+    writeFileSync(join(root, 'both.txt'), 'a\r\nb\nc\n')
+    commitAs(root, 'Ada', 'both')
+    expect(
+      names(await ask(project, 'both.txt', { text: 'a\r\nb\nc\n', eol: 'mixed', bom: false })),
+    ).toEqual(['Ada:both', 'Ada:both', 'Ada:both'])
+  })
+
+  it.skipIf(process.platform === 'win32')('runs no blame when it cannot be told which text converters are set up (IDE-151)', async () => {
+    const root = sandbox.repository('p')
+    writeFileSync(join(root, 'a.txt'), 'a\n')
+    commitAs(root, 'Ada', 'init')
+    // A git that fails to list the text converters (`config --name-only`), and is git for all else.
+    const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+    const bin = sandbox.folder('bin')
+    const script = join(bin, 'git')
+    writeFileSync(
+      script,
+      `#!/bin/sh\nfor a in "$@"; do [ "$a" = --name-only ] && exit 3; done\nexec '${real}' "$@"\n`,
+    )
+    chmodSync(script, 0o755)
+    app.dispose()
+    app = createGitApp(sandbox, {
+      environment: async () => ({ ...sandbox.env, PATH: `${bin}:${sandbox.env.PATH}` }),
+    })
+    const project = await app.open(root)
+
+    expect(await ask(project, 'a.txt', lf('a\n'))).toBeNull()
   })
 
   it('follows a commit, a branch switch and a project in a subfolder', async () => {

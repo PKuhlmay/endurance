@@ -42,8 +42,8 @@ export async function readBlame(
   content: FileText,
 ): Promise<GitBlame | null> {
   // git splits lines at "\n" only: a file that has "\r" alone would have fewer lines than the
-  // editor shows.
-  if (content.eol === 'cr') return null
+  // editor shows, also one that has line breaks of both kinds.
+  if (content.eol === 'cr' || (content.eol === 'mixed' && /\r(?!\n)/.test(content.text))) return null
   const bytes = encodeText(content)
   if (bytes === null || bytes.length > maxOpenBytes) return null
   // The path comes from the UI: it has to be inside the project, and the file is not a link.
@@ -71,6 +71,8 @@ export async function readBlame(
     '--get-regexp',
     '^diff\\..*\\.textconv$',
   ])
+  // 1: no driver is set up. Any other answer is no list, and blame without it could run one.
+  if (drivers.code !== 0 && drivers.code !== 1) return null
   const result = await readGit(
     repository,
     ['blame', '--porcelain', '--encoding=UTF-8', '--contents', '-', '--', inRepository],

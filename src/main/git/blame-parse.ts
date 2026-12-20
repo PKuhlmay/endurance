@@ -1,5 +1,6 @@
 /** Reading the output of `git blame --porcelain` (IDE-84). */
 import type { BlameCommit, GitBlame } from '../../shared/git-blame'
+import { cut } from './cut-text'
 
 /** An author name over this is cut off with "…", as in the history. */
 const maxAuthorLength = 200
@@ -7,9 +8,6 @@ const maxSummaryLength = 500
 
 /** "<id> <line in the commit> <line in the file>", and for the first line of a group its size. */
 const lineHeader = /^([0-9a-f]{40}|[0-9a-f]{64}) \d+ (\d+)(?: \d+)?$/
-
-const cut = (text: string, length: number): string =>
-  text.length > length ? `${text.slice(0, length - 1)}…` : text
 
 /**
  * Every line of the file has a header line, then (only the first time a commit comes up) the

@@ -22,6 +22,7 @@ import {
 } from '../../shared/git-log'
 import { message as ownText } from '../../shared/i18n'
 import type { GitContext, RegisterGitPart } from './context'
+import { cut } from './cut-text'
 import { parseRefs } from './log-refs'
 import { projectPath, readGit, type Repository } from './repository'
 import { DetailError, errorDetail } from './run'
@@ -36,11 +37,6 @@ const maxFilesBytes = 32 * 1024 * 1024
 /** The detail is what the user gets to read. */
 class Failed extends DetailError {}
 
-/** Cuts a text off without splitting a character that is made of two code units. */
-function cut(text: string, length: number): string {
-  if (text.length <= length) return text
-  return `${text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '')}…`
-}
 
 const hex = /^[0-9a-f]+$/
 
@@ -65,8 +61,9 @@ async function resolveCommit(repository: Repository, id: string): Promise<string
 
 /** The branch HEAD is on, or null while it is detached. */
 async function currentBranch(repository: Repository): Promise<string | null> {
-  const result = await readGit(repository, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
-  if (result.code === 0) return result.stdout.replace(/\n$/, '')
+  // The full ref: `--short` prints "heads/main" if a tag is named "main" too.
+  const result = await readGit(repository, ['symbolic-ref', '--quiet', 'HEAD'])
+  if (result.code === 0) return result.stdout.replace(/\n$/, '').replace(/^refs\/heads\//, '')
   // 1: not a symbolic ref, which is what a detached HEAD is.
   if (result.code === 1) return null
   throw new Failed(errorDetail(result))
@@ -240,23 +237,31 @@ function parseFiles(
 
 type CommitInfo = Pick<CommitDetail, 'parents' | 'author' | 'time' | 'message'>
 
-/** `author Name <mail> 1700000000 +0100`, the header and the message of a commit as stored. */
-function parseStored(stored: string): CommitInfo {
+/**
+ * What `commitInfoFormat` prints: the author's name and time on the first two lines, then the
+ * message as it is. Git puts no line break in the first two.
+ */
+const commitInfoFormat = '--format=%an%n%at%n%B'
+
+/** The `parent` lines of a commit as stored: `log` leaves out the parents that a shallow clone cuts off. */
+function storedParents(stored: string): string[] {
   const split = stored.indexOf('\n\n')
   const header = split < 0 ? stored : stored.slice(0, split)
-  const message = split < 0 ? '' : stored.slice(split + 2).replace(/\n+$/, '')
-  const parents: string[] = []
-  let author = ''
-  let time = 0
-  for (const line of header.split('\n')) {
-    if (line.startsWith('parent ')) parents.push(line.slice('parent '.length))
-    else if (line.startsWith('author ')) {
-      const [, name = '', seconds = '0'] = /^author (.*?) ?<[^>]*> (\d+) [+-]\d{4}$/.exec(line) ?? []
-      author = cut(name, maxNameLength)
-      time = Number(seconds)
-    }
+  return header
+    .split('\n')
+    .filter((line) => line.startsWith('parent '))
+    .map((line) => line.slice('parent '.length))
+}
+
+function parseInfo(output: string, parents: string[]): CommitInfo {
+  const [name = '', seconds = '0', ...rest] = output.split('\n')
+  const message = rest.join('\n').replace(/\n+$/, '')
+  return {
+    parents,
+    author: cut(name, maxNameLength),
+    time: Number(seconds),
+    message: cut(message, maxMessageLength),
   }
-  return { parents, author, time, message: cut(message, maxMessageLength) }
 }
 
 async function readCommit(git: GitContext, request: CommitRequest): Promise<CommitResult> {
@@ -274,10 +279,21 @@ async function readCommit(git: GitContext, request: CommitRequest): Promise<Comm
   try {
     const id = await resolveCommit(repository, request.commit)
     if (id === null) return { kind: 'missing' }
-    // The commit as it is stored, not as `log` would print it: no signature is checked.
-    const stored = await readGit(repository, ['cat-file', 'commit', id])
+    // The parents as the commit stores them, not as `log` sees them: no signature is checked.
+    const raw = await readGit(repository, ['cat-file', 'commit', id])
+    if (raw.code !== 0) throw new Failed(errorDetail(raw))
+    // The rest in UTF-8 whatever the commit was stored in (its "encoding" header).
+    const stored = await readGit(repository, [
+      'log',
+      '-1',
+      '--no-show-signature',
+      '--encoding=UTF-8',
+      commitInfoFormat,
+      id,
+      '--',
+    ])
     if (stored.code !== 0) throw new Failed(errorDetail(stored))
-    const info = parseStored(stored.stdout)
+    const info = parseInfo(stored.stdout, storedParents(raw.stdout))
     const [parent] = info.parents
     const detail: CommitDetail = {
       kind: 'commit',

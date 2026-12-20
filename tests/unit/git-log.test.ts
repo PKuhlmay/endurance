@@ -395,6 +395,24 @@ describe('the history of the current branch', () => {
       expect(status.kind === 'repository' && status.upstream?.ahead).toBeNull()
     })
 
+    it('names the branch right when a tag has the same name, and marks what is unpushed (IDE-151)', async () => {
+      const root = sandbox.repository('r', { 'a.txt': 'a\n' })
+      addRemote(root)
+      sandbox.git(root, 'tag', 'main')
+      commitAll(root, 'two')
+      const project = await app.open(root)
+
+      const result = await page(project)
+
+      // `symbolic-ref --short` prints "heads/main" here, and no upstream is found under that name.
+      expect(result.branch).toBe('main')
+      expect(result.upstream).toEqual({ kind: 'tracking', name: 'origin/main' })
+      expect(result.commits.map((commit) => [commit.subject, commit.unpushed])).toEqual([
+        ['two', true],
+        ['init', false],
+      ])
+    })
+
     it('has no branch and no upstream while HEAD is detached', async () => {
       const root = sandbox.repository('r', { 'a.txt': 'a\n' })
       addRemote(root)
@@ -426,6 +444,40 @@ describe('the history of the current branch', () => {
         kind: 'failed',
         detail: 'Kein Git-Repository.',
       })
+    })
+  })
+
+  describe('a commit that is stored in another encoding (IDE-151)', () => {
+    it('reads its message and author as the text they are', async () => {
+      const root = sandbox.repository('r', { 'a.txt': 'a\n' })
+      // A commit as an old client stores it: ISO-8859-1 bytes, with an "encoding" header.
+      const person = 'J\xfcrgen <j@example.invalid> 1700000000 +0100'
+      const stored = Buffer.from(
+        [
+          `tree ${sandbox.git(root, 'rev-parse', 'HEAD^{tree}')}`,
+          `parent ${sandbox.git(root, 'rev-parse', 'HEAD')}`,
+          `author ${person}`,
+          `committer ${person}`,
+          'encoding ISO-8859-1',
+          '',
+          'Gr\xfc\xdfe aus K\xf6ln',
+          '',
+        ].join('\n'),
+        'latin1',
+      )
+      const id = execFileSync('git', ['-C', root, 'hash-object', '-t', 'commit', '-w', '--stdin'], {
+        env: sandbox.env,
+        input: stored,
+        encoding: 'utf8',
+      }).trim()
+      sandbox.git(root, 'update-ref', 'HEAD', id)
+      const project = await app.open(root)
+
+      const result = await detail(project, id)
+
+      expect(result.message).toBe('Grüße aus Köln')
+      expect(result.author).toBe('Jürgen')
+      expect(result.parents).toEqual([sandbox.git(root, 'rev-parse', 'HEAD~1')])
     })
   })
 

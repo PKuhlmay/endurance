@@ -42,6 +42,16 @@ describe('parsePorcelain', () => {
     })
   })
 
+  it('does not cut an emoji in the name of an author in two (IDE-151)', () => {
+    const name = `${'a'.repeat(198)}😀zzz`
+    const output = [`${first} 1 1 1`, header(name, 1_700_000_000, 'init'), '\tone', ''].join('\n')
+
+    const { commits } = parsePorcelain(output)
+
+    expect(commits[0]?.author).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/)
+    expect(commits[0]?.author.endsWith('…')).toBe(true)
+  })
+
   it('leaves lines that no commit has empty, whoever git names as their author', () => {
     const output = [
       `${first} 1 1 1`,
