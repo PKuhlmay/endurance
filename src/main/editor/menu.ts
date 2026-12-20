@@ -49,10 +49,11 @@ const itemIds: Partial<Record<ShortcutId, string>> = {
  * item with its accelerator, worded in the active language like all others, also those that use
  * a role. Most of them only ask the page (`command`), which does what the key does where the
  * focus is. The page has those keys with the context of the focus (the editor, a terminal), so
- * the menu shows the accelerator and does not register it (`registerAccelerator: false`; a
- * Mac would take the key before the page does). ⌘W closes the tab the user is in and not the
- * window (that is ⇧⌘W), and reloading goes through the app, because it ends the terminals and the
- * app asks first if something runs in them. "Darstellung" also holds the choice between light and
+ * the menu shows the accelerator and does not register it (`registerAccelerator: false`). A Mac
+ * does not know that option: there the menu gets a key that the page did not use, and the item
+ * asks the page, which then says that the function does not apply. ⌘W closes the tab the user is
+ * in and not the window (that is ⇧⌘W), and reloading goes through the app, because it ends the
+ * terminals and the app asks first if something runs in them. "Darstellung" also holds the choice between light and
  * dark and the choice of the language. The two items for updates are in the application menu of
  * a Mac, and in "Hilfe" elsewhere, which on every platform has the keyboard overview. Only a Mac
  * has the application menu, with the name of the app; elsewhere "Ablage" ends with the entry to

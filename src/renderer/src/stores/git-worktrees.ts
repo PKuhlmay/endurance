@@ -95,9 +95,9 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
     // The count of a worktree that is gone would stay for as long as the project is open.
     if (listing.kind === 'worktrees') {
       const folders = new Set(listing.worktrees.map(({ folder }) => folder))
-      state.changes = Object.fromEntries(
-        Object.entries(state.changes).filter(([folder]) => folders.has(folder)),
-      )
+      const counts = Object.entries(state.changes)
+      const kept = counts.filter(([folder]) => folders.has(folder))
+      if (kept.length < counts.length) state.changes = Object.fromEntries(kept)
     }
   }
 

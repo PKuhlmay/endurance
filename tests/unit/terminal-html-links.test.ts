@@ -261,6 +261,7 @@ describe('the last path to an HTML file in the output', () => {
     const element = (focused: boolean) => ({
       contains: () => focused,
       getClientRects: () => [{}],
+      closest: () => null,
     })
     const open = vi.fn<(path: string) => void>()
     const make = (lines: string[], focused: boolean) =>
@@ -279,5 +280,29 @@ describe('the last path to an HTML file in the output', () => {
     expect(openLastHtmlPath({} as Element)).toBe(false)
     expect(open).toHaveBeenCalledTimes(1)
     empty()
+  })
+
+  it('never takes the terminal of a project that is not in front', () => {
+    const open = vi.fn<(path: string) => void>()
+    const make = (line: string, inFront: boolean) =>
+      registerHtmlLinkSource({
+        // A view that is not in front keeps its size and is inert (ProjectViews.vue).
+        element: () =>
+          ({
+            contains: () => false,
+            getClientRects: () => [{}],
+            closest: () => (inFront ? null : {}),
+          }) as unknown as HTMLElement,
+        buffer: () => screen(40, [line]),
+        open,
+      })
+    const behind = make('/behind/page.html', false)
+    expect(openLastHtmlPath({} as Element)).toBe(false)
+
+    const front = make('/front/page.html', true)
+    expect(openLastHtmlPath({} as Element)).toBe(true)
+    expect(open.mock.calls).toEqual([['/front/page.html']])
+    behind()
+    front()
   })
 })

@@ -143,6 +143,8 @@ export function openJiraStore(file: string, cipher: TokenCipher) {
     },
     signOut(): void {
       stored.account = null
+      // The token must not stay in memory for an account that is gone.
+      decrypted = null
       save()
     },
     keyOf: (root: string): string | null => stored.projectKeys[root] ?? null,

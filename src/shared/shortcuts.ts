@@ -53,7 +53,7 @@ export interface Shortcut {
   /**
    * The main process does the function (the menu item has a working accelerator and no command
    * goes to the page). Everything else is a key that the page handles with the context of the
-   * focus, so a Mac only shows the accelerator (`registerAccelerator: false`).
+   * focus, so the menu only shows the accelerator (`registerAccelerator: false`).
    */
   main?: true
 }

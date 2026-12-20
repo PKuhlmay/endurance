@@ -165,8 +165,11 @@ export function registerHtmlLinkSource(source: HtmlLinkSource): () => void {
   return () => sources.delete(source)
 }
 
+/** A view of a project that is not in front keeps its size, so its size alone does not tell. */
 const isVisible = (element: HTMLElement | null): element is HTMLElement =>
-  element !== null && element.getClientRects().length > 0
+  element !== null &&
+  element.getClientRects().length > 0 &&
+  element.closest('[inert], [hidden]') === null
 
 /**
  * Opens the last HTML path of the terminal that has the focus, or, with the focus elsewhere, of

@@ -91,6 +91,11 @@ describe('git worktrees store: the list (IDE-151)', () => {
     await store.loadChanges(app.id, ['/p/app', '/p/side'])
     expect(Object.keys(state?.changes ?? {})).toEqual(['/p/app', '/p/side'])
 
+    // The same list again: nothing to forget, and nothing that would draw the window again.
+    const counts = state?.changes
+    await store.refresh(app.id, true)
+    expect(state?.changes).toBe(counts)
+
     listWorktrees.mockResolvedValue(listing('app'))
     await store.refresh(app.id, true)
 

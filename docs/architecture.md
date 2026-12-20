@@ -566,9 +566,11 @@ same in the menu and in the overview. Three readers use the list:
   (`productName` stays "Endurance IDE", it names the data folder, so a Mac's menu bar title is
   still that). An item that `main` marks (⌘W, ⇧⌘W, ⌘R, ⇧⌘R) is done by the main process. Every
   other item sends `menu:command` with the id and has `registerAccelerator: false`: the page has
-  these keys with the context of the focus (the editor, a terminal, a list), and a Mac would take
-  the key from it before the page sees it. On Windows an accelerator only sees keys that the page
-  did not use. The menu does not know whether a function applies, so it is never disabled for that.
+  these keys with the context of the focus (the editor, a terminal, a list). Electron has that
+  option on Windows and Linux only. On a Mac the menu gets the keys that the page did not use
+  (no `preventDefault`), so a handler that does a function must mark its key as used, or the
+  function is done twice. The menu does not know whether a function applies, so it is never
+  disabled for that.
 - **The page** (`renderer/src/menu-commands.ts`) does a command by pressing its key: the same
   `keydown` goes to the focused element (to `body` from a terminal, which would hand Ctrl+S to the
   shell), so a menu item and its key cannot differ and each handler keeps its own context. If
@@ -3930,7 +3932,8 @@ Window, menu and keys without a Mac (IDE-113):
   the strip of the page (`--titlebar-height`, the project tabs) is no drag area there
   (`-webkit-app-region: drag` only under `:root[data-platform='darwin']`, IDE-164), because the system's
   bar is the handle and a drag area would swallow clicks on the strip.
-- **Menu:** only a Mac has the application menu; elsewhere "Ablage" ends with "Beenden".
+- **Menu:** only a Mac has the application menu; elsewhere "Ablage" ends with "Beenden", and
+  "Hilfe" has the items for updates, too.
 - **Main key:** `src/renderer/src/platform.ts` decides it: `mainKey(event)` is ⌘ on a Mac and Strg
   elsewhere, `otherKey(event)` the one that a shortcut must leave unpressed. Handlers that only
   exclude every modifier stay as they were. Shortcut texts are written with Mac symbols in the
