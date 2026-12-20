@@ -8,6 +8,13 @@ import { writeFileAtomically } from '../atomic-write'
 export const screenReaderMode = (choice: boolean | null, systemReports: boolean): boolean =>
   choice ?? systemReports
 
+/**
+ * What to keep when the menu item is switched: null, which follows the system again, if that is
+ * what the system says anyway. Otherwise one click would end the following for good.
+ */
+export const screenReaderChoiceFor = (on: boolean, systemReports: boolean): boolean | null =>
+  on === systemReports ? null : on
+
 /** The choice that was saved, or null: no file yet, or nothing usable in it. */
 export function readScreenReaderChoice(file: string): boolean | null {
   let content: unknown
@@ -25,7 +32,7 @@ export function readScreenReaderChoice(file: string): boolean | null {
   return typeof found === 'boolean' ? found : null
 }
 
-export function saveScreenReaderChoice(file: string, screenReader: boolean): void {
+export function saveScreenReaderChoice(file: string, screenReader: boolean | null): void {
   try {
     writeFileAtomically(file, `${JSON.stringify({ screenReader }, null, 2)}\n`)
   } catch (error) {

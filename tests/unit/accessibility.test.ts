@@ -10,6 +10,7 @@ import { applicationMenuTemplate } from '../../src/main/editor/menu'
 import {
   readScreenReaderChoice,
   saveScreenReaderChoice,
+  screenReaderChoiceFor,
   screenReaderMode,
 } from '../../src/main/window/screen-reader'
 import { areaOf, areaOrder, nextArea, type AreaId } from '../../src/renderer/src/components/layout/area-focus'
@@ -102,6 +103,13 @@ describe('the screen reader mode of the terminals', () => {
     expect(screenReaderMode(null, false)).toBe(false)
     expect(screenReaderMode(false, true)).toBe(false)
     expect(screenReaderMode(true, false)).toBe(true)
+  })
+
+  it('follows the system again once the menu says what the system says', () => {
+    expect(screenReaderChoiceFor(true, false)).toBe(true)
+    expect(screenReaderChoiceFor(false, true)).toBe(false)
+    expect(screenReaderChoiceFor(false, false)).toBeNull()
+    expect(screenReaderChoiceFor(true, true)).toBeNull()
   })
 
   it('keeps the choice of the menu between runs, and reads nothing from a bad file', () => {

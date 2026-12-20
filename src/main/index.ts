@@ -24,6 +24,7 @@ import { createMainWindow } from './window/main-window'
 import {
   readScreenReaderChoice,
   saveScreenReaderChoice,
+  screenReaderChoiceFor,
   screenReaderMode,
 } from './window/screen-reader'
 import { isSamePage, pageUrl } from './window/page-url'
@@ -162,8 +163,8 @@ function buildMenu(): void {
         {
           on: screenReaderOn(),
           choose: (on) => {
-            screenReaderChoice = on
-            saveScreenReaderChoice(screenReaderFile, on)
+            screenReaderChoice = screenReaderChoiceFor(on, systemScreenReader)
+            saveScreenReaderChoice(screenReaderFile, screenReaderChoice)
             screenReaderChanged()
           },
         },

@@ -500,7 +500,8 @@ accessible description of its input; there is no keyboard overview yet (IDE-170)
 
 xterm.js draws on a canvas, which a screen reader cannot read. `screenReaderMode` makes it keep
 a text copy of the screen. The main process decides (`window/screen-reader.ts`): the choice in
-the menu "Darstellung" (saved in `screen-reader.json`), else whether the system reports a screen
+the menu "Darstellung" (saved in `screen-reader.json`; choosing what the system reports anyway
+forgets the choice, so that the system is followed again), else whether the system reports a screen
 reader (`app.isAccessibilitySupportEnabled()`, and the event `accessibility-support-changed`,
 which only a Mac and Windows send). The UI asks through `app.screenReader()` and hears changes
 as `app.onScreenReaderChanged` (`terminal/screen-reader.ts`). The input of every terminal and
@@ -741,8 +742,9 @@ A file without write permission is not replaced. A new file is made by a hard li
 refuses to replace one that has appeared; on a file system without hard links (exFAT, some
 shares) the file is checked once more and moved. On Windows a program that holds the old file
 open (an indexer, a scanner) fails the move with EPERM, EBUSY or EACCES: it is tried five times
-within a quarter of a second, and if the file stays held the save fails as `busy` ("Ein anderes
-Programm hält die Datei gerade geöffnet"), not as `no-access` (IDE-154). `main/editor/codec.ts` keeps line breaks, byte
+within a quarter of a second, compared again before each try, and if the file stays held the save
+fails as `busy` ("Ein anderes Programm hält die Datei gerade geöffnet"), not as `no-access` as on
+the other systems (IDE-154). `main/editor/codec.ts` keeps line breaks, byte
 order mark and the end of the file byte for byte; binary files, other encodings and files over
 5 MB are refused.
 

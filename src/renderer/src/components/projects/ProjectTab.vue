@@ -247,6 +247,17 @@ button {
   color: var(--color-waiting);
 }
 
+/* Not green, which is a session that works. */
+.indicator--done {
+  background: var(--color-selection);
+  color: var(--color-accent);
+}
+
+.indicator--error {
+  background: var(--color-waiting-surface);
+  color: var(--color-error);
+}
+
 /* Only for screen readers; the tooltip says it to the mouse. */
 .words {
   position: absolute;
