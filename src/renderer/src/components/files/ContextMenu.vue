@@ -54,6 +54,12 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onLost)
 })
 
+/** The pointer moves the focus along, so that one entry is highlighted and not two. */
+function follow(event: PointerEvent): void {
+  const target = event.currentTarget
+  if (target instanceof HTMLButtonElement && !target.disabled) target.focus()
+}
+
 function onKeydown(event: KeyboardEvent): void {
   const all = buttons()
   const index = all.findIndex((button) => button === document.activeElement)
@@ -92,6 +98,7 @@ function onKeydown(event: KeyboardEvent): void {
         tabindex="-1"
         :disabled="item.disabled"
         :title="item.title"
+        @pointerenter="follow"
         @click="emit('choose', item.action)"
       >
         <span>{{ item.label }}</span>
@@ -104,16 +111,19 @@ function onKeydown(event: KeyboardEvent): void {
 <style scoped>
 .menu {
   position: fixed;
-  z-index: 10;
+  z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
   min-width: 220px;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100vh - 8px);
   padding: var(--space-1);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: 8px;
   box-shadow: var(--shadow-menu);
   line-height: 1.4;
+  overflow-y: auto;
   user-select: none;
   -webkit-app-region: no-drag;
 }
@@ -122,7 +132,8 @@ button {
   display: flex;
   justify-content: space-between;
   gap: var(--space-6);
-  padding: var(--space-15) 10px;
+  flex: none;
+  padding: 5px 10px;
   background: none;
   border: 0;
   border-radius: var(--radius);
@@ -132,9 +143,11 @@ button {
   cursor: pointer;
 }
 
-button:hover:enabled,
+/* The entry under the pointer takes the focus (see `follow`), so the focus is the one highlight.
+   The bar at the left is the second mark besides the colour. */
 button:focus {
   background: var(--color-selection);
+  box-shadow: inset 3px 0 0 var(--color-accent);
   outline: none;
 }
 

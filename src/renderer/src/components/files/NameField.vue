@@ -107,7 +107,7 @@ input[aria-invalid='true'] {
   top: 100%;
   right: 0;
   left: 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   padding: var(--space-05) var(--space-1) var(--space-1);
   background: var(--color-surface);
   color: var(--color-error);

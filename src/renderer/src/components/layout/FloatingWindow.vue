@@ -183,7 +183,7 @@ onBeforeUnmount(() => {
 .floating-window {
   position: fixed;
   /* Over the areas of the workbench while the window is pinned; a modal one is in the top layer. */
-  z-index: 20;
+  z-index: var(--z-floating);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

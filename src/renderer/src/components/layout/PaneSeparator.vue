@@ -92,7 +92,7 @@ function onKeydown(event: KeyboardEvent): void {
 /* 1 px, as in stores/layout.ts. */
 .line {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
   flex: 0 0 1px;
   background: var(--color-line);
   outline: none;

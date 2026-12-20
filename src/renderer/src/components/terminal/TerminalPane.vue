@@ -483,7 +483,7 @@ button:focus-visible,
 .hint--error {
   position: absolute;
   inset: auto 0 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   background: var(--color-surface);
   color: var(--color-error);
 }

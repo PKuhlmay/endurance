@@ -178,7 +178,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .message {
-  z-index: 1;
+  z-index: var(--z-raised);
   align-self: start;
   margin: 0;
   padding: var(--space-3) var(--space-4);

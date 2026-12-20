@@ -551,7 +551,7 @@ button {
 /* The copy of the tab that follows the pointer. */
 .float {
   position: fixed;
-  z-index: 20;
+  z-index: var(--z-drag);
   display: flex;
   align-items: center;
   min-height: 36px;
@@ -570,7 +570,7 @@ button {
 /* Where the tab lands. */
 .marker {
   position: fixed;
-  z-index: 20;
+  z-index: var(--z-drag);
   width: 2px;
   background: var(--color-accent);
   border-radius: 1px;

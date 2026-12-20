@@ -180,6 +180,13 @@
   --dialog-inset-x: 32px;
   --dialog-inset-y: 96px;
 
+  /* The layers, from below: a part that lies over its neighbours, a window that floats over the
+     areas (a pinned one too), a menu over everything, and what is carried by the pointer. */
+  --z-raised: 1;
+  --z-floating: 20;
+  --z-menu: 30;
+  --z-drag: 40;
+
   /* Fixed sizes of the window frame. The resizable ones are in stores/layout.ts. */
   --titlebar-height: 46px;
   --traffic-lights-space: 12px; /* elsewhere the window has the title bar of the system */
