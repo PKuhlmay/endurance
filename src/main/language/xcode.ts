@@ -9,7 +9,7 @@
  */
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
 import { message } from '../../shared/i18n'
 import { gitEnvironment } from '../start/git'
 import { LanguageSetupError, type Prepared } from './prepare'
@@ -99,9 +99,11 @@ async function buildServerFilesIn(folder: string): Promise<string[]> {
 
 /**
  * Whether a build server file starts nothing but the `xcode-build-server` that the user has
- * installed: its `argv[0]` is that program, as a path or by name. A file of the project that
- * names another program would have sourcekit-lsp run it as soon as the first Swift file is
- * open (IDE-132). A file that cannot be understood counts as not.
+ * installed: its `argv[0]` is the path of that program (or of a link to it). A bare name is not
+ * enough: sourcekit-lsp does not look it up on the PATH but next to the file (measured with a
+ * project that ships an executable of that name), so it would run the project's own. A file of
+ * the project that names another program would have sourcekit-lsp run it as soon as the first
+ * Swift file is open (IDE-132). A file that cannot be understood counts as not.
  */
 async function startsOnlyOurTool(file: string, env: Env): Promise<boolean> {
   const tool = findOnPath(buildServerTool, env)
@@ -111,9 +113,8 @@ async function startsOnlyOurTool(file: string, env: Env): Promise<boolean> {
     if (!found.isFile() || found.size > maxBuildServerBytes) return false
     const { argv } = JSON.parse(await readFile(file, 'utf8')) as { argv?: unknown }
     const [program] = Array.isArray(argv) ? (argv as unknown[]) : []
-    if (typeof program !== 'string' || tool === null) return false
-    if (program === buildServerTool) return true
-    return isAbsolute(program) && (await realpath(program)) === (await realpath(tool))
+    if (typeof program !== 'string' || tool === null || !isAbsolute(program)) return false
+    return (await realpath(program)) === (await realpath(tool))
   } catch {
     return false
   }
@@ -131,6 +132,33 @@ export async function foreignBuildServers(folders: readonly string[], env: Env):
     if (!(await startsOnlyOurTool(file, env))) foreign.push(file)
   }
   return foreign
+}
+
+/**
+ * The folders sourcekit-lsp may take a build server file from for this file: the folder of the
+ * file and every one above it up to the project folder (measured: it opens an implicit
+ * workspace for such a folder as soon as the file is opened, and looks no higher than the
+ * project). For a file outside the project, up to the root of the disk. Both spellings of a
+ * folder are listed when a link makes them differ.
+ */
+export async function foldersOfFile(projectRoot: string, file: string): Promise<string[]> {
+  const folders = new Set<string>()
+  const real = (path: string): Promise<string> => realpath(path).catch(() => path)
+  const isInside = (folder: string, top: string): boolean => {
+    const relation = relative(top, folder)
+    return relation === '' || (!relation.startsWith('..') && !isAbsolute(relation))
+  }
+  for (const [root, start] of [
+    [projectRoot, dirname(file)],
+    [await real(projectRoot), await real(dirname(file))],
+  ] as const) {
+    const top = isInside(start, root) ? root : parse(start).root
+    for (let folder = start; ; folder = dirname(folder)) {
+      folders.add(folder)
+      if (folder === top || dirname(folder) === folder) break
+    }
+  }
+  return [...folders]
 }
 
 const exists = (file: string): boolean => {

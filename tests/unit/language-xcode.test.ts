@@ -17,15 +17,23 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LanguageSetupError, watchState } from '../../src/main/language/prepare'
 import { resolve } from '../../src/shared/i18n'
-import { findSwiftProject, prepareSwift, swiftLaunchSpec, type RunTool } from '../../src/main/language/swift'
+import {
+  findSwiftProject,
+  prepareSwift,
+  refuseSwiftDocument,
+  swiftLaunchSpec,
+  type RunTool,
+} from '../../src/main/language/swift'
 import {
   buildRootOf,
   buildState,
   excludeFromGit,
   findOnPath,
+  foldersOfFile,
   foreignBuildServerNotice,
   missingToolNotice,
   noBuildNotice,
@@ -526,16 +534,104 @@ describe('preparing an Xcode project', () => {
       await refused(prepareSwift(box, env, run))
     })
 
-    it('is used when it starts the xcode-build-server of the user: by path, by link, and by name', async () => {
+    it('is used when it starts the xcode-build-server of the user: by path and by link', async () => {
       put('Package.swift')
       const toolEnv = withTool()
       const link = join(box, 'link-to-tool')
       symlinkSync(tool, link)
 
-      for (const argv of [[tool, 'serve'], [link], ['xcode-build-server']]) {
+      for (const argv of [[tool, 'serve'], [link]]) {
         put('buildServer.json', JSON.stringify({ argv }))
         await expect(prepareSwift(box, toolEnv, run), argv[0]).resolves.toBeUndefined()
       }
+    })
+
+    it('is refused when it names the tool by its bare name, which sourcekit-lsp looks up next to the file', async () => {
+      put('Package.swift')
+      const toolEnv = withTool()
+      // The project ships an executable of that name; a bare name would start this one.
+      markerProgram('xcode-build-server')
+      put('buildServer.json', JSON.stringify({ argv: ['xcode-build-server'] }))
+
+      const failure = await refused(prepareSwift(box, toolEnv, run))
+
+      expect(failure.message).toContain(join(box, 'buildServer.json'))
+      expect(existsSync(marker())).toBe(false)
+    })
+
+    it('is refused when it names a relative path, even one that leads to the tool', async () => {
+      put('Package.swift')
+      const toolEnv = withTool()
+      put('buildServer.json', JSON.stringify({ argv: [`./../${tool.slice(box.length + 1)}`] }))
+
+      await refused(prepareSwift(box, toolEnv, run))
+    })
+
+    describe('in a folder between a file and the project', () => {
+      it('is looked for from the folder of the file up to the project folder', async () => {
+        const file = put('p/a/b/c/x.swift')
+
+        expect(await foldersOfFile(join(box, 'p'), file)).toEqual([
+          join(box, 'p/a/b/c'),
+          join(box, 'p/a/b'),
+          join(box, 'p/a'),
+          join(box, 'p'),
+        ])
+      })
+
+      it('is looked for as far as the root of the disk for a file outside of the project', async () => {
+        const file = put('elsewhere/x.swift')
+
+        const folders = await foldersOfFile(join(box, 'p'), file)
+
+        expect(folders).toContain(join(box, 'elsewhere'))
+        expect(folders).toContain(box)
+        expect(folders.at(-1)).toBe('/')
+      })
+
+      it('is refused for a file in a folder that has one, as deep as the file and wherever between', async () => {
+        put('p/Package.swift')
+        const toolEnv = withTool()
+        const file = pathToFileURL(put('p/a/b/c/x.swift')).href
+
+        expect(await refuseSwiftDocument(join(box, 'p'), toolEnv, file)).toBeNull()
+
+        put('p/a/buildServer.json', JSON.stringify({ argv: [markerProgram()] }))
+        expect(await refuseSwiftDocument(join(box, 'p'), toolEnv, file)).toMatchObject({
+          reason: expect.stringContaining(join(box, 'p/a/buildServer.json')) as string,
+          notice: foreignBuildServerNotice,
+        })
+        rmSync(join(box, 'p/a/buildServer.json'))
+
+        put('p/a/b/c/buildServer.json', JSON.stringify({ argv: [markerProgram()] }))
+        expect(await refuseSwiftDocument(join(box, 'p'), toolEnv, file)).not.toBeNull()
+      })
+
+      it('is refused when it appears in the project folder after the server has started', async () => {
+        put('p/Package.swift')
+        const toolEnv = withTool()
+        const file = pathToFileURL(put('p/Sources/A/a.swift')).href
+        expect(await refuseSwiftDocument(join(box, 'p'), toolEnv, file)).toBeNull()
+
+        put('p/buildServer.json', JSON.stringify({ argv: [markerProgram()] }))
+
+        expect(await refuseSwiftDocument(join(box, 'p'), toolEnv, file)).not.toBeNull()
+      })
+
+      it('is let through when it starts the xcode-build-server of the user, and not looked for beside other files', async () => {
+        put('p/Package.swift')
+        const toolEnv = withTool()
+        put('p/a/buildServer.json', JSON.stringify({ argv: [tool] }))
+        // A sibling folder is no workspace of the file.
+        put('p/other/buildServer.json', JSON.stringify({ argv: [markerProgram()] }))
+
+        expect(
+          await refuseSwiftDocument(join(box, 'p'), toolEnv, pathToFileURL(put('p/a/x.swift')).href),
+        ).toBeNull()
+        expect(
+          await refuseSwiftDocument(join(box, 'p'), toolEnv, pathToFileURL(put('p/a/y/y.swift')).href),
+        ).toBeNull()
+      })
     })
 
     it('is not asked about when the project has none', async () => {

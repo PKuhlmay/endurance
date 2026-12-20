@@ -5,7 +5,7 @@ import { pythonWatchOptions } from './python'
 import { createWatchedFilesForwarder } from './scss'
 import { launchSpec, type ServerPaths } from './servers'
 import { currentPlatform } from '../platform'
-import { createSwiftFilesForwarder, findSourcekitLsp, prepareSwift } from './swift'
+import { createSwiftFilesForwarder, findSourcekitLsp, prepareSwift, refuseSwiftDocument } from './swift'
 
 export interface LanguageDeps {
   /** Looked up when a server starts, so that a missing package fails that start, not the app. */
@@ -33,6 +33,7 @@ export function registerLanguageHandlers(
       server === 'swift' ? findSourcekitLsp(env, undefined, currentPlatform()) : Promise.resolve(undefined),
     prepare: (server, root, env) =>
       server === 'swift' ? prepareSwift(root, env, undefined, currentPlatform()) : Promise.resolve(undefined),
+    admitOpen: { swift: refuseSwiftDocument },
     environment,
     launch,
     sendMessage: (message) => send(languageChannels.message, message),

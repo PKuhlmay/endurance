@@ -17,6 +17,7 @@ import {
 import {
   createLanguageManager,
   type LanguageManager,
+  type OpenCheck,
   type RestartPolicy,
   type ServerLauncher,
 } from '../../src/main/language/manager'
@@ -131,7 +132,11 @@ const quick: RestartPolicy = { maxCrashes: 2, windowMs: 60_000, delayMs: 10 }
 // Shorter than the 5 s of a test, so that a failure says what was expected.
 const wait = { timeout: 3500, interval: 20 }
 
-function makeHarness(policy: RestartPolicy = quick, spec: Partial<LaunchSpec> = {}): Harness {
+function makeHarness(
+  policy: RestartPolicy = quick,
+  spec: Partial<LaunchSpec> = {},
+  admit?: OpenCheck,
+): Harness {
   const messages: LanguageMessage[] = []
   const statuses: LanguageServerStatus[] = []
   const pids: number[] = []
@@ -149,6 +154,7 @@ function makeHarness(policy: RestartPolicy = quick, spec: Partial<LaunchSpec> = 
   const manager = createLanguageManager({
     projectRoot: (projectId) => (projectId === 'p1' ? box : undefined),
     isTrusted: () => trust.trusted,
+    admitOpen: admit ? { typescript: admit } : undefined,
     specFor: (): LaunchSpec => ({
       label: 'fake',
       script: fakeServer,
@@ -222,6 +228,61 @@ describe('a server in the main process', () => {
 
     expect(await harness.manager.start('p1', 'typescript')).toMatchObject({ state: 'running' })
     expect(harness.pids).toHaveLength(1)
+  })
+
+  describe('a check before a document is opened (IDE-132)', () => {
+    const open = (uri: string): object => ({
+      method: 'textDocument/didOpen',
+      params: { textDocument: { uri, languageId: 'typescript', version: 0, text: '' } },
+    })
+    const refuse: OpenCheck = (_root, _env, uri) =>
+      Promise.resolve(uri.endsWith('bad.ts') ? { reason: 'a build server in a folder', notice: null } : null)
+
+    it('hands the messages over in order, and a file that passes is opened', async () => {
+      harness = makeHarness(quick, {}, refuse)
+      await harness.manager.start('p1', 'typescript')
+
+      harness.ui(open('file:///p/good.ts'))
+      harness.ui({ id: 3, method: 'fake/echo', params: { after: 'open' } })
+
+      await vi.waitFor(() => {
+        expect(rpcs(harness).find((rpc) => rpc.id === 3)).toMatchObject({ result: { after: 'open' } })
+      }, wait)
+      expect(harness.received('textDocument/didOpen')).toHaveLength(1)
+      expect(harness.statuses).toEqual([])
+    })
+
+    it('ends the server for a file that does not pass, tells the UI, and sends nothing of it on', async () => {
+      harness = makeHarness(quick, {}, refuse)
+      await harness.manager.start('p1', 'typescript')
+      const [pid] = harness.pids
+
+      harness.ui(open('file:///p/bad.ts'))
+      harness.ui({ id: 4, method: 'fake/echo', params: { after: 'refusal' } })
+
+      await vi.waitFor(() => expect(harness.statuses.at(-1)?.state).toBe('failed'), wait)
+      expect(harness.statuses.at(-1)?.reason).toBe('a build server in a folder')
+      await vi.waitFor(() => expect(isAlive(pid ?? 0)).toBe(false), wait)
+      expect(harness.received('textDocument/didOpen')).toEqual([])
+      expect(rpcs(harness).find((rpc) => rpc.id === 4)).toBeUndefined()
+      expect(harness.manager.isRunning('p1', 'typescript')).toBe(false)
+      // It stays down: the end was not a crash.
+      await new Promise((done) => setTimeout(done, 100))
+      expect(harness.pids).toHaveLength(1)
+      // The next start is a fresh one.
+      expect(await harness.manager.start('p1', 'typescript')).toMatchObject({ state: 'running', generation: 2 })
+    })
+
+    it('refuses a file when the check itself fails', async () => {
+      harness = makeHarness(quick, {}, () => Promise.reject(new Error('disk gone')))
+      await harness.manager.start('p1', 'typescript')
+
+      harness.ui(open('file:///p/any.ts'))
+
+      await vi.waitFor(() => expect(harness.statuses.at(-1)?.state).toBe('failed'), wait)
+      expect(harness.statuses.at(-1)?.reason).toContain('disk gone')
+      expect(harness.received('textDocument/didOpen')).toEqual([])
+    })
   })
 
   it('passes requests of the UI to the server and the answers back', async () => {

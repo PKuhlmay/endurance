@@ -29,6 +29,19 @@ export const defaultRestartPolicy: RestartPolicy = { maxCrashes: 3, windowMs: 60
 /** How often the state on disk of a server that watches one is looked at. */
 const defaultPollMs = 1500
 
+/** Why a document may not be opened, and what the UI says about it. */
+export interface Refusal {
+  reason: string
+  notice: LocalizedText | null
+}
+
+/** Looks at a document before the server is told it is open; null lets it pass. */
+export type OpenCheck = (
+  projectRoot: string,
+  env: Readonly<Record<string, string | undefined>>,
+  uri: string,
+) => Promise<Refusal | null>
+
 export interface ManagerOptions {
   /** The folder of an open project; undefined for one that is not open. */
   projectRoot(projectId: string): string | undefined
@@ -62,6 +75,14 @@ export interface ManagerOptions {
     projectRoot: string,
     env: Readonly<Record<string, string | undefined>>,
   ): Promise<Prepared | undefined>
+  /**
+   * A check that a document must pass before the server is told it is open, per server (the
+   * Swift server opens a workspace for the folder of a file that has a build server file,
+   * IDE-132). Resolves to null if the file may be opened; otherwise the server is ended and
+   * answers `failed`. Messages of such a server are handed over in order, one after the other,
+   * so that none passes a file that is still being checked. A check that throws refuses.
+   */
+  admitOpen?: Partial<Record<LanguageServerId, OpenCheck>>
   /** How often the state of `Prepared.watch` is looked at, in ms. */
   pollMs?: number
   /** What the processes get as their environment: the user's, never `process.env`. */
@@ -94,6 +115,8 @@ interface Entry {
   restart: ReturnType<typeof setTimeout> | null
   /** Set when the entry is dropped: what ends then is not a crash. */
   dropped: boolean
+  /** The messages of the UI that wait for a check (`ManagerOptions.admitOpen`), in order. */
+  inbox: Promise<void>
 }
 
 export interface LanguageManager {
@@ -118,6 +141,21 @@ const restrictedNotice = message('language.restricted')
 const keyOf = (projectId: string, server: LanguageServerId): string => `${projectId}\n${server}`
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+/** The URI of a `textDocument/didOpen` message of the UI; null for any other message. */
+function openedUri(raw: string): string | null {
+  if (!raw.includes('textDocument/didOpen')) return null
+  try {
+    const { method, params } = JSON.parse(raw) as {
+      method?: unknown
+      params?: { textDocument?: { uri?: unknown } }
+    }
+    const uri = params?.textDocument?.uri
+    return method === 'textDocument/didOpen' && typeof uri === 'string' ? uri : null
+  } catch {
+    return null
+  }
+}
 
 export function createLanguageManager(options: ManagerOptions): LanguageManager {
   const { launch, specFor, sendMessage, sendStatus } = options
@@ -210,6 +248,38 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     sendStatus(statusOf(entry))
   }
 
+  /** Hands a message of the UI to the process, after the check that a `didOpen` has to pass. */
+  async function deliver(entry: Entry, admit: OpenCheck, raw: string): Promise<void> {
+    if (entry.dropped || entry.connection === null) return
+    const uri = openedUri(raw)
+    if (uri !== null) {
+      let refusal: Refusal | null
+      try {
+        refusal = await admit(entry.root, entry.env, uri)
+      } catch (error) {
+        refusal = { reason: `could not check ${uri}: ${messageOf(error)}`, notice: null }
+      }
+      if (refusal !== null) {
+        await refuse(entry, refusal)
+        return
+      }
+    }
+    // The entry may have been dropped or its process replaced while the check ran.
+    if (!entry.dropped) entry.connection?.fromUi(raw)
+  }
+
+  /** Ends the process of an entry for good reason: it answers `failed`, with the notice. */
+  async function refuse(entry: Entry, refusal: Refusal): Promise<void> {
+    if (entry.dropped || entry.connection === null) return
+    log(`[${entry.server} ${entry.projectId}] ${refusal.reason}`)
+    const old = entry.connection
+    entry.connection = null
+    entry.state = 'failed'
+    entry.notice = refusal.notice
+    sendStatus(statusOf(entry, refusal.reason))
+    await old.shutdown()
+  }
+
   /** Drops the entry and ends its process. */
   async function drop(entry: Entry): Promise<void> {
     entry.dropped = true
@@ -272,6 +342,7 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
         crashes: [],
         restart: null,
         dropped: false,
+        inbox: Promise.resolve(),
       }
       entries.set(key, entry)
       try {
@@ -295,7 +366,13 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     },
 
     send(projectId, server, message) {
-      entries.get(keyOf(projectId, server))?.connection?.fromUi(message)
+      const entry = entries.get(keyOf(projectId, server))
+      const admit = options.admitOpen?.[server]
+      if (!entry || !admit) {
+        entry?.connection?.fromUi(message)
+        return
+      }
+      entry.inbox = entry.inbox.then(() => deliver(entry, admit, message))
     },
 
     isRunning: (projectId, server) => entries.get(keyOf(projectId, server))?.connection != null,

@@ -11,8 +11,11 @@ import { fileChangeType, type WatchedFileChange } from './scss'
 import { LanguageSetupError, type Prepared } from './prepare'
 import type { LaunchSpec } from './servers'
 import { findOnPath, type Platform } from '../platform'
+import { pathOfFileUri } from '../../shared/paths'
+import type { LocalizedText } from '../../shared/i18n'
 import {
   buildServerTool,
+  foldersOfFile,
   foreignBuildServerNotice,
   foreignBuildServers,
   prepareXcodeProject,
@@ -304,4 +307,26 @@ export async function prepareSwift(
   }
   if (found.kind === 'package') return undefined
   return prepareXcodeProject(found, env, run)
+}
+
+/**
+ * The check before a Swift file is opened in sourcekit-lsp (IDE-132). The server opens an
+ * implicit workspace for a folder between the file and the project that has a build server
+ * file, which `prepareSwift` does not see: it looks at the project folder and the folder of the
+ * package only. So the folders of the file are looked at here, every time, which also catches a
+ * file that appeared after the start. Null if the file may be opened; otherwise why not.
+ */
+export async function refuseSwiftDocument(
+  projectRoot: string,
+  env: Readonly<Record<string, string | undefined>>,
+  uri: string,
+): Promise<{ reason: string; notice: LocalizedText } | null> {
+  const path = pathOfFileUri(uri)
+  if (path === null) return null
+  const foreign = await foreignBuildServers(await foldersOfFile(projectRoot, path), env)
+  if (foreign.length === 0) return null
+  return {
+    reason: `not opened: ${foreign.join(', ')} names a program other than ${buildServerTool}`,
+    notice: foreignBuildServerNotice,
+  }
 }
