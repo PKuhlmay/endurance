@@ -67,8 +67,10 @@ const mounted = computed(() => shown.value.filter((project) => projects.projects
 /* Not `display: none`, which loses scroll positions and gives editors and terminals the size 0.
    The view keeps its place in the grid and what is in it (scroll positions, focus-less state),
    but the browser skips its layout and painting: dragging a separator or the window does not
-   lay out the views of every open project (IDE-183). */
+   lay out the views of every open project (IDE-183). That leaves the box of the view itself,
+   which is as large as the one in front: `visibility` takes it out of sight, too. */
 .project-view--hidden {
   content-visibility: hidden;
+  visibility: hidden;
 }
 </style>
