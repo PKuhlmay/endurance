@@ -49,6 +49,8 @@ let hooked: { settingsFile: string; deliver: (payload: unknown) => void; release
 let hooksFail: boolean
 /** The terminal is closed before the program runs. */
 let failStart: boolean
+/** The terminal host fails before it asks for the program at all (the environment cannot be read). */
+let failBeforeProgram = false
 /** Ends the programs of the terminals, by the order started. */
 let ends: ((exit: PtyExit) => void)[]
 
@@ -102,6 +104,7 @@ beforeEach(async () => {
   hooksGate = null
   hooksAsked = 0
   failStart = false
+  failBeforeProgram = false
   ends = []
   service = registerClaudeHandlers(
     {
@@ -123,6 +126,7 @@ beforeEach(async () => {
       keep: () => () => {},
       terminals: {
         start: async (request, describeProgram) => {
+          if (failBeforeProgram) throw new Error('The environment could not be read')
           const program = await describeProgram(environmentWith(userPath))
           if (failStart) throw new Error('The terminal was closed before it started')
           started.push({ request, program })
@@ -365,6 +369,27 @@ describe('starting a session', () => {
     expect(started.map(({ request }) => request.id)).toEqual([second])
     // What the old start had set up is let go.
     expect(hooked.filter(({ released }) => !released)).toHaveLength(1)
+  })
+
+  it('waits for a claude of before even if the start in between failed at once', async () => {
+    const third = '33333333-3333-4333-8333-333333333333'
+    const session = await create()
+    await invoke(claudeChannels.start, session.id, first, size)
+    service.pageGone()
+    failBeforeProgram = true
+    await expect(invoke(claudeChannels.start, session.id, second, size)).rejects.toThrow(/environment/)
+    failBeforeProgram = false
+
+    const next = invoke(claudeChannels.start, session.id, third, size)
+    next.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    // The first claude has not ended: no second one beside it.
+    expect(started.map(({ request }) => request.id)).toEqual([first])
+    // Everything that listens for the end of the first program: the status and the service.
+    for (const end of ends) end({ exitCode: 0, signal: null })
+    await next
+    expect(started.map(({ request }) => request.id)).toEqual([first, third])
   })
 
   it('does not start claude for a session that was closed while its start is under way', async () => {

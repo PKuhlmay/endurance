@@ -198,11 +198,14 @@ export function registerClaudeHandlers(
       // Registered at once, not once claude runs: a start of the next page must wait for the end
       // of this one even if it comes while this one is still being set up (IDE-150).
       const earlier = endings.get(record.id)
-      let settle = (): void => {}
+      let settleNow = (): void => {}
       endings.set(
         record.id,
-        new Promise<void>((resolve) => (settle = resolve)),
+        new Promise<void>((resolve) => (settleNow = resolve)),
       )
+      // Never before the earlier claude has ended: a start that fails at once (the environment
+      // cannot be read) must not let the next one run beside it.
+      const settle = (): void => void Promise.resolve(earlier).then(settleNow)
       let reporting: SessionStart | undefined
       let use: UseWatch | undefined
       let resumes = false
