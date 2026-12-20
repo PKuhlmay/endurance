@@ -285,6 +285,22 @@ describe('project registry', () => {
       expect(told).toHaveBeenCalledOnce()
     })
 
+    it('takes trust back, tells the open project once, and does nothing for a folder that is not trusted', async () => {
+      const root = folder('weather')
+      const project = await registry.open(root)
+      registry.trust(root)
+      const told: unknown[] = []
+      registry.onDidChangeTrust((each) => told.push(each))
+
+      registry.revoke(folder('elsewhere'))
+      registry.revoke(root)
+      registry.revoke(root)
+
+      expect(registry.isFolderTrusted(root)).toBe(false)
+      expect(registry.list()).toEqual([{ ...project, trusted: false }])
+      expect(told).toEqual([{ ...project, trusted: false }])
+    })
+
     it('knows nothing about a project that is not open', () => {
       expect(registry.isTrusted('0123456789abcdef')).toBe(false)
     })

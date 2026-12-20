@@ -98,10 +98,13 @@ export function registerStartHandlers(
 
   /**
    * Opens a folder that this domain has just made for the user. A new project is trusted, the
-   * user made it. A clone is somebody else's code: it gets the question (IDE-130).
+   * user made it. A clone is somebody else's code: it gets the question (IDE-130), also if the
+   * path was trusted before: trust hangs on the path, and the folder that was there is gone.
    */
   async function openMade(folder: string, own: boolean): Promise<NewProjectResult> {
     try {
+      // Before the project is reported, so that nothing sees the clone as trusted for a moment.
+      if (!own) projects.revoke(await realpath(folder))
       const opened = await projects.open(folder)
       if (opened.trusted === true) return { status: 'opened', project: opened }
       if (own || (await askTrust(opened.root))) projects.trust(opened.root)

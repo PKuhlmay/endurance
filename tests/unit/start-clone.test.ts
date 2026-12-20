@@ -907,6 +907,23 @@ describe('start domain: clone and new project', () => {
     expect(projects.isFolderTrusted(root)).toBe(false)
   })
 
+  it('asks about a clone to a path that was trusted before, and opens it restricted after "no" (IDE-130)', async () => {
+    // A trusted folder was deleted, and somebody else’s repository goes to the same place.
+    const root = join(realpathSync(parent), 'app')
+    projects.trust(root)
+    const seenWhenOpened: (boolean | undefined)[] = []
+    projects.onDidOpen((project) => seenWhenOpened.push(project.trusted))
+    await choose()
+
+    const result = await clone(bareRepository())
+
+    expect(askTrust).toHaveBeenCalledExactlyOnceWith(root)
+    expect(result).toMatchObject({ status: 'opened', project: { root, trusted: false } })
+    expect(projects.isFolderTrusted(root)).toBe(false)
+    // Nothing saw it as trusted, not even for a moment.
+    expect(seenWhenOpened).toEqual([false])
+  })
+
   it('trusts a clone after "yes"', async () => {
     askTrust.mockResolvedValue(true)
     await choose()

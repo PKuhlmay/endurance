@@ -46,7 +46,13 @@ export interface ProjectRegistry {
    * folder that the main process made for the user. Never because the UI says so.
    */
   trust(root: string): void
-  /** After the folder of an open project became trusted. */
+  /**
+   * Takes the trust of a folder back, for a folder that is somebody else's code now although
+   * the path was trusted before: a folder deleted and cloned again to the same place. Main
+   * process only. Call it before the folder is opened, so that nothing sees it trusted.
+   */
+  revoke(root: string): void
+  /** After the folder of an open project became trusted, or lost its trust. */
   onDidChangeTrust(listener: (project: Project) => void): () => void
   /** Ends the access to the project's folder. Does nothing for an unknown id. */
   close(projectId: string): void
@@ -203,6 +209,14 @@ export function createProjectRegistry(trust: ProjectTrust = createMemoryTrust())
     trust(root) {
       if (trust.isTrusted(root)) return
       trust.grant(root)
+      for (const entry of entries.values()) {
+        if (entry.project.root === root) notify(trustChanged, reported(entry))
+      }
+    },
+
+    revoke(root) {
+      if (!trust.isTrusted(root)) return
+      trust.revoke(root)
       for (const entry of entries.values()) {
         if (entry.project.root === root) notify(trustChanged, reported(entry))
       }

@@ -1,4 +1,14 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -69,16 +79,119 @@ describe('the list of trusted folders (IDE-130)', () => {
     ])
   })
 
-  it('starts over from the old lists when the file is broken', () => {
-    mkdirSync(join(base, 'data'))
-    writeFileSync(file, '{ not json')
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  describe('a file that is there but cannot be used (IDE-130)', () => {
+    const damage = (content: string): void => {
+      mkdirSync(join(base, 'data'), { recursive: true })
+      writeFileSync(file, content)
+    }
+    const copies = (): string[] =>
+      readdirSync(join(base, 'data')).filter((name) => name.startsWith('trusted-folders.json.damaged-'))
+    const quiet = (): ReturnType<typeof vi.spyOn> => vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    const trust = createProjectTrust(file, () => ['/p/weather'])
+    it.each([
+      ['no JSON', '{ not json'],
+      ['no list', '{"version":1}'],
+      ['an array', '[]'],
+    ])('trusts nothing and does not migrate when it is %s, and leaves the file alone', (_name, content) => {
+      damage(content)
+      const known = vi.fn(() => ['/p/weather'])
+      const error = quiet()
 
-    expect(trust.isTrusted('/p/weather')).toBe(true)
-    expect(saved()).toEqual({ version: 1, folders: ['/p/weather'] })
-    error.mockRestore()
+      const trust = createProjectTrust(file, known)
+
+      expect(known).not.toHaveBeenCalled()
+      expect(trust.isTrusted('/p/weather')).toBe(false)
+      expect(readFileSync(file, 'utf8')).toBe(content)
+      expect(copies()).toEqual([])
+      error.mockRestore()
+    })
+
+    it('trusts nothing when the file cannot be read, as when it is a folder', () => {
+      mkdirSync(file, { recursive: true })
+      const known = vi.fn(() => ['/p/weather'])
+      const error = quiet()
+
+      const trust = createProjectTrust(file, known)
+
+      expect(known).not.toHaveBeenCalled()
+      expect(trust.isTrusted('/p/weather')).toBe(false)
+      expect(statSync(file).isDirectory()).toBe(true)
+      error.mockRestore()
+    })
+
+    it('keeps a copy of the damaged file before it writes the first grant', () => {
+      damage('{ not json')
+      const error = quiet()
+      const trust = createProjectTrust(file, () => ['/p/weather'])
+
+      trust.grant('/p/cash')
+
+      expect(saved()).toEqual({ version: 1, folders: ['/p/cash'] })
+      const [copy = ''] = copies()
+      expect(readFileSync(join(base, 'data', copy), 'utf8')).toBe('{ not json')
+      expect(trust.isTrusted('/p/weather')).toBe(false)
+      error.mockRestore()
+    })
+
+    it('keeps one copy only, not one per grant', () => {
+      damage('{ not json')
+      const error = quiet()
+      const trust = createProjectTrust(file, () => [])
+
+      trust.grant('/p/cash')
+      trust.grant('/p/weather')
+
+      expect(copies()).toHaveLength(1)
+      expect(saved()).toEqual({ version: 1, folders: ['/p/cash', '/p/weather'] })
+      error.mockRestore()
+    })
+
+    it('keeps the grant in memory and writes nothing when the copy cannot be made', () => {
+      mkdirSync(file, { recursive: true })
+      const error = quiet()
+      const trust = createProjectTrust(file, () => [])
+
+      trust.grant('/p/cash')
+
+      expect(trust.isTrusted('/p/cash')).toBe(true)
+      expect(statSync(file).isDirectory()).toBe(true)
+      error.mockRestore()
+    })
+
+    it('still migrates when there is no file at all', () => {
+      const trust = createProjectTrust(file, () => ['/p/weather'])
+
+      expect(trust.isTrusted('/p/weather')).toBe(true)
+    })
+  })
+
+  describe('taking trust back', () => {
+    it('forgets a folder for good, and writes it', () => {
+      const trust = createProjectTrust(file, () => ['/p/weather', '/p/cash'])
+
+      trust.revoke('/p/weather')
+
+      expect([trust.isTrusted('/p/weather'), trust.isTrusted('/p/cash')]).toEqual([false, true])
+      expect(saved()).toEqual({ version: 1, folders: ['/p/cash'] })
+      expect(createProjectTrust(file, () => []).isTrusted('/p/weather')).toBe(false)
+    })
+
+    it('does not write for a folder that was not trusted', () => {
+      const trust = createProjectTrust(file, () => [])
+      rmSync(file)
+
+      trust.revoke('/p/weather')
+
+      expect(existsSync(file)).toBe(false)
+    })
+
+    it('works in memory as well', () => {
+      const trust = createMemoryTrust(['/p/weather'])
+
+      trust.revoke('/p/weather')
+
+      expect(trust.isTrusted('/p/weather')).toBe(false)
+    })
   })
 })
 
