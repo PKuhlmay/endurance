@@ -4,6 +4,7 @@ import { keepFocus } from './a11y/focus'
 import LiveRegions from './a11y/LiveRegions.vue'
 import { focusTarget } from './components/layout/area-focus'
 import AppInfo from './components/app/AppInfo.vue'
+import KeyboardOverview from './components/app/KeyboardOverview.vue'
 import UpdateDialog from './components/app/UpdateDialog.vue'
 import UsageIndicator from './components/app/UsageIndicator.vue'
 import ClaudePane from './components/claude/ClaudePane.vue'
@@ -99,6 +100,7 @@ watch(
   </template>
   <UnsavedDialog />
   <UpdateDialog />
+  <KeyboardOverview />
   <PathCopy />
   <!-- Mounted for good: a region that appears together with its text is often not read out. -->
   <LiveRegions />

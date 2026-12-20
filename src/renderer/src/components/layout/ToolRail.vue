@@ -7,7 +7,7 @@ import JiraWindow from '../jira/JiraWindow.vue'
 import { useLayoutStore } from '../../stores/layout'
 import { useProjectsStore } from '../../stores/projects'
 import { useSearchStore } from '../../stores/search'
-import { mainKey, mainKeyName, otherKey, shortcutLabel } from '../../platform'
+import { mainKey, otherKey, shortcutAria, shortcutKeys, shortcutLabel } from '../../platform'
 
 /** Chooses what the left column shows, for the project in front. ⇧⌘F goes to the search. */
 const projects = useProjectsStore()
@@ -60,8 +60,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   <button
     type="button"
     :aria-label="t('layout.rail.search')"
-    :title="t('layout.rail.searchTitle', { shortcut: shortcutLabel('⇧⌘F') })"
-    :aria-keyshortcuts="`Shift+${mainKeyName()}+F`"
+    :title="t('layout.rail.searchTitle', { shortcut: shortcutKeys('search') })"
+    :aria-keyshortcuts="shortcutAria('search')"
     :aria-pressed="view === 'search'"
     @click="showSearch"
   >
@@ -73,7 +73,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   <button
     type="button"
     :aria-label="t('layout.rail.usages')"
-    :title="t('layout.rail.usagesTitle')"
+    :title="shortcutLabel(t('layout.rail.usagesTitle'))"
     :aria-pressed="view === 'usages'"
     @click="showUsages"
   >

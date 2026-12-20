@@ -10,7 +10,7 @@ import { rankFiles } from '../../search/fuzzy'
 import { useEditorStore } from '../../stores/editor'
 import { useProjectsStore } from '../../stores/projects'
 import { useSearchStore } from '../../stores/search'
-import { mainKey, mainKeyName, otherKey, shortcutLabel } from '../../platform'
+import { mainKey, otherKey, shortcutAria, shortcutKeys } from '../../platform'
 
 /**
  * Quick open: the search field in the title bar and ⌘P, over the file names of the project in
@@ -152,13 +152,13 @@ onBeforeUnmount(() => {
   <button
     type="button"
     class="trigger"
-    :title="t('search.quickOpen.title', { shortcut: shortcutLabel('⌘P') })"
+    :title="t('search.quickOpen.title', { shortcut: shortcutKeys('quickOpen') })"
     aria-haspopup="dialog"
-    :aria-keyshortcuts="`${mainKeyName()}+P`"
+    :aria-keyshortcuts="shortcutAria('quickOpen')"
     @click="open"
   >
     <span class="trigger-text">{{ t('search.quickOpen.label') }}</span>
-    <span class="keys" aria-hidden="true">{{ shortcutLabel('⌘P') }}</span>
+    <span class="keys" aria-hidden="true">{{ shortcutKeys('quickOpen') }}</span>
   </button>
   <Teleport to="body">
     <dialog
