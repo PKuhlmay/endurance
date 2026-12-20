@@ -67,10 +67,11 @@ export async function measureFolder(
     }, timeoutMs)
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (chunk: string) => (stdout += chunk))
-    child.on('error', () => {
+    child.on('error', (error: NodeJS.ErrnoException) => {
       clearTimeout(timer)
-      // Aborting reports as an error, too.
-      resolve(signal.aborted ? null : 'missing')
+      // Aborting reports as an error, too. No `du` in PATH is not a folder that is not there.
+      if (signal.aborted) resolve(null)
+      else resolve(error.code === 'ENOENT' ? 'unavailable' : 'missing')
     })
     child.on('close', () => {
       clearTimeout(timer)
@@ -85,6 +86,8 @@ interface RepositoryEntry {
   own: Record<string, WorktreeSize>
   measuring: boolean
   measuredAt: number | null
+  /** The projects that asked about this repository: all of them are told what changes. */
+  projects: Set<string>
 }
 
 export interface SizeService {
@@ -93,23 +96,49 @@ export interface SizeService {
 }
 
 export function createSizeService(
-  { send, status }: Pick<GitContext, 'send' | 'status'>,
+  { send, status, projects }: Pick<GitContext, 'send' | 'status' | 'projects'>,
   now: () => number = Date.now,
   measureOne: typeof measureFolder = measureFolder,
 ): SizeService {
   /** By the git folder that all worktrees of a repository share. */
   const entries = new Map<string, RepositoryEntry>()
   const limit = createLimit(parallelMeasurements)
+  let revision = 0
 
-  const snapshot = (entry: RepositoryEntry | undefined): WorktreeSizes =>
-    entry
-      ? { sizes: { ...entry.own }, measuring: entry.measuring, measuredAt: entry.measuredAt }
-      : { sizes: {}, measuring: false, measuredAt: null }
+  const snapshot = (entry: RepositoryEntry | undefined): WorktreeSizes => ({
+    sizes: entry ? { ...entry.own } : {},
+    measuring: entry?.measuring ?? false,
+    measuredAt: entry?.measuredAt ?? null,
+    revision: ++revision,
+  })
+
+  function entryOf(key: string): RepositoryEntry {
+    let entry = entries.get(key)
+    if (!entry) {
+      entry = { own: {}, measuring: false, measuredAt: null, projects: new Set() }
+      entries.set(key, entry)
+    }
+    return entry
+  }
+
+  /** Forgets the projects that are closed, and a repository when none is left and none runs. */
+  function prune(): void {
+    const open = new Set(projects.list().map(({ id }) => id))
+    for (const [key, entry] of entries) {
+      for (const id of entry.projects) if (!open.has(id)) entry.projects.delete(id)
+      if (entry.projects.size === 0 && !entry.measuring) entries.delete(key)
+    }
+  }
 
   async function read(projectId: string): Promise<WorktreeSizes> {
     const found = await status.lookup(projectId)
     if (found.kind !== 'repository') return snapshot(undefined)
-    return snapshot(entries.get(found.repository.commonDir))
+    prune()
+    // A window that asks is a window that wants the news of this repository, also those of a
+    // measurement that another project of it starts.
+    const entry = entryOf(found.repository.commonDir)
+    entry.projects.add(projectId)
+    return snapshot(entry)
   }
 
   async function measure(projectId: string): Promise<WorktreeSizes> {
@@ -117,14 +146,18 @@ export function createSizeService(
     if (found.kind !== 'repository') return snapshot(undefined)
     const { repository } = found
     const key = repository.commonDir
+    prune()
     const existing = entries.get(key)
-    if (existing?.measuring) return snapshot(existing)
+    if (existing?.measuring) {
+      existing.projects.add(projectId)
+      return snapshot(existing)
+    }
     const listing = await readWorktrees(repository)
     if (listing.kind !== 'worktrees') return snapshot(existing)
 
     // What the last time found stays in view until the new value is there.
-    const entry: RepositoryEntry = existing ?? { own: {}, measuring: false, measuredAt: null }
-    entries.set(key, entry)
+    const entry = entryOf(key)
+    entry.projects.add(projectId)
     entry.measuring = true
 
     const folders = listing.worktrees.map((worktree) => worktree.folder)
@@ -134,12 +167,15 @@ export function createSizeService(
     const raw: Record<string, WorktreeSize> = {}
     const publish = (): void => {
       Object.assign(entry.own, ownSizes(folders, raw))
-      const change: WorktreeSizesChange = { projectId, snapshot: snapshot(entry) }
-      send(gitWorktreeSizesChannels.changed, change)
+      for (const id of entry.projects) {
+        const change: WorktreeSizesChange = { projectId: id, snapshot: snapshot(entry) }
+        send(gitWorktreeSizesChannels.changed, change)
+      }
     }
 
-    // In the background: the caller has its answer already.
-    void Promise.all(
+    // In the background: the caller has its answer already. One that breaks does not end the
+    // others: "measuring" goes off when the last one is done.
+    void Promise.allSettled(
       listing.worktrees.map(async (worktree) => {
         if (worktree.missing) {
           raw[worktree.folder] = 'missing'
@@ -153,16 +189,17 @@ export function createSizeService(
         publish()
       }),
     )
-      .then(() => {
+      .then((outcomes) => {
+        for (const outcome of outcomes) if (outcome.status === 'rejected') console.error(outcome.reason)
         entry.measuring = false
         // An aborted measurement leaves no new time: the project is gone or the app ends.
-        if (repository.signal.aborted) return
+        if (repository.signal.aborted) {
+          prune()
+          return
+        }
         entry.measuredAt = now()
         publish()
-      })
-      .catch((cause: unknown) => {
-        entry.measuring = false
-        console.error(cause)
+        prune()
       })
     return snapshot(entry)
   }

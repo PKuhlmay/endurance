@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLimit } from '../../src/main/git/limit'
 import { createSizeService, measureFolder, parseDu } from '../../src/main/git/worktree-sizes'
 import {
@@ -223,6 +223,15 @@ describe('measuring with du', () => {
     await expect(measureFolder(join(sandbox.base, 'nothing'), options())).resolves.toBe('missing')
   })
 
+  it.skipIf(onWindows)('says that du is not there, not that the folder is (IDE-151; not on Windows, which has no du)', async () => {
+    const folder = sandbox.folder('data')
+    const env = { ...sandbox.env, PATH: sandbox.folder('empty-bin') }
+
+    await expect(
+      measureFolder(folder, { env, signal: new AbortController().signal }),
+    ).resolves.toBe('unavailable')
+  })
+
   /** A `du` that waits, and writes down its process id. */
   function slowDu(): { env: Record<string, string>; pidFile: string } {
     const bin = sandbox.folder('bin')
@@ -324,7 +333,7 @@ describe('the sizes of a repository, in real git', () => {
     const project = await app.open(root)
 
     const first = await snapshotOf(gitWorktreeSizesChannels.read, project.id)
-    expect(first).toEqual({ sizes: {}, measuring: false, measuredAt: null })
+    expect(first).toEqual({ sizes: {}, measuring: false, measuredAt: null, revision: expect.any(Number) })
 
     const started = await snapshotOf(gitWorktreeSizesChannels.measure, project.id)
     expect(started.measuring).toBe(true)
@@ -340,7 +349,10 @@ describe('the sizes of a repository, in real git', () => {
 
     // Kept in memory: read again, the values are there and nothing runs.
     const kept = await snapshotOf(gitWorktreeSizesChannels.read, project.id)
-    expect(kept).toEqual(done)
+    expect({ ...kept, revision: 0 }).toEqual({ ...done, revision: 0 })
+    // Each answer is newer than the one before, so that the window can tell which is the last.
+    expect(kept.revision).toBeGreaterThan(done.revision)
+    expect(done.revision).toBeGreaterThan(first.revision)
     expect(kept.measuring).toBe(false)
     expect(kept.measuredAt).not.toBeNull()
   })
@@ -353,7 +365,7 @@ describe('the sizes of a repository, in real git', () => {
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => (release = resolve))
     const service = createSizeService(
-      { send: app.send, status: app.git.status },
+      { send: app.send, status: app.git.status, projects: app.projects },
       undefined,
       async (folder) => {
         asked.push(folder)
@@ -372,6 +384,71 @@ describe('the sizes of a repository, in real git', () => {
     expect(asked).toHaveLength(2)
     const after = await service.read(project.id)
     expect(after.measuring).toBe(false)
+  })
+
+  it('tells every project of the repository, not only the one that started the measurement (IDE-151)', async () => {
+    app = createGitApp(sandbox)
+    const copy = sandbox.folder('other', 'wt')
+    sandbox.git(root, 'worktree', 'add', '--quiet', '--detach', copy)
+    const first = await app.open(root)
+    const second = await app.open(copy)
+    // The window of the second project is open and asks what is known.
+    await snapshotOf(gitWorktreeSizesChannels.read, second.id)
+
+    await snapshotOf(gitWorktreeSizesChannels.measure, first.id)
+    await finished()
+
+    const told = app.send.mock.calls
+      .filter(([channel]) => channel === gitWorktreeSizesChannels.changed)
+      .map(([, payload]) => payload as { projectId: string; snapshot: WorktreeSizes })
+      .filter((change) => change.projectId === second.id)
+    expect(told.at(-1)?.snapshot).toMatchObject({ measuring: false })
+    expect(told.at(-1)?.snapshot.measuredAt).not.toBeNull()
+  })
+
+  it('does not keep the sizes of a repository that no project has open (IDE-151)', async () => {
+    app = createGitApp(sandbox)
+    const copy = sandbox.folder('other', 'wt')
+    sandbox.git(root, 'worktree', 'add', '--quiet', '--detach', copy)
+    const project = await app.open(root)
+    await snapshotOf(gitWorktreeSizesChannels.measure, project.id)
+    await finished()
+    app.projects.close(project.id)
+
+    // The same repository, opened through one of its worktrees (a project's id is its folder's).
+    const again = await app.open(copy)
+
+    const sizes = await snapshotOf(gitWorktreeSizesChannels.read, again.id)
+    expect(sizes.measuredAt).toBeNull()
+    expect(sizes.sizes).toEqual({})
+  })
+
+  it('keeps "measuring" until the last folder is done, also if one measurement breaks (IDE-151)', async () => {
+    app = createGitApp(sandbox)
+    sandbox.git(root, 'worktree', 'add', '--quiet', '--detach', sandbox.folder('other', 'wt'))
+    const project = await app.open(root)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const service = createSizeService(
+      { send: app.send, status: app.git.status, projects: app.projects },
+      undefined,
+      async (folder) => {
+        if (folder === root) throw new Error('du broke')
+        await gate
+        return 1024
+      },
+    )
+
+    await service.measure(project.id)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect((await service.read(project.id)).measuring).toBe(true)
+    release()
+    await finished()
+
+    const done = await service.read(project.id)
+    expect(done.measuring).toBe(false)
+    expect(Object.values(done.sizes)).toContain(1024)
   })
 
   it('says "missing" for a worktree whose folder is gone', async () => {

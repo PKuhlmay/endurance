@@ -116,6 +116,8 @@ export const git = {
     other:
       '{count} Dateien. git nimmt sie mit, solange der Zweig dieselben Dateien nicht ändert. Sonst bricht git ab und lässt alles, wie es ist.',
   },
+  'git.branchQuestion.uncommittedUnknown':
+    'git konnte nicht sagen, ob es welche gibt. git nimmt sie mit, solange der Zweig dieselben Dateien nicht ändert. Sonst bricht git ab und lässt alles, wie es ist.',
   'git.branchQuestion.confirm': 'Trotzdem wechseln',
 
   // --- The commit form ----------------------------------------------------------------------
@@ -451,6 +453,7 @@ export const git = {
   'git.size.pending': 'wird gemessen …',
   'git.size.missing': 'nicht gefunden',
   'git.size.timeout': 'zu langsam',
+  'git.size.unavailable': 'du fehlt',
   'git.size.total': '{size} belegt',
   'git.size.totalWithout': {
     one: '{size} belegt (ohne {count} Kopie)',

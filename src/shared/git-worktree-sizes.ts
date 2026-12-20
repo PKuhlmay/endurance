@@ -13,9 +13,10 @@ export const gitWorktreeSizesChannels = {
 /**
  * The space one worktree takes: bytes without the worktrees that lie inside of it, so that
  * adding up the rows counts every byte once. `missing` is a folder that is not there or that
- * could not be read, `timeout` one that took too long to measure.
+ * could not be read, `timeout` one that took too long to measure, `unavailable` that there is no
+ * `du` to measure with.
  */
-export type WorktreeSize = number | 'missing' | 'timeout'
+export type WorktreeSize = number | 'missing' | 'timeout' | 'unavailable'
 
 export interface WorktreeSizes {
   /** Per worktree folder; a folder that is not here has not been measured yet. */
@@ -24,6 +25,11 @@ export interface WorktreeSizes {
   measuring: boolean
   /** When the last measurement ended, in ms since the epoch; null if there was none yet. */
   measuredAt: number | null
+  /**
+   * Counts up with every snapshot the main process makes. A window that gets two of them in the
+   * wrong order keeps the one with the higher number.
+   */
+  revision: number
 }
 
 export interface WorktreeSizesChange {
@@ -40,7 +46,12 @@ export interface GitWorktreeSizesApi {
 /** Older than this, the sizes are measured again when the window opens. */
 export const staleAfterMs = 10 * 60 * 1000
 
-export const emptySizes: Readonly<WorktreeSizes> = { sizes: {}, measuring: false, measuredAt: null }
+export const emptySizes: Readonly<WorktreeSizes> = {
+  sizes: {},
+  measuring: false,
+  measuredAt: null,
+  revision: 0,
+}
 
 /** Whether opening the window should start a measurement. */
 export function needsMeasuring(snapshot: WorktreeSizes, now: number): boolean {

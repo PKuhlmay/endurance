@@ -118,6 +118,8 @@ export const git: Translated<typeof german> = {
     other:
       '{count} files. git takes them along as long as the branch doesn’t change the same files. Otherwise git aborts and leaves everything as it is.',
   },
+  'git.branchQuestion.uncommittedUnknown':
+    'git could not say whether there are any. git takes them along as long as the branch doesn’t change the same files. Otherwise git aborts and leaves everything as it is.',
   'git.branchQuestion.confirm': 'Switch anyway',
 
   // --- The commit form ----------------------------------------------------------------------
@@ -449,6 +451,7 @@ export const git: Translated<typeof german> = {
   'git.size.pending': 'measuring …',
   'git.size.missing': 'not found',
   'git.size.timeout': 'too slow',
+  'git.size.unavailable': 'du is missing',
   'git.size.total': '{size} used',
   'git.size.totalWithout': {
     one: '{size} used (excluding {count} copy)',

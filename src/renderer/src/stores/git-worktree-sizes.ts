@@ -18,7 +18,8 @@ export const useGitWorktreeSizesStore = defineStore('git-worktree-sizes', () => 
 
   function take(projectId: string, snapshot: WorktreeSizes): void {
     const state = states.of(projectId)
-    if (state) state.snapshot = snapshot
+    // A slow answer must not undo a newer one that came by an event.
+    if (state && snapshot.revision > state.snapshot.revision) state.snapshot = snapshot
   }
 
   async function read(projectId: string): Promise<void> {
