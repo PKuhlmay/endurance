@@ -34,6 +34,7 @@ import {
   type WorktreeActionState,
   type WorktreeUsers,
 } from '../../git/worktree-list'
+import AppNotice from '../app/AppNotice.vue'
 import { useClaudeStore } from '../../stores/claude'
 import { useGitBranchesStore } from '../../stores/git-branches'
 import { useGitWorktreeSizesStore } from '../../stores/git-worktree-sizes'
@@ -385,6 +386,16 @@ watch(rows, (now) => {
 const stops = (): HTMLElement[] => [...(body.value?.querySelectorAll<HTMLElement>('[data-nav]') ?? [])]
 const firstStop = (): HTMLElement | undefined => stops()[0]
 
+/** The × of a notice goes with it; the focus goes to the list (IDE-171). */
+function dismissAction(): void {
+  actionMessage.value = null
+  keepFocus(() => firstStop() ?? null)
+}
+function dismissFailure(): void {
+  failure.value = null
+  keepFocus(() => firstStop() ?? null)
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.isComposing) return
   if (event.key === 'Escape' && (pending.value || creating.value)) {
@@ -498,11 +509,14 @@ watch(
             {{ t('git.worktree.loading') }}
           </p>
         </div>
-        <div role="alert">
-          <p v-if="state?.listing?.kind === 'error'" class="note failure">
-            {{ show(state.listing.detail) }}
-          </p>
-        </div>
+        <AppNotice
+          v-if="state?.listing?.kind === 'error'"
+          :text="t('git.worktree.listFailed')"
+          :details="show(state.listing.detail)"
+          kind="error"
+          :dismissible="false"
+          data-testid="worktrees-list-failed"
+        />
         <ul
           v-if="state?.listing && state.listing.kind !== 'error'"
           class="rows"
@@ -528,20 +542,14 @@ watch(
             @menu="(x, y) => row.kind === 'worktree' && openMenu(row.worktree, x, y)"
           />
         </ul>
-        <div role="status">
-          <p v-if="actionMessage && !actionMessage.problem" class="note" data-testid="worktree-action-message">
-            {{ show(actionMessage.text) }}
-          </p>
-        </div>
-        <div role="alert">
-          <p
-            v-if="actionMessage?.problem"
-            class="note failure"
-            data-testid="worktree-action-message"
-          >
-            {{ show(actionMessage.text) }}
-          </p>
-        </div>
+        <!-- What an action did is said either way; it is red only if it did not work. -->
+        <AppNotice
+          v-if="actionMessage"
+          :text="show(actionMessage.text)"
+          :kind="actionMessage.problem ? 'error' : 'information'"
+          data-testid="worktree-action-message"
+          @dismiss="dismissAction"
+        />
 
         <div class="branches-head">
           <h3 id="branches-heading">{{ t('git.worktree.branches') }}</h3>
@@ -600,11 +608,13 @@ watch(
         <div role="status">
           <p v-if="busy" class="note">{{ t('git.branch.working') }}</p>
         </div>
-        <div role="alert">
-          <p v-if="failure" class="note failure" data-testid="worktrees-failure">
-            {{ show(failure) }}
-          </p>
-        </div>
+        <AppNotice
+          v-if="failure"
+          :text="show(failure)"
+          kind="error"
+          data-testid="worktrees-failure"
+          @dismiss="dismissFailure"
+        />
       </div>
       <ContextMenu
         v-if="menu && menuWorktree"

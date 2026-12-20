@@ -5,6 +5,7 @@ import { show, t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { useGitLogStore } from '../../stores/git-log'
 import { useProjectsStore } from '../../stores/projects'
+import AppNotice from '../app/AppNotice.vue'
 import EmptyPanel from '../layout/EmptyPanel.vue'
 import LogDetail from './LogDetail.vue'
 import LogList from './LogList.vue'
@@ -68,19 +69,26 @@ function readMore(): void {
     <p v-else-if="status.kind === 'git-missing'" class="hint" role="status">
       {{ t('git.status.gitMissing') }}
     </p>
-    <template v-else-if="status.kind === 'error'">
-      <p class="hint failure" role="alert">
-        {{ t('git.status.error') }}<br />{{ show(status.detail) }}
-      </p>
-    </template>
+    <AppNotice
+      v-else-if="status.kind === 'error'"
+      :text="t('git.status.error')"
+      :details="show(status.detail)"
+      kind="error"
+      :dismissible="false"
+      data-testid="git-log-status-error"
+    />
     <template v-else-if="state">
       <p v-if="view.kind === 'loading'" class="hint" role="status">{{ t('git.status.loading') }}</p>
-      <template v-else-if="view.kind === 'failed'">
-        <p class="hint failure" role="alert">
-          {{ t('git.log.failed') }}<br />{{ show(view.detail) }}
-        </p>
-        <button type="button" class="retry" @click="retry">{{ t('git.retry') }}</button>
-      </template>
+      <AppNotice
+        v-else-if="view.kind === 'failed'"
+        :text="t('git.log.failed')"
+        :details="show(view.detail)"
+        kind="error"
+        :dismissible="false"
+        data-testid="git-log-failed"
+      >
+        <button type="button" @click="retry">{{ t('git.retry') }}</button>
+      </AppNotice>
       <p v-else-if="view.kind === 'empty'" class="hint">
         {{
           view.branch === null
@@ -99,16 +107,20 @@ function readMore(): void {
           :info="page.info"
           :has-more="page.hasMore"
         />
-        <!-- The live regions are always there, only their text comes (IDE-172). -->
+        <!-- Always there, only its text comes (IDE-172). -->
         <div role="status">
           <p v-if="state.loadingMore" class="hint">{{ t('git.log.loadingMore') }}</p>
         </div>
-        <div role="alert">
-          <div v-if="!state.loadingMore && state.moreError" class="hint failure">
-            <p>{{ t('git.log.moreFailed') }}<br />{{ show(state.moreError) }}</p>
-            <button type="button" class="retry" @click="readMore">{{ t('git.retry') }}</button>
-          </div>
-        </div>
+        <AppNotice
+          v-if="!state.loadingMore && state.moreError"
+          :text="t('git.log.moreFailed')"
+          :details="show(state.moreError)"
+          kind="error"
+          :dismissible="false"
+          data-testid="git-log-more-failed"
+        >
+          <button type="button" @click="readMore">{{ t('git.retry') }}</button>
+        </AppNotice>
         <p class="hint note" data-testid="git-log-note">{{ noteText(page.info) }}</p>
         <LogDetail
           v-if="state.detail"
@@ -165,34 +177,5 @@ function readMore(): void {
 .note {
   padding: var(--space-15) var(--space-3) var(--space-1) 31px;
   font-size: var(--font-size-small);
-}
-
-.failure {
-  color: var(--color-error);
-  font-size: var(--font-size-small);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.failure p {
-  margin: 0;
-}
-
-.retry {
-  flex: none;
-  align-self: flex-start;
-  margin: 0 var(--space-3) var(--space-1);
-  padding: var(--space-1) 10px;
-  background: none;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.retry:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
 }
 </style>

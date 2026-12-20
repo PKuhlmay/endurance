@@ -257,7 +257,7 @@ test('shows what a rejecting hook said, keeps the draft and leaves the index as 
   await commitButton(page).click()
 
   await expect(failure(page)).toContainText('Der Commit ist nicht zustande gekommen')
-  await expect(failure(page).getByTestId('commit-detail')).toHaveText(
+  await expect(failure(page).getByTestId('notice-details')).toHaveText(
     'lint: a.txt has 1 problem\nsee the log',
   )
   await expect(message(page)).toHaveValue('Will be rejected')

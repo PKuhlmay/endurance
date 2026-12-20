@@ -16,6 +16,8 @@ const props = withDefaults(
     kind?: NoticeKind
     /** The raw text of the tool behind the failure; selectable, behind "Details". */
     details?: string | null
+    /** The details are open from the start: for what the user needs to read, a hook's output. */
+    detailsOpen?: boolean
     /** The × that dismisses the notice; a notice that ends by itself or by what it asks for goes without. */
     dismissible?: boolean
     /** When dismissing does more than hide the notice, the button says what it does instead of ×. */
@@ -30,6 +32,7 @@ const props = withDefaults(
   {
     kind: 'information',
     details: null,
+    detailsOpen: false,
     dismissible: true,
     dismissLabel: undefined,
     announced: true,
@@ -120,9 +123,9 @@ watch(
       <!-- The kind goes into the text, not into a name of the box: `aria-describedby` on a field that points here reads it too. -->
       <span class="visually-hidden">{{ kindLabel }}: </span>
       <p class="text" :title="compact ? text : undefined">{{ text }}</p>
-      <details v-if="details && !compact" class="details">
+      <details v-if="details && !compact" class="details" :open="detailsOpen">
         <summary>{{ t('common.details') }}</summary>
-        <pre tabindex="0">{{ details }}</pre>
+        <pre tabindex="0" data-testid="notice-details">{{ details }}</pre>
       </details>
     </div>
     <div v-if="$slots.default" class="actions"><slot /></div>

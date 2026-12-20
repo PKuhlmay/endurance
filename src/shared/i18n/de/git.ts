@@ -3,7 +3,6 @@ export const git = {
   // --- Shared words -------------------------------------------------------------------------
   'git.andMore': '{list} und {count} weitere',
   'git.cancel': 'Abbrechen',
-  'git.dismiss': 'Meldung schließen',
   'git.menuLabel': 'Aktionen für {name}',
   'git.quoted': '„{text}“',
   'git.retry': 'Erneut versuchen',

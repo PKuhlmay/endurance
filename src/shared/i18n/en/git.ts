@@ -6,7 +6,6 @@ export const git: Translated<typeof german> = {
   // --- Shared words -------------------------------------------------------------------------
   'git.andMore': '{list} and {count} more',
   'git.cancel': 'Cancel',
-  'git.dismiss': 'Dismiss message',
   'git.menuLabel': 'Actions for {name}',
   'git.quoted': '“{text}”',
   'git.retry': 'Try again',

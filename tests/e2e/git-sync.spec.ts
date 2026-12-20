@@ -135,11 +135,11 @@ test('shows git\'s words when the server rejects the push, and changes nothing',
   const alert = message(page).getByTestId('commit-failure')
   await expect(alert).toContainText('Der Server hat den Push abgelehnt')
   await expect(alert).toContainText('„Pull“')
-  await expect(message(page).getByTestId('commit-detail')).toContainText('rejected')
+  await expect(message(page).getByTestId('notice-details')).toContainText('rejected')
   expect(git(bare, 'rev-parse', 'main')).toBe(remote)
   expect(git(root, 'rev-parse', 'HEAD')).toBe(local)
   // It stays until it is closed.
-  await message(page).getByRole('button', { name: 'Meldung schließen' }).click()
+  await message(page).getByRole('button', { name: 'Hinweis ausblenden' }).click()
   await expect(message(page)).toBeHidden()
   expect(errors).toEqual([])
 })
@@ -162,7 +162,7 @@ test('says clearly when a pull ends in a conflict, and leaves it to the terminal
   await expect(alert).toContainText('Konflikt')
   await expect(alert).toContainText('git rebase --continue')
   await expect(alert).toContainText('git rebase --abort')
-  await expect(message(page).getByTestId('commit-detail')).toContainText('CONFLICT')
+  await expect(message(page).getByTestId('notice-details')).toContainText('CONFLICT')
 
   // The terminal does the rest, and everything is as before.
   git(root, 'rebase', '--abort')
