@@ -42,9 +42,27 @@ describe('the context menu of a project tab (IDE-127)', () => {
     expect(projectMenuItems({ canLeft: true, canRight: true, parked: false })).toEqual([
       { action: 'left', label: 'Nach links verschieben', disabled: false },
       { action: 'right', label: 'Nach rechts verschieben', disabled: false },
-      { action: 'park', label: 'Parken', disabled: false, separatorBefore: true },
+      {
+        action: 'park',
+        label: 'Parken',
+        disabled: false,
+        separatorBefore: true,
+        hint: expect.stringContaining('rechten Rand'),
+      },
       { action: 'close', label: 'Schließen', disabled: false, separatorBefore: true },
     ])
+  })
+
+  // "Parken" is nowhere else explained (IDE-196): the entry says what it does, and what stays.
+  it('explains parking where it is offered, and resuming where that is', () => {
+    const park = projectMenuItems({ canLeft: true, canRight: true, parked: false })[2]
+    const unpark = projectMenuItems({ canLeft: true, canRight: true, parked: true })[2]
+
+    expect(park?.hint).toBe(
+      'Schiebt das Projekt an den rechten Rand der Leiste. Es bleibt offen und läuft weiter, steht aber nicht mehr zwischen den aktiven.',
+    )
+    expect(unpark?.hint).toBe('Holt das Projekt zurück zu den aktiven Projekten.')
+    expect(projectMenuItems({ canLeft: true, canRight: true, parked: false })[0]?.hint).toBeUndefined()
   })
 
   it('greys out the move that its group has no room for, and says why', () => {

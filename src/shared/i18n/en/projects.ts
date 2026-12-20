@@ -20,6 +20,9 @@ export const projects: Translated<typeof german> = {
   'projects.menu.atEdge': 'Already at the edge of the group',
   'projects.menu.unpark': 'Resume',
   'projects.menu.park': 'Park',
+  'projects.menu.parkHint':
+    'Moves the project to the right edge of the bar. It stays open and keeps running, but is no longer among the active ones.',
+  'projects.menu.unparkHint': 'Brings the project back among the active ones.',
 
   // The hint in the status bar for a folder that is not trusted (IDE-130)
   'projects.trust.text': 'Restricted',

@@ -15,6 +15,8 @@ const props = defineProps<{
     disabled?: boolean
     /** Shown on hover; for a disabled item the reason. */
     title?: string
+    /** What the item does, in a line under it: for an entry that nothing else explains (IDE-196). */
+    hint?: string
     /** A line above the item (IDE-127). */
     separatorBefore?: boolean
   }[]
@@ -99,10 +101,15 @@ function onKeydown(event: KeyboardEvent): void {
         tabindex="-1"
         :disabled="item.disabled"
         :title="item.title"
+        :aria-label="item.hint ? item.label : undefined"
+        :aria-description="item.hint"
         @pointerenter="follow"
         @click="emit('choose', item.action)"
       >
-        <span>{{ item.label }}</span>
+        <span class="text">
+          <span>{{ item.label }}</span>
+          <span v-if="item.hint" class="hint" aria-hidden="true">{{ item.hint }}</span>
+        </span>
         <span v-if="item.key" class="key" aria-hidden="true">{{ item.key }}</span>
       </button>
     </template>
@@ -167,6 +174,18 @@ button:disabled {
 
 .key {
   color: var(--color-text-muted);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+}
+
+.hint {
+  max-width: 260px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  white-space: normal;
 }
 
 .separator {

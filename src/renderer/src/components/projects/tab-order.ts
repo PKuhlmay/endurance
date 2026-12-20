@@ -36,6 +36,8 @@ export interface ProjectMenuItem {
   disabled: boolean
   /** The reason, for an item that is greyed out. */
   title?: string
+  /** What the entry does, in a line under it (IDE-196). */
+  hint?: string
   separatorBefore?: true
 }
 
@@ -64,9 +66,16 @@ export function projectMenuItems(state: {
           action: 'unpark',
           label: t('projects.menu.unpark'),
           disabled: false,
+          hint: t('projects.menu.unparkHint'),
           separatorBefore: true,
         }
-      : { action: 'park', label: t('projects.menu.park'), disabled: false, separatorBefore: true },
+      : {
+          action: 'park',
+          label: t('projects.menu.park'),
+          disabled: false,
+          hint: t('projects.menu.parkHint'),
+          separatorBefore: true,
+        },
     { action: 'close', label: t('common.close'), disabled: false, separatorBefore: true },
   ]
 }

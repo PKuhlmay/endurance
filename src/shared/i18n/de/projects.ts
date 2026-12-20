@@ -18,6 +18,10 @@ export const projects = {
   'projects.menu.atEdge': 'Schon am Rand der Gruppe',
   'projects.menu.unpark': 'Wieder aufnehmen',
   'projects.menu.park': 'Parken',
+  // What the two entries do, under them (IDE-196): "Parken" is explained nowhere else.
+  'projects.menu.parkHint':
+    'Schiebt das Projekt an den rechten Rand der Leiste. Es bleibt offen und läuft weiter, steht aber nicht mehr zwischen den aktiven.',
+  'projects.menu.unparkHint': 'Holt das Projekt zurück zu den aktiven Projekten.',
 
   // The hint in the status bar for a folder that is not trusted (IDE-130)
   'projects.trust.text': 'Eingeschränkt',

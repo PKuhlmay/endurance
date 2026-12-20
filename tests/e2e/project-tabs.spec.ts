@@ -261,9 +261,13 @@ test('has a context menu, also by keyboard, and the keys cross both groups', asy
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Nach links verschieben',
     'Nach rechts verschieben',
-    'Parken',
+    // "Parken" says what it does, under its name (IDE-196).
+    /^Parken\s*Schiebt das Projekt an den rechten Rand der Leiste\./,
     'Schließen',
   ])
+  await expect(menu.getByRole('menuitem', { name: 'Parken' })).toHaveAccessibleDescription(
+    /Es bleibt offen und läuft weiter/,
+  )
   await menu.getByRole('menuitem', { name: 'Parken' }).click()
   await expectGroups(page, ['alpha', 'gamma'], ['beta'])
   await expect(tab(page, 'beta')).toBeFocused()
