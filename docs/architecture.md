@@ -2689,9 +2689,10 @@ process before its `initialize`.
 
 **Messages as raw text (IDE-182, `wire.ts`).** `ServerConnection` reads the stdout of a server
 with its own `Content-Length` framing (the chunks of a big message are joined once, when it is
-complete) and looks only at the start of a message: `{"jsonrpc":"2.0",` and then an optional
-`"id"` and the `"method"`, or `"result"`/`"error"`, which is how the servers built on vscode-jsonrpc
-(vtsls, the Vue server, pyright, the SCSS server) write everything. What is not rewritten goes on
+complete) and looks only at the start of a message: `{"jsonrpc":"2.0",`, then the `"id"` and the
+`"method"`, or `"result"`/`"error"`, which is how the servers built on vscode-jsonrpc (vtsls, the
+Vue server, pyright, the SCSS server) write requests and answers. A message without an id in that
+place is parsed: it may be a request whose id comes last. What is not rewritten goes on
 as the text the server wrote; only `publishDiagnostics`, `window/logMessage`, the answers to
 `workspace/configuration` and `workspace/applyEdit`, and in the hub its own answers, diagnostics
 and the answer to `initialize` are parsed. Any other start (another order of keys, an `id` of
