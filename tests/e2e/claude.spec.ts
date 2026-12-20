@@ -406,3 +406,20 @@ test.describe('without claude', () => {
     expect(errors).toEqual([])
   })
 })
+
+// IDE-167 and IDE-166: a session is a terminal too, and has to be left and named like one.
+test('leaves a Claude session with F6, and names its input by the session', async ({ claudes }) => {
+  const { page, errors } = claudes
+  await openSession(claudes)
+  await expect(input(page)).toHaveAccessibleName('Terminal-Eingabe: Sitzung 1')
+  await expect(input(page)).toHaveAccessibleDescription(/F6/)
+
+  await page.keyboard.press('F6')
+  await expect(input(page)).not.toBeFocused()
+  await expect(page.locator(':focus')).not.toHaveCount(0)
+  expect(await page.evaluate(() => document.activeElement?.closest('[data-testid^="area-"]')?.getAttribute('data-testid'))).not.toBe('area-claude')
+
+  await page.keyboard.press('Shift+F6')
+  await expect(input(page)).toBeFocused()
+  expect(errors).toEqual([])
+})

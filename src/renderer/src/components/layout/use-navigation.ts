@@ -23,8 +23,15 @@ export function useNavigation(): void {
     if (next === null || next === projects.active) return
     const area: AreaId = areaOf(document.activeElement) ?? 'project-tabs'
     projects.activate(next.id)
-    // The view of the project that comes to the front has to be there before it gets the focus.
-    void nextTick().then(() => focusArea(area) || focusArea('project-tabs'))
+    // The view of the project that comes to the front takes a few frames to be ready for the
+    // cursor; until then the area's own element is waited for, then the next best one goes.
+    void nextTick().then(() => focusSoon(area, 30))
+  }
+
+  function focusSoon(area: AreaId, frames: number): void {
+    if (focusArea(area, frames > 0)) return
+    if (frames > 0) requestAnimationFrame(() => focusSoon(area, frames - 1))
+    else focusArea('project-tabs')
   }
 
   /** Brings the next file tab of the project in front, as a click on it does. */

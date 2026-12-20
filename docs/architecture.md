@@ -465,6 +465,38 @@ export const useFilesStore = defineStore('files', () => {
   as high as its content and would take the height of the highest view; show it for
   `projects.active` instead, as for status bar items.
 
+### Keyboard way around the window (IDE-167)
+
+Tab belongs to the program in a terminal and indents in the editor, and a terminal swallows
+Ctrl+letter, so the window has keys of its own that a terminal lets through
+(`src/renderer/src/navigation-keys.ts`, the one place that knows them; `xterm-display.ts` returns
+`false` from its key handler for them). They are the same on all three platforms, and Ctrl is
+the Control key on a Mac too, since ⌘P, ⇧⌘F, ⇧⌘B, ⌘S, ⌘W and ⌘R are taken:
+
+| Keys | Does |
+|---|---|
+| F6 / Shift+F6 | Next / previous area: project tabs, tool rail, files, changes, editor, terminal, git log, Claude, status bar. An area with nothing to focus (hidden, empty) is skipped |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous file tab of the project in front (a click on it) |
+| Ctrl+PageDown / Ctrl+PageUp | Next / previous project tab, across both groups; the cursor stays in the same area of the project that comes to the front |
+
+`components/layout/use-navigation.ts` listens on the window (not while a dialog is open),
+`components/layout/area-focus.ts` knows the areas by their `data-testid="area-…"` and where the
+focus goes in each (the terminal's input, the editor's `.cm-content`, else the first element that
+Tab reaches). A new area goes into `areaOrder`. The way out of a terminal is named in the
+accessible description of its input; there is no keyboard overview yet (IDE-170).
+
+### Screen readers in the terminals (IDE-166)
+
+xterm.js draws on a canvas, which a screen reader cannot read. `screenReaderMode` makes it keep
+a text copy of the screen. The main process decides (`window/screen-reader.ts`): the choice in
+the menu "Darstellung" (saved in `screen-reader.json`), else whether the system reports a screen
+reader (`app.isAccessibilitySupportEnabled()`, and the event `accessibility-support-changed`,
+which only a Mac and Windows send). The UI asks through `app.screenReader()` and hears changes
+as `app.onScreenReaderChanged` (`terminal/screen-reader.ts`). The input of every terminal and
+Claude session is named "Terminal-Eingabe: <title of its tab>" (`TerminalDisplay.setTitle`, fed
+by the stores through `ConnectOptions.title`). The 16 ANSI colors reach 4.5:1 on their ground,
+except the dark `black` (`tests/unit/accessibility.test.ts`).
+
 ### Opening a file in the editor
 
 The file tree asks the editor for a file with one call:
@@ -3591,7 +3623,8 @@ Window, menu and keys without a Mac (IDE-113):
   tab is closed from the menu or the tab itself there. Strg+C still interrupts; copy and paste
   are Strg+Umschalt+C and Strg+Umschalt+V (`clipboardKey`), on Windows also plain Strg+V for
   pasting (claude takes Alt+V for an image there), and Strg+arrow jumps a word where a Mac has
-  ⌥+arrow (`wordJump`).
+  ⌥+arrow (`wordJump`). F6, Ctrl+Tab and Ctrl+PageUp/PageDown are the exception: the terminal
+  lets them through to the window ("Keyboard way around the window").
 - **Window menu:** only a Mac gets the standard one; the standard one elsewhere closes the window
   with Strg+W, so "Fenster" there has only minimize and zoom.
 - Not looked at on a real Linux desktop: the E2E specs drive the app on a virtual screen only.

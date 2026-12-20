@@ -66,8 +66,16 @@ export function isShown(element: Element): boolean {
   )
 }
 
-/** Where the focus goes in an area, or null if the area has nothing to focus now. */
-export function focusTarget(area: AreaId, page: ParentNode = document): HTMLElement | null {
+/**
+ * Where the focus goes in an area, or null if the area has nothing to focus now. `onlyPreferred`
+ * leaves out the fallback to the first element that Tab reaches: the terminal of a project that
+ * has just come to the front is not ready for the cursor a moment later.
+ */
+export function focusTarget(
+  area: AreaId,
+  page: ParentNode = document,
+  onlyPreferred = false,
+): HTMLElement | null {
   const root = page.querySelector(
     area === 'project-tabs' ? '[data-testid="area-title-bar"]' : `[data-testid="area-${area}"]`,
   )
@@ -76,12 +84,13 @@ export function focusTarget(area: AreaId, page: ParentNode = document): HTMLElem
     selector === undefined
       ? null
       : ([...root.querySelectorAll<HTMLElement>(selector)].find(isShown) ?? null)
-  return find(preferred[area]) ?? find(tabbable)
+  const wanted = find(preferred[area])
+  return wanted ?? (onlyPreferred && preferred[area] !== undefined ? null : find(tabbable))
 }
 
 /** Puts the focus into the area. False if it could not. */
-export function focusArea(area: AreaId, page: ParentNode = document): boolean {
-  const target = focusTarget(area, page)
+export function focusArea(area: AreaId, onlyPreferred = false): boolean {
+  const target = focusTarget(area, document, onlyPreferred)
   target?.focus()
   return target !== null && document.activeElement === target
 }

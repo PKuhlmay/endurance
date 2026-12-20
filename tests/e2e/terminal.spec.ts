@@ -853,3 +853,112 @@ test('bundles the symbol font, loaded before the terminal opens, with its licens
   )
   expect(errors).toEqual([])
 })
+
+/** The area that has the focus, by the name of its test id. */
+const focusedArea = (page: Page): Promise<string> =>
+  page.evaluate(
+    () =>
+      document.activeElement?.closest('[data-testid^="area-"]')?.getAttribute('data-testid') ??
+      'none',
+  )
+
+// IDE-167: Tab belongs to the program, and a terminal swallows Ctrl+letter, so these keys are
+// what leads out of it without a mouse.
+test('leaves the terminal by keyboard: F6 goes round the areas, Ctrl+Tab and Ctrl+PageDown switch tabs', async ({
+  terminals,
+}) => {
+  const { page, errors } = terminals
+  const [weather = '', sun = ''] = await openWithShell(terminals, 'weather', 'sun')
+  writeFileSync(join(weather, 'a.txt'), 'a\n')
+  writeFileSync(join(weather, 'b.txt'), 'b\n')
+  await projectTab(page, 'weather').click()
+  await focusTerminal(page)
+  await expect(input(page)).toHaveAccessibleDescription(/F6/)
+
+  // F6 leaves the terminal, goes through the window and comes back; Shift+F6 goes the same way back.
+  // One round from the terminal, with the key, until the terminal has the focus again.
+  const round = async (shortcut: string): Promise<string[]> => {
+    const visited: string[] = []
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press(shortcut)
+      visited.push(await focusedArea(page))
+      if (visited.at(-1) === 'area-terminal') break
+    }
+    return visited
+  }
+  // Areas that fill up while the window loads (the status bar) change the round; wait for it to rest.
+  await expect
+    .poll(async () => (await round('F6')).join(' > ') === (await round('F6')).join(' > '))
+    .toBe(true)
+  const forward = await round('F6')
+  expect(forward.at(-1), `F6 comes back to the terminal: ${forward.join(' > ')}`).toBe('area-terminal')
+  expect(forward[0]).not.toBe('area-terminal')
+  expect(forward).toEqual(
+    expect.arrayContaining(['area-claude', 'area-project-tabs', 'area-tool-rail', 'area-files']),
+  )
+  await expect(input(page)).toBeFocused()
+  expect(await round('Shift+F6')).toEqual([...forward.slice(0, -1).reverse(), 'area-terminal'])
+
+  // Ctrl+PageDown: the next project, and the cursor is in its terminal.
+  await page.keyboard.press('Control+PageDown')
+  await expect(projectTab(page, 'sun')).toHaveAttribute('aria-selected', 'true')
+  await expect(input(page)).toBeFocused()
+  await page.keyboard.press('Control+PageUp')
+  await expect(projectTab(page, 'weather')).toHaveAttribute('aria-selected', 'true')
+  await expect(input(page)).toBeFocused()
+  expect(sun).not.toBe(weather)
+
+  // Ctrl+Tab: the next file tab, from the terminal.
+  const fileTabs = page.getByRole('tablist', { name: 'Offene Dateien' }).getByRole('tab')
+  await page.getByRole('treeitem', { name: 'a.txt', exact: true }).click()
+  await page.getByRole('treeitem', { name: 'b.txt', exact: true }).click()
+  await expect(fileTabs).toHaveText(['a.txt', 'b.txt'])
+  await expect(fileTabs.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await focusTerminal(page)
+  await page.keyboard.press('Control+Tab')
+  await expect(fileTabs.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await focusTerminal(page)
+  await page.keyboard.press('Control+Shift+Tab')
+  await expect(fileTabs.nth(1)).toHaveAttribute('aria-selected', 'true')
+  expect(errors).toEqual([])
+})
+
+// IDE-166: what a screen reader finds. VoiceOver itself is not driven here.
+test('names the input by its terminal, and follows the system and the menu for the screen reader mode', async ({
+  terminals,
+}) => {
+  const { app, page, errors } = terminals
+  await openWithShell(terminals, 'weather')
+  await addTerminal(page).click()
+  await expect(tabs(page)).toHaveText(['zsh', 'zsh 2'])
+  await expect(input(page)).toHaveAccessibleName('Terminal-Eingabe: zsh 2')
+  await tab(page, 'zsh').click()
+  await expect(input(page)).toHaveAccessibleName('Terminal-Eingabe: zsh')
+
+  const mirror = pane(page).locator('.xterm-accessibility')
+  await expect(mirror).toHaveCount(0)
+
+  // The system reports a screen reader: the terminals keep a text copy of their screen.
+  const system = (on: boolean): Promise<void> =>
+    app.evaluate(({ app: electron }, enabled) => {
+      electron.emit('accessibility-support-changed', {}, enabled)
+    }, on)
+  await system(true)
+  await expect(mirror).toHaveCount(2)
+  await system(false)
+  await expect(mirror).toHaveCount(0)
+
+  // The menu item shows the mode, and a choice of it stands over the system.
+  const menuItem = (): Promise<boolean | undefined> =>
+    app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('screen-reader')?.checked)
+  expect(await menuItem()).toBe(false)
+  await clickMenu(app, 'screen-reader')
+  await expect(mirror).toHaveCount(2)
+  expect(await menuItem()).toBe(true)
+  await system(false)
+  await expect(mirror).toHaveCount(2)
+  await clickMenu(app, 'screen-reader')
+  await expect(mirror).toHaveCount(0)
+  expect(await menuItem()).toBe(false)
+  expect(errors).toEqual([])
+})
