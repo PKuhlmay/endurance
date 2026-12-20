@@ -261,7 +261,8 @@ export function createDiscard(
   { projects, status, operations }: GitContext,
   actions: DiscardActions,
 ): Discard {
-  let asking = false
+  /** The projects with a question open: one at a time each, so that another is not held up. */
+  const asking = new Set<string>()
 
   /** The plan for a path of the UI, made from a fresh status. */
   async function planFor(projectId: string, uiPath: string): Promise<Plan> {
@@ -350,8 +351,8 @@ export function createDiscard(
   }
 
   return async (projectId, path) => {
-    if (asking) return { ok: false, reason: 'busy' }
-    asking = true
+    if (asking.has(projectId)) return { ok: false, reason: 'busy' }
+    asking.add(projectId)
     try {
       return await discard(projectId, path)
     } catch (error) {
@@ -361,7 +362,7 @@ export function createDiscard(
       }
       throw error
     } finally {
-      asking = false
+      asking.delete(projectId)
     }
   }
 }

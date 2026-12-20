@@ -170,6 +170,7 @@ export const useGitSyncStore = defineStore('git-sync', () => {
   // --- The quiet fetch ----------------------------------------------------------------------
 
   const lastFetch = new Map<string, number>()
+  projects.onDidClose(({ id }) => lastFetch.delete(id))
 
   /** The project in front, if it is in a repository that has a counterpart on the server. */
   const fetchable = computed(() => {

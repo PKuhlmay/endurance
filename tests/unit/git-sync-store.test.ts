@@ -443,6 +443,20 @@ describe('the quiet fetch', () => {
     expect(bridge.fetch.mock.calls.at(-1)).toEqual([other.id])
   })
 
+  it('fetches a project that is opened again, however soon after it was closed (IDE-151)', async () => {
+    await opened()
+    const ofApp = (): number => bridge.fetch.mock.calls.filter(([id]) => id === app.id).length
+    expect(ofApp()).toBe(1)
+
+    await useProjectsStore().close(app.id)
+    useProjectsStore().show([app])
+    useProjectsStore().activate(app.id)
+    await opened()
+    await vi.advanceTimersByTimeAsync(10)
+
+    expect(ofApp()).toBe(2)
+  })
+
   it('has nothing to fetch for a branch without a counterpart, or without a repository', async () => {
     answers.set(app.id, repository([], { tracking: null }))
     await opened()

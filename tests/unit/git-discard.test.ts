@@ -597,6 +597,28 @@ describe('what discarding refuses', () => {
     expect(app.trashed).toEqual([])
   })
 
+  it('does not hold up another project while the question of one is open (IDE-151)', async () => {
+    write('a.txt', 'edited\n')
+    const second = sandbox.repository('second', base)
+    sandbox.write(join(second, 'a.txt'), 'edited\n')
+    const answers: ((agreed: boolean) => void)[] = []
+    app.dispose()
+    const confirm = vi.fn(() => new Promise<boolean>((resolve) => answers.push(resolve)))
+    app = createGitApp(sandbox, { confirm })
+    project = await app.open(root)
+    const other = await app.open(second)
+
+    const first = discard('a.txt')
+    await expect.poll(() => confirm.mock.calls.length).toBe(1)
+    const parallel = discard('a.txt', other)
+    // Not "busy": its own question is asked.
+    await expect.poll(() => confirm.mock.calls.length).toBe(2)
+    for (const answer of answers) answer(true)
+
+    await expect(first).resolves.toEqual(ok)
+    await expect(parallel).resolves.toEqual(ok)
+  })
+
   it('asks one question at a time', async () => {
     write('a.txt', 'edited\n')
     write('b.txt', 'edited\n')
