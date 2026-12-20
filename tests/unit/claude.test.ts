@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findClaude } from '../../src/main/claude/program'
 import type { HookService } from '../../src/main/claude/status/hook-service'
 import { registerClaudeHandlers, type ClaudeService } from '../../src/main/claude/service'
+import { createSessionTracking, type SessionTracking } from '../../src/main/claude/session-tracking'
 import type { UserEnvironment } from '../../src/main/environment'
 import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
 import { createProjectRegistry, type ProjectRegistry } from '../../src/main/projects/registry'
@@ -53,6 +54,8 @@ let failStart: boolean
 let failBeforeProgram = false
 /** Ends the programs of the terminals, by the order started. */
 let ends: ((exit: PtyExit) => void)[]
+/** What the service notes about the sessions besides their records (IDE-187). */
+let tracking: SessionTracking
 
 /** While set, setting up hooks waits for it: a start that stands between `prepare` and the spawn. */
 let hooksGate: Promise<void> | null = null
@@ -106,6 +109,7 @@ beforeEach(async () => {
   failStart = false
   failBeforeProgram = false
   ends = []
+  tracking = createSessionTracking()
   service = registerClaudeHandlers(
     {
       ipc: {
@@ -145,6 +149,7 @@ beforeEach(async () => {
         userPath = refreshedPath
         return environmentWith(userPath)
       },
+      tracking,
     },
   )
 })
@@ -284,6 +289,29 @@ describe('a new session', () => {
       status: 'not-installed',
     })
     expect(refreshes).toBe(1)
+  })
+
+  it('does not start a login shell for every attempt while claude is missing (IDE-187)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      userPath = refreshedPath = '/nowhere'
+
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await expect(invoke(claudeChannels.create, weather.id)).resolves.toEqual({
+          status: 'not-installed',
+        })
+      }
+      expect(refreshes).toBe(1)
+
+      // Claude may have been installed in the meantime: after a pause the profile is read again.
+      vi.setSystemTime(Date.now() + 15_000)
+      install('late')
+      refreshedPath = join(box, 'late')
+      await expect(create()).resolves.toMatchObject({ title: 'Sitzung 1' })
+      expect(refreshes).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('finds a claude that has been installed since, in a folder new to PATH', async () => {
@@ -461,6 +489,32 @@ describe('closing a session', () => {
 
   it('is fine with a session that is gone already', async () => {
     await expect(invoke(claudeChannels.close, first)).resolves.toBe(true)
+  })
+
+  it('leaves nothing noted about a session that is closed (IDE-187)', async () => {
+    const session = await create()
+    await invoke(claudeChannels.start, session.id, first, size)
+    expect(tracking.size()).toBeGreaterThan(0)
+
+    await invoke(claudeChannels.close, session.id)
+
+    expect(tracking.size()).toBe(0)
+  })
+
+  it('leaves nothing noted about the sessions of a project that closes (IDE-187)', async () => {
+    const one = await create()
+    const other = await create(cash)
+    await invoke(claudeChannels.start, one.id, first, size)
+    await invoke(claudeChannels.start, other.id, second, size)
+    const both = tracking.size()
+
+    registry.close(weather.id)
+
+    // What belongs to the other project stays, and what belongs to this one goes.
+    expect(tracking.size()).toBeGreaterThan(0)
+    expect(tracking.size()).toBeLessThan(both)
+    registry.close(cash.id)
+    expect(tracking.size()).toBe(0)
   })
 
   it('drops the sessions of a project that closes, and only those', async () => {

@@ -23,6 +23,7 @@ import { createCopyRemoval, type CopyRemovalActions } from './copy-removal'
 import { claudeProgram, findClaude } from './program'
 import { createSessionRecords, type ClaudeSessionRecord } from './records'
 import { createSessionKeeping, isSessionFolder } from './resume'
+import { createSessionTracking, type SessionTracking } from './session-tracking'
 import type { HookService } from './status/hook-service'
 import { createSessionStatus, type SessionStart } from './status/session-status'
 import type { ClaudeStatusSource } from './status/store'
@@ -39,6 +40,8 @@ export interface ClaudeHandlerOptions {
   hooks: HookService
   /** What it takes to remove the copy of a session: the question and the Trash. */
   removal: CopyRemovalActions
+  /** What is noted about the sessions besides their records; a test passes its own to look in. */
+  tracking?: SessionTracking
 }
 
 export interface ClaudeService {
@@ -63,11 +66,18 @@ const isSessionId = isTerminalId
 
 export function registerClaudeHandlers(
   { ipc, send, projects }: Pick<MainContext, 'ipc' | 'send' | 'projects'>,
-  { terminals, keep, environment, refreshEnvironment, hooks, removal }: ClaudeHandlerOptions,
+  {
+    terminals,
+    keep,
+    environment,
+    refreshEnvironment,
+    hooks,
+    removal,
+    tracking = createSessionTracking(),
+  }: ClaudeHandlerOptions,
 ): ClaudeService {
   const records = createSessionRecords()
-  /** By session: what watches its latest claude for being sent anything. */
-  const uses = new Map<string, UseWatch>()
+  const { uses, endings, cameUp, replaced } = tracking
   const status = createSessionStatus(
     { ipc, send },
     hooks,
@@ -87,12 +97,6 @@ export function registerClaudeHandlers(
 
   /** The terminals in which claude runs or is about to. */
   const live = new Set<string>()
-  /** By session: when the latest claude that was started for it has ended. */
-  const endings = new Map<string, Promise<void>>()
-  /** The sessions whose claude has shown, since its start, that it is up. */
-  const cameUp = new Set<string>()
-  /** The sessions that have got a new conversation without the user being asked. */
-  const replaced = new Set<string>()
   status.store.onChange(({ sessionId, current }) => {
     // A claude that refuses to resume only gets as far as its SessionEnd hook.
     if (current.phase !== 'starting' && current.phase !== 'ended') cameUp.add(sessionId)
@@ -125,6 +129,11 @@ export function registerClaudeHandlers(
     return record
   }
 
+  /** When the profile was last read again because claude was missing. */
+  let profileReadAt = Number.NEGATIVE_INFINITY
+  /** The shortest time between two such readings; an install takes longer than that. */
+  const profileGapMs = 10_000
+
   const isInstalled = async (read: () => Promise<UserEnvironment>): Promise<boolean> =>
     (await findClaude((await read()).env.PATH)) !== null
 
@@ -140,8 +149,14 @@ export function registerClaudeHandlers(
    * Whether claude is there, as far as the user's PATH tells. If it is not, the profile is
    * read again, to find a claude that was installed meanwhile.
    */
-  const isAvailable = async (): Promise<boolean> =>
-    (await isInstalled(environment)) || (await isInstalled(refreshEnvironment))
+  const isAvailable = async (): Promise<boolean> => {
+    if (await isInstalled(environment)) return true
+    // The login shell takes up to a second or two: a user who tries again and again, without
+    // having installed anything, must not start one each time (IDE-187).
+    if (Date.now() - profileReadAt < profileGapMs) return false
+    profileReadAt = Date.now()
+    return isInstalled(refreshEnvironment)
+  }
 
   ipc.handle(claudeChannels.create, [isString], async (projectId): Promise<CreatedClaudeSession> => {
     openProject(projectId)
@@ -283,7 +298,12 @@ export function registerClaudeHandlers(
     status.store.remove(sessionId)
     keeping.changed()
     // Last: the session is closed, whatever the user says about its copy.
-    if (record) await copyRemoval.sessionClosed(record)
+    try {
+      if (record) await copyRemoval.sessionClosed(record)
+    } finally {
+      // After the removal, which waits for the end of the claude that ran here.
+      tracking.forget(sessionId)
+    }
     return true
   })
 
@@ -359,6 +379,7 @@ export function registerClaudeHandlers(
   )
 
   projects.onDidClose(({ id }) => {
+    for (const { id: sessionId } of records.list(id)) tracking.forget(sessionId)
     records.removeProject(id)
     status.store.removeProject(id)
   })
