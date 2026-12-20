@@ -61,8 +61,11 @@ export const maxShownBranches = 100
 export interface GitBranchesApi {
   /** The branches of the project's repository. */
   listBranches(projectId: string): Promise<BranchListing>
-  /** How many files of the whole working tree (not only the project's folder) are changed. */
-  uncommittedCount(projectId: string): Promise<number>
+  /**
+   * How many files of the whole working tree (not only the project's folder) are changed, or null
+   * if git cannot say.
+   */
+  uncommittedCount(projectId: string): Promise<number | null>
   /**
    * Switches to a local branch. git decides: if the switch would overwrite changes, it
    * refuses, and nothing changes. Never forces, discards or stashes. The repository's hooks run.

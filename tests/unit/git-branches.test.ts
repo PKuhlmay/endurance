@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { branchNameProblem } from '../../src/main/git/branches'
@@ -47,7 +47,7 @@ const switchToRemote = (remote: string, name: string) =>
 const create = (name: string, of: Project = project) =>
   app.invoke(gitBranchesChannels.create, of.id, name) as Promise<BranchChangeResult>
 const uncommitted = (of: Project = project) =>
-  app.invoke(gitBranchesChannels.uncommitted, of.id) as Promise<number>
+  app.invoke(gitBranchesChannels.uncommitted, of.id) as Promise<number | null>
 
 /** A branch with its own version of a.txt, and back on main. */
 function branchWithOwnA(name: string): void {
@@ -477,6 +477,14 @@ describe('counting what is not committed', () => {
     // Also what lies outside of the project's folder: a switch changes the whole tree.
     await expect(uncommitted(sub)).resolves.toBe(4)
     await expect(uncommitted()).resolves.toBe(4)
+  })
+
+  it('is not known, not zero, when git cannot say (IDE-151)', async () => {
+    write('a.txt', 'a: edited\n')
+    // An index that git cannot read: `git status` stops with "index file corrupt".
+    writeFileSync(join(root, '.git', 'index'), 'not an index')
+
+    await expect(uncommitted()).resolves.toBeNull()
   })
 
   it('is zero for a folder without a repository', async () => {

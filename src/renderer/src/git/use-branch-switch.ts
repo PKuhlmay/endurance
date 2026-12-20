@@ -30,8 +30,13 @@ export function useBranchSwitch(projectId: () => string, hooks: BranchSwitchHook
   /** What went wrong, in the user's words or in git's. */
   const failure = ref<LocalizedText | null>(null)
   const busy = ref(false)
-  /** The switch that waits for the user's yes. */
-  const pending = ref<{ entry: BranchEntry; warning: SwitchWarning } | null>(null)
+  /**
+   * The switch that waits for the user's yes. It keeps the project it was asked about: another
+   * may be in front by the time of the yes, and the warning is that project's.
+   */
+  const pending = ref<{ projectId: string; entry: BranchEntry; warning: SwitchWarning } | null>(
+    null,
+  )
 
   /** Back from the question to the list. */
   function dismissQuestion(): void {
@@ -39,10 +44,10 @@ export function useBranchSwitch(projectId: () => string, hooks: BranchSwitchHook
     hooks.backToList()
   }
 
-  async function carryOut(entry: BranchEntry): Promise<void> {
+  async function carryOut(id: string, entry: BranchEntry): Promise<void> {
     pending.value = null
     busy.value = true
-    const result = await branches.switchTo(projectId(), entry.choice)
+    const result = await branches.switchTo(id, entry.choice)
     busy.value = false
     if (result.ok) {
       hooks.done()
@@ -54,7 +59,7 @@ export function useBranchSwitch(projectId: () => string, hooks: BranchSwitchHook
   }
 
   function confirm(): void {
-    if (pending.value) void carryOut(pending.value.entry)
+    if (pending.value) void carryOut(pending.value.projectId, pending.value.entry)
   }
 
   async function pick(entry: BranchEntry): Promise<void> {
@@ -72,13 +77,14 @@ export function useBranchSwitch(projectId: () => string, hooks: BranchSwitchHook
       return
     }
     busy.value = true
-    const warning = await branches.warningFor(projectId())
+    const id = projectId()
+    const warning = await branches.warningFor(id)
     if (warning.unsaved.length === 0 && warning.uncommitted === 0) {
-      await carryOut(entry)
+      await carryOut(id, entry)
       return
     }
     busy.value = false
-    pending.value = { entry, warning }
+    pending.value = { projectId: id, entry, warning }
     await nextTick()
     hooks.asking()
   }

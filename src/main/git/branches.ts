@@ -221,7 +221,8 @@ export const registerGitBranches: RegisterGitPart = ({ ipc, status, operations }
     const found = await status.lookup(projectId)
     if (found.kind !== 'repository') return 0
     // The whole working tree, not only the project's folder: that is what a switch changes.
-    return (await uncommittedFiles(found.repository)) ?? 0
+    // Null where git cannot say: "none" would hide the question before the switch.
+    return uncommittedFiles(found.repository)
   })
 
   ipc.handle(gitBranchesChannels.switch, [isString, isString], (projectId, name) =>

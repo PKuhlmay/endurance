@@ -41,7 +41,11 @@ defineExpose({ focusAbort: () => abort.value?.focus() })
       <strong>{{ t('git.branchQuestion.unsavedLead') }}</strong>
       {{ t('git.branchQuestion.unsaved', { files: unsavedText }) }}
     </p>
-    <p v-if="warning.uncommitted > 0" data-testid="branch-warning-uncommitted">
+    <p v-if="warning.uncommitted === null" data-testid="branch-warning-unknown">
+      <strong>{{ t('git.branchQuestion.uncommittedLead') }}</strong>
+      {{ t('git.branchQuestion.uncommittedUnknown') }}
+    </p>
+    <p v-else-if="warning.uncommitted > 0" data-testid="branch-warning-uncommitted">
       <strong>{{ t('git.branchQuestion.uncommittedLead') }}</strong>
       {{ t('git.branchQuestion.uncommitted', { count: warning.uncommitted }) }}
     </p>

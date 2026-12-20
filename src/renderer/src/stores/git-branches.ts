@@ -10,8 +10,11 @@ import { useGitStore } from './git'
 export interface SwitchWarning {
   /** Absolute paths of files with text that is not saved. */
   unsaved: string[]
-  /** How many files of the whole working tree have changes that are not committed. */
-  uncommitted: number
+  /**
+   * How many files of the whole working tree have changes that are not committed. Null if that
+   * is not known: then the question is asked all the same.
+   */
+  uncommitted: number | null
 }
 
 const failed = (detail: LocalizedText): BranchChangeResult => ({
@@ -38,7 +41,7 @@ export const useGitBranchesStore = defineStore('git-branches', () => {
   async function warningFor(projectId: string): Promise<SwitchWarning> {
     const uncommitted = window.endurance.git.uncommittedCount(projectId).catch((cause: unknown) => {
       console.error(cause)
-      return 0
+      return null
     })
     const [unsaved, count] = await Promise.all([editor.unsavedFiles(projectId), uncommitted])
     return { unsaved, uncommitted: count }

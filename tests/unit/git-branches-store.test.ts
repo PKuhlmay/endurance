@@ -86,12 +86,12 @@ describe('what a switch has to ask about', () => {
     expect(bridge.uncommittedCount).toHaveBeenCalledWith(app.id)
   })
 
-  it('does not stop at a count that cannot be read: git itself will have its say', async () => {
+  it('does not stop at a count that cannot be read, and says that it is not known', async () => {
     bridge.uncommittedCount.mockRejectedValue(new Error('gone'))
 
     await expect(useGitBranchesStore().warningFor(app.id)).resolves.toEqual({
       unsaved: [],
-      uncommitted: 0,
+      uncommitted: null,
     })
   })
 })
