@@ -1,0 +1,21 @@
+/*
+ * Forced colors (IDE-164): Windows high contrast takes every color of the page, and with them the
+ * backgrounds and shadows that mark a chosen, pressed or active entry (see `--mark-chosen-*` in
+ * tokens.css). What is left to mark it is an outline in a system color, which the system keeps.
+ * The focus of a menu entry and of a pane separator is in their own components.
+ */
+@media (forced-colors: active) {
+  /* Pressed buttons (tool rail, filters, pin, view switches), chosen options, rows and tabs. */
+  [aria-pressed='true'],
+  [aria-selected='true'],
+  .tab--active,
+  .row--selected,
+  .row--chosen,
+  .branch--current,
+  .option--current,
+  .hit--current,
+  .problem--current {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

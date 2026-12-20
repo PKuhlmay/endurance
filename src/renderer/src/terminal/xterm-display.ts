@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { navigationKey } from '../navigation-keys'
 import { currentPlatform } from '../platform'
+import { followReducedMotion } from '../reduced-motion'
 import type { TerminalDisplay, TerminalDisplayOptions } from './display'
 import { loadTerminalFonts, terminalFontFamily } from './fonts'
 import { createHtmlLinkProvider } from './html-links'
@@ -69,6 +70,10 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
     noteTheme()
   }
   scheme.addEventListener('change', followScheme)
+  // The cursor stands still when the system asks for less motion (IDE-164).
+  const stopMotion = followReducedMotion((reduced) => {
+    terminal.options.cursorBlink = !reduced
+  })
   // A screen reader gets a text copy of the screen, and the input says which terminal it is.
   const screenReader = screenReaderMode()
   const stopScreenReader = watch(
@@ -193,6 +198,7 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
       if (disposed) return
       disposed = true
       scheme.removeEventListener('change', followScheme)
+      stopMotion()
       stopScreenReader()
       stopNames()
       stopWebgl()

@@ -97,7 +97,7 @@ test('the page draws the dark palette while the scheme is dark, and the light on
   await page.emulateMedia({ colorScheme: 'dark' })
   expect(await token(page, '--color-surface')).toBe('#1e1e1e')
   expect(await token(page, '--color-text')).toBe('#e8e8e8')
-  expect(await token(page, '--color-accent')).toBe('#7b97f2')
+  expect(await token(page, '--color-accent')).toBe('#8aa3f3')
   expect(await pageBackground(page)).toBe('rgb(38, 38, 38)')
   // Native controls and scrollbars are drawn dark too.
   expect(

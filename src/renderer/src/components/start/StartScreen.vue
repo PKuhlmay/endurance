@@ -197,6 +197,10 @@ async function createProject(): Promise<void> {
   color: var(--color-text-secondary);
   font-weight: 500;
   user-select: none;
+}
+
+/* A handle only where the page draws the title bar; elsewhere the system's own is the handle (IDE-164). */
+:root[data-platform='darwin'] .start-title {
   -webkit-app-region: drag;
 }
 

@@ -147,8 +147,16 @@ button {
    The bar at the left is the second mark besides the colour. */
 button:focus {
   background: var(--color-selection);
-  box-shadow: inset 3px 0 0 var(--color-accent);
+  box-shadow: var(--mark-chosen-bar);
   outline: none;
+}
+
+/* The system takes the background and the shadow: the focus is an outline (IDE-164). */
+@media (forced-colors: active) {
+  button:focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 button:disabled {

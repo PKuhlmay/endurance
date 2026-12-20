@@ -1,5 +1,6 @@
 @import './styles/fonts.css';
 @import './styles/tokens.css';
+@import './styles/forced-colors.css';
 
 :root {
   /* Which one applies is the system's, or the menu's choice: see styles/tokens.css. */
@@ -20,6 +21,20 @@
 body {
   margin: 0;
   overflow: hidden;
+}
+
+/* Less motion, when the system asks for it (IDE-164): a change shows at its end state at once,
+   a loop runs once. This holds for what no component thought of, like the cursor of the editor.
+   The terminal cursor is a script's (terminal/xterm-display.ts). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 /* The header strip at the top of a panel. Compact for the panes at the bottom. */

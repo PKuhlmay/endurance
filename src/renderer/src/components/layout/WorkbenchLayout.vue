@@ -183,6 +183,10 @@ const px = (size: number): string => `${size}px`
   background: var(--color-chrome);
   border-bottom: 1px solid var(--color-line);
   user-select: none;
+}
+
+/* A handle only where the page draws the title bar; elsewhere the system's own is the handle (IDE-164). */
+:root[data-platform='darwin'] .title-bar {
   -webkit-app-region: drag;
 }
 

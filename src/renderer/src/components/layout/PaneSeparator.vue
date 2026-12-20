@@ -131,4 +131,23 @@ function onKeydown(event: KeyboardEvent): void {
 .line:focus-visible {
   box-shadow: 0 0 0 1px var(--color-accent);
 }
+
+/* The system takes the background and the shadow: the line is drawn in its text color, and the
+   focus is an outline (IDE-164). */
+@media (forced-colors: active) {
+  .line {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .line:hover,
+  .line:active {
+    background: Highlight;
+  }
+
+  .line:focus-visible {
+    background: Highlight;
+    outline: 2px solid Highlight;
+  }
+}
 </style>

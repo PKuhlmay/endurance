@@ -156,6 +156,31 @@ Tests: a window that is never shown does not pass a change of `nativeTheme` on t
 color through the main process, and the page through `page.emulateMedia({ colorScheme })`. The
 terminal draws on a canvas, so it notes the ground of its theme in `data-ground`.
 
+#### Tokens, layers and contrast (IDE-161, IDE-160, IDE-163, IDE-174, IDE-164)
+
+- **No written-out colors** outside `tokens.css` and `terminal/theme.ts` (a source scan in
+  `appearance.test.ts` fails on a hex color or `rgb()`). The terminal's base colors are checked
+  against their tokens. Meaning has tokens: information, success (a teal, apart from the green of a
+  working session), error surface, chart colors and the file badge colors (`--color-file-*`).
+- **Sizes:** spacing is `--space-*` in steps of 4 px (with `-05` and `-15` for 2 and 6),
+  corners `--radius*`, controls `--control-height*`, fonts `--font-size-*`, dialog margins
+  `--dialog-inset-*`. Row heights come from one constant (`row-heights.ts`), which also sets
+  `--row-height*`, so the lists that need the number in script read the same source. A row has
+  `min-height`, `align-items: center` and a `line-height` without unit.
+- **Layers:** `--z-raised` (1, above its neighbours in an area), `--z-floating` (20, the
+  windows), `--z-menu` (30, a context menu lies over a pinned window) and `--z-drag` (40, what is
+  being dragged). No other `z-index` is written out.
+- **Contrast:** text is 4.5 to 1 on every surface it can be on (the ignored names of git, syntax
+  colors and line numbers included, also on the chosen row). A text field has `--color-field-border`
+  (3 to 1). A chosen row or pressed button has a second mark besides the color, `--mark-chosen-bar`
+  or `--mark-chosen-ring` (accent, 3 to 1); the editor and the terminal show a 2 px accent frame
+  while they have the focus. `appearance.test.ts` calculates the pairs.
+- **Forced colors** (Windows high contrast) take backgrounds and shadows: `styles/forced-colors.css`
+  gives what is pressed, chosen or active a `Highlight` outline, and the pane separator and the
+  menu entry have their own rules. **Less motion:** `style.css` shortens every animation and
+  transition; the terminal cursor is a script's (`reduced-motion.ts`) and follows the setting live,
+  the cursor of the editor is a CSS animation and follows the guard. `media-settings.spec.ts`.
+
 ### Pane sizes
 
 `stores/layout.ts` holds the widths of the side columns and the height of the bottom pane.
@@ -3774,7 +3799,10 @@ Window, menu and keys without a Mac (IDE-113):
 
 - **Window:** a Mac hides the title bar and draws the window buttons over the page
   (`titleBarStyle: 'hidden'`, `--traffic-lights-space` 84 px, set by `:root[data-platform='darwin']`).
-  Elsewhere the window keeps the title bar of the system with its buttons, and the page starts under it.
+  Elsewhere the window keeps the title bar of the system with its buttons, and the page starts under it;
+  the strip of the page (`--titlebar-height`, the project tabs) is no drag area there
+  (`-webkit-app-region: drag` only under `:root[data-platform='darwin']`, IDE-164), because the system's
+  bar is the handle and a drag area would swallow clicks on the strip.
 - **Menu:** only a Mac has the application menu; elsewhere "Ablage" ends with "Beenden".
 - **Main key:** `src/renderer/src/platform.ts` decides it: `mainKey(event)` is ⌘ on a Mac and Strg
   elsewhere, `otherKey(event)` the one that a shortcut must leave unpressed. Handlers that only
