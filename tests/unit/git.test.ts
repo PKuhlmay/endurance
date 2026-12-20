@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -7,9 +8,10 @@ import {
   statSync,
   symlinkSync,
   utimesSync,
+  writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findChanges } from '../../src/main/git/status'
 import { parseStatus } from '../../src/main/git/status-parse'
 import {
@@ -496,6 +498,33 @@ describe('the status of a project', () => {
 
     symlinkSync(sandbox.repository('other', base), root)
     expect((await app.status(project)).kind).toBe('error')
+  })
+
+  it.skipIf(onWindows)('says in the log when the lists of ignored and new files cannot be read (IDE-151; not on Windows: a fake git script)', async () => {
+    const root = sandbox.repository('r', base)
+    sandbox.write(join(root, 'new.txt'), 'new\n')
+    // A git that cannot list files, and is git for all else.
+    const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+    const bin = sandbox.folder('bin')
+    const script = join(bin, 'git')
+    writeFileSync(
+      script,
+      `#!/bin/sh\nfor a in "$@"; do [ "$a" = ls-files ] && { echo 'fatal: broken' >&2; exit 2; }; done\nexec '${real}' "$@"\n`,
+    )
+    chmodSync(script, 0o755)
+    app.dispose()
+    app = createGitApp(sandbox, {
+      environment: async () => ({ ...sandbox.env, PATH: `${bin}:${sandbox.env.PATH}` }),
+    })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const project = await app.open(root)
+
+    const status = await app.status(project)
+
+    // The status itself still is the status.
+    expect(status.kind).toBe('repository')
+    expect(log.mock.calls.flat().join('\n')).toContain('ls-files')
+    log.mockRestore()
   })
 
   it('gives later parts the entries of listed changes, and of nothing else', async () => {

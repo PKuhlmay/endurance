@@ -27,7 +27,7 @@ import {
   type Repository,
   type RepositoryLookup,
 } from './repository'
-import { errorDetail } from './run'
+import { errorDetail, type GitRunResult } from './run'
 import { parseIgnored, parseStatus, type StatusRecord } from './status-parse'
 import { createRepositoryWatcher, type WatchedPlace } from './watcher'
 
@@ -69,6 +69,21 @@ export interface GitStatusService {
   /** Stops all watching and every git that only looks, for good. */
   dispose(): void
 }
+
+/**
+ * `ls-files` for the ignored or the new files failed: the status goes on without that list, but
+ * the reason is in the log and not lost. Not for git that was ended on purpose.
+ */
+function logFileListFailure(what: string, { code, failure, stderr }: GitRunResult): void {
+  if (failure === 'cancelled') return
+  console.error(
+    `git ls-files for the ${what} files failed (${code ?? failure ?? 'no exit code'}): ${stderr.trim()}`,
+  )
+}
+
+/** After a watcher fails the status is read again after 1 s, then 2 s, 4 s … and for 5 times. */
+const watchRetryMs = 1000
+const maxWatchRetries = 5
 
 /** Written by the editor next to a file it saves, for a moment. */
 const isTemporary = (path: string): boolean =>
@@ -162,7 +177,10 @@ async function readIgnored(repository: Repository): Promise<string[]> {
     '--',
     repository.prefix || '.',
   ])
-  if (result.code !== 0) return []
+  if (result.code !== 0) {
+    logFileListFailure('ignored', result)
+    return []
+  }
   const ignored: string[] = []
   for (const path of parseIgnored(result.stdout)) {
     const uiPath = projectPath(repository, path)
@@ -197,7 +215,10 @@ async function readUntracked(
     '--',
     (dir === '' && repository.prefix) || '.',
   ])
-  if (result.code !== 0) return none
+  if (result.code !== 0) {
+    logFileListFailure('untracked', result)
+    return none
+  }
   const untracked: string[] = []
   // The output has the shape of the ignored paths: a folder that is listed as a whole.
   for (const path of parseIgnored(result.stdout)) {
@@ -358,6 +379,9 @@ export function createStatusService(
    * does not report what happens there: a build writes into such folders all the time.
    */
   const ignored = new Map<string, Set<string>>()
+  /** How many watchers of a project failed in a row, and the wait for the retry that follows. */
+  const watchFailures = new Map<string, number>()
+  const watchRetries = new Map<string, ReturnType<typeof setTimeout>>()
   let disposed = false
 
   function lifetimeOf(projectId: string): AbortSignal {
@@ -377,6 +401,9 @@ export function createStatusService(
 
   function end(projectId: string): void {
     unwatch(projectId)
+    watchFailures.delete(projectId)
+    clearTimeout(watchRetries.get(projectId))
+    watchRetries.delete(projectId)
     ignored.delete(projectId)
     lifetimes.get(projectId)?.abort()
     lifetimes.delete(projectId)
@@ -389,6 +416,19 @@ export function createStatusService(
     send(gitChannels.changed, change)
   }
 
+  function retryWatching(projectId: string): void {
+    const failures = (watchFailures.get(projectId) ?? 0) + 1
+    watchFailures.set(projectId, failures)
+    if (failures > maxWatchRetries || watchRetries.has(projectId)) return
+    watchRetries.set(
+      projectId,
+      setTimeout(() => {
+        watchRetries.delete(projectId)
+        refresh(projectId)
+      }, watchRetryMs * 2 ** (failures - 1)),
+    )
+  }
+
   function follow(projectId: string, place: WatchedPlace): void {
     const key = JSON.stringify(place)
     if (watches.get(projectId)?.key === key) return
@@ -396,11 +436,17 @@ export function createStatusService(
     try {
       const watch = createRepositoryWatcher(
         place,
-        ({ refs }) => refresh(projectId, refs),
+        ({ refs }) => {
+          // It works: a later failure starts with the short wait again.
+          watchFailures.delete(projectId)
+          refresh(projectId, refs)
+        },
         (error) => {
           console.error(error)
-          // The next read starts a new one.
+          // The next read starts a new one, but reads come from reports of the watcher: so the
+          // UI is told to read, after a wait that grows, and for a few times only.
           unwatch(projectId)
+          retryWatching(projectId)
         },
         watchTree,
         (path) => ignored.get(projectId)?.has(path) ?? false,

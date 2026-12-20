@@ -444,3 +444,61 @@ describe('following a real repository', () => {
     expect(watching).toBe(1)
   }, 30_000)
 })
+
+describe('a watcher that fails (IDE-151)', () => {
+  let sandbox: Sandbox
+  let app: GitApp
+  /** How many watchers were made, and how many of them are open. */
+  let made = 0
+  const failing: WatchTree = (_root, _onEvent, onError) => {
+    made++
+    queueMicrotask(() => onError(new Error('EMFILE: too many open files')))
+    return { close: () => {} }
+  }
+  beforeEach(() => {
+    made = 0
+    sandbox = createSandbox()
+    app = createGitApp(sandbox, { watchTree: failing })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    app.dispose()
+    sandbox.dispose()
+  })
+
+  const reports = (id: string): number =>
+    app.send.mock.calls.filter(
+      ([channel, payload]) =>
+        channel === gitChannels.changed && (payload as { projectId: string }).projectId === id,
+    ).length
+
+  it('has the status read again after a growing wait, and gives up after a few tries', async () => {
+    const project = await app.open(sandbox.repository('r', { 'a.txt': 'a' }))
+    // Only the timers: git itself runs for real.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await app.status(project)
+    await vi.advanceTimersByTimeAsync(0)
+    app.send.mockClear()
+
+    // The UI reads again whenever it is told, and that starts a new watcher, which fails again.
+    const waits: number[] = []
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const before = reports(project.id)
+      let waited = 0
+      while (reports(project.id) === before && waited < 120_000) {
+        await vi.advanceTimersByTimeAsync(500)
+        waited += 500
+      }
+      if (reports(project.id) === before) break
+      waits.push(waited)
+      await app.status(project)
+      await vi.advanceTimersByTimeAsync(0)
+    }
+
+    // 1 s, 2 s, 4 s, 8 s, 16 s: then it stays as it is, and does not try for ever.
+    expect(waits).toEqual([1000, 2000, 4000, 8000, 16_000])
+    expect(made).toBe(6)
+  })
+})
