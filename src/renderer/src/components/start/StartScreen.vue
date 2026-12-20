@@ -5,6 +5,8 @@ import { announceHits } from '../../a11y/hits'
 import { useProjectsStore } from '../../stores/projects'
 import { useStartStore } from '../../stores/start'
 import { useStateStore } from '../../stores/state'
+import AppNotice from '../app/AppNotice.vue'
+import ProjectError from '../projects/ProjectError.vue'
 import StateNotice from '../state/StateNotice.vue'
 import CloneDialog from './CloneDialog.vue'
 import FailureMessage from './FailureMessage.vue'
@@ -147,13 +149,22 @@ async function createProject(): Promise<void> {
           @keydown.enter="openFromSearch"
           @keydown.down.prevent="recentList?.focusFirst()"
         />
-        <p v-if="projects.error" class="error" role="alert">{{ projects.error }}</p>
-        <StateNotice class="state-notice" />
-        <p v-if="start.error" class="error" role="alert">{{ start.error }}</p>
+        <ProjectError class="notices" />
+        <StateNotice class="notices" />
+        <AppNotice
+          v-if="start.error"
+          class="notices"
+          :text="start.error"
+          kind="error"
+          data-testid="start-error"
+          @dismiss="start.dismissError()"
+        />
         <FailureMessage
           v-if="start.createError"
-          class="create-failure"
+          class="notices"
+          dismissible
           :failure="start.createError"
+          @dismiss="start.dismissCreateError()"
         />
         <div class="caption">
           <span>{{ t('start.recent.caption') }}</span>
@@ -169,7 +180,8 @@ async function createProject(): Promise<void> {
             :now="start.loadedAt"
             @open="open"
           />
-          <template v-if="start.loaded">
+          <p v-if="!start.loaded" class="empty">{{ t('common.loading') }}</p>
+          <template v-else>
             <p v-if="start.recent.length === 0" class="empty">
               {{ t('start.recent.empty') }}
             </p>
@@ -279,15 +291,11 @@ h1 {
   padding: var(--space-6) var(--space-6) 0;
 }
 
-.error {
+/* The notices of this screen stand as boxes, not as strips above a pane. */
+.notices {
   margin: var(--space-3) var(--space-1) 0;
-  overflow-wrap: anywhere;
-  color: var(--color-error);
-}
-
-.create-failure,
-.state-notice {
-  margin: var(--space-3) var(--space-1) 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 .caption {

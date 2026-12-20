@@ -4,6 +4,16 @@ import type { common as german } from '../de/common'
 /** English texts of the area "common". The same keys as the German file. */
 export const common: Translated<typeof german> = {
   'common.close': 'Close',
+  'common.copy': 'Copy',
+  'common.details': 'Details',
+  'common.loading': 'Loading …',
+  // The shared notice (IDE-195): the name of its kind, for a screen reader; the ×; the status bar's variant
+  'common.notice.information': 'Note',
+  'common.notice.warning': 'Warning',
+  'common.notice.error': 'Error',
+  'common.notice.dismiss': 'Dismiss',
+  'common.notice.showAll': 'Show the whole text',
+  'common.notice.copied': 'Copied',
   'common.hits': { one: '{count} result', other: '{count} results' },
   'common.noHits': 'No results',
   'common.cancel': 'Cancel',

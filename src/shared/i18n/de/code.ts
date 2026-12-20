@@ -1,15 +1,12 @@
 /** German texts of the area "code": definition, usages and rename. Keys start with "code.". */
 export const code = {
-  // The notice above the editor
-  'code.notice.dismiss': 'Hinweis schließen',
-  'code.notice.close': 'Schließen',
-
   // Go to definition
   'code.definition.none': 'Keine Definition gefunden.',
   'code.definition.outside': 'Die Definition liegt außerhalb des Projekts.',
   'code.definition.outsideAt': 'Die Definition liegt außerhalb des Projekts: {path}',
   'code.back.none': 'Keine frühere Position, zu der es zurückgeht.',
-  'code.definition.failed': 'Die Definition lässt sich nicht finden: {reason}',
+  // What the language server said stands under "Details" of the notice
+  'code.definition.failed': 'Die Definition lässt sich nicht finden.',
 
   // Usages (the list in the sidebar)
   'code.usages.title': 'Verwendungen',
@@ -56,7 +53,7 @@ export const code = {
   'code.rename.abortedStuck':
     '{reason} Die Umbenennung wurde abgebrochen. Nicht zurückgesetzt: {files}.',
   'code.rename.textChanged': 'Der Text hat sich währenddessen geändert. Es wurde nichts umbenannt.',
-  'code.rename.failed': 'Umbenennen nicht möglich: {reason}',
+  'code.rename.failed': 'Umbenennen nicht möglich.',
 
   // Rename: the question before files that are not open are written (IDE-192)
   'code.rename.askTitle': '„{name}“ in „{newName}“ umbenennen?',

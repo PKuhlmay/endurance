@@ -1,21 +1,19 @@
 <script setup lang="ts">
 import { useProjectsStore } from '../../stores/projects'
+import AppNotice from '../app/AppNotice.vue'
 
-/** What went wrong while opening or closing a project, in the status bar. */
+/** What went wrong while opening or closing a project: in the status bar, or on the start screen. */
+defineProps<{ compact?: boolean }>()
 const projects = useProjectsStore()
 </script>
 
 <template>
-  <span v-if="projects.error" class="project-error" role="alert" :title="projects.error">
-    {{ projects.error }}
-  </span>
+  <AppNotice
+    v-if="projects.error"
+    :text="projects.error"
+    kind="error"
+    :compact="compact"
+    data-testid="project-error"
+    @dismiss="projects.dismissError()"
+  />
 </template>
-
-<style scoped>
-.project-error {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-error);
-  text-overflow: ellipsis;
-}
-</style>

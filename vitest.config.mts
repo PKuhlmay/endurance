@@ -1,3 +1,4 @@
+import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
 // A Windows runner starts git and writes files far slower than a Mac: a run that passed in
@@ -5,6 +6,8 @@ import { defineConfig } from 'vitest/config'
 const onWindows = process.platform === 'win32'
 
 export default defineConfig({
+  // So that a unit test can mount a component in jsdom (the shared notice, IDE-195).
+  plugins: [vue()],
   test: {
     // An explicit list, so the spikes and the Playwright tests are never picked up.
     include: ['tests/unit/**/*.test.ts'],

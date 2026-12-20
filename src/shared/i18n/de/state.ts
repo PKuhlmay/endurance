@@ -6,7 +6,6 @@ export const state = {
   'state.error.apply':
     'Der Zustand vom letzten Mal konnte nicht angewendet werden. Die gespeicherte Sitzung bleibt, wie sie war; diese Sitzung wird nicht gespeichert.',
   'state.error.setting': 'Die Einstellung konnte nicht gespeichert werden.',
-  'state.notice.dismiss': 'Hinweis schließen',
 
   // --- Notices of the main process about the file of the saved state -------------------------
   'state.main.unreadable.copy':

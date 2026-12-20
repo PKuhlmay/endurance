@@ -50,7 +50,8 @@ export const editor = {
   'editor.saveFailure.tooLarge': 'Der Text ist zu groß, um ihn sicher zu speichern.',
   'editor.saveFailure.invalidText':
     'Der Text enthält ein ungültiges Zeichen (ein halbes Zeichenpaar) und lässt sich nicht als UTF-8 speichern.',
-  'editor.saveFailure.unknown': 'Unbekannter Fehler.',
+  'editor.saveFailure.unknown':
+    'Unbekannter Fehler. Versuche es noch einmal; hilft das nicht, kopiere den Text und speichere ihn unter einem anderen Namen.',
 
   // The notice above a file whose disk state differs from the editor
   'editor.notice.changed':

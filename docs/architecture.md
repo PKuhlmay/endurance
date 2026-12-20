@@ -636,6 +636,29 @@ focus on a fallback after the element that had it has gone (a removed notice, a 
 button that is busy is `aria-disabled`, not `disabled`, which would drop its focus to the page.
 Not verified with VoiceOver, NVDA or JAWS.
 
+### Notices (IDE-195, IDE-172)
+
+`components/app/AppNotice.vue` is the one way to tell the user that something happened, next to
+what caused it: a text, its `kind` (`information`, `warning`, `error`), an optional `details` (what
+git, Node or a language server said, selectable behind "Details"), actions in the default slot and
+the × (`dismissible`; `dismissLabel` names what dismissing does when it does more than hide the
+note, as "Sitzung schließen" does). A notice that needs a decision has no ×; it goes with the
+decision. `autoDismissMs` lets a note go by itself, but not while the pointer or the focus is on
+it. `compact` is the variant for the status bar: one line, and the "…" button opens the whole
+text over the bar, with "Kopieren" (reachable and closable by keyboard).
+
+**Roles, decided once.** The notice has `role="group"` with the name of its kind and no live
+role. It says its text itself, through `announce` (assertive for an error, polite otherwise), when
+it appears and when the text changes, and only if it can be seen (`checkVisibility`: the notice of
+a project behind the one in front stays silent). So a text is read once, and no region is created
+together with its text. Tests find a notice by `data-testid` (the default is `notice`; a caller
+sets its own), not by `alert` or `status`. A region that has to exist before its text does (the
+git views, `PathCopy`) stays mounted for good, as before, and does not use the notice.
+
+A text in the dictionary that came out of a tool is split: the sentence in German and English, the
+raw text in `details`. Errors started in the tree or in the editor area appear where they were
+started (`files` store: `errorOrigin`).
+
 ### Screen readers in the terminals (IDE-166)
 
 xterm.js draws on a canvas, which a screen reader cannot read. `screenReaderMode` makes it keep

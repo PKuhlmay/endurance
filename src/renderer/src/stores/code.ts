@@ -41,6 +41,8 @@ export interface UsagesState {
 export interface CodeNotice {
   tone: 'info' | 'error'
   text: string
+  /** What the language server said, in its own words. */
+  details: string | null
 }
 
 interface CodeState {
@@ -56,7 +58,6 @@ export const maxBackPlaces = 50
 /** More usages than this are cut off, so that the list stays quick to build and to read. */
 export const maxUsages = 1000
 
-const infoMs = 10_000
 const previewLength = 240
 
 /** The text of a failed request: lsp-client rejects with the plain JSON-RPC error, not an Error. */
@@ -104,7 +105,6 @@ export const useCodeStore = defineStore('code', () => {
   const projects = useProjectsStore()
   const editor = useEditorStore()
   const search = useSearchStore()
-  const timers = new Map<CodeState, ReturnType<typeof setTimeout>>()
   /** Counts the searches for usages of a project. */
   const requests = new Map<CodeState, number>()
 
@@ -115,31 +115,27 @@ export const useCodeStore = defineStore('code', () => {
       back: [],
     })
     onScopeDispose(() => {
-      clearTimeout(timers.get(state))
-      timers.delete(state)
       requests.delete(state)
     })
     return state
   })
 
-  function notify(projectId: string, tone: CodeNotice['tone'], text: string): void {
+  /** `details` is what the language server said; the notice shows it under "Details". */
+  function notify(
+    projectId: string,
+    tone: CodeNotice['tone'],
+    text: string,
+    details: string | null = null,
+  ): void {
     const state = states.of(projectId)
-    if (!state) return
-    clearTimeout(timers.get(state))
-    state.notice = { tone, text }
-    if (tone === 'info') {
-      timers.set(
-        state,
-        setTimeout(() => (state.notice = null), infoMs),
-      )
-    }
+    if (state) state.notice = { tone, text, details }
   }
 
+  // A note about what happened goes by itself (`CodeNotice.vue` times it, and waits while the
+  // pointer or the focus is on it); an error stays until it is dismissed.
   function dismissNotice(projectId: string): void {
     const state = states.of(projectId)
-    if (!state) return
-    clearTimeout(timers.get(state))
-    state.notice = null
+    if (state) state.notice = null
   }
 
   // --- Definition -----------------------------------------------------------------------
@@ -228,7 +224,7 @@ export const useCodeStore = defineStore('code', () => {
         })
       })
     } catch (error) {
-      notify(projectId, 'error', t('code.definition.failed', { reason: reasonOf(error) }))
+      notify(projectId, 'error', t('code.definition.failed'), reasonOf(error))
     }
   }
 
@@ -523,7 +519,7 @@ export const useCodeStore = defineStore('code', () => {
           : t('code.rename.done', done),
       )
     } catch (error) {
-      notify(projectId, 'error', t('code.rename.failed', { reason: reasonOf(error) }))
+      notify(projectId, 'error', t('code.rename.failed'), reasonOf(error))
     }
   }
 

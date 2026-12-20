@@ -219,7 +219,7 @@ test('opens nothing if the question about a page outside of the projects is answ
   await expect.poll(async () => (await questionsAsked(app)).length).toBe(1)
   expect(await openedUrls(app)).toEqual([])
   // No notice either: the user said no, nothing went wrong.
-  await expect(page.getByRole('alert').filter({ hasText: 'no.html' })).toHaveCount(0)
+  await expect(page.getByTestId('link-notice')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -256,11 +256,10 @@ test('opens nothing for other files, a drag over the path, or a page that is gon
   const gone = join(other, 'gone.html')
   await enter(page, `print -r -- 'Weg: ${gone}'`)
   await clickPath(page, terminal, 'terminal', gone)
-  await expect(page.getByRole('alert').filter({ hasText: 'gone.html' })).toHaveText(
-    /„gone\.html“ ist nicht mehr da\./,
-  )
-  await page.getByRole('button', { name: 'Hinweis schließen' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'gone.html' })).toHaveCount(0)
+  const linkNotice = page.getByTestId('link-notice')
+  await expect(linkNotice).toContainText(/„gone\.html“ ist nicht mehr da\./)
+  await linkNotice.getByRole('button', { name: 'Hinweis ausblenden' }).click()
+  await expect(linkNotice).toHaveCount(0)
 
   expect(await openedUrls(app)).toEqual([])
   expect(errors).toEqual([])

@@ -47,7 +47,7 @@ test('stays as it is when the dialog is cancelled', async ({ endurance }) => {
   await openButton(page).click()
   await expect.poll(async () => (await dialogRequests()).length).toBe(1)
   await expect(page.getByTestId('start-screen')).toBeVisible()
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByTestId('notice')).toHaveCount(0)
 
   await openProjects('weather')
   await chooseInDialog([])
@@ -95,14 +95,15 @@ test('says which folder could not be opened', async ({ endurance }) => {
   await openButton(page).click()
 
   const message = `Ordner konnte nicht geöffnet werden: ${missing}`
-  await expect(page.getByRole('alert')).toHaveText(message)
+  await expect(page.getByTestId('notice')).toContainText(message)
 
-  // The same message in the workbench, until something works again.
+  // The same message in the workbench, until something works again or it is dismissed.
   await chooseInDialog([createFolder('weather'), missing])
   await addButton(page).or(openButton(page)).click()
-  await expect(page.getByTestId('area-status-bar').getByRole('alert')).toHaveText(message)
+  const inStatusBar = page.getByTestId('area-status-bar').getByTestId('project-error')
+  await expect(inStatusBar).toContainText(message)
   await openProjects('cash')
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByTestId('notice')).toHaveCount(0)
 })
 
 test('keeps the view of a project as it was while another is in front', async ({ endurance }) => {

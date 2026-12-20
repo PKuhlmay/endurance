@@ -397,9 +397,9 @@ test('skips what is gone and restores the rest', async ({ endurance }) => {
   // The project to the right of the one that is gone takes its place.
   await expect(projectTab(page, 'photos')).toHaveAttribute('aria-selected', 'true')
   await expectTabs(page, ['notes.md'], 'notes.md')
-  const notice = page.getByRole('status').filter({ hasText: 'Nicht wiederhergestellt' })
+  const notice = page.getByTestId('state-notice').filter({ hasText: 'Nicht wiederhergestellt' })
   await expect(notice).toContainText(cash)
-  await page.getByRole('button', { name: 'Hinweis schließen' }).click()
+  await notice.getByRole('button', { name: 'Hinweis ausblenden' }).click()
   await expect(notice).toHaveCount(0)
 
   await projectTab(page, 'weather').click()
@@ -416,7 +416,7 @@ test('starts despite a broken state file, and keeps a copy of it', async ({ endu
 
   await expect(startScreen(next.page)).toBeVisible()
   await expect(
-    next.page.getByRole('status').filter({ hasText: 'nicht lesbar' }),
+    next.page.getByTestId('state-notice').filter({ hasText: 'nicht lesbar' }),
   ).toBeVisible()
   const copies = readdirSync(endurance.userData).filter((name) =>
     name.startsWith('state.unreadable-'),

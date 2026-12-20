@@ -3,16 +3,12 @@ import type { code as german } from '../de/code'
 
 /** English texts of the area "code". The same keys as the German file. */
 export const code: Translated<typeof german> = {
-  // The notice above the editor
-  'code.notice.dismiss': 'Dismiss notice',
-  'code.notice.close': 'Close',
-
   // Go to definition
   'code.definition.none': 'No definition found.',
   'code.definition.outside': 'The definition is outside the project.',
   'code.definition.outsideAt': 'The definition is outside the project: {path}',
   'code.back.none': 'No earlier position to go back to.',
-  'code.definition.failed': 'The definition can’t be found: {reason}',
+  'code.definition.failed': 'The definition can’t be found.',
 
   // Usages (the list in the sidebar)
   'code.usages.title': 'Usages',
@@ -56,7 +52,7 @@ export const code: Translated<typeof german> = {
   'code.rename.aborted': '{reason} The rename was cancelled.',
   'code.rename.abortedStuck': '{reason} The rename was cancelled. Not reverted: {files}.',
   'code.rename.textChanged': 'The text changed in the meantime. Nothing was renamed.',
-  'code.rename.failed': 'Can’t rename: {reason}',
+  'code.rename.failed': 'Can’t rename.',
 
   // Rename: the question before files that are not open are written (IDE-192)
   'code.rename.askTitle': 'Rename “{name}” to “{newName}”?',

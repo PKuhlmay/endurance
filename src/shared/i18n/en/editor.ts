@@ -53,7 +53,8 @@ export const editor: Translated<typeof german> = {
   'editor.saveFailure.tooLarge': 'The text is too large to save safely.',
   'editor.saveFailure.invalidText':
     'The text contains an invalid character (half of a surrogate pair) and can’t be saved as UTF-8.',
-  'editor.saveFailure.unknown': 'Unknown error.',
+  'editor.saveFailure.unknown':
+    'Unknown error. Try again; if that does not help, copy the text and save it under another name.',
 
   // The notice above a file whose disk state differs from the editor
   'editor.notice.changed':

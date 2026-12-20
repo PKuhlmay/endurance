@@ -94,7 +94,7 @@ test('starts with an empty list of recent projects', async ({ endurance }) => {
   await expect(startScreen(page)).toContainText('Noch keine zuletzt geöffneten Projekte.')
   await expect(search(page)).toBeFocused()
   await expect(openAsTabs(page)).toHaveCount(0)
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByTestId('notice')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -237,7 +237,7 @@ test('keeps the list across restarts and opens from it without a dialog', async 
     await row(page, 'cash').dblclick()
 
     await expect(tab(page, 'cash')).toBeVisible()
-    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByTestId('notice')).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
     await app.close()
@@ -254,7 +254,7 @@ test('starts with an empty list when the file is broken', async ({ endurance }) 
   const { app, page, errors } = await restart(endurance, () => writeFileSync(file, '{"proj'))
   try {
     await expect(startScreen(page)).toContainText('Noch keine zuletzt geöffneten Projekte.')
-    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByTestId('notice')).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
     await app.close()
@@ -290,7 +290,9 @@ test('says so when a folder vanishes after the list was shown', async ({ enduran
 
   await row(page, 'weather').dblclick()
 
-  await expect(page.getByRole('alert')).toHaveText(`Ordner konnte nicht geöffnet werden: ${weather}`)
+  await expect(page.getByTestId('notice')).toContainText(
+    `Ordner konnte nicht geöffnet werden: ${weather}`,
+  )
   await expect(rows(page)).toHaveCount(2)
   await expect(startScreen(page).getByRole('list', { name: 'Nicht mehr vorhanden' })).toContainText(
     weather,
@@ -412,7 +414,7 @@ const chooseDestination = (page: Page): Locator =>
   cloneDialog(page).getByRole('button', { name: 'Zielordner auswählen' })
 const submitClone = (page: Page): Locator =>
   cloneDialog(page).getByRole('button', { name: 'Klonen', exact: true })
-const cloneError = (page: Page): Locator => cloneDialog(page).getByRole('alert')
+const cloneError = (page: Page): Locator => cloneDialog(page).getByTestId('notice')
 
 /** A bare repository with one commit, as something to clone without a network. */
 function bareRepository(endurance: Endurance): string {
@@ -716,12 +718,12 @@ test('creates nothing when the dialog is cancelled or the folder is in use', asy
   await expect(newProjectButton(page)).toBeVisible()
   await newProjectButton(page).click()
   await expect.poll(async () => (await saveRequests(app)).length).toBe(1)
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByTestId('notice')).toHaveCount(0)
 
   await nameInSaveDialog(app, full)
   await newProjectButton(page).click()
 
-  await expect(page.getByRole('alert')).toContainText('kein leerer Ordner')
+  await expect(page.getByTestId('notice')).toContainText('kein leerer Ordner')
   expect(readdirSync(full)).toEqual(['mine.txt'])
   await expect(projectTabs(page).getByRole('tab')).toHaveCount(0)
 
@@ -729,7 +731,7 @@ test('creates nothing when the dialog is cancelled or the folder is in use', asy
   await openProjects('weather')
   await chooserButton(page).click()
   await expect(chooser(page)).toBeVisible()
-  await expect(chooser(page).getByRole('alert')).toHaveCount(0)
+  await expect(chooser(page).getByTestId('notice')).toHaveCount(0)
 
   await nameInSaveDialog(app, join(createFolder('made'), 'second'))
   await newProjectButton(page).click()

@@ -32,6 +32,7 @@ import StartScreen from './components/start/StartScreen.vue'
 import StateNotice from './components/state/StateNotice.vue'
 import LinkNotice from './components/terminal/LinkNotice.vue'
 import TerminalPane from './components/terminal/TerminalPane.vue'
+import { t } from './i18n'
 import { useClosingStore } from './stores/closing'
 import { useProjectsStore } from './stores/projects'
 import { useStateStore } from './stores/state'
@@ -60,8 +61,10 @@ watch(
 </script>
 
 <template>
-  <!-- Nothing until the open projects are known, so the start screen does not flash up. -->
-  <template v-if="state.ready">
+  <!-- Neither screen until the open projects are known, so the start screen does not flash up;
+       a line says what the window waits for (IDE-195), after a moment so that it does not flash up either. -->
+  <p v-if="!state.ready" class="app-loading" data-testid="app-loading">{{ t('common.loading') }}</p>
+  <template v-else>
     <StartScreen v-if="projects.projects.length === 0" />
     <WorkbenchLayout v-else>
       <template #project-tabs><ProjectTabs /></template>
@@ -90,7 +93,7 @@ watch(
         </ProjectViews>
       </template>
       <template #status-start>
-        <ProjectTrust /><CopyStatus /><ProjectError /><StateNotice /><LinkNotice /><BranchName /><ChangeCount /><SyncControls />
+        <ProjectTrust /><CopyStatus /><ProjectError compact /><StateNotice compact /><LinkNotice /><BranchName /><ChangeCount /><SyncControls />
         <StatusSummary />
       </template>
       <template #status-end>
@@ -105,3 +108,19 @@ watch(
   <!-- Mounted for good: a region that appears together with its text is often not read out. -->
   <LiveRegions />
 </template>
+
+<style scoped>
+.app-loading {
+  margin: 0;
+  padding: var(--space-8);
+  color: var(--color-text-muted);
+  opacity: 0;
+  animation: app-loading-show 0.01s 400ms forwards;
+}
+
+@keyframes app-loading-show {
+  to {
+    opacity: 1;
+  }
+}
+</style>

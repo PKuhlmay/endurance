@@ -125,6 +125,13 @@ export const useStartStore = defineStore('start', () => {
     /** When the list was read: what its times are relative to. */
     loadedAt: computed(() => loadedAt.value),
     error: computed(() => error.value),
+    /** The × of the notices: forget what went wrong. */
+    dismissError: (): void => {
+      error.value = null
+    },
+    dismissCreateError: (): void => {
+      createError.value = null
+    },
     load,
     remove,
     /** Whether a clone is running. */

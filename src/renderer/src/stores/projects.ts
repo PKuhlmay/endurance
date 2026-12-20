@@ -307,6 +307,10 @@ export const useProjectsStore = defineStore('projects', () => {
     loaded: computed(() => loaded.value),
     /** What went wrong last, in German for the UI. */
     error: computed(() => error.value),
+    /** The × of the notice: forgets what went wrong. */
+    dismissError: (): void => {
+      error.value = null
+    },
     /** The projects of the active group, in tab order (IDE-127). */
     unparked,
     /** The projects of the parked group, in tab order. */

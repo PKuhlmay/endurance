@@ -636,9 +636,11 @@ test('says why it does not open a file, and why it could not save', async ({ end
   await dirty(page, root, 'locked.ts', 'x')
   await page.keyboard.press('ControlOrMeta+s')
 
-  await expect(editorArea(page).getByRole('alert')).toContainText(
+  await expect(editorArea(page).getByTestId('save-notice')).toContainText(
     'Speichern fehlgeschlagen. Die Datei ist schreibgeschützt.',
   )
+  // Said once, by the announcer (IDE-172)
+  await expect(page.getByTestId('live-assertive')).toContainText('Speichern fehlgeschlagen')
   await expect(unsavedTab(page, 'locked.ts')).toBeVisible()
   expect(readFileSync(join(root, 'locked.ts'), 'utf8')).toBe('keep\n')
   expect(errors).toEqual([])

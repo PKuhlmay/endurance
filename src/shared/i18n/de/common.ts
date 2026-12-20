@@ -1,6 +1,16 @@
 /** German texts of the area "common". Keys start with "common.". */
 export const common = {
   'common.close': 'Schließen',
+  'common.copy': 'Kopieren',
+  'common.details': 'Details',
+  'common.loading': 'Lädt …',
+  // The shared notice (IDE-195): the name of its kind, for a screen reader; the ×; the status bar's variant
+  'common.notice.information': 'Hinweis',
+  'common.notice.warning': 'Warnung',
+  'common.notice.error': 'Fehler',
+  'common.notice.dismiss': 'Hinweis ausblenden',
+  'common.notice.showAll': 'Ganzen Text zeigen',
+  'common.notice.copied': 'Kopiert',
   // Said to a screen reader after a search has settled (IDE-172)
   'common.hits': { one: '{count} Treffer', other: '{count} Treffer' },
   'common.noHits': 'Keine Treffer',

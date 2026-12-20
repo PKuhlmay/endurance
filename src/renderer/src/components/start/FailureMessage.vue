@@ -1,35 +1,20 @@
 <script setup lang="ts">
 import type { StartFailure } from '../../../../shared/start'
 import { show } from '../../i18n'
+import AppNotice from '../app/AppNotice.vue'
 
-/** Why a clone or a new project failed, with what git said. */
-defineProps<{ failure: StartFailure }>()
+/** Why a clone or a new project failed, with what git said under "Details". */
+defineProps<{ failure: StartFailure; dismissible?: boolean }>()
+defineEmits<{ dismiss: [] }>()
 </script>
 
 <template>
-  <div class="failure" role="alert">
-    <p>{{ show(failure.message) }}</p>
-    <pre v-if="failure.detail">{{ failure.detail }}</pre>
-  </div>
+  <AppNotice
+    :text="show(failure.message)"
+    kind="error"
+    :details="failure.detail"
+    :dismissible="dismissible ?? false"
+    data-testid="start-failure"
+    @dismiss="$emit('dismiss')"
+  />
 </template>
-
-<style scoped>
-.failure {
-  color: var(--color-error);
-  overflow-wrap: anywhere;
-}
-
-p {
-  margin: 0;
-}
-
-pre {
-  max-height: 9em;
-  margin: var(--space-15) 0 0;
-  overflow: auto;
-  font-family: var(--font-code);
-  font-size: var(--font-size-small);
-  white-space: pre-wrap;
-  user-select: text;
-}
-</style>

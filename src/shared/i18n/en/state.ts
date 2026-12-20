@@ -9,7 +9,6 @@ export const state: Translated<typeof german> = {
   'state.error.apply':
     'The state from last time could not be applied. The saved session stays as it was; this session is not saved.',
   'state.error.setting': 'The setting could not be saved.',
-  'state.notice.dismiss': 'Dismiss notice',
 
   // --- Notices of the main process about the file of the saved state -------------------------
   'state.main.unreadable.copy': 'The saved state was unreadable. A copy is at {copy}',

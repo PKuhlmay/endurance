@@ -6,6 +6,7 @@ import { t } from '../../i18n'
 import { refusalMessage, saveFailureMessage } from './messages'
 import { shortcutLabel } from '../../platform'
 import { keepFocus } from '../../a11y/focus'
+import AppNotice from '../app/AppNotice.vue'
 import { focusTarget } from '../layout/area-focus'
 
 /** What the user has to know or decide about the file of a buffer. */
@@ -65,90 +66,44 @@ const takeDisk = (): Promise<void> => decide(editor.takeDisk)
 </script>
 
 <template>
-  <div v-if="message" class="notice" role="alert" data-testid="disk-notice">
-    <p>{{ message }}</p>
-    <div class="actions">
-      <button
-        v-if="issue?.kind === 'deleted'"
-        type="button"
-        :aria-disabled="busy"
-        @click="keepMine"
-      >
-        {{ t('editor.notice.recreate') }}
-      </button>
-      <button
-        v-if="canOverwrite"
-        type="button"
-        :aria-disabled="busy"
-        :title="t('editor.notice.keepMineHint')"
-        @click="keepMine"
-      >
-        {{ t('editor.notice.keepMine') }}
-      </button>
-      <button
-        v-if="issue?.kind === 'changed'"
-        type="button"
-        :aria-disabled="busy"
-        :title="shortcutLabel(t('editor.notice.takeDiskHint'))"
-        @click="takeDisk"
-      >
-        {{ t('editor.notice.takeDisk') }}
-      </button>
-    </div>
-  </div>
-  <div v-if="buffer.saveFailure" class="notice notice--error" role="alert">
-    <p>{{ t('editor.notice.saveFailed', { reason: saveFailureMessage(buffer.saveFailure) }) }}</p>
-    <div class="actions">
-      <button type="button" :aria-disabled="busy" @click="retrySave">
-        {{ t('editor.notice.retrySave') }}
-      </button>
-    </div>
-  </div>
+  <AppNotice
+    v-if="message"
+    :text="message"
+    :kind="issue?.kind === 'unreadable' ? 'error' : 'warning'"
+    :dismissible="false"
+    data-testid="disk-notice"
+  >
+    <button v-if="issue?.kind === 'deleted'" type="button" :aria-disabled="busy" @click="keepMine">
+      {{ t('editor.notice.recreate') }}
+    </button>
+    <button
+      v-if="canOverwrite"
+      type="button"
+      :aria-disabled="busy"
+      :title="t('editor.notice.keepMineHint')"
+      @click="keepMine"
+    >
+      {{ t('editor.notice.keepMine') }}
+    </button>
+    <button
+      v-if="issue?.kind === 'changed'"
+      type="button"
+      :aria-disabled="busy"
+      :title="shortcutLabel(t('editor.notice.takeDiskHint'))"
+      @click="takeDisk"
+    >
+      {{ t('editor.notice.takeDisk') }}
+    </button>
+  </AppNotice>
+  <AppNotice
+    v-if="buffer.saveFailure"
+    :text="t('editor.notice.saveFailed', { reason: saveFailureMessage(buffer.saveFailure) })"
+    kind="error"
+    :dismissible="false"
+    data-testid="save-notice"
+  >
+    <button type="button" :aria-disabled="busy" @click="retrySave">
+      {{ t('editor.notice.retrySave') }}
+    </button>
+  </AppNotice>
 </template>
-
-<style scoped>
-.notice {
-  display: flex;
-  flex-shrink: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-4);
-  background: var(--color-waiting-surface);
-  border-bottom: 1px solid var(--color-line);
-  color: var(--color-waiting);
-}
-
-.notice--error {
-  color: var(--color-error);
-}
-
-p {
-  flex: 1 1 260px;
-  margin: 0;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-button {
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-</style>
