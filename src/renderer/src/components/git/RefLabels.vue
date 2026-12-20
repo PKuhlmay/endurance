@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { LogRef } from '../../../../shared/git-log'
-import { refText, refsHint, splitRefs } from '../../git/log-text'
+import { refText, refWord, refsHint, splitRefs } from '../../git/log-text'
 
 /**
  * The refs at a commit as small labels, as `git log --decorate` shows them. A kind differs from
@@ -18,11 +18,13 @@ const split = computed(() => splitRefs(props.refs, props.limit))
 <template>
   <span v-if="refs.length > 0" class="refs" :title="refsHint(refs)" data-testid="git-log-refs">
     <span
-      v-for="ref in split.shown"
-      :key="`${ref.kind}:${ref.name}`"
+      v-for="each in split.shown"
+      :key="`${each.kind}:${each.name}`"
       class="ref"
-      :class="[`ref--${ref.kind}`, { 'ref--head': ref.head && ref.kind === 'branch' }]"
-      :data-kind="ref.kind"
+      :class="[`ref--${each.kind}`, { 'ref--head': each.head && each.kind === 'branch' }]"
+      :data-kind="each.kind"
+      role="img"
+      :aria-label="refWord(each)"
       data-ref
     >
       <svg
@@ -37,14 +39,14 @@ const split = computed(() => splitRefs(props.refs, props.limit))
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <template v-if="ref.kind === 'tag'">
+        <template v-if="each.kind === 'tag'">
           <path d="M2.5 2.5h5.6l5.4 5.4-5.6 5.6-5.4-5.4z" />
           <circle cx="5.6" cy="5.6" r="0.9" />
         </template>
-        <template v-else-if="ref.kind === 'remote'">
+        <template v-else-if="each.kind === 'remote'">
           <path d="M4.6 12.6a3.1 3.1 0 0 1-.5-6.1 4.2 4.2 0 0 1 7.9.6 3 3 0 0 1-.4 5.5z" />
         </template>
-        <template v-else-if="ref.kind === 'detached'">
+        <template v-else-if="each.kind === 'detached'">
           <circle cx="8" cy="8" r="3.6" />
         </template>
         <template v-else>
@@ -54,7 +56,7 @@ const split = computed(() => splitRefs(props.refs, props.limit))
           <path d="M4.5 5.1v5.8M11.5 7.1c0 3.2-7 1.6-7 3.6" />
         </template>
       </svg>
-      <span class="text" data-ref-text>{{ refText(ref) }}</span>
+      <span class="text" data-ref-text>{{ refText(each) }}</span>
     </span>
     <span v-if="split.hidden > 0" class="ref ref--more" data-ref-more>+{{ split.hidden }}</span>
   </span>

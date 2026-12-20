@@ -6,7 +6,7 @@ import { isModalOpen } from '../../modal'
 import { useGitStore } from '../../stores/git'
 import { useProjectsStore } from '../../stores/projects'
 import BranchPicker from './BranchPicker.vue'
-import { mainKey, otherKey } from '../../platform'
+import { mainKey, mainKeyName, otherKey } from '../../platform'
 
 /**
  * The branch of the project in front, in the status bar. A click, or ⌘⇧B, opens the list of
@@ -76,7 +76,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
     data-testid="git-branch"
     :title="hint"
     aria-haspopup="dialog"
-    aria-keyshortcuts="Meta+Shift+B"
+    :aria-keyshortcuts="`${mainKeyName()}+Shift+B`"
     @click="open"
   >
     <svg

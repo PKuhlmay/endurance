@@ -14,7 +14,11 @@ export type BranchChoice =
   | { kind: 'remote'; remote: string; name: string }
 
 export interface BranchEntry {
-  /** Unique in the list, and usable as an element id. */
+  /**
+   * Unique in the list and tied to the branch, not to its place: `local:<name>` or
+   * `remote:<remote>/<name>`. A list that is read again with a branch before this one keeps it.
+   * Not usable as an element id (it holds `/`).
+   */
   id: string
   choice: BranchChoice
   /** What the row says, and what the filter looks at. */
@@ -30,8 +34,8 @@ type Listed = Extract<BranchListing, { ok: true }>
 /** Local branches first, then those of remotes that have no local branch yet. */
 export function entriesOf(listing: Listed): BranchEntry[] {
   const local = listing.local.map(
-    ({ name, current, elsewhere }, index): BranchEntry => ({
-      id: `branch-local-${index}`,
+    ({ name, current, elsewhere }): BranchEntry => ({
+      id: `local:${name}`,
       choice: { kind: 'local', name },
       label: name,
       current,
@@ -39,8 +43,8 @@ export function entriesOf(listing: Listed): BranchEntry[] {
     }),
   )
   const remote = listing.remote.map(
-    ({ remote: from, name }, index): BranchEntry => ({
-      id: `branch-remote-${index}`,
+    ({ remote: from, name }): BranchEntry => ({
+      id: `remote:${from}/${name}`,
       choice: { kind: 'remote', remote: from, name },
       label: `${from}/${name}`,
       current: false,

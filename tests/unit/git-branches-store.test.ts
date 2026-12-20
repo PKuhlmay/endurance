@@ -171,6 +171,25 @@ describe('the list as the picker shows it', () => {
     expect(new Set(entries.map((entry) => entry.id)).size).toBe(3)
   })
 
+  it('names a row by its branch, so that a branch that appears before it does not move it (IDE-153)', () => {
+    const before = entriesOf(listing)
+    const focused = before.find((entry) => entry.label === 'main')
+    // A copy made in the background adds a branch that sorts before the others.
+    const after = entriesOf({
+      ...listing,
+      local: [{ name: 'a-new', current: false, elsewhere: null }, ...listing.local],
+    })
+
+    expect(focused?.id).toBe('local:main')
+    expect(after.find((entry) => entry.id === focused?.id)?.choice).toEqual({
+      kind: 'local',
+      name: 'main',
+    })
+    expect(before.find((entry) => entry.label === 'origin/feature/login')?.id).toBe(
+      'remote:origin/feature/login',
+    )
+  })
+
   it('filters by words, in any case and in any order', () => {
     const entries = entriesOf(listing)
     const labels = (query: string): string[] =>

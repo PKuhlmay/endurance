@@ -28,7 +28,8 @@ function toggle(): void {
   if (!open.value) {
     anchor.value = {
       left: 'calc(var(--rail-width) + 8px)',
-      top: `${Math.max(titlebarGap, window.innerHeight - statusbarGap - worktrees.windowSize.height)}px`,
+      // Worked out by the browser, so that a window made lower later does not push it out.
+      top: `max(${titlebarGap}px, calc(100vh - ${statusbarGap}px - ${worktrees.windowSize.height}px))`,
     }
   }
   open.value = !open.value
@@ -37,6 +38,14 @@ function toggle(): void {
 const list = computed(() =>
   projects.activeId ? worktrees.worktreesOf(projects.activeId) : null,
 )
+// A project without a repository has no button and no window. The window must not come back by
+// itself when the next project has one. A list that is only not read yet does not count.
+const listingKind = computed(() =>
+  projects.activeId ? worktrees.stateOf(projects.activeId)?.listing?.kind : undefined,
+)
+watch(listingKind, (kind) => {
+  if (kind !== undefined && kind !== 'worktrees') open.value = false
+})
 const others = computed(() => (list.value ? otherWorktrees(list.value) : 0))
 
 function refresh(): void {

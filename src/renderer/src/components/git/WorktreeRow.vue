@@ -50,10 +50,11 @@ function onContextMenu(event: MouseEvent): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (!props.actions || event.target !== event.currentTarget) return
+  const row = event.currentTarget
+  if (!props.actions || event.target !== row || !(row instanceof HTMLElement)) return
   if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
     event.preventDefault()
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const box = row.getBoundingClientRect()
     emit('menu', box.left + 24, box.top + box.height / 2)
   }
 }

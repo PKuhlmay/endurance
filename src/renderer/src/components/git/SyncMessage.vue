@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import type { CommitFailure } from '../../stores/git-commit'
 import CommitFeedback from './CommitFeedback.vue'
 
@@ -16,26 +16,50 @@ const noticeSeconds = 6
 const panel = useTemplateRef<HTMLElement>('panel')
 let timer: ReturnType<typeof setTimeout> | undefined
 
-watch(
-  () => [props.failure, props.notice] as const,
-  ([failure, notice]) => {
-    clearTimeout(timer)
-    const element = panel.value
-    if (!element) return
-    if (failure === null && notice === null) {
-      if (element.matches(':popover-open')) element.hidePopover()
-      return
-    }
-    if (!element.matches(':popover-open')) element.showPopover()
-    if (failure === null) timer = setTimeout(() => emit('dismiss'), noticeSeconds * 1000)
-  },
-  { flush: 'post' },
-)
+/** Whether the pointer or the focus is in the message: it stays then, like any notice should. */
+let held = false
+
+function startTimer(): void {
+  clearTimeout(timer)
+  if (props.failure === null && props.notice !== null && !held) {
+    timer = setTimeout(() => emit('dismiss'), noticeSeconds * 1000)
+  }
+}
+
+function show(): void {
+  clearTimeout(timer)
+  const element = panel.value
+  if (!element) return
+  if (props.failure === null && props.notice === null) {
+    if (element.matches(':popover-open')) element.hidePopover()
+    return
+  }
+  if (!element.matches(':popover-open')) element.showPopover()
+  startTimer()
+}
+
+function hold(value: boolean): void {
+  held = value
+  startTimer()
+}
+
+watch(() => [props.failure, props.notice] as const, show, { flush: 'post' })
+// A failure that is already there when the status bar is built again shows at once.
+onMounted(show)
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
-  <div ref="panel" popover="manual" class="sync-message" data-testid="sync-message">
+  <div
+    ref="panel"
+    popover="manual"
+    class="sync-message"
+    data-testid="sync-message"
+    @pointerenter="hold(true)"
+    @pointerleave="hold(false)"
+    @focusin="hold(true)"
+    @focusout="hold(false)"
+  >
     <CommitFeedback :failure="failure" :notice="notice" @dismiss="emit('dismiss')" />
   </div>
 </template>

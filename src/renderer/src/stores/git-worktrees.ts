@@ -49,6 +49,14 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
   /** Whether the window is pinned: open beside the work, not modal. Kept while the app runs. */
   const windowPinned = ref(false)
 
+  function setWindowPinned(pinned: boolean): void {
+    windowPinned.value = pinned
+  }
+
+  function setWindowSize(width: number, height: number): void {
+    windowSize.value = { width, height }
+  }
+
   const stateOf = (projectId: string): WorktreeState | undefined => states.of(projectId)
 
   const worktreesOf = (projectId: string): Worktree[] | null => {
@@ -176,5 +184,7 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
     removeCopy,
     windowSize,
     windowPinned,
+    setWindowPinned,
+    setWindowSize,
   }
 })

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
-import { entriesOf, filterBranches, type BranchEntry } from '../../git/branch-list'
+import { entriesOf, filterBranches } from '../../git/branch-list'
 import { nameOf } from '../../git/change-text'
 import { show, t } from '../../i18n'
 import { useBranchSwitch } from '../../git/use-branch-switch'
-import { isCloseOf } from '../../modal'
+import { isCloseOf, isOutside } from '../../modal'
 import { useGitBranchesStore } from '../../stores/git-branches'
 import { useProjectsStore } from '../../stores/projects'
 import type { BranchListing } from '../../../../shared/git-branches'
@@ -48,11 +48,11 @@ const current = computed(() =>
     0,
   ),
 )
-const optionId = (entry: BranchEntry): string => `${entry.id}-option`
-const activeId = computed(() => {
-  const entry = matches.value.shown[current.value]
-  return entry ? optionId(entry) : undefined
-})
+/** The element id of a row: the branch's own id holds characters that an id selector cannot. */
+const optionId = (index: number): string => `branch-option-${index}`
+const activeId = computed(() =>
+  matches.value.shown[current.value] ? optionId(current.value) : undefined,
+)
 const currentBranch = computed(() => (listing.value?.ok ? listing.value.current : null))
 
 const message = computed(() => {
@@ -113,6 +113,14 @@ function onCancel(): void {
   else close()
 }
 
+// A press on the backdrop has the dialog as its target, and so has one on its border: only a
+// press outside of its rectangle is a click outside.
+function onMouseDown(event: MouseEvent): void {
+  const element = dialog.value
+  if (event.target !== element || !element) return
+  if (isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) onCancel()
+}
+
 function createBranch(): Promise<void> {
   const taken = (name: string): boolean =>
     listing.value?.ok === true && listing.value.local.some((branch) => branch.name === name)
@@ -124,7 +132,7 @@ async function move(index: number): Promise<void> {
   if (!entry) return
   chosenId.value = entry.id
   await nextTick()
-  optionList.value?.querySelector(`#${optionId(entry)}`)?.scrollIntoView({ block: 'nearest' })
+  optionList.value?.querySelector(`#${optionId(index)}`)?.scrollIntoView({ block: 'nearest' })
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -169,7 +177,7 @@ onBeforeUnmount(() => dialog.value?.close())
     :style="{ left: `${left}px`, width: `${dialogWidth}px` }"
     @cancel.prevent="onCancel"
     @close="onClose"
-    @mousedown.self="onCancel"
+    @mousedown="onMouseDown"
   >
     <BranchQuestion
       v-if="pending"
@@ -203,7 +211,7 @@ onBeforeUnmount(() => dialog.value?.close())
       <ul id="branch-options" ref="optionList" class="options" role="listbox" :aria-label="t('git.branch.list')">
         <li
           v-for="(entry, index) in matches.shown"
-          :id="optionId(entry)"
+          :id="optionId(index)"
           :key="entry.id"
           class="option"
           :class="{

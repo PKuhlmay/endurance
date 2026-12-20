@@ -142,30 +142,46 @@ const actionsOf = (worktree: Worktree): WorktreeActionState =>
 /** What the last action has to tell the user: why it did nothing, or what is left to know. */
 const actionMessage = ref<ActionNote | null>(null)
 
+/** The folders that have an action under way: a second click on one is not sent again. */
+const acting = new Set<string>()
+
 async function act(kind: ActionKind, worktree: Worktree): Promise<void> {
   const asked = projectId.value
-  if (!asked) return
-  actionMessage.value = null
-  const problem = (text: LocalizedText | null): ActionNote | null =>
-    text === null ? null : { text, problem: true }
-  const note =
-    kind === 'open'
-      ? problem(await worktrees.openAsProject(asked, worktree.folder))
-      : kind === 'reveal'
-        ? problem(await worktrees.reveal(asked, worktree.folder))
-        : worktree.copy
-          ? await worktrees.removeCopy(asked, worktree.copy.name)
-          : problem(t('git.worktree.onlyCopies'))
-  if (asked === projectId.value) actionMessage.value = note
-  if (kind === 'remove') void loadBranches()
-  // A modal window would stay over the project it has just opened.
-  if (kind === 'open' && note === null && !worktrees.windowPinned) emit('close')
+  if (!asked || acting.has(worktree.folder)) return
+  acting.add(worktree.folder)
+  try {
+    actionMessage.value = null
+    const problem = (text: LocalizedText | null): ActionNote | null =>
+      text === null ? null : { text, problem: true }
+    const note =
+      kind === 'open'
+        ? problem(await worktrees.openAsProject(asked, worktree.folder))
+        : kind === 'reveal'
+          ? problem(await worktrees.reveal(asked, worktree.folder))
+          : worktree.copy
+            ? await worktrees.removeCopy(asked, worktree.copy.name)
+            : problem(t('git.worktree.onlyCopies'))
+    if (asked === projectId.value) actionMessage.value = note
+    if (kind === 'remove') void loadBranches()
+    // A modal window would stay over the project it has just opened.
+    if (kind === 'open' && note === null && !worktrees.windowPinned) emit('close')
+  } finally {
+    acting.delete(worktree.folder)
+  }
 }
 
-const menu = ref<{ worktree: Worktree; x: number; y: number } | null>(null)
+/** The menu knows its worktree by the folder: the object itself is replaced by every re-read. */
+const menu = ref<{ folder: string; x: number; y: number } | null>(null)
+const menuWorktree = computed(() =>
+  menu.value ? (list.value.find(({ folder }) => folder === menu.value?.folder) ?? null) : null,
+)
+// A worktree that is gone takes its menu with it: the menu must not act on what is not there.
+watch(menuWorktree, (found) => {
+  if (found === null && menu.value !== null) menu.value = null
+})
 const menuItems = computed(() => {
-  if (!menu.value) return []
-  const state = actionsOf(menu.value.worktree)
+  if (!menuWorktree.value) return []
+  const state = actionsOf(menuWorktree.value)
   const items: { action: ActionKind; label: string; disabled?: boolean; title?: string }[] = []
   if (state.open) items.push({ action: 'open', label: t('git.worktree.openAsProject') })
   if (state.reveal) {
@@ -187,11 +203,11 @@ const menuItems = computed(() => {
 })
 
 function openMenu(worktree: Worktree, x: number, y: number): void {
-  menu.value = { worktree, x, y }
+  menu.value = { folder: worktree.folder, x, y }
 }
 
 function closeMenu(back: boolean): void {
-  const folder = menu.value?.worktree.folder
+  const folder = menu.value?.folder
   menu.value = null
   if (!back || folder === undefined) return
   void nextTick(() => {
@@ -201,7 +217,7 @@ function closeMenu(back: boolean): void {
 }
 
 function chooseFromMenu(action: ActionKind): void {
-  const worktree = menu.value?.worktree
+  const worktree = menuWorktree.value
   closeMenu(true)
   if (worktree) void act(action, worktree)
 }
@@ -368,10 +384,11 @@ function onKeydown(event: KeyboardEvent): void {
   const target = event.target
   if (!(target instanceof HTMLElement)) return
   const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-  if (step !== 0 && target.closest('[data-nav]') !== null) {
+  const stop = target.closest<HTMLElement>('[data-nav]')
+  if (step !== 0 && stop !== null) {
     event.preventDefault()
     const all = stops()
-    all[all.indexOf(target.closest<HTMLElement>('[data-nav]') as HTMLElement) + step]?.focus()
+    all[all.indexOf(stop) + step]?.focus()
     return
   }
   if (event.key === 'Enter' && target.matches('[data-branch]')) {
@@ -381,16 +398,21 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-/** In the search field: arrows go on into the list, Enter takes the first branch it shows. */
+/**
+ * In the search field: arrows go on into the list, Enter takes the first branch it shows. Only
+ * these keys are kept from the window; Escape goes on to it, to give up a new branch or to close.
+ */
 function onSearchKeydown(event: KeyboardEvent): void {
   if (event.isComposing) return
   const all = stops()
   const at = search.value ? all.indexOf(search.value) : -1
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
+    event.stopPropagation()
     all[at + (event.key === 'ArrowDown' ? 1 : -1)]?.focus()
   } else if (event.key === 'Enter') {
     event.preventDefault()
+    event.stopPropagation()
     const entry = matches.value.shown[0]
     if (entry) void pick(entry)
   }
@@ -441,9 +463,9 @@ watch(
     resizable
     pinnable
     :pinned="worktrees.windowPinned"
-    @pin="(pinned) => (worktrees.windowPinned = pinned)"
+    @pin="worktrees.setWindowPinned"
     @close="emit('close')"
-    @resized="(width, height) => (worktrees.windowSize = { width, height })"
+    @resized="worktrees.setWindowSize"
   >
     <div ref="body" class="content" @keydown="onKeydown">
       <BranchQuestion
@@ -510,7 +532,7 @@ watch(
               :placeholder="t('git.branch.search')"
               autocomplete="off"
               spellcheck="false"
-              @keydown.stop="onSearchKeydown"
+              @keydown="onSearchKeydown"
             />
           </label>
         </div>
@@ -552,8 +574,8 @@ watch(
         </p>
       </div>
       <ContextMenu
-        v-if="menu"
-        :label="t('git.menuLabel', { name: menu.worktree.name })"
+        v-if="menu && menuWorktree"
+        :label="t('git.menuLabel', { name: menuWorktree.name })"
         :x="menu.x"
         :y="menu.y"
         :items="menuItems"
