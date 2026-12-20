@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, posix } from 'node:path'
-import { nodeEnvironment, resourcesOf } from './app-bundle.mts'
+import { checkoutElectron, nodeEnvironment, resourcesOf } from './app-bundle.mts'
 
 /** What the main process names. Their own dependencies come along (`installPlan`). */
 export const languageServerPackages = [
@@ -93,16 +93,11 @@ export function installPlan(root: string, names: readonly string[]): Placement[]
 }
 
 /**
- * Copies packages and their dependencies into the `node_modules` folder of an app: the servers,
- * and with them what else the main process imports (`extra`, IDE-188: electron-updater). One
- * plan for all of them, so that two packages that need the same dependency share it.
+ * Copies packages and their dependencies into a `node_modules` folder, laid out by one plan, so
+ * that two packages that need the same dependency share it.
  */
-export function copyLanguageServers(
-  root: string,
-  nodeModules: string,
-  extra: readonly string[] = [],
-): Placement[] {
-  const plan = installPlan(root, [...languageServerPackages, ...extra])
+export function copyPackages(root: string, nodeModules: string, names: readonly string[]): Placement[] {
+  const plan = installPlan(root, names)
   for (const { target, folder } of plan) {
     const to = join(nodeModules, target)
     mkdirSync(dirname(to), { recursive: true })
@@ -116,17 +111,38 @@ export function copyLanguageServers(
   return plan
 }
 
-/** Where the packaged app has its servers: outside of the archive, which Node cannot read. */
-export const unpackedModules = (bundle: string): string =>
-  join(resourcesOf(bundle), 'app.asar.unpacked/node_modules')
+/** The language servers with all they load, below `node_modules` (`copyPackages`). */
+export const copyLanguageServers = (root: string, nodeModules: string): Placement[] =>
+  copyPackages(root, nodeModules, languageServerPackages)
 
 /**
- * Throws unless the packaged app can start vtsls, the Vue server, some-sass-language-server and pyright:
- * the files are there, and the app binary runs a script as Node (the fuse for that is on, see
- * package-app.mts). Each prints its version and ends.
+ * Where the packaged app has its servers: in a folder of their own next to `app.asar`, not inside
+ * of it. tsserver turns the archive off for itself and reads TypeScript's libraries as files, and
+ * the other servers read theirs the same way. `serverRoot` in `main/language/servers.ts` is the
+ * folder above.
  */
-export function verifyPackagedLanguageServers(bundle: string, executable: string): void {
-  const modules = unpackedModules(bundle)
+export const languageServerModules = (bundle: string): string =>
+  join(resourcesOf(bundle), 'language-servers', 'node_modules')
+
+/** The program every server runs through in the app, inside of the archive (`server-host.ts`). */
+export const packagedServerHost = (bundle: string): string =>
+  join(resourcesOf(bundle), 'app.asar', 'out', 'main', 'server-host.js')
+
+/**
+ * Throws unless the packaged app has what it takes to run vtsls, the Vue server,
+ * some-sass-language-server and pyright: the files are there, and the host that the app starts
+ * them through (`server-host.js`, read from the archive) runs each of them, which prints its
+ * version and ends. The packaged binary runs no script as Node (the fuse `RunAsNode` is off, see
+ * package-app.mts), so the Electron of the checkout, the same version, stands in. What the packaged
+ * app does with them in a utility process is not shown here: only the unpackaged app is tested.
+ */
+export function verifyPackagedLanguageServers(bundle: string): void {
+  const modules = languageServerModules(bundle)
+  const run = (script: string, args: string[]): string =>
+    execFileSync(checkoutElectron(), [packagedServerHost(bundle), script, ...args], {
+      env: nodeEnvironment(),
+      timeout: 30_000,
+    }).toString()
   const files = [
     'typescript/lib/tsserver.js',
     '@vue/typescript-plugin/package.json',
@@ -141,29 +157,20 @@ export function verifyPackagedLanguageServers(bundle: string, executable: string
     ['@vtsls/language-server', 'bin/vtsls.js'],
     ['@vue/language-server', 'bin/vue-language-server.js'],
   ] as const) {
-    const output = execFileSync(executable, [join(modules, name, script), '--version'], {
-      env: nodeEnvironment(),
-      timeout: 30_000,
-    }).toString()
+    const output = run(join(modules, name, script), ['--version'])
     const expected = manifestOf(join(modules, name)).version
     if (!output.includes(expected)) {
       throw new Error(`The packaged app runs ${name} as ${JSON.stringify(output)}, not ${expected}`)
     }
   }
   const somesass = join(modules, 'some-sass-language-server')
-  const somesassOutput = execFileSync(executable, [join(somesass, 'bin/some-sass-language-server'), '--version'], {
-    env: nodeEnvironment(),
-    timeout: 30_000,
-  }).toString()
+  const somesassOutput = run(join(somesass, 'bin/some-sass-language-server'), ['--version'])
   if (!somesassOutput.includes(manifestOf(somesass).version)) {
     throw new Error(`The packaged app runs some-sass-language-server as ${JSON.stringify(somesassOutput)}`)
   }
   // `pyright-langserver` has no `--version`; the command line tool of the same package has.
   const pyright = join(modules, 'pyright')
-  const pyrightOutput = execFileSync(executable, [join(pyright, 'index.js'), '--version'], {
-    env: nodeEnvironment(),
-    timeout: 30_000,
-  }).toString()
+  const pyrightOutput = run(join(pyright, 'index.js'), ['--version'])
   if (!pyrightOutput.includes(manifestOf(pyright).version)) {
     throw new Error(`The packaged app runs pyright as ${JSON.stringify(pyrightOutput)}`)
   }

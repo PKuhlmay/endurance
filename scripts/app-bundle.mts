@@ -1,5 +1,6 @@
 // What the packaging and the install script both have to know about the app bundle.
 import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 
 /** Name of the bundle, its executable and the menu bar. Not the data folder, see user-data.ts. */
@@ -23,19 +24,28 @@ export const packagerFolder = join(outputFolder, `${bundleName}-${buildPlatform}
 export const builtApp =
   buildPlatform === 'darwin' ? join(packagerFolder, `${bundleName}.app`) : packagerFolder
 
-/** The folder with `app.asar`, the unpacked modules and the licenses. */
+/** The folder with `app.asar`, the unpacked node-pty, the language servers and the licenses. */
 export const resourcesOf = (app: string): string =>
   buildPlatform === 'darwin' ? join(app, 'Contents', 'Resources') : join(app, 'resources')
 
-/** The binary that starts the app, also the one that runs the language servers as Node. */
+/** The binary that starts the app. */
 export const executableOf = (app: string): string =>
   buildPlatform === 'darwin'
     ? join(app, 'Contents', 'MacOS', bundleName)
     : join(app, buildPlatform === 'win32' ? `${bundleName}.exe` : bundleName)
 
 /**
- * The environment for running the packaged or the downloaded Electron as plain Node, with as
- * little else as the system needs: Windows starts nothing without its own variables.
+ * The Electron of this checkout, which is the version of the packaged app, as a program that runs
+ * scripts as plain Node (`nodeEnvironment`). The packaged binary cannot: its fuse `RunAsNode` is
+ * off (IDE-140). The checks of the package use this one on the files of the package, which reads
+ * `app.asar` like the app does.
+ */
+export const checkoutElectron = (): string =>
+  createRequire(import.meta.url)('electron') as unknown as string
+
+/**
+ * The environment for running the Electron of the checkout (`checkoutElectron`) as plain Node,
+ * with as little else as the system needs: Windows starts nothing without its own variables.
  */
 export const nodeEnvironment = (): NodeJS.ProcessEnv =>
   buildPlatform === 'win32'

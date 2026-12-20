@@ -3,9 +3,9 @@
 // language-servers.mts, updater-package.mts), and a package that is missing from them only shows
 // when the app starts and reaches the import.
 import { execFileSync } from 'node:child_process'
-import { builtinModules, createRequire } from 'node:module'
+import { builtinModules } from 'node:module'
 import { resolve } from 'node:path'
-import { nodeEnvironment, resourcesOf } from './app-bundle.mts'
+import { checkoutElectron, nodeEnvironment, resourcesOf } from './app-bundle.mts'
 
 const builtins = new Set(builtinModules)
 // `require("x")` and `import("x")`; `import "x"`; `import … from "x"` and `export … from "x"`.
@@ -27,8 +27,7 @@ export function externalImports(source: string): string[] {
 /** Throws unless every package that out/main and out/preload import resolves inside the app. */
 export function verifyPackagedImports(bundle: string): void {
   // The Electron of this checkout stands in for the packaged app, as in verifyPackagedPty.
-  const electron = createRequire(import.meta.url)('electron') as unknown as string
-  execFileSync(electron, [resolve(import.meta.dirname, 'check-packaged-imports.mts'), resourcesOf(bundle)], {
+  execFileSync(checkoutElectron(), [resolve(import.meta.dirname, 'check-packaged-imports.mts'), resourcesOf(bundle)], {
     stdio: 'inherit',
     timeout: 30_000,
     env: nodeEnvironment(),

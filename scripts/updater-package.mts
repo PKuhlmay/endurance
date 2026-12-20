@@ -1,12 +1,12 @@
 // What packaging has to do for electron-updater (IDE-188). The main process imports it, and
 // electron-vite leaves everything in `dependencies` external, so it and all it needs have to be
-// in the app by hand: copied below `node_modules` with the language servers (language-servers.mts
-// lays them out), unpacked like them.
+// in the app by hand: copied below `node_modules` (language-servers.mts lays them out). It is
+// JavaScript that only the main process loads, so it stays inside of `app.asar` (IDE-140): no
+// other process runs it, and the integrity check of the archive covers it.
 import { execFileSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { nodeEnvironment, resourcesOf } from './app-bundle.mts'
-import { unpackedModules } from './language-servers.mts'
+import { checkoutElectron, nodeEnvironment, resourcesOf } from './app-bundle.mts'
 
 /** The package the main process imports. Its dependencies come along. */
 export const updaterPackages = ['electron-updater'] as const
@@ -39,23 +39,22 @@ export function writeUpdateConfig(resources: string, repositoryUrl: string): voi
 
 /**
  * Throws unless the packaged app can load electron-updater with the updaters of all three
- * systems and the provider for GitHub: the app binary runs a script as Node and requires them,
+ * systems and the provider for GitHub, from inside of `app.asar` like the main process: the
+ * Electron of the checkout (the packaged binary runs no script as Node, IDE-140) requires them,
  * so a dependency that is missing in the bundle shows up here and not at the first update check.
  */
-export function verifyPackagedUpdater(bundle: string, executable: string): void {
-  const modules = unpackedModules(bundle)
-  const updater = join(modules, 'electron-updater')
-  if (!existsSync(join(updater, 'out', 'main.js'))) throw new Error('The packaged app lacks electron-updater')
+export function verifyPackagedUpdater(bundle: string): void {
   if (!existsSync(join(resourcesOf(bundle), 'app-update.yml'))) {
     throw new Error('The packaged app lacks app-update.yml; electron-updater cannot download without it')
   }
+  const updater = join(resourcesOf(bundle), 'app.asar', 'node_modules', 'electron-updater', 'out')
   const script = [
-    `const base = ${JSON.stringify(join(updater, 'out'))}`,
+    `const base = ${JSON.stringify(updater)}`,
     "const names = ['main', 'MacUpdater', 'NsisUpdater', 'AppImageUpdater', 'providers/GitHubProvider']",
     'for (const name of names) require(base + "/" + name)',
     "console.log('electron-updater ok')",
   ].join(';')
-  const output = execFileSync(executable, ['-e', script], {
+  const output = execFileSync(checkoutElectron(), ['-e', script], {
     env: nodeEnvironment(),
     timeout: 30_000,
   }).toString()

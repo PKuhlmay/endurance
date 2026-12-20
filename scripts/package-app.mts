@@ -23,7 +23,8 @@ import { requireCleanTree } from './clean-tree.mts'
 import { createIco, createIcns, createPng } from './icon.mts'
 import {
   copyLanguageServers,
-  languageServerPackages,
+  copyPackages,
+  languageServerModules,
   verifyPackagedLanguageServers,
 } from './language-servers.mts'
 import { copyNodePty } from './node-pty.mts'
@@ -50,21 +51,21 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as
 const workFolder = join(outputFolder, 'work')
 rmSync(workFolder, { recursive: true, force: true })
 
-// All that goes into the app: the built files, what Electron reads from package.json, node-pty,
-// electron-updater and the language servers. Vite has bundled every other npm package the code
-// uses. node-pty is native code and stays a package, electron-updater is left external by
-// electron-vite, and the servers are programs that load their own packages: a new one that main
-// or preload import has to be added here as well; `verifyPackagedImports` fails the build when
-// one is missing.
+// All that goes into `app.asar`: the built files, what Electron reads from package.json, node-pty
+// and electron-updater. Vite has bundled every other npm package the code uses. node-pty is
+// native code and stays a package, and electron-updater is left external by electron-vite: a new
+// one that main or preload import has to be added here as well; `verifyPackagedImports` fails the
+// build when one is missing. The language servers are no part of the archive, they are copied
+// next to it after the packager (see below).
 const appFolder = join(workFolder, 'app')
 mkdirSync(appFolder, { recursive: true })
 cpSync(join(root, 'out'), join(appFolder, 'out'), { recursive: true })
 const { name, productName, version, main } = manifest
 const nodePty = realpathSync(join(root, 'node_modules', 'node-pty'))
 copyNodePty(nodePty, join(appFolder, 'node_modules', 'node-pty'))
-copyLanguageServers(root, join(appFolder, 'node_modules'), updaterPackages)
+copyPackages(root, join(appFolder, 'node_modules'), updaterPackages)
 const dependencies = Object.fromEntries(
-  ['node-pty', ...updaterPackages, ...languageServerPackages].map((each) => [
+  ['node-pty', ...updaterPackages].map((each) => [
     each,
     manifest.dependencies[each] ?? '',
   ]),
@@ -110,9 +111,11 @@ await packager({
   platform: buildPlatform as 'darwin' | 'linux' | 'win32',
   arch: buildArch as 'arm64' | 'x64',
   icon,
-  // A program cannot be started from inside of the archive: node-pty starts its helper, and
-  // Node runs the language servers from files. Everything in node_modules is one of them.
-  asar: { unpack: '**/node_modules/**' },
+  // A program cannot be started from inside of the archive: node-pty's native files and its
+  // helper. All the JavaScript that the main process loads (the built app, electron-updater and
+  // what it needs) stays inside, where the integrity fuse seals it. The servers run in other
+  // processes and sit outside of the archive altogether.
+  asar: { unpack: '**/node_modules/node-pty/**' },
   prune: false,
   overwrite: true,
 })
@@ -129,13 +132,18 @@ cpSync(join(packagerFolder, 'LICENSES.chromium.html'), join(licenseFolder, 'Chro
 // What electron-updater reads before it downloads (updater-package.mts). Before the signature.
 writeUpdateConfig(resourcesOf(builtApp), manifest.repository.url)
 
+// The language servers, next to the archive: they run in utility processes (`main/language`), and
+// tsserver turns the archive off for itself. Before the signature, which seals them.
+copyLanguageServers(root, languageServerModules(builtApp))
+
 // Switches off what only tools need, so that the installed app cannot be made to run other code
-// through its environment, its arguments or changed files. The one exception is running as Node:
-// the language servers are scripts that the app binary runs that way, and so is the tsserver
-// that vtsls starts. Without it, each of them would open another window of the app.
+// through its environment, its arguments or changed files. That includes running as Node (IDE-140):
+// the language servers run in utility processes, and the tsserver of vtsls in a thread of its
+// process, so nothing starts the app binary as a script runner any more. The checks below run
+// scripts with the Electron of the checkout instead.
 await flipFuses(mac ? builtApp : executableOf(builtApp), {
   version: FuseVersion.V1,
-  [FuseV1Options.RunAsNode]: true,
+  [FuseV1Options.RunAsNode]: false,
   [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
   [FuseV1Options.EnableNodeCliInspectArguments]: false,
   [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
@@ -162,8 +170,8 @@ if (!mac) {
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', builtApp], { stdio: 'inherit' })
 }
 verifyPackagedPty(builtApp)
-verifyPackagedLanguageServers(builtApp, executableOf(builtApp))
-verifyPackagedUpdater(builtApp, executableOf(builtApp))
+verifyPackagedLanguageServers(builtApp)
+verifyPackagedUpdater(builtApp)
 // Every package that the built main process and preload import has to be in the app (IDE-200).
 verifyPackagedImports(builtApp)
 
