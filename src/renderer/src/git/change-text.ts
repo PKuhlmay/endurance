@@ -34,9 +34,11 @@ const kindWord = (kind: GitChangeKind): string => {
   }
 }
 
-export function changeWord({ kind, repository }: GitChange): string {
+export function changeWord({ kind, repository, partlyStaged }: GitChange): string {
   if (repository === 'nested') return t('git.change.nested')
-  return repository === 'submodule' ? t('git.change.submodule', { word: kindWord(kind) }) : kindWord(kind)
+  const word =
+    repository === 'submodule' ? t('git.change.submodule', { word: kindWord(kind) }) : kindWord(kind)
+  return partlyStaged ? `${word}, ${t('git.change.partlyStaged')}` : word
 }
 
 /** `path` as seen from the project's folder, with "/". */

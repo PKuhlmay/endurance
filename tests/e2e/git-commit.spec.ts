@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { chmodSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  changeRow,
   changes,
   checkbox,
   createRepository,
@@ -22,7 +23,8 @@ const sample = {
 const type = (page: Page) => page.getByRole('combobox', { name: 'Commit-Typ' })
 const ticket = (page: Page) => page.getByRole('textbox', { name: 'Ticket' })
 const message = (page: Page) => page.getByRole('textbox', { name: 'Commit-Nachricht' })
-const commitButton = (page: Page) => changes(page).getByRole('button', { name: 'Commit', exact: true })
+/** "Commit" with what is selected: "Commit (2 von 3)". Not "Commit und Push". */
+const commitButton = (page: Page) => changes(page).getByRole('button', { name: /^Commit( \(|$)/ })
 const failure = (page: Page) => changes(page).getByTestId('commit-failure')
 const notice = (page: Page) => changes(page).getByTestId('commit-notice')
 const projectTab = (page: Page, name: string) =>
@@ -73,6 +75,46 @@ test('commits the checked files with type, ticket from the branch and message', 
   expect(git(root, 'status', '--porcelain')).toBe(' M b.txt')
   // The next commit starts with the same type and ticket.
   await expect(ticket(page)).toHaveValue('IDE-34')
+  expect(errors).toEqual([])
+})
+
+// IDE-190: after `git add -p` in the terminal, the commit takes what is staged, and says so.
+test('commits only the staged part of a file that is staged in part, and says so', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = createRepository(endurance, 'weather', sample)
+  write(root, 'a.txt', 'a\nwanted\n')
+  git(root, 'add', 'a.txt')
+  write(root, 'a.txt', 'a\nwanted\nnot wanted\n')
+  write(root, 'b.txt', 'b edited\n')
+  await openFolders(endurance, root)
+  await expectChanges(page, ['M a.txt', 'M b.txt'])
+
+  // The list says it, in the row and for the screen reader, and the head and the button count.
+  await expect(changeRow(page, 'a.txt')).toHaveAttribute('title', /teilweise vorgemerkt/)
+  await expect(changeRow(page, 'a.txt').locator('[data-partial]')).toBeVisible()
+  await expect(changeRow(page, 'b.txt').locator('[data-partial]')).toHaveCount(0)
+  await expect(changes(page).getByTestId('git-file-count')).toHaveText('2 von 2 Dateien')
+  await expect(commitButton(page)).toHaveText('Commit (2 von 2)')
+  await expect(changes(page).getByTestId('commit-partly-staged')).toContainText(
+    '„a.txt“ ist teilweise vorgemerkt',
+  )
+
+  await checkbox(page, 'b.txt').click()
+  await expect(changes(page).getByTestId('git-file-count')).toHaveText('1 von 2 Dateien')
+  await expect(commitButton(page)).toHaveText('Commit (1 von 2)')
+  await checkbox(page, 'b.txt').click()
+  await message(page).fill('Take the staged part')
+  await commitButton(page).click()
+
+  await expect(notice(page)).toContainText('„a.txt“ war teilweise vorgemerkt')
+  expect(git(root, 'show', 'HEAD:a.txt')).toBe('a\nwanted')
+  expect(git(root, 'show', 'HEAD:b.txt')).toBe('b edited')
+  // The line that was left out is still there, and still a change.
+  expect(git(root, 'status', '--porcelain')).toBe(' M a.txt')
+  expect(git(root, 'diff', '--', 'a.txt')).toContain('+not wanted')
+  await expectChanges(page, ['M a.txt'])
   expect(errors).toEqual([])
 })
 

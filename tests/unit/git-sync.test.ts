@@ -587,7 +587,7 @@ describe('the quiet fetch', () => {
      * process, and a blocked process cannot answer. Never asks at the terminal of the test run.
      */
     async function terminalFetch(): Promise<void> {
-      const env = { ...sandbox.env, GIT_TERMINAL_PROMPT: '0' }
+      const env: NodeJS.ProcessEnv = { ...sandbox.env, GIT_TERMINAL_PROMPT: '0' }
       delete env.GIT_SSH_COMMAND
       await promisify(execFile)('git', ['-C', root, 'fetch', '--quiet'], { env }).catch(() => {
         // The server only says "log in". What the helpers were asked is what counts.

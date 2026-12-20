@@ -54,6 +54,11 @@ export type CommitResult =
       addedByHooks: string[]
       /** Files that left the repository, but are still on disk (`git rm --cached`), below the top. */
       keptOnDisk: string[]
+      /**
+       * Files that were staged in part: what is staged is in the commit, the rest is still in the
+       * file and not staged. Below the top.
+       */
+      partlyStaged: string[]
       /** Set if the commit is made, but the index could not be brought up to date. */
       indexProblem: LocalizedText | null
     }

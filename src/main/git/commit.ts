@@ -149,17 +149,26 @@ interface Plan {
   additions: string[]
   /** Removed from the repository although a file is still there. */
   keptOnDisk: string[]
+  /** Staged in part (IDE-190): these come from the index, not from the disk. */
+  staged: string[]
 }
 
 /** What each checked change means for the tree of the commit. */
 function planOf(entries: ChangeEntry[]): Plan {
   const removals = new Set<string>()
   const additions = new Set<string>()
+  const staged: string[] = []
   const keptOnDisk: string[] = []
   for (const entry of entries) {
     const { xy, path, originalPath } = entry
     // A copy leaves its source where it is.
     if (xy.includes('R') && originalPath !== null) removals.add(originalPath)
+    // What the user staged is what is committed, whatever the disk has on top of it: taking the
+    // whole file would commit lines that were left out on purpose.
+    if (entry.change.partlyStaged) {
+      staged.push(path)
+      continue
+    }
     // What the index has deleted is committed as deleted, also where a file is still lying.
     // That is what `git rm --cached` is for. What is not listed (ignored) must never come back.
     if (entry.change.kind === 'deleted' || xy.startsWith('D')) {
@@ -170,7 +179,7 @@ function planOf(entries: ChangeEntry[]): Plan {
     }
   }
   // A removal first, so that a new file may take the old name.
-  return { removals: [...removals], additions: [...additions], keptOnDisk }
+  return { removals: [...removals], additions: [...additions], keptOnDisk, staged }
 }
 
 const nulls = (paths: readonly string[]): string => paths.map((path) => `${path}\0`).join('')
@@ -252,7 +261,7 @@ async function commitLocked(
   }
   if (different.length > 0) return { ok: false, reason: 'changed', paths: different }
 
-  const { removals, additions, keptOnDisk } = planOf(entries)
+  const { removals, additions, keptOnDisk, staged } = planOf(entries)
 
   // The temporary index: HEAD, as the real index knows it (so git need not read every file
   // again), with the checked changes put in.
@@ -281,6 +290,24 @@ async function commitLocked(
   // Without --add --remove: a file that is gone by now, or became a folder, is an error.
   if (problem === null && additions.length > 0) {
     problem = await step(['update-index', '--add', '-z', '--stdin'], nulls(additions))
+  }
+  if (problem === null && staged.length > 0) {
+    // The real index is only read: its entries of these files go into the temporary one as they are.
+    const entriesOfIndex = await readGit(repository, [
+      '--literal-pathspecs',
+      'ls-files',
+      '--stage',
+      '-z',
+      '--',
+      ...staged,
+    ])
+    if (entriesOfIndex.code !== 0) return failed(saidBy(entriesOfIndex))
+    const found = entriesOfIndex.stdout.split('\0').filter(Boolean)
+    if (found.length !== staged.length) {
+      const paths = entries.filter(({ change }) => change.partlyStaged).map(({ change }) => change.path)
+      return { ok: false, reason: 'changed', paths }
+    }
+    problem = await step(['update-index', '-z', '--index-info'], entriesOfIndex.stdout)
   }
   if (problem !== null) return signal.aborted ? cancelled : failed(problem)
 
@@ -313,9 +340,11 @@ async function commitLocked(
     ok: true,
     commit,
     addedByHooks: outcome.committed.filter(
-      (path) => !removals.includes(path) && !additions.includes(path),
+      (path) =>
+        !removals.includes(path) && !additions.includes(path) && !staged.includes(path),
     ),
     keptOnDisk,
+    partlyStaged: staged,
     indexProblem: outcome.problem,
   }
 }

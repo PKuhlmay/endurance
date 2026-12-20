@@ -26,6 +26,8 @@ export const git: Translated<typeof german> = {
   'git.change.conflicted': 'conflict',
   'git.change.nested': 'nested repository',
   'git.change.submodule': 'Submodule, {word}',
+  'git.change.partlyStaged': 'partly staged',
+  'git.change.partlyStagedMark': '◐',
   'git.change.letter.modified': 'M',
   'git.change.letter.added': 'N',
   'git.change.letter.deleted': 'D',
@@ -40,6 +42,10 @@ export const git: Translated<typeof german> = {
   'git.changes.none': 'No changes',
   'git.changes.count': { one: '{count} change', other: '{count} changes' },
   'git.changes.fileCount': { one: '{count} file', other: '{count} files' },
+  'git.changes.selected': {
+    one: '{checked} of {count} file',
+    other: '{checked} of {count} files',
+  },
   'git.changes.folderLabel': {
     one: 'Folder {name}, {count} file',
     other: 'Folder {name}, {count} files',
@@ -130,6 +136,12 @@ export const git: Translated<typeof german> = {
   'git.commitForm.pushing': 'Pushing …',
   'git.commitForm.committing': 'Committing …',
   'git.commitForm.commit': 'Commit',
+  'git.commitForm.commitSelected': 'Commit ({checked} of {count})',
+  'git.commitForm.partlyStaged': {
+    one: '{list} is partly staged: Only the staged part is committed, the rest stays in the file.',
+    other:
+      '{list} are partly staged: Only the staged part is committed, the rest stays in the files.',
+  },
   'git.commitForm.commitAndCreate': 'Commit and create',
   'git.commitForm.commitAndPush': 'Commit and push',
 
@@ -169,6 +181,11 @@ export const git: Translated<typeof german> = {
   'git.commit.keptOnDisk': {
     one: '{list} is now removed from the repository but stays in the folder.',
     other: '{list} are now removed from the repository but stay in the folder.',
+  },
+  'git.commit.partlyStaged': {
+    one: '{list} was partly staged: The commit holds only the staged part, the rest is still a change in the file.',
+    other:
+      '{list} were partly staged: The commit holds only the staged part, the rest is still a change in the files.',
   },
   'git.commit.addedByHooks': 'A hook also added to the commit: {list}.',
   'git.commit.indexProblem':

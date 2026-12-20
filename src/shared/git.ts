@@ -41,6 +41,12 @@ export interface GitChange {
   kind: GitChangeKind
   /** A folder that holds another repository ("nested"), or a submodule. Otherwise null. */
   repository: 'nested' | 'submodule' | null
+  /**
+   * The index differs from HEAD and the working tree from the index (`git add -p`, IDE-190). A
+   * commit takes the staged state of such a file, not what lies on the disk. Absent counts as
+   * not partly staged.
+   */
+  partlyStaged?: true
 }
 
 export interface GitHead {

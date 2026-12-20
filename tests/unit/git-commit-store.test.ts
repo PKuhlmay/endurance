@@ -44,6 +44,7 @@ const done: CommitResult = {
   commit: 'abcdef0123456789',
   addedByHooks: [],
   keptOnDisk: [],
+  partlyStaged: [],
   indexProblem: null,
 }
 
@@ -315,6 +316,19 @@ describe('commit', () => {
         'Ein Hook hat zusätzlich in den Commit genommen: „gen/a.ts“, „gen/b.ts“, „gen/c.ts“ und 1 weitere.',
         'Der Commit ist da, aber der Index konnte nicht nachgezogen werden. Sieh im Terminal nach.',
         'fatal: Unable to create index.lock',
+      ].join('\n'),
+    )
+  })
+
+  it('says that a file that was staged in part was committed as staged (IDE-190)', async () => {
+    const { commits, state } = await opened()
+    state.message = 'x'
+    commitBridge.mockResolvedValue({ ...done, partlyStaged: ['sub/a.ts'] })
+    await commits.commit(app.id)
+    expect(state.notice).toBe(
+      [
+        'Commit abcdef0 erstellt.',
+        '„a.ts“ war teilweise vorgemerkt: Im Commit ist nur der vorgemerkte Stand, der Rest steht weiter als Änderung in der Datei.',
       ].join('\n'),
     )
   })

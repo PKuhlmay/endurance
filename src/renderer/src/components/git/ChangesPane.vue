@@ -28,6 +28,15 @@ const allChecked = computed(
   () => checkable.value.length > 0 && checkedCount.value === checkable.value.length,
 )
 
+/** "3 von 5 Dateien": what goes into the commit, not only what there is. A cut off list has no such count. */
+const countText = computed(() => {
+  const total = repository.value?.total ?? 0
+  if (total > changes.value.length || checkable.value.length === 0) {
+    return t('git.changes.fileCount', { count: total })
+  }
+  return t('git.changes.selected', { checked: checkedCount.value, count: checkable.value.length })
+})
+
 const fold = useChangeFolders(project, changes)
 
 const all = ref<HTMLInputElement | null>(null)
@@ -63,7 +72,7 @@ function retry(): void {
       />
       <span class="title">{{ t('git.changes.title') }}</span>
       <span v-if="repository && repository.total > 0" class="count" data-testid="git-file-count">{{
-        t('git.changes.fileCount', { count: repository.total })
+        countText
       }}</span>
       <FoldButtons
         v-if="changes.length > 0"

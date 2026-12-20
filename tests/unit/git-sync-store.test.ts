@@ -52,6 +52,7 @@ const committed: CommitResult = {
   commit: 'abcdef0123456789',
   addedByHooks: [],
   keptOnDisk: [],
+  partlyStaged: [],
   indexProblem: null,
 }
 

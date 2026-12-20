@@ -343,6 +343,13 @@ const indent = (level: number): { paddingLeft: string } => ({
             row.kind === 'file' ? nameOf(row.change.path) : row.name
           }}</span>
           <span
+            v-if="row.kind === 'file' && row.change.partlyStaged"
+            class="partial"
+            aria-hidden="true"
+            data-partial
+            >{{ t('git.change.partlyStagedMark') }}</span
+          >
+          <span
             v-if="row.kind === 'file'"
             class="letter"
             aria-hidden="true"
@@ -453,6 +460,12 @@ input:focus-visible {
   color: var(--color-git-modified);
   font-weight: 600;
   text-align: center;
+}
+
+/* Staged in part: the half-filled circle sits next to the letter, the words are in the title. */
+.partial {
+  flex: none;
+  color: var(--color-text-muted);
 }
 
 .row--added .letter {

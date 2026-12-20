@@ -210,13 +210,84 @@ describe('commit: only the checked files', () => {
     expect(porcelain()).toEqual(['A  left.txt'])
   })
 
-  it('takes the file on disk, also if the staged one differs', async () => {
-    write('a.txt', 'a: staged\n')
-    git('add', 'a.txt')
-    write('a.txt', 'a: on disk\n')
-    await commit(['a.txt'])
-    expect(committed('a.txt')).toBe('a: on disk')
-    expect(porcelain()).toEqual([])
+  // IDE-190: after `git add -p`, the commit must not take the lines that were left out.
+  describe('a file that is staged in part', () => {
+    const partlyStaged = (): void => {
+      write('a.txt', 'a: committed\nwanted\n')
+      git('add', 'a.txt')
+      write('a.txt', 'a: committed\nwanted\nnot wanted\n')
+    }
+
+    it('is marked in the status, and only then', async () => {
+      partlyStaged()
+      write('b.txt', 'b: staged\n')
+      git('add', 'b.txt')
+      write('sub/c.txt', 'c: edited\n')
+      write('sub/d.txt', 'd: staged\n')
+      git('add', 'sub/d.txt')
+      unlinkSync(at('sub/d.txt'))
+
+      const { changes } = await repositoryStatus()
+
+      expect(changes.map((change) => [rel(change.path), change.partlyStaged === true])).toEqual([
+        ['a.txt', true],
+        ['b.txt', false],
+        ['sub/c.txt', false],
+        // Staged, and gone from disk: a deletion, as the list says.
+        ['sub/d.txt', false],
+      ])
+    })
+
+    it('commits what is staged, and leaves the rest in the file', async () => {
+      partlyStaged()
+      write('b.txt', 'b: edited\n')
+
+      const result = await commit(['a.txt', 'b.txt'])
+
+      expect(result).toMatchObject({ ok: true, partlyStaged: ['a.txt'] })
+      expect(committed('a.txt')).toBe('a: committed\nwanted')
+      expect(committed('b.txt')).toBe('b: edited')
+      // The index is the commit, the line that was left out is still a change on disk.
+      expect(porcelain()).toEqual([' M a.txt'])
+      expect(readFileSync(at('a.txt'), 'utf8')).toBe('a: committed\nwanted\nnot wanted\n')
+      expect(git('diff', '--', 'a.txt')).toContain('+not wanted')
+      expectNoLeftovers()
+    })
+
+    it('leaves the index as it was, down to its bytes, when the commit fails', async () => {
+      partlyStaged()
+      hook('echo "no"; exit 1')
+      const before = repositoryState()
+
+      const result = await commit(['a.txt'])
+
+      expect(result.ok).toBe(false)
+      expect(repositoryState()).toEqual(before)
+      expectNoLeftovers()
+    })
+
+    it('commits a rename with its staged content, and leaves a later edit', async () => {
+      git('mv', 'a.txt', 'renamed.txt')
+      write('renamed.txt', 'a: committed\nmore\n')
+
+      await commit(['renamed.txt'])
+
+      expect(lastCommit().files).toEqual(['D\ta.txt', 'A\trenamed.txt'])
+      expect(committed('renamed.txt')).toBe('a: committed')
+      expect(porcelain()).toEqual([' M renamed.txt'])
+    })
+
+    it('does not change what a file that is staged completely, or not at all, is committed as', async () => {
+      write('a.txt', 'a: edited\n')
+      write('b.txt', 'b: staged\n')
+      git('add', 'b.txt')
+
+      await commit(['a.txt', 'b.txt'])
+
+      expect(committed('a.txt')).toBe('a: edited')
+      expect(committed('b.txt')).toBe('b: staged')
+      expect(porcelain()).toEqual([])
+    })
   })
 
   it('commits deletions, from disk and from the index', async () => {
@@ -281,9 +352,10 @@ describe('commit: renames and removals from the index', () => {
     expect(porcelain()).toEqual([' M b.txt'])
   })
 
-  it('commits a rename that was edited afterwards', async () => {
+  it('commits a rename that was edited before it was staged', async () => {
+    write('a.txt', 'a: committed\nmore\n')
+    git('add', 'a.txt')
     git('mv', 'a.txt', 'renamed.txt')
-    write('renamed.txt', 'a: committed\nmore\n')
     await commit(['renamed.txt'])
     expect(committed('renamed.txt')).toBe('a: committed\nmore')
     expect(git('ls-files', '--', 'a.txt')).toBe('')

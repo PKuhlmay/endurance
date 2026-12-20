@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { isCheckable } from '../../../../shared/git'
 import { commitTypes } from '../../../../shared/git-commit'
 import type { Project } from '../../../../shared/projects'
+import { nameOf } from '../../git/change-text'
 import { t } from '../../i18n'
 import { mainKey } from '../../platform'
 import { useGitStore } from '../../stores/git'
@@ -67,11 +69,36 @@ const pushLabel = computed(() => {
   if (draft.value?.committing && syncState.value?.afterCommit) return t('git.commitForm.committing')
   return creates.value ? t('git.commitForm.commitAndCreate') : t('git.commitForm.commitAndPush')
 })
-const commitLabel = computed(() =>
-  draft.value?.committing && !syncState.value?.afterCommit
-    ? t('git.commitForm.committing')
-    : t('git.commitForm.commit'),
+/** How many of the files that can be checked are, so that "all" is not taken for granted. */
+const selection = computed(() => {
+  const changes = repository.value?.changes.filter(isCheckable) ?? []
+  const checked = changes.filter((change) => git.isChecked(props.project.id, change)).length
+  return { checked, count: changes.length }
+})
+const commitLabel = computed(() => {
+  if (draft.value?.committing && !syncState.value?.afterCommit) return t('git.commitForm.committing')
+  return selection.value.count > 0
+    ? t('git.commitForm.commitSelected', selection.value)
+    : t('git.commitForm.commit')
+})
+/** The checked files that only part of is staged: what is committed is not what is on disk. */
+const partlyStaged = computed(() =>
+  git
+    .checkedChanges(props.project.id)
+    .filter((change) => change.partlyStaged)
+    .map((change) => nameOf(change.path)),
 )
+const partlyStagedHint = computed(() => {
+  if (partlyStaged.value.length === 0) return ''
+  const names = partlyStaged.value.slice(0, 3).map((name) => t('git.quoted', { text: name }))
+  const list = names.join(', ')
+  return t('git.commitForm.partlyStaged', {
+    list: partlyStaged.value.length > 3
+      ? t('git.andMore', { list, count: partlyStaged.value.length - 3 })
+      : list,
+    count: partlyStaged.value.length,
+  })
+})
 
 /** ⌘↩ on a Mac, Strg+Eingabe elsewhere. */
 function commitOnMainKey(event: KeyboardEvent): void {
@@ -122,6 +149,9 @@ function clearNotice(): void {
     />
     <p v-if="isDetached" class="hint">
       {{ t('git.commitForm.detached') }}
+    </p>
+    <p v-if="partlyStagedHint" class="hint" data-testid="commit-partly-staged">
+      {{ partlyStagedHint }}
     </p>
     <CommitFeedback
       :failure="draft.failure"

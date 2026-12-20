@@ -89,7 +89,7 @@ test('shows the changes as a tree: files of the root on top, then the folders', 
   await expect(changeRow(page, 'client.ts')).toHaveAttribute('aria-level', '3')
   await expect(changeRow(page, 'README.md')).not.toHaveAttribute('aria-expanded', /.*/)
   // The header counts files, not folders.
-  await expect(changes(page).getByTestId('git-file-count')).toHaveText('6 Dateien')
+  await expect(changes(page).getByTestId('git-file-count')).toHaveText('6 von 6 Dateien')
   expect(errors).toEqual([])
 })
 
@@ -237,7 +237,7 @@ test('commits what the folders check', async ({ endurance }) => {
 
   await folderCheckbox(page, 'src').click()
   await page.getByRole('textbox', { name: 'Commit-Nachricht' }).fill('Update the docs')
-  await changes(page).getByRole('button', { name: 'Commit', exact: true }).click()
+  await changes(page).getByRole('button', { name: /^Commit \(/ }).click()
 
   await expect(changes(page).getByTestId('commit-notice')).toContainText('erstellt')
   expect(git(root, 'diff-tree', '-r', '--no-commit-id', '--name-only', 'HEAD')).toBe(

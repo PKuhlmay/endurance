@@ -2268,6 +2268,17 @@ left in `.git` (checked in `tests/unit/git-commit.test.ts`).
 - Each checked `ChangeEntry` becomes a removal (`deleted`, or the index says `D`, also when a
   file is still lying there) or an addition from the disk. A rename removes `originalPath` too
   (only for `R`, a copy leaves its source). Removals come first.
+- **Staged in part (IDE-190).** A file whose index differs from HEAD and whose disk content
+  differs from the index (`xy` is a change in the first letter and `M` or `T` in the second:
+  `git add -p`, or an edit after `git add`) is `GitChange.partlyStaged`. Its entry comes from
+  the real index, not from the disk (`ls-files --stage`, then `update-index --index-info` into
+  the temporary one): the commit holds what the user staged, and the rest stays in the file as
+  an ordinary change. Why: taking the disk would commit lines that were left out on purpose,
+  and asking would need a dialog for something the user already decided in the terminal. The
+  app never asks and never changes the index of such a file beyond what the commit does to any
+  file. It tells before (the row is marked "teilweise vorgemerkt", the form names the files)
+  and after (`CommitResult.partlyStaged`, a line in the notice). A file that is staged and then
+  gone from disk is not "in part": it is the deletion the list says.
 - The request carries what the user saw (`path`, `kind`, `originalPath`, and the head). Each
   entry is checked against a fresh status under the lock; if one is another kind of change now,
   or none, the answer is `changed` and nothing happens. A branch that is another one now is
@@ -2283,8 +2294,9 @@ left in `.git` (checked in `tests/unit/git-commit.test.ts`).
   row says "geändert", the commit records the removal).
 - Output: `detail` is stdout and stderr of git, hooks included, without ANSI codes.
 
-**Limits.** Only whole files, as on the disk; what is staged in part of a file is replaced
-(unchecked files keep their staged state). If the app quits or the project closes while a hook
+**Limits.** Only whole files: a file is committed as it is on the disk, or, if staged in part,
+as staged; single lines or hunks cannot be chosen in the app. Unchecked files keep their staged
+state. The header and the button name the selection ("3 von 5"). If the app quits or the project closes while a hook
 runs, the lock goes and the commit is not made; if that happens in the few moments between the
 commit and the swap of the index, the index is stale (`indexProblem` if known). A hook that
 runs `git` without `GIT_INDEX_FILE` sees the real, locked index. Unsaved text in the editor is

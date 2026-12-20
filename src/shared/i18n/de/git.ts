@@ -23,6 +23,8 @@ export const git = {
   'git.change.conflicted': 'Konflikt',
   'git.change.nested': 'eigenes Repository',
   'git.change.submodule': 'Untermodul, {word}',
+  'git.change.partlyStaged': 'teilweise vorgemerkt',
+  'git.change.partlyStagedMark': '◐',
   'git.change.letter.modified': 'M',
   'git.change.letter.added': 'N',
   'git.change.letter.deleted': 'D',
@@ -37,6 +39,10 @@ export const git = {
   'git.changes.none': 'Keine Änderungen',
   'git.changes.count': { one: '{count} Änderung', other: '{count} Änderungen' },
   'git.changes.fileCount': { one: '{count} Datei', other: '{count} Dateien' },
+  'git.changes.selected': {
+    one: '{checked} von {count} Datei',
+    other: '{checked} von {count} Dateien',
+  },
   'git.changes.folderLabel': {
     one: 'Ordner {name}, {count} Datei',
     other: 'Ordner {name}, {count} Dateien',
@@ -128,6 +134,12 @@ export const git = {
   'git.commitForm.pushing': 'Pusht …',
   'git.commitForm.committing': 'Committet …',
   'git.commitForm.commit': 'Commit',
+  'git.commitForm.commitSelected': 'Commit ({checked} von {count})',
+  'git.commitForm.partlyStaged': {
+    one: '{list} ist teilweise vorgemerkt: Committet wird nur der vorgemerkte Stand, der Rest bleibt in der Datei.',
+    other:
+      '{list} sind teilweise vorgemerkt: Committet wird nur der vorgemerkte Stand, der Rest bleibt in den Dateien.',
+  },
   'git.commitForm.commitAndCreate': 'Commit und anlegen',
   'git.commitForm.commitAndPush': 'Commit und Push',
 
@@ -168,6 +180,11 @@ export const git = {
   'git.commit.keptOnDisk': {
     one: '{list} ist jetzt aus dem Repository entfernt, liegt aber weiter im Ordner.',
     other: '{list} sind jetzt aus dem Repository entfernt, liegen aber weiter im Ordner.',
+  },
+  'git.commit.partlyStaged': {
+    one: '{list} war teilweise vorgemerkt: Im Commit ist nur der vorgemerkte Stand, der Rest steht weiter als Änderung in der Datei.',
+    other:
+      '{list} waren teilweise vorgemerkt: Im Commit ist nur der vorgemerkte Stand, der Rest steht weiter als Änderung in den Dateien.',
   },
   'git.commit.addedByHooks': 'Ein Hook hat zusätzlich in den Commit genommen: {list}.',
   'git.commit.indexProblem':

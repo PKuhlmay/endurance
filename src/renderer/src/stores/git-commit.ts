@@ -99,6 +99,14 @@ function noticeOf(result: Extract<CommitResult, { ok: true }>): string {
       }),
     )
   }
+  if (result.partlyStaged.length > 0) {
+    lines.push(
+      t('git.commit.partlyStaged', {
+        list: listOf(result.partlyStaged, nameOf),
+        count: result.partlyStaged.length,
+      }),
+    )
+  }
   if (result.addedByHooks.length > 0) {
     lines.push(t('git.commit.addedByHooks', { list: listOf(result.addedByHooks) }))
   }

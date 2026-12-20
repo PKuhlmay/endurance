@@ -84,6 +84,18 @@ function kindOf({ type, xy }: StatusRecord): GitChangeKind {
   return index === 'D' ? 'deleted' : 'modified'
 }
 
+/**
+ * Staged, and changed in the working tree on top of it (`git add -p`): the index differs from
+ * HEAD, and the content on disk from the index. A file that is gone from disk is not that: it is
+ * a deletion, as the list says. A submodule or another repository is only a link and has no such
+ * state.
+ */
+function isPartlyStaged({ type, xy, submodule }: StatusRecord, isFolder: boolean): boolean {
+  if (type !== 'ordinary' && type !== 'renamed') return false
+  const [index = '.', tree = '.'] = xy
+  return !submodule && !isFolder && index !== '.' && (tree === 'M' || tree === 'T')
+}
+
 function entriesOf(repository: Repository, records: StatusRecord[]): Map<string, ChangeEntry> {
   const entries = new Map<string, ChangeEntry>()
   for (const record of records) {
@@ -112,6 +124,7 @@ function entriesOf(repository: Repository, records: StatusRecord[]): Map<string,
             : null,
         kind,
         repository: isFolder ? 'nested' : record.submodule ? 'submodule' : null,
+        ...(isPartlyStaged(record, isFolder) ? { partlyStaged: true as const } : {}),
       },
       xy: record.xy,
       untracked: false,
