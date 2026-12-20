@@ -6,13 +6,16 @@ import { editor } from './editor'
 import { files } from './files'
 import { git } from './git'
 import { jira } from './jira'
+import { language } from './language'
 import { layout } from './layout'
+import { menu } from './menu'
 import { problems } from './problems'
 import { projects } from './projects'
 import { search } from './search'
 import { start } from './start'
 import { state } from './state'
 import { terminal } from './terminal'
+import { update } from './update'
 import { usage } from './usage'
 
 /** One file per area keeps the keys apart; the key of a text starts with the area's name. */
@@ -25,13 +28,16 @@ export const areas = {
   files,
   git,
   jira,
+  language,
   layout,
+  menu,
   problems,
   projects,
   search,
   start,
   state,
   terminal,
+  update,
   usage,
 } as const
 
@@ -44,12 +50,15 @@ export const de = {
   ...files,
   ...git,
   ...jira,
+  ...language,
   ...layout,
+  ...menu,
   ...problems,
   ...projects,
   ...search,
   ...start,
   ...state,
   ...terminal,
+  ...update,
   ...usage,
 } as const

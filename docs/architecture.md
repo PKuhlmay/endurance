@@ -3062,6 +3062,24 @@ a message that fails them is dropped and logged.
 A guard checks the shape of a value, not what it may access. File paths additionally go through
 the project registry, see "Checking paths".
 
+### Texts (`src/shared/i18n`, IDE-123, IDE-124)
+
+Every text a person reads comes from one typed dictionary, one file per area in
+`src/shared/i18n/de/`; the key of a text starts with the name of its file. The UI writes it with
+`t('area.key', { name })` (`src/renderer/src/i18n.ts`), the main process with `t(...)` from
+`src/main/i18n.ts`. A text with a number has a `one` and an `other` form and the value `count`;
+numbers, sizes and times are formed with `Intl` for the active language, never put together by hand.
+
+**A text of the main process that the UI shows** (an error, a refusal, a notice) crosses the
+bridge as a `LocalizedText`: either `message('area.key', { name })`, the own text as key and
+values, or a plain `string`, the output of a program that is not ours (git, a language server),
+which is shown as it is. The result types in `src/shared/<domain>.ts` say `LocalizedText` for such
+a field, and the main process never writes the words itself. The UI keeps the `LocalizedText` in
+its store and writes it with `show(text)` where it is shown, so that a change of language also
+rewrites a message that is already on screen. Texts that never leave the main process (the menu,
+native dialogs) are written with `t(...)` of the main process when they are built; a change of
+language builds them anew.
+
 ## User environment
 
 An app started from Finder has a minimal `PATH` and no locale. Every `git`, `claude`, `rg`,

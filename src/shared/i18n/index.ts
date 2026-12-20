@@ -93,6 +93,30 @@ export function translate<K extends MessageKey>(locale: Locale, key: K, ...args:
   return render(locale, dictionaries[locale][key], args[0] ?? {})
 }
 
+/** A text of the app that crosses the bridge as its key and values (IDE-124). */
+export interface MessageRef<K extends MessageKey = MessageKey> {
+  readonly key: K
+  readonly values?: Readonly<Record<string, MessageValue>>
+}
+
+/**
+ * What the main process hands to the UI as a text to show. The app's own texts travel as a
+ * `MessageRef`, so the UI writes them in the language that is active when they are shown, also
+ * after a change of language. A plain string is the output of a program that is not ours (git, a
+ * language server): it is shown as it is.
+ */
+export type LocalizedText = string | MessageRef
+
+/** The own text for a key and its values, to put into a result that goes over the bridge. */
+export function message<K extends MessageKey>(key: K, ...args: ValueArgs<K>): MessageRef<K> {
+  const values = args[0]
+  return values === undefined ? { key } : { key, values }
+}
+
+export function resolve(locale: Locale, text: LocalizedText): string {
+  return typeof text === 'string' ? text : render(locale, dictionaries[locale][text.key], text.values ?? {})
+}
+
 /** `t(key, values)` bound to a language: what a file that only needs the texts imports. */
 export function translator(locale: Locale) {
   return <K extends MessageKey>(key: K, ...args: ValueArgs<K>): string =>

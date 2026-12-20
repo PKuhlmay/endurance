@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { render } from '../../src/shared/i18n'
+import { message, render, resolve } from '../../src/shared/i18n'
 import { areas } from '../../src/shared/i18n/de'
 
 describe('render', () => {
@@ -27,6 +27,22 @@ describe('render', () => {
 
   it('leaves an unknown placeholder visible instead of hiding it', () => {
     expect(render('de', 'Hallo {name}', {})).toBe('Hallo {name}')
+  })
+})
+
+describe('a text that crosses the bridge', () => {
+  it('keeps the text of a program that is not ours as it is', () => {
+    expect(resolve('de', 'fatal: not a git repository')).toBe('fatal: not a git repository')
+  })
+
+  it('carries an own text as a key with values, and survives a structured clone', () => {
+    const ref = { key: 'common.close' as const }
+    expect(structuredClone(message('common.close'))).toEqual(ref)
+    expect(message('common.close')).not.toHaveProperty('values')
+  })
+
+  it('is written in the language that is active when it is shown', () => {
+    expect(resolve('de', message('common.close'))).toBe('Schließen')
   })
 })
 
