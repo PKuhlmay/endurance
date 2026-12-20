@@ -657,6 +657,32 @@ describe('files store: copying a path', () => {
     expect(state.error).toBeNull()
   })
 
+  it('confirms with a note where it was asked for: the tree, or the editor (IDE-195)', async () => {
+    const state = await tree()
+    const store = useFilesStore()
+
+    await store.copyPath(app.id, '/p/app/package.json', 'relative')
+    expect(state.notice).toBe('Pfad kopiert')
+    expect(state.origin).toBe('tree')
+
+    await store.copyPath(app.id, '/p/app/package.json', 'relative', 'editor')
+    expect(state.notice).toBe('Pfad kopiert')
+    expect(state.origin).toBe('editor')
+  })
+
+  it('says a failure of the editor in the editor, and forgets it with the next try', async () => {
+    const state = await tree()
+    const store = useFilesStore()
+    bridge.openInBrowser.mockResolvedValueOnce({ ok: false, reason: 'missing' })
+
+    await store.openInBrowser(app.id, '/p/app/report.html', 'editor')
+    expect(state.error).toBe('„report.html“ ist nicht mehr da.')
+    expect(state.origin).toBe('editor')
+
+    store.dismissMessage(app.id)
+    expect(state.error).toBeNull()
+  })
+
   it('says that it failed, and does not count it', async () => {
     const state = await tree()
     const store = useFilesStore()

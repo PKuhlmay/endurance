@@ -16,6 +16,7 @@ import EmptyPanel from '../layout/EmptyPanel.vue'
 import { emptyEditorKeys } from './empty-keys'
 import BrowserButton from './BrowserButton.vue'
 import CodeView from './CodeView.vue'
+import FilesNotice from '../files/FilesNotice.vue'
 import FileNotice from './FileNotice.vue'
 import FileTabs from './FileTabs.vue'
 import ImageView from './ImageView.vue'
@@ -54,7 +55,9 @@ function chooseView(showRendered: boolean): void {
 }
 /** Opens the saved file in the default browser (IDE-96); the text of the tab is not saved. */
 function openInBrowser(): void {
-  if (activePath.value !== null) void files.openInBrowser(props.project.id, activePath.value)
+  if (activePath.value !== null) {
+    void files.openInBrowser(props.project.id, activePath.value, 'editor')
+  }
 }
 watch(
   activePath,
@@ -108,6 +111,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <BrowserButton v-if="canOpenInBrowser(activePath)" @open="openInBrowser" />
       </div>
       <FileNotice v-if="buffer" :buffer="buffer" />
+      <FilesNotice :project="project" origin="editor" />
       <CodeNotice :project="project" />
       <div class="content">
         <CodeView ref="codeView" :buffer="buffer" :active="active" :covered="rendered" />

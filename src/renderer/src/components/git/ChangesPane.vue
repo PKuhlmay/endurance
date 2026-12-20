@@ -7,6 +7,7 @@ import { show, t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
 import { activityName, useGitConflictsStore } from '../../stores/git-conflicts'
 import { useProjectsStore } from '../../stores/projects'
+import AppNotice from '../app/AppNotice.vue'
 import FoldButtons from '../files/FoldButtons.vue'
 import ChangeList from './ChangeList.vue'
 import CommitForm from './CommitForm.vue'
@@ -107,14 +108,21 @@ function retry(): void {
       />
     </div>
 
-    <!-- Always there, so that a screen reader has the region before the text comes (IDE-172). No
-         `role`: an alert that is empty would count as a message, see LiveRegions.vue. -->
-    <div aria-live="assertive" aria-atomic="true" data-testid="git-changes-error">
-      <div v-if="state?.error" class="failure">
-        <p>{{ state.error }}</p>
-        <button type="button" :aria-label="t('git.dismiss')" @click="dismissError">×</button>
-      </div>
-    </div>
+    <!-- The notice says its own text through the announcer (IDE-172). -->
+    <AppNotice
+      v-if="state?.error"
+      :text="state.error"
+      kind="error"
+      data-testid="git-changes-error"
+      @dismiss="dismissError"
+    />
+    <AppNotice
+      v-else-if="state?.note"
+      :text="state.note"
+      :auto-dismiss-ms="8000"
+      data-testid="git-changes-note"
+      @dismiss="dismissError"
+    />
 
     <!-- A merge, rebase or the like that is not finished: where its conflicts are solved from. -->
     <div
@@ -143,12 +151,16 @@ function retry(): void {
     <p v-else-if="status.kind === 'git-missing'" class="hint" role="status">
       {{ t('git.status.gitMissing') }}
     </p>
-    <template v-else-if="status.kind === 'error'">
-      <div class="failure" role="alert">
-        <p>{{ t('git.status.error') }}<br />{{ show(status.detail) }}</p>
-      </div>
-      <button type="button" class="retry" @click="retry">{{ t('git.retry') }}</button>
-    </template>
+    <AppNotice
+      v-else-if="status.kind === 'error'"
+      :text="t('git.status.error')"
+      :details="show(status.detail)"
+      kind="error"
+      :dismissible="false"
+      data-testid="git-status-error"
+    >
+      <button type="button" @click="retry">{{ t('git.retry') }}</button>
+    </AppNotice>
     <template v-else>
       <p v-if="changes.length === 0" class="hint">{{ t('git.changes.empty') }}</p>
       <!-- A list of its own per project, so that each starts at the top with its own focus. -->
@@ -206,19 +218,6 @@ function retry(): void {
   color: var(--color-text-muted);
 }
 
-.failure {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: flex-start;
-  gap: var(--space-2);
-  min-height: 36px;
-  max-height: 120px;
-  padding: 0 var(--space-3) var(--space-15);
-  overflow: auto;
-  color: var(--color-error);
-  font-size: var(--font-size-small);
-}
-
 /* A merge or rebase that is not finished, and the way out of it. */
 .activity {
   display: flex;
@@ -246,15 +245,6 @@ function retry(): void {
   cursor: default;
 }
 
-/* git's own messages have line breaks, and long paths. */
-.failure p {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
 button {
   padding: 0 var(--space-15);
   background: none;
@@ -263,14 +253,6 @@ button {
   color: inherit;
   font: inherit;
   cursor: pointer;
-}
-
-.retry {
-  flex: none;
-  align-self: flex-start;
-  margin: 0 var(--space-3);
-  padding: var(--space-1) 10px;
-  border: 1px solid var(--color-line-strong);
 }
 
 button:focus-visible {

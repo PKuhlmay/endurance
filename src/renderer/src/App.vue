@@ -62,8 +62,10 @@ watch(
 
 <template>
   <!-- Neither screen until the open projects are known, so the start screen does not flash up;
-       a line says what the window waits for (IDE-195), after a moment so that it does not flash up either. -->
-  <p v-if="!state.ready" class="app-loading" data-testid="app-loading">{{ t('common.loading') }}</p>
+       a line says what the window waits for (IDE-195). -->
+  <p v-if="!state.ready" class="app-loading loading-line" data-testid="app-loading">
+    {{ t('common.loading') }}
+  </p>
   <template v-else>
     <StartScreen v-if="projects.projects.length === 0" />
     <WorkbenchLayout v-else>
@@ -114,13 +116,5 @@ watch(
   margin: 0;
   padding: var(--space-8);
   color: var(--color-text-muted);
-  opacity: 0;
-  animation: app-loading-show 0.01s 400ms forwards;
-}
-
-@keyframes app-loading-show {
-  to {
-    opacity: 1;
-  }
 }
 </style>

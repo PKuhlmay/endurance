@@ -309,7 +309,7 @@ function choose(action: MenuAction): void {
   else if (row && action === 'rename') files.startRename(props.project.id, row.path)
   else if (row && action === 'ignore') {
     focusRow(row.path)
-    void gitIgnore.add(props.project.id, row.path)
+    void gitIgnore.add(props.project.id, row.path, 'tree')
   } else if (row) {
     focusRow(row.path)
     void trash(row)
@@ -371,7 +371,8 @@ defineExpose({
 
 <template>
   <div ref="scroller" class="scroll" @scroll.passive="onScroll">
-    <p v-if="state.status === 'unreachable'" class="hint" role="status">
+    <p v-if="state.status === 'loading'" class="hint loading-line">{{ t('common.loading') }}</p>
+    <p v-else-if="state.status === 'unreachable'" class="hint" role="status">
       {{ t('files.tree.unreachable') }}
     </p>
     <p

@@ -75,9 +75,17 @@ export interface FilesState {
   error: string | null
   /** "Alle aufklappen" (IDE-87) is still opening folders. */
   expanding: boolean
-  /** What "Alle aufklappen" says when it ended early, in German. */
+  /**
+   * A harmless note of the last operation, in German: what "Alle aufklappen" says when it ended
+   * early, that a path was copied, that a path is in the `.gitignore` already (IDE-195).
+   */
   notice: string | null
+  /** Where the last operation was started, and so where `error` and `notice` are shown. */
+  origin: ErrorOrigin
 }
+
+/** The file tree, or the editor area (its tabs, its "Im Browser öffnen"). */
+export type ErrorOrigin = 'tree' | 'editor'
 
 /** What the store keeps for one project, beyond what the UI reads. */
 interface Tree {
@@ -234,6 +242,7 @@ function createTree(project: Project): Tree {
     error: null as string | null,
     expanding: false,
     notice: null as string | null,
+    origin: 'tree' as ErrorOrigin,
   })
   return {
     project,
@@ -518,6 +527,7 @@ export const useFilesStore = defineStore('files', () => {
     const { view } = tree
     const run = ++tree.bulk
     view.notice = null
+    view.origin = 'tree'
     view.expanding = true
     /** Each folder is tried once: one that vanishes while it is opened would come back as closed. */
     const tried = new Set<string>()
@@ -665,11 +675,34 @@ export const useFilesStore = defineStore('files', () => {
     return (next ?? rows[index - 1])?.path ?? null
   }
 
-  /** Shows the entry, or the project folder, in the Finder. */
-  async function showInFinder(projectId: string, path: string): Promise<void> {
+  /** What the last operation said is gone, and the next one says its own where it was started. */
+  function begin(tree: Tree, origin: ErrorOrigin): void {
+    tree.view.error = null
+    tree.view.notice = null
+    tree.view.origin = origin
+  }
+
+  /**
+   * Lets another store say something about a path in the place where the user asked for it: a
+   * failure, or with `harmless` a note that is not red (IDE-195).
+   */
+  function say(projectId: string, text: string, origin: ErrorOrigin, harmless = false): void {
     const tree = treeOf(projectId)
     if (!tree) return
-    tree.view.error = null
+    begin(tree, origin)
+    if (harmless) tree.view.notice = text
+    else tree.view.error = text
+  }
+
+  /** Shows the entry, or the project folder, in the Finder. */
+  async function showInFinder(
+    projectId: string,
+    path: string,
+    origin: ErrorOrigin = 'tree',
+  ): Promise<void> {
+    const tree = treeOf(projectId)
+    if (!tree) return
+    begin(tree, origin)
     let result: FileResult
     try {
       result = await window.endurance.files.reveal(projectId, path)
@@ -683,10 +716,15 @@ export const useFilesStore = defineStore('files', () => {
   }
 
   /** Puts the path on the clipboard. `copiedPaths` counts the successes, for the announcement. */
-  async function copyPath(projectId: string, path: string, kind: PathKind): Promise<void> {
+  async function copyPath(
+    projectId: string,
+    path: string,
+    kind: PathKind,
+    origin: ErrorOrigin = 'tree',
+  ): Promise<void> {
     const tree = treeOf(projectId)
     if (!tree) return
-    tree.view.error = null
+    begin(tree, origin)
     let result: FileResult
     try {
       result = await window.endurance.files.copyPath(projectId, path, kind)
@@ -694,17 +732,24 @@ export const useFilesStore = defineStore('files', () => {
       console.error(error)
       result = { ok: false, reason: 'failed' }
     }
-    if (result.ok) copiedPaths.value += 1
-    else if (isAlive(tree)) {
+    if (result.ok) {
+      copiedPaths.value += 1
+      // A short note where it was asked for; it goes by itself (`FilesNotice.vue`).
+      if (isAlive(tree)) tree.view.notice = t('files.pathCopied')
+    } else if (isAlive(tree)) {
       tree.view.error = t('files.error.copyPathFailed', { name: nameOf(path) })
     }
   }
 
   /** Opens an HTML file in the default browser. */
-  async function openInBrowser(projectId: string, path: string): Promise<void> {
+  async function openInBrowser(
+    projectId: string,
+    path: string,
+    origin: ErrorOrigin = 'tree',
+  ): Promise<void> {
     const tree = treeOf(projectId)
     if (!tree) return
-    tree.view.error = null
+    begin(tree, origin)
     let result: FileResult
     try {
       result = await window.endurance.files.openInBrowser(projectId, path)
@@ -720,7 +765,7 @@ export const useFilesStore = defineStore('files', () => {
   async function trash(projectId: string, path: string): Promise<void> {
     const tree = treeOf(projectId)
     if (!tree) return
-    tree.view.error = null
+    begin(tree, 'tree')
     // The question names the open files with typed text below the entry (IDE-189).
     const editor = useEditorStore()
     const inFolder = parentPath(path).length + 1
@@ -791,6 +836,15 @@ export const useFilesStore = defineStore('files', () => {
     submitEdit,
     trash,
     showInFinder,
+    say,
+    /** The × of the notice: what the last operation said is forgotten. */
+    dismissMessage(projectId: string): void {
+      const view = states.of(projectId)
+      if (view) {
+        view.error = null
+        view.notice = null
+      }
+    },
     copiedPaths,
     copyPath,
     openInBrowser,

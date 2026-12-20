@@ -86,8 +86,8 @@ test('adds an untracked file or folder from the list of changes', async ({ endur
   await ignoreItem(page).click()
   await expect(changeRows(page)).toHaveCount(2)
   expect(gitignore(root)).toBe('node_modules/\n/secret.env\n/build/\n')
-  // The live region is always there; it has no text.
-  await expect(changes(page).getByTestId('git-changes-error')).toHaveText('')
+  // Nothing went wrong, so there is no notice anywhere.
+  await expect(page.locator('[data-notice]')).toHaveCount(0)
 
   // A folder with a tracked file in it only offers to discard: nothing in it can be added as a whole.
   write(root, 'src/b.ts', 'export const b = 1\n')
@@ -194,9 +194,11 @@ test('does not write while the .gitignore has unsaved changes in the editor', as
   await treeRow(page, 'secret.env').click({ button: 'right' })
   await ignoreItem(page).click()
 
-  await expect(changes(page).getByTestId('git-changes-error')).toContainText(
+  // Where the menu was opened: at the tree, not in the list of changes (IDE-195).
+  await expect(page.getByTestId('area-files').getByTestId('files-error')).toContainText(
     'In der .gitignore stehen ungespeicherte Änderungen. „secret.env“ wurde nicht eingetragen.',
   )
+  await expect(changes(page).getByTestId('git-changes-error')).toHaveCount(0)
   expect(gitignore(root)).toBe('node_modules/\n')
   await expect(changeRow(page, 'secret.env')).toBeVisible()
 

@@ -180,7 +180,7 @@ async function createProject(): Promise<void> {
             :now="start.loadedAt"
             @open="open"
           />
-          <p v-if="!start.loaded" class="empty">{{ t('common.loading') }}</p>
+          <p v-if="!start.loaded" class="empty loading-line">{{ t('common.loading') }}</p>
           <template v-else>
             <p v-if="start.recent.length === 0" class="empty">
               {{ t('start.recent.empty') }}

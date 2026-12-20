@@ -26,6 +26,8 @@ export interface GitProjectState {
   unchecked: Map<string, string | null>
   /** Why the last "Verwerfen" did not happen, in German. */
   error: string | null
+  /** A harmless note about an action on the changes, shown as information, not as an error. */
+  note: string | null
   /** The status may be different by now. It is read when the project comes to the front. */
   stale: boolean
   /**
@@ -116,6 +118,7 @@ export const useGitStore = defineStore('git', () => {
       status: null,
       unchecked: new Map(),
       error: null,
+      note: null,
       stale: false,
       refsChanged: 0,
     })
@@ -287,7 +290,10 @@ export const useGitStore = defineStore('git', () => {
 
   function dismissError(projectId: string): void {
     const state = states.of(projectId)
-    if (state) state.error = null
+    if (state) {
+      state.error = null
+      state.note = null
+    }
   }
 
   /** What went wrong with an action on the changes, to be shown over the list. */
@@ -296,9 +302,16 @@ export const useGitStore = defineStore('git', () => {
     if (state) state.error = text
   }
 
+  /** What an action on the changes has to say that is no failure, shown over the list. */
+  function setNote(projectId: string, text: string | null): void {
+    const state = states.of(projectId)
+    if (state) state.note = text
+  }
+
   return {
     discardMany,
     setError,
+    setNote,
     stateOf,
     refresh,
     changesOf,

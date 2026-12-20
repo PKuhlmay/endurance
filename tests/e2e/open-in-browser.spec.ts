@@ -138,9 +138,15 @@ test('opens the saved file from the menu of its tab, not the unsaved text', asyn
   expect(errors).toEqual([])
 })
 
-/** The announced answer to a click on a file that is gone (IDE-116 keeps the role in the check). */
+/**
+ * The answer to a click on a file that is gone: above the editor, where the click was, and said
+ * by the announcer (IDE-195).
+ */
 const missingAlert = (page: Page): Locator =>
-  page.getByRole('alert').filter({ hasText: /^„report\.html“ ist nicht mehr da\.$/ })
+  page
+    .getByTestId('area-editor')
+    .getByTestId('files-error')
+    .filter({ hasText: /„report\.html“ ist nicht mehr da\./ })
 
 test('says so when the file is gone, and opens nothing', async ({ endurance }) => {
   const { app, page, errors } = endurance

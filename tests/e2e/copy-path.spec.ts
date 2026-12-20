@@ -22,7 +22,8 @@ const menuItem = (page: Page, name: string): Locator =>
   menu(page).getByRole('menuitem', { name, exact: true })
 const fileTab = (page: Page, name: string): Locator =>
   page.getByRole('tablist', { name: 'Offene Dateien' }).getByRole('tab', { name, exact: true })
-const copied = (page: Page): Locator => page.getByTestId('path-copied')
+/** The short note where the copy was asked for, which is also what a screen reader hears. */
+const copied = (page: Page): Locator => page.getByTestId('files-note')
 
 async function openTree(endurance: Endurance): Promise<string> {
   const root = createRepository(endurance, 'weather', files)
@@ -53,7 +54,8 @@ test('copies the path of a file, a folder and the project folder from the tree m
   ])
   await menuItem(page, 'Pfad kopieren').click()
   await expect.poll(() => copiedTexts(app)).toEqual(['src/main/git/log.ts'])
-  await expect(copied(page)).toHaveText('Pfad kopiert')
+  await expect(copied(page)).toContainText('Pfad kopiert')
+  await expect(page.getByTestId('live-polite')).toHaveText('Pfad kopiert')
   await expect(row(page, 'log.ts')).toBeFocused()
 
   await row(page, 'log.ts').click({ button: 'right' })
@@ -130,7 +132,7 @@ test('copies the relative path with ⇧⌘C from the tree row or from the file i
   await expect(row(page, 'src')).toBeFocused()
   await page.keyboard.press('ControlOrMeta+Shift+C')
   await expect.poll(() => copiedTexts(app)).toEqual(['src'])
-  await expect(copied(page)).toHaveText('Pfad kopiert')
+  await expect(copied(page)).toContainText('Pfad kopiert')
 
   // The terminal keeps the key.
   await page.getByTestId('terminal-pane').locator('.xterm-helper-textarea').first().focus()

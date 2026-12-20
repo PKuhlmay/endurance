@@ -10,6 +10,7 @@ import { nameOf } from '../git/change-text'
 import { isIgnoredPath } from '../git/ignored'
 import { show, t } from '../i18n'
 import { useEditorStore } from './editor'
+import { useFilesStore } from './files'
 import { useGitStore } from './git'
 import { useGitMarkersStore } from './git-markers'
 import { createProjectStates } from './project-state'
@@ -38,6 +39,7 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
   const markers = useGitMarkersStore()
   const editor = useEditorStore()
   const projects = useProjectsStore()
+  const files = useFilesStore()
 
   /** What git neither tracks nor ignores in a project, built once per status. */
   const untrackedStates = createProjectStates(
@@ -91,15 +93,26 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
   /**
    * Appends the path to the `.gitignore` of its repository. A buffer of that file with unsaved
    * text stops it: the text is not on disk, so the line would not be where the user looks.
-   * Says why in the notice of the changes area if it does not happen. Resolves to whether the
-   * file was written.
+   * Says why if it does not happen, in the place where it was asked for: the notice of the file
+   * tree for `tree`, that of the changes area for `changes` (IDE-195). That the entry is there
+   * already is a note, not a failure. Resolves to whether the file was written.
    */
-  async function add(projectId: string, path: string): Promise<boolean> {
+  async function add(
+    projectId: string,
+    path: string,
+    origin: 'tree' | 'changes' = 'changes',
+  ): Promise<boolean> {
     const state = git.stateOf(projectId)
     const project = projects.find(projectId)
     if (!state || !project) return false
     state.error = null
+    state.note = null
     const name = nameOf(path)
+    const say = (text: string, harmless = false): void => {
+      if (origin === 'tree') files.say(projectId, text, 'tree', harmless)
+      else if (harmless) git.setNote(projectId, text)
+      else git.setError(projectId, text)
+    }
 
     // The one of the repository that holds the path: an inner repository, else the project's
     // folder. A repository above the project is out of the editor's reach.
@@ -107,7 +120,7 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
     // Both in one Unicode form: the editor keeps the name as the disk gave it, `top` is composed.
     const unsaved = (await editor.unsavedFiles(projectId)).map(keyOf)
     if (unsaved.includes(keyOf(childPath(top, '.gitignore')))) {
-      state.error = t('git.ignore.unsaved', { name })
+      say(t('git.ignore.unsaved', { name }))
       return false
     }
 
@@ -119,8 +132,8 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
       result = { ok: false, reason: 'failed', detail: null }
     }
     if (git.stateOf(projectId) !== state) return false
-    if (!result.ok) state.error = refusal(result, name)
-    else if (!result.added) state.error = t('git.ignore.already', { name })
+    if (!result.ok) say(refusal(result, name))
+    else if (!result.added) say(t('git.ignore.already', { name }), true)
     await git.refresh(projectId)
     return result.ok && result.added
   }

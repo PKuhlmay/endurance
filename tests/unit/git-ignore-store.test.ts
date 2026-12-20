@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { useEditorStore } from '../../src/renderer/src/stores/editor'
+import { useFilesStore } from '../../src/renderer/src/stores/files'
 import { useGitStore } from '../../src/renderer/src/stores/git'
 import { useGitIgnoreStore } from '../../src/renderer/src/stores/git-ignore'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
@@ -50,6 +51,8 @@ beforeEach(async () => {
         onChanged: () => () => {},
       },
       editor: { watch: async () => {}, read: vi.fn(), write: vi.fn(), onChanged: () => () => {} },
+      // The file tree takes what the tree asked for (IDE-195).
+      files: { onChanged: () => () => {}, release: async () => {}, list: vi.fn() },
       projects: { close: async () => {} },
     },
     addEventListener: () => {},
@@ -179,10 +182,34 @@ describe('adding', () => {
     await expect(store.add(app.id, '/p/app/secret.env')).resolves.toBe(true)
   })
 
-  it('says that the entry was there already', async () => {
+  it('says that the entry was there already, as a note and not as a failure (IDE-195)', async () => {
     bridge.addToGitignore.mockResolvedValue({ ok: true, added: false })
     await expect(store.add(app.id, '/p/app/secret.env')).resolves.toBe(false)
-    expect(error()).toBe('„secret.env“ steht schon in der .gitignore.')
+    expect(error()).toBeNull()
+    expect(useGitStore().stateOf(app.id)?.note).toBe('„secret.env“ steht schon in der .gitignore.')
+  })
+
+  it('says it where the tree is when the tree asked, failure or note', async () => {
+    const say = vi.spyOn(useFilesStore(), 'say').mockImplementation(() => {})
+    bridge.addToGitignore.mockResolvedValue({ ok: true, added: false })
+    await store.add(app.id, '/p/app/secret.env', 'tree')
+    expect(say).toHaveBeenLastCalledWith(
+      app.id,
+      '„secret.env“ steht schon in der .gitignore.',
+      'tree',
+      true,
+    )
+
+    bridge.addToGitignore.mockResolvedValue({ ok: false, reason: 'not-untracked', detail: null })
+    await store.add(app.id, '/p/app/secret.env', 'tree')
+    expect(say).toHaveBeenLastCalledWith(
+      app.id,
+      '„secret.env“ lässt sich nicht eintragen: Git verfolgt es oder ignoriert es schon.',
+      'tree',
+      false,
+    )
+    // Not in the list of changes, which is somewhere else.
+    expect(error()).toBeNull()
   })
 
   it('says why the main process refused', async () => {

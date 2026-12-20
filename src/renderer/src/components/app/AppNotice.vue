@@ -110,7 +110,7 @@ watch(
     class="notice"
     :class="[`notice--${kind}`, { 'notice--compact': compact }]"
     data-testid="notice"
-    :data-kind="kind"
+    :data-notice="kind"
     @pointerenter="hold(true)"
     @pointerleave="hold(false)"
     @focusin="hold(true)"

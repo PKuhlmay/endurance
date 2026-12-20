@@ -155,8 +155,8 @@ test('stops at the limit of open folders and says so', async ({ endurance }) => 
 
   await expandAll(files(page)).click()
 
-  const notice = page.getByTestId('expand-notice')
-  await expect(notice).toHaveText(/500 offenen Ordnern/)
+  const notice = page.getByTestId('files-note')
+  await expect(notice).toContainText(/500 offenen Ordnern/)
   await expect.poll(async () => (await openFolderNames(page)).length).toBe(500)
   expect(await openFolderNames(page)).toContain('d499')
   expect(await openFolderNames(page)).not.toContain('d500')

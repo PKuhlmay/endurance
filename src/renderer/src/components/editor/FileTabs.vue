@@ -196,13 +196,13 @@ async function chooseFromMenu(action: TabMenuAction | PathMenuAction): Promise<v
   if (!target) return
   if (action === 'copy-path' || action === 'copy-absolute-path') {
     // For a comparison, this is the path of the file that it compares.
-    void files.copyPath(props.project.id, target.path, pathKinds[action])
+    void files.copyPath(props.project.id, target.path, pathKinds[action], 'editor')
     await focusSelected()
     return
   }
   if (action === 'open-in-browser') {
     // What is saved opens; the text of the tab is not saved for it.
-    void files.openInBrowser(props.project.id, target.path)
+    void files.openInBrowser(props.project.id, target.path, 'editor')
     await focusSelected()
     return
   }

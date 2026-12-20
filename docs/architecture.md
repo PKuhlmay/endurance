@@ -653,13 +653,16 @@ reads it too. It says its text itself, through `announce` (assertive for an erro
 otherwise), when it appears and when the text changes, and only if it can be seen
 (`checkVisibility`: the notice of a project behind the one in front stays silent). So a text is
 read once, and no region is created together with its text. Tests find a notice by its
-`data-testid` (a caller sets its own) and any notice by `[data-kind]`, not by `alert` or
-`status`. A region that has to exist before its text does (the
+`data-testid` (a caller sets its own) and any notice by `[data-notice]` (its value is the kind),
+not by `alert` or `status`. A region that has to exist before its text does (the
 git views, `PathCopy`) stays mounted for good, as before, and does not use the notice.
 
 A text in the dictionary that came out of a tool is split: the sentence in German and English, the
 raw text in `details`. Errors started in the tree or in the editor area appear where they were
-started (`files` store: `errorOrigin`).
+started: the `files` store keeps `origin` (`tree` or `editor`) next to `error` and `notice`, and
+`FilesNotice.vue` shows them below the tree or above the editor, so that a left column that
+shows the search or the problems does not hide them. A harmless note (a copied path, an entry
+that is in `.gitignore` already) is `notice`, shown as information and not red; it goes by itself.
 
 ### Screen readers in the terminals (IDE-166)
 

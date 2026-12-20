@@ -6,6 +6,7 @@ import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 import { useFilesStore } from '../../stores/files'
 import { useFoldAll } from '../../files/use-fold-all'
+import FilesNotice from './FilesNotice.vue'
 import FileTree from './FileTree.vue'
 import FoldButtons from './FoldButtons.vue'
 
@@ -81,10 +82,7 @@ const activeFile = computed((): string | null => {
     />
   </div>
   <FileTree v-if="state" ref="tree" :project="project" :state="state" :active="active" />
-  <p v-if="state?.notice" class="notice" role="status" data-testid="expand-notice">
-    {{ state.notice }}
-  </p>
-  <p v-if="state?.error" class="error" role="alert">{{ state.error }}</p>
+  <FilesNotice :project="project" origin="tree" />
 </template>
 
 <style scoped>
@@ -128,21 +126,5 @@ svg {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.notice {
-  flex-shrink: 0;
-  margin: 0;
-  padding: var(--space-15) var(--space-3);
-  border-top: 1px solid var(--color-line);
-  color: var(--color-text-muted);
-}
-
-.error {
-  flex-shrink: 0;
-  margin: 0;
-  padding: var(--space-15) var(--space-3);
-  border-top: 1px solid var(--color-line);
-  color: var(--color-error);
 }
 </style>
