@@ -6,6 +6,7 @@ import { adfToText } from '../../src/main/jira/adf'
 import { createJiraClient, JiraError } from '../../src/main/jira/client'
 import { parseProjectKey, parseSite, sanitizeView } from '../../src/main/jira/input'
 import { openJiraStore, type TokenCipher } from '../../src/main/jira/store'
+import { defaultJiraView } from '../../src/shared/jira'
 
 const credentials = { site: 'example.atlassian.net', email: 'me@example.com', token: 's3cret' }
 
@@ -352,6 +353,11 @@ describe('the view of a Jira project', () => {
     expect(view.filters[1]?.kinds).toEqual(['story', 'task', 'bug', 'subtask'])
     expect(view.activeFilter).toBe('all')
     expect(view.collapsed).toEqual([])
+  })
+
+  it('names its first two filters in the language of the time it is made', () => {
+    expect(defaultJiraView('en').filters.map(({ name }) => name)).toEqual(['All open', 'No epics'])
+    expect(defaultJiraView('de').filters.map(({ name }) => name)).toEqual(['Alles offen', 'Ohne Epics'])
   })
 
   it('keeps a sound view as it is', () => {

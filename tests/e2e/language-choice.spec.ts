@@ -37,6 +37,45 @@ test('a test run is German, and the menu says so', async ({ endurance }) => {
   expect(errors).toEqual([])
 })
 
+/**
+ * The elements that show their text in less room than it needs (cut off or hidden), named by their
+ * place in the page, not by their text, so that two languages can be compared.
+ */
+const cutOff = (page: Page): Promise<{ place: string; text: string }[]> =>
+  page.evaluate(() => {
+    const placeOf = (element: Element): string => {
+      const own = `${element.tagName.toLowerCase()}${[...element.classList].map((name) => `.${name}`).join('')}`
+      return element.parentElement && element.parentElement !== document.body
+        ? `${placeOf(element.parentElement)} > ${own}`
+        : own
+    }
+    const found: { place: string; text: string }[] = []
+    for (const element of document.querySelectorAll<HTMLElement>('body *')) {
+      const own = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
+      if (!own) continue
+      const style = getComputedStyle(element)
+      const clips = style.overflowX === 'hidden' || style.textOverflow === 'ellipsis'
+      if (clips && element.scrollWidth > element.clientWidth + 1) {
+        found.push({ place: placeOf(element), text: element.textContent?.trim().slice(0, 60) ?? '' })
+      }
+    }
+    return found
+  })
+
+test('no English text is cut off where the German one is not', async ({ endurance }) => {
+  const { app, page, openProjects, errors } = endurance
+  await openProjects('weather')
+  await expect(page.getByTestId('terminal-pane').first()).toBeVisible()
+  const german = new Set((await cutOff(page)).map(({ place }) => place))
+
+  await clickMenu(app, `language-${other}`)
+  await expect.poll(async () => (await uiLanguage(page)).api).toBe(other)
+  await expect(page.getByTestId('terminal-pane').first()).toBeVisible()
+  const only = (await cutOff(page)).filter(({ place }) => !german.has(place))
+  expect(only).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test('the menu sets the language at once, and the app remembers it', async ({ endurance }) => {
   const { app, page, userData, tempDir, errors } = endurance
   await expect(page.getByTestId('start-screen')).toBeVisible()

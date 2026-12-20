@@ -11,7 +11,7 @@ import {
 } from '../../../shared/jira'
 import { message, type LocalizedText } from '../../../shared/i18n'
 import { buildJiraTree } from '../../../shared/jira-tree'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 import { moveFilter as moveFilterInRow } from '../jira/filter-order'
 
 /** What the window shows of the tickets of one project. */
@@ -38,7 +38,7 @@ export const useJiraStore = defineStore('jira', () => {
   const windowPinned = ref(false)
 
   /** Folded rows and saved filters of the Jira project; kept by the main process. */
-  const view = ref<JiraView>(defaultJiraView())
+  const view = ref<JiraView>(defaultJiraView(locale.value))
   /** The search box; not kept. */
   const search = ref('')
   /** Every status of the Jira project, as Jira lists them; empty until known. */

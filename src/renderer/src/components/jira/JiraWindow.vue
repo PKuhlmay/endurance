@@ -43,6 +43,10 @@ watch(
 )
 
 const rows = computed(() => jiraRows(jira.tree, new Set(jira.view.collapsed)))
+/** The filter that cannot be deleted, under the name it has now (it may have been renamed). */
+const allFilterName = computed(
+  () => jira.view.filters.find((filter) => filter.id === allFilterId)?.name ?? '',
+)
 const shown = computed(() => countJiraTickets(jira.tree))
 
 /**
@@ -235,7 +239,7 @@ function refresh(): void {
         <div v-if="rows.length === 0" class="stack" data-testid="jira-no-match">
           <p class="note">{{ t('jira.window.noMatch') }}</p>
           <button type="button" @click="((jira.search = ''), useFilter(allFilterId))">
-            {{ t('jira.window.backToAll') }}
+            {{ t('jira.window.backToAll', { name: allFilterName }) }}
           </button>
         </div>
         <JiraTree

@@ -40,7 +40,10 @@ export const jira = {
   'jira.window.retry': 'Erneut versuchen',
   'jira.window.noOpenTickets': 'Keine offenen Tickets in {project}.',
   'jira.window.noMatch': 'Kein Ticket passt zu diesem Filter.',
-  'jira.window.backToAll': 'Zurück zu „Alles offen“',
+  'jira.window.backToAll': 'Zurück zu „{name}“',
+  // The names a Jira project's filters start with; they are kept with the view.
+  'jira.filter.all': 'Alles offen',
+  'jira.filter.noEpics': 'Ohne Epics',
   'jira.window.legendTickets': { one: '{count} Ticket', other: '{count} Tickets' },
   'jira.window.legendKinds': 'E Epic · S Story · T Task · B Bug · U Unteraufgabe',
 

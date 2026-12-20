@@ -1,4 +1,5 @@
 import { app, safeStorage, shell } from 'electron'
+import { mainLocale } from '../i18n'
 import { currentPlatform } from '../platform'
 import { tokenStoreProblem } from './token-store'
 import { join } from 'node:path'
@@ -188,7 +189,7 @@ export const registerJiraIpc: RegisterDomain = ({ ipc, projects }) => {
   ipc.handle(jiraChannels.view, [isString], (projectId): JiraView => {
     const root = rootOf(projectId)
     const key = root === null ? null : store().keyOf(root)
-    return (key === null ? null : store().viewOf(key)) ?? defaultJiraView()
+    return (key === null ? null : store().viewOf(key)) ?? defaultJiraView(mainLocale())
   })
 
   ipc.handle(jiraChannels.setView, [isString, isUnknown], (projectId, value): JiraView => {

@@ -17,7 +17,9 @@ the Vue language server, Vitest, Playwright.
 ## Conventions
 
 - Ticket keys `IDE-<n>` appear in code comments as pointers to the decision behind a line.
-- UI text is German, code and comments are English.
+- UI text comes from the dictionary in `src/shared/i18n` (`t('area.key')`; German is the source, English
+  the second language), never from a string in a component or in the main process. Code and
+  comments are English.
 
 ## Dev commands and directory structure
 

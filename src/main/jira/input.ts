@@ -6,6 +6,7 @@ import {
   type JiraKind,
   type JiraView,
 } from '../../shared/jira'
+import { mainLocale } from '../i18n'
 
 /** Reads what the user typed for the Jira instance: a host name, with or without `https://`. */
 export function parseSite(input: string): string | null {
@@ -42,7 +43,7 @@ const strings = (value: unknown, max: number): string[] =>
  * name for every filter, "Alles offen" always there, and an active filter that exists.
  */
 export function sanitizeView(value: unknown): JiraView {
-  const fallback = defaultJiraView()
+  const fallback = defaultJiraView(mainLocale())
   if (!isRecord(value)) return fallback
   const filters: JiraFilter[] = []
   for (const each of Array.isArray(value.filters) ? value.filters.slice(0, 50) : []) {

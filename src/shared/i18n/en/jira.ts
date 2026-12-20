@@ -43,7 +43,9 @@ export const jira: Translated<typeof german> = {
   'jira.window.retry': 'Try again',
   'jira.window.noOpenTickets': 'No open tickets in {project}.',
   'jira.window.noMatch': 'No ticket matches this filter.',
-  'jira.window.backToAll': 'Back to “All open”',
+  'jira.window.backToAll': 'Back to “{name}”',
+  'jira.filter.all': 'All open',
+  'jira.filter.noEpics': 'No epics',
   'jira.window.legendTickets': { one: '{count} ticket', other: '{count} tickets' },
   'jira.window.legendKinds': 'E Epic · S Story · T Task · B Bug · U Subtask',
 

@@ -1,4 +1,4 @@
-import type { LocalizedText } from './i18n'
+import { translate, type Locale, type LocalizedText } from './i18n'
 
 /** Interface of the "jira" domain: sign-in to Jira Cloud and the tickets of a project. Read only. */
 export const jiraChannels = {
@@ -104,16 +104,19 @@ const noCriteria = {
   excludeEpics: false,
 }
 
-/** What a Jira project starts with: everything that is open, and everything but the epics. */
-export function defaultJiraView(): JiraView {
+/**
+ * What a Jira project starts with: everything that is open, and everything but the epics. The
+ * names are kept with the view from then on, in the language of the time (they can be renamed).
+ */
+export function defaultJiraView(locale: Locale = 'de'): JiraView {
   return {
     collapsed: [],
     activeFilter: allFilterId,
     filters: [
-      { id: allFilterId, name: 'Alles offen', ...noCriteria },
+      { id: allFilterId, name: translate(locale, 'jira.filter.all'), ...noCriteria },
       {
         id: 'no-epics',
-        name: 'Ohne Epics',
+        name: translate(locale, 'jira.filter.noEpics'),
         ...noCriteria,
         kinds: ['story', 'task', 'bug', 'subtask'],
       },
