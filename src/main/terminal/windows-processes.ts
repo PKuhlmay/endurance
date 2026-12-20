@@ -5,7 +5,7 @@
  */
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
-import { signalTree } from '../platform'
+import { signalTree, windowsToolEnvironment } from '../platform'
 import type { ProcessRow, SystemProcesses } from './processes'
 
 const execFileAsync = promisify(execFile)
@@ -63,18 +63,21 @@ const listCommand =
 
 const powerShell = (): string => `${system32()}\\WindowsPowerShell\\v1.0\\powershell.exe`
 const listArguments = ['-NoProfile', '-NonInteractive', '-Command', listCommand]
-const listOptions = {
-  encoding: 'utf8',
-  maxBuffer: 16 * 1024 * 1024,
-  timeout: 10_000,
-  windowsHide: true,
-} as const
+const listOptions = () =>
+  ({
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 10_000,
+    windowsHide: true,
+    // The system's variables only, not what a launcher left in the app's own (IDE-142).
+    env: windowsToolEnvironment(),
+  }) as const
 
 export const windowsProcesses: SystemProcesses = {
   // PowerShell takes about a second to answer, so the app must not wait for it (IDE-179).
   async list() {
     try {
-      const { stdout } = await execFileAsync(powerShell(), listArguments, listOptions)
+      const { stdout } = await execFileAsync(powerShell(), listArguments, listOptions())
       return parseWindowsProcesses(stdout)
     } catch (error) {
       console.error(error)
@@ -85,7 +88,7 @@ export const windowsProcesses: SystemProcesses = {
   // answer in the same turn.
   listNow() {
     try {
-      return parseWindowsProcesses(execFileSync(powerShell(), listArguments, listOptions))
+      return parseWindowsProcesses(execFileSync(powerShell(), listArguments, listOptions()))
     } catch (error) {
       console.error(error)
       return []

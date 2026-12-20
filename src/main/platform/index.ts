@@ -102,6 +102,35 @@ export function commandLine(
   return { file: comspec, args: `/d /s /c "${[file, ...args].map(word).join(' ')}"` }
 }
 
+/** What Windows' own tools need to find their files and answer; names are compared in lower case. */
+const windowsToolVariables = new Set(
+  [
+    'SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'PATH', 'TEMP', 'TMP',
+    'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)',
+    'ProgramW6432', 'CommonProgramFiles', 'CommonProgramFiles(x86)', 'CommonProgramW6432',
+    'PSModulePath', 'USERNAME', 'USERDOMAIN', 'COMPUTERNAME', 'OS', 'NUMBER_OF_PROCESSORS',
+    'PROCESSOR_ARCHITECTURE',
+  ].map((name) => name.toLowerCase()),
+)
+
+/**
+ * The environment of the tools that Windows brings along (`taskkill`, `reg`, PowerShell reading
+ * the process table). They take their orders from the arguments and need nothing of the user's
+ * shell, so they get the system's variables and not the whole environment of the app, which
+ * holds what a launcher left in it (`NODE_OPTIONS`, `ELECTRON_*`, tokens). `getUserEnvironment`
+ * is for programs of the user and cannot be asked here: it is asynchronous, and it is built by
+ * calling `reg`. Terminals and the programs of a project do not use this.
+ */
+export function windowsToolEnvironment(
+  base: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [name, value] of Object.entries(base)) {
+    if (value !== undefined && windowsToolVariables.has(name.toLowerCase())) env[name] = value
+  }
+  return env
+}
+
 /**
  * Whether a program gets a process group of its own, to be ended with all it started. Windows
  * has no such groups, and `detached` would give the program a console window there.
@@ -120,7 +149,12 @@ export function signalTree(pid: number, signal: NodeJS.Signals, platform = curre
     else {
       const taskkill = `${process.env['SystemRoot'] ?? 'C:\\Windows'}\\System32\\taskkill.exe`
       // An error means that the tree has already ended.
-      execFile(taskkill, ['/pid', String(pid), '/t', '/f'], { timeout: 5000, windowsHide: true }, () => {})
+      execFile(
+        taskkill,
+        ['/pid', String(pid), '/t', '/f'],
+        { timeout: 5000, windowsHide: true, env: windowsToolEnvironment() },
+        () => {},
+      )
     }
   } catch {
     // The tree has already ended.
@@ -142,6 +176,7 @@ export function signalTreeNow(pid: number, signal: NodeJS.Signals, platform = cu
       stdio: 'ignore',
       timeout: 5000,
       windowsHide: true,
+      env: windowsToolEnvironment(),
     })
   } catch {
     // The tree has already ended.

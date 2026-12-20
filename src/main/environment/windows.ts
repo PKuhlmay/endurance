@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { findOnPath, installFolders } from '../platform'
+import { findOnPath, installFolders, windowsToolEnvironment } from '../platform'
 import type { UserEnvironment } from './resolve'
 import { cleanLaunchEnv } from './shell-env'
 import { parseRegExport, windowsEnv, type RegistryValue } from './windows-env'
@@ -20,7 +20,13 @@ const userKey = 'HKCU\\Environment'
  */
 async function readKey(reg: string, key: string, folder: string, timeoutMs: number): Promise<RegistryValue[]> {
   const file = join(folder, `${key.startsWith('HKLM') ? 'machine' : 'user'}.reg`)
-  await run(reg, ['export', key, file, '/y'], { timeout: timeoutMs, windowsHide: true })
+  // The system's variables only. This is the place that builds the user environment, so it
+  // cannot take it from `getUserEnvironment` (IDE-142); `reg` needs nothing of the user's own.
+  await run(reg, ['export', key, file, '/y'], {
+    timeout: timeoutMs,
+    windowsHide: true,
+    env: windowsToolEnvironment(),
+  })
   return parseRegExport(await readFile(file, 'utf16le'))
 }
 

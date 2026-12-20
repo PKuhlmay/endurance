@@ -4,6 +4,7 @@
  * added since the last reading.
  */
 import { execFile } from 'node:child_process'
+import { windowsToolEnvironment } from '../platform'
 import type { ProcessRow } from './processes'
 import type { UsageSources } from './sample'
 
@@ -56,7 +57,13 @@ const powerShellReader: WindowsReader = {
       const child = execFile(
         `${systemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`,
         ['-NoProfile', '-NonInteractive', '-Command', listCommand],
-        { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 15_000, windowsHide: true },
+        {
+          encoding: 'utf8',
+          maxBuffer: 16 * 1024 * 1024,
+          timeout: 15_000,
+          windowsHide: true,
+          env: windowsToolEnvironment(),
+        },
         (error, stdout) => {
           if (error !== null) console.error('[usage] reading the processes failed:', error.message)
           resolve(error === null ? { stdout, pid: child.pid } : null)
