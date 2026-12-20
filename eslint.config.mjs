@@ -6,8 +6,8 @@ import tseslint from 'typescript-eslint'
 import vueParser from 'vue-eslint-parser'
 
 export default defineConfig(
-  // Local scratch probes in spikes/ and the tooling in .claude/ are not part of the repo.
-  globalIgnores(['out/', 'dist/', 'spikes/', 'docs/', '.claude/', 'test-results/', 'playwright-report/']),
+  // Local scratch probes in spikes/, audits in tickets/ and the tooling in .claude/ are not part of the repo.
+  globalIgnores(['out/', 'dist/', 'spikes/', 'tickets/', 'docs/', '.claude/', 'test-results/', 'playwright-report/']),
   js.configs.recommended,
   tseslint.configs.strict,
   pluginVue.configs['flat/essential'],
