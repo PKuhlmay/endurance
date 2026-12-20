@@ -215,7 +215,8 @@ const subline = computed(() => {
 .line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   white-space: nowrap;
 }
 
@@ -260,7 +261,7 @@ code,
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
-  width: 110px;
+  min-width: 110px;
 }
 
 .amount {

@@ -286,3 +286,34 @@ test('asks for a file, and tells about a detached HEAD', async ({ endurance }) =
   expect(git(root, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD')
   expect(errors).toEqual([])
 })
+
+test('keeps the text inside the commit buttons at the narrowest column (IDE-156)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = editedRepository(endurance)
+  await openFolders(endurance, root)
+  await expectChanges(page, ['M a.txt', 'M b.txt', 'N new.txt'])
+
+  // The narrowest the left column can be made, from the keyboard.
+  const separator = page.getByRole('separator', { name: 'Breite der linken Spalte' })
+  await separator.focus()
+  await page.keyboard.press('Home')
+  await expect(separator).toHaveAttribute('aria-valuenow', '180')
+
+  const form = page.getByTestId('commit-form')
+  const formBox = await form.boundingBox()
+  expect(formBox?.width).toBeLessThanOrEqual(180)
+  for (const testId of ['commit-button', 'commit-push-button']) {
+    const button = form.getByTestId(testId)
+    const fit = await button.evaluate((element, edge) => {
+      const box = element.getBoundingClientRect()
+      return {
+        textFits: element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth,
+        inside: box.left >= edge.left - 1 && box.right <= edge.right + 1,
+      }
+    }, formBox ? { left: formBox.x, right: formBox.x + formBox.width } : { left: 0, right: 0 })
+    expect(fit, testId).toEqual({ textFits: true, inside: true })
+  }
+  expect(errors).toEqual([])
+})

@@ -245,14 +245,17 @@ button:focus-visible {
   font-size: var(--font-size-small);
 }
 
+/* The buttons grow with their text and move to a second line when the column is narrow. */
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .commit {
-  flex: 1;
-  height: 32px;
+  flex: 1 1 auto;
+  min-height: 32px;
+  padding: 0 10px;
   background: var(--color-accent);
   border: 0;
   border-radius: 6px;
@@ -263,8 +266,9 @@ button:focus-visible {
 }
 
 .commit-push {
-  flex: 1.4;
-  height: 32px;
+  flex: 1.4 1 auto;
+  min-height: 32px;
+  padding: 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: 6px;

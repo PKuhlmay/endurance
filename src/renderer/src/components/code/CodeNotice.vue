@@ -33,6 +33,7 @@ const notice = computed(() => code.stateOf(props.project.id)?.notice ?? null)
 .notice {
   display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
   padding: 6px 16px;
@@ -48,11 +49,15 @@ const notice = computed(() => code.stateOf(props.project.id)?.notice ?? null)
 
 p {
   flex: 1;
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 button {
-  height: 24px;
+  flex: none;
+  min-height: 24px;
+  white-space: nowrap;
   padding: 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-line);

@@ -261,6 +261,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 
 .failure {
   color: var(--color-error);
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 

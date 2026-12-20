@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRepository, expect, git, openFolders, test, write } from './git-fixtures'
 
@@ -191,6 +191,60 @@ test('works by keyboard, can be pinned, and closes with Escape', async ({ endura
   )
   await page.getByTestId('toggle-terminal').click()
   await expect(windowOf(page)).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('keeps everything inside the window at its smallest width, with long names (IDE-156)', async ({
+  endurance,
+}) => {
+  const { page, errors, tempDir } = endurance
+  const root = createRepository(endurance, 'weather', base)
+  const longName = `copy-${'x'.repeat(75)}`
+  const copy = join(tempDir, 'copies', longName)
+  git(root, 'worktree', 'add', '--quiet', copy, '-b', 'claude/fix-login')
+  git(root, 'worktree', 'lock', copy)
+  // A second copy whose folder is gone: "gesperrt" and "Ordner fehlt" stand in one row.
+  const gone = join(tempDir, 'copies', `gone-${'y'.repeat(60)}`)
+  git(root, 'worktree', 'add', '--quiet', gone, '-b', 'claude/gone')
+  git(root, 'worktree', 'lock', gone)
+  rmSync(gone, { recursive: true })
+  await openFolders(endurance, root)
+  await railButton(page).click()
+  await expect(rows(page)).toHaveCount(3)
+  await expect(windowOf(page).getByTestId('sizes-age')).toBeVisible()
+
+  // The smallest width the window can be given by hand.
+  await windowOf(page).evaluate((element) => {
+    element.style.width = '360px'
+  })
+  await expect.poll(async () => (await windowOf(page).boundingBox())?.width).toBe(360)
+
+  const outside = (): Promise<string[]> =>
+    windowOf(page).evaluate((element) => {
+      const edge = element.getBoundingClientRect().right
+      const found: string[] = []
+      for (const node of element.querySelectorAll<HTMLElement>('*')) {
+        const box = node.getBoundingClientRect()
+        if (box.width === 0 || box.height === 0) continue
+        if (box.right > edge + 1) {
+          found.push(`${node.tagName.toLowerCase()}.${node.className} "${node.textContent?.slice(0, 24)}"`)
+        }
+      }
+      const body = element.querySelector<HTMLElement>('.body')
+      if (body && body.scrollWidth > body.clientWidth) found.push('body scrolls sideways')
+      return found
+    })
+  expect(await outside()).toEqual([])
+
+  // The long hint ends with "…"; the name of the branch is still there in full.
+  const copyBranch = branchRows(page).filter({ hasText: 'claude/fix-login' })
+  const hint = copyBranch.locator('.hint')
+  const label = copyBranch.locator('.branch-name')
+  const clipped = (locator: Locator): Promise<boolean> =>
+    locator.evaluate((element) => element.scrollWidth > element.clientWidth)
+  expect(await clipped(hint)).toBe(true)
+  expect(await clipped(label)).toBe(false)
+  await expect(label).toHaveText('claude/fix-login')
   expect(errors).toEqual([])
 })
 

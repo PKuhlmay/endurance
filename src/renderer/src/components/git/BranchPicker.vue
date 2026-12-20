@@ -346,11 +346,16 @@ onBeforeUnmount(() => dialog.value?.close())
   text-overflow: ellipsis;
 }
 
+/* A long hint (the name of a copy) is cut short; the branch name stays readable. */
 .hint {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
   margin-left: auto;
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
+  text-overflow: ellipsis;
 }
 
 .message,

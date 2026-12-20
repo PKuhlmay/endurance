@@ -643,20 +643,21 @@ ul {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-right: 14px;
+  padding: 12px 14px 0 0;
 }
 
 .branches-head h3 {
-  padding-top: 14px;
+  padding-top: 4px;
 }
 
+/* Gives way to the heading when the window is narrow. */
 .search {
   display: flex;
+  flex: 0 1 220px;
   align-items: center;
   gap: 6px;
-  width: 220px;
+  min-width: 120px;
   height: 26px;
-  margin-top: 10px;
   padding: 0 8px;
   border: 1px solid var(--color-line-strong);
   border-radius: 6px;
@@ -735,11 +736,16 @@ ul {
   text-overflow: ellipsis;
 }
 
+/* A long hint (the name of a copy) is cut short; the branch name stays readable. */
 .hint {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
   margin-left: auto;
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
+  text-overflow: ellipsis;
 }
 
 .branch--current .hint {
@@ -771,6 +777,11 @@ ul {
   gap: 8px;
 }
 
+.foot {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
 .create {
   margin-bottom: 8px;
 }
@@ -788,8 +799,10 @@ ul {
 
 .measured {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
+  min-width: 0;
   margin-left: auto;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
