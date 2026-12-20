@@ -92,7 +92,10 @@ What a component in a slot has to know:
   can scroll a part of its own (the list of changed files does), and the area scrolls as a
   whole if the rest does not fit.
 - Status bar items are plain inline elements in a flex row with an 18 px gap. Several go into
-  the same template.
+  the same template. `status-start` and `status-end` are two groups: the left one gives way
+  when the bar is full (its items shorten with "…", the rest is cut at the group's edge), the
+  right one (usage, app info) always stays whole (IDE-157). An item that holds a long name
+  needs `min-width: 0`, `overflow: hidden`, `text-overflow: ellipsis` and `white-space: nowrap`.
 - The title bar moves the window. Links, buttons, form fields, elements with `tabindex` and
   the roles `button` and `tab` stay clickable. Anything else that reacts to the mouse needs
   `-webkit-app-region: no-drag`. Items sit at the bottom edge (36 px tabs in the design);

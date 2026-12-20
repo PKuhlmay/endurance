@@ -219,6 +219,56 @@ test('closes the form with ⌘W, not the session behind it', async ({ claudes })
   await expect(tabs(page)).toHaveCount(1)
 })
 
+test('shortens a long copy name in the status bar and keeps its right group whole (IDE-157)', async ({
+  claudes,
+}) => {
+  const { app, page, errors } = claudes
+  await openRepository(claudes)
+  await sessionInCopy(claudes, 'c'.repeat(80))
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setContentSize(960, 600)
+  })
+
+  const bar = page.getByTestId('area-status-bar')
+  await expect(whereStatus(page)).toBeVisible()
+  expect((await bar.boundingBox())?.width).toBe(960)
+
+  // The long entry ends with "…" on one line.
+  const shortened = await whereStatus(page).evaluate((element) => ({
+    clipped: element.scrollWidth > element.clientWidth,
+    height: element.getBoundingClientRect().height,
+    lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+  }))
+  expect(shortened.clipped).toBe(true)
+  expect(shortened.height).toBeLessThan(shortened.lineHeight * 2)
+
+  // Many entries on the left, as many windows and notices give them: eight more, each of a
+  // width that cannot shrink. They stand beside the others, wherever the others are.
+  await whereStatus(page).evaluate((element) => {
+    for (let index = 0; index < 8; index += 1) {
+      const filler = document.createElement('span')
+      filler.dataset.testid = `filler-${index}`
+      filler.textContent = 'x'.repeat(30)
+      element.after(filler)
+    }
+  })
+
+  // The right group stays whole and inside the bar; the left entries give way.
+  const entries = await bar.evaluate((element) => {
+    const edge = element.getBoundingClientRect().right
+    return [...element.querySelectorAll<HTMLElement>('[data-testid]')].map((node) => ({
+      id: node.dataset.testid ?? '',
+      over: Math.round(node.getBoundingClientRect().right - edge),
+      cut: node.scrollWidth > node.clientWidth + 1,
+    }))
+  })
+  const appInfo = entries.find((entry) => entry.id === 'app-info')
+  expect(appInfo, 'app-info is shown').toBeDefined()
+  expect(appInfo?.over).toBeLessThanOrEqual(0)
+  expect(appInfo?.cut).toBe(false)
+  expect(errors).toEqual([])
+})
+
 test('opens the copy as a project of its own, which it still is after a restart', async ({
   claudes,
 }) => {

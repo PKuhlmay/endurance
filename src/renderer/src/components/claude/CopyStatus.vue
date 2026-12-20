@@ -80,6 +80,7 @@ onBeforeUnmount(() => {
   color: var(--color-text);
   font-weight: 500;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The window is in a copy: that must not be overlooked. */

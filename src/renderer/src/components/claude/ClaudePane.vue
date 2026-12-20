@@ -309,6 +309,8 @@ button:focus-visible {
   left: 0;
   margin: 0;
   padding: 6px 14px;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-line);
   color: var(--color-text-muted);
 }
 </style>

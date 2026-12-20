@@ -28,6 +28,7 @@ const terminal = useTerminalStore()
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 button {
@@ -38,5 +39,10 @@ button {
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 </style>

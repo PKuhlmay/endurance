@@ -155,9 +155,8 @@ const px = (size: number): string => `${size}px`
     </div>
 
     <footer class="status-bar" data-testid="area-status-bar">
-      <slot name="status-start" />
-      <span class="status-space" />
-      <slot name="status-end" />
+      <div class="status-start"><slot name="status-start" /></div>
+      <div class="status-end"><slot name="status-end" /></div>
     </footer>
   </div>
 </template>
@@ -316,7 +315,26 @@ const px = (size: number): string => `${size}px`
   user-select: none;
 }
 
-.status-space {
-  flex: 1;
+/* The left group gives way when the bar is full: its entries shorten, and what does not fit is
+   cut at the group's edge. The right group (usage, app info) always stays whole. */
+.status-start,
+.status-end {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.status-start {
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+.status-end {
+  flex: none;
+}
+
+.status-start > :slotted(*) {
+  min-width: 0;
 }
 </style>
