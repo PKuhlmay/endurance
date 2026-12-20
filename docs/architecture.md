@@ -11,6 +11,9 @@ terminal, Claude sessions, git, language servers) · [IPC](#ipc) (with the texts
 [Window security](#window-security) · [Packaging](#packaging) (macOS, Linux, Windows, packages in
 CI and in the release) · [TypeScript](#typescript) · [Tests](#tests)
 
+**Product decisions.** What a user of an IDE may expect and what the app does not do yet, with the
+reason: [product-decisions.md](product-decisions.md).
+
 **Words.** The UI is German, the code and this text are English; the same thing has two names.
 
 | UI (German) | Here | Meaning |
