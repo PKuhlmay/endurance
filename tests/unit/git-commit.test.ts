@@ -957,10 +957,14 @@ describe('commit: more files than a command line holds', () => {
     }
     write('other.txt', 'stays\n')
     const result = await commit(names)
-    expect(result.ok).toBe(true)
+    // IDE-155: this failed once in a full run on a loaded machine, with nothing to say why. If
+    // the commit is refused (a git read that ran into its limit, a full disk), the answer is the message.
+    expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
     expect(git('rev-list', '--count', 'HEAD')).toBe('2')
     expect(git('show', '--stat', '--format=', 'HEAD').split('\n').at(-1)).toContain(`${count} files changed`)
     expect(porcelain()).toEqual(['?? other.txt'])
     rmSync(at('many'), { recursive: true })
-  }, 60_000)
+    // Alone this takes 3 s, with the machine oversubscribed five times over 12 s (measured):
+    // the limit is for a full run with other suites and other sessions next to it.
+  }, 180_000)
 })
