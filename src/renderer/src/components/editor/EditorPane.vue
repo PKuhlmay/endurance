@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { useSaidText } from '../../a11y/say-text'
 import { imageTypeOf } from '../../../../shared/images'
@@ -21,11 +29,13 @@ import FilesNotice from '../files/FilesNotice.vue'
 import FileNotice from './FileNotice.vue'
 import FileTabs from './FileTabs.vue'
 import ImageView from './ImageView.vue'
-import MarkdownPreview from './MarkdownPreview.vue'
 import { refusalMessageOf } from './messages'
 import SvgView from './SvgView.vue'
 import ViewSwitch from './ViewSwitch.vue'
 import { mainKey, otherKey } from '../../platform'
+
+// markdown-it and DOMPurify load when the first rendered Markdown file is shown (IDE-186).
+const MarkdownPreview = defineAsyncComponent(() => import('./MarkdownPreview.vue'))
 
 /** The "editor" area of one project: file tabs, breadcrumb and the editor. */
 const props = defineProps<{

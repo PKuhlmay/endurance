@@ -1,7 +1,7 @@
 import '@xterm/xterm/css/xterm.css'
 import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { WebglAddon } from '@xterm/addon-webgl'
+import type { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import { computed, ref, watch } from 'vue'
 import { t } from '../i18n'
@@ -16,6 +16,23 @@ import { createHtmlLinkProvider, registerHtmlLinkSource } from './html-links'
 import { clipboardKey, wordJump } from './keys'
 import { screenReaderMode } from './screen-reader'
 import { darkSchemeQuery, terminalThemeFor } from './theme'
+
+/** The WebGL addon, once it is loaded; the same for every terminal (IDE-186). */
+let webglPack: typeof import('@xterm/addon-webgl') | null = null
+let webglPackLoading: Promise<void> | null = null
+
+function loadWebglPack(): Promise<void> {
+  webglPackLoading ??= import('@xterm/addon-webgl').then(
+    (pack) => {
+      webglPack = pack
+    },
+    (error: unknown) => {
+      // Without the addon the terminals draw with the DOM.
+      console.warn('No WebGL for the terminals', error)
+    },
+  )
+  return webglPackLoading
+}
 
 export function createTerminalDisplay(options: TerminalDisplayOptions): TerminalDisplay {
   const scheme = window.matchMedia(darkSchemeQuery)
@@ -133,11 +150,25 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
     if (terminal.element) terminal.element.dataset.renderer = webgl ? 'webgl' : 'dom'
   }
 
-  /** Only for shown terminals: a page has few WebGL contexts to give. */
+  /**
+   * Only for shown terminals: a page has few WebGL contexts to give. The addon is a chunk of its
+   * own that loads when the first terminal is shown, not with the page (IDE-186). That first one
+   * draws with the DOM until the chunk is there; after that every terminal gets its context at
+   * once, before it is fitted, as the size depends on the cell that the renderer measures.
+   */
   function startWebgl(): void {
     if (webgl) return
+    if (!webglPack) {
+      void loadWebglPack().then(() => {
+        // The terminal may have been hidden or closed again meanwhile.
+        if (disposed || !shown || !webglPack) return
+        startWebgl()
+        fit()
+      })
+      return
+    }
     try {
-      const addon = new WebglAddon()
+      const addon = new webglPack.WebglAddon()
       // The browser may take a context back at any time. xterm.js then draws with the DOM.
       addon.onContextLoss(() => {
         if (webgl !== addon) return
@@ -199,7 +230,7 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
       shown = next
       if (!terminal.element) return
       if (shown) {
-        startWebgl()
+        void startWebgl()
         fit()
       } else {
         stopWebgl()

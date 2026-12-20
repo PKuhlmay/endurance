@@ -9,7 +9,13 @@ import {
 import { bracketMatching, indentOnInput, indentUnit } from '@codemirror/language'
 import { diff } from '@codemirror/merge'
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
-import { Compartment, EditorState, Text, type TransactionSpec } from '@codemirror/state'
+import {
+  Compartment,
+  EditorState,
+  Text,
+  type Extension,
+  type TransactionSpec,
+} from '@codemirror/state'
 import {
   crosshairCursor,
   drawSelection,
@@ -29,7 +35,7 @@ import { germanPhrases } from './german'
 import { gitBlame } from './git-blame'
 import { gitLineMarkers } from './git-lines'
 import { languageSupport } from './language'
-import { detectIndent, languageOf } from './languages'
+import { detectIndent, languageOf, syntaxOf } from './languages'
 import { completionList } from './lsp/completion'
 import { packageScripts } from './package-scripts'
 import { werkbankTheme } from './theme'
@@ -47,7 +53,6 @@ const separatorFor = (eol: LineEnding) =>
 /** What depends on the name of the file, which a rename changes. */
 const byName = new Compartment()
 const namedBy = (path: string) => [
-  languageOf(path).extension(),
   baseName(path) === 'package.json' ? packageScripts : [],
   EditorView.contentAttributes.of({
     'aria-label': baseName(path),
@@ -57,9 +62,23 @@ const namedBy = (path: string) => [
   }),
 ]
 
-/** For a file that has a new path. Text, cursor and history stay, so does the indentation. */
+/**
+ * The syntax of the language of the file. A state is made at once, but the pack of a language is
+ * loaded on demand (IDE-186): until it is there the state has none, and `syntaxUpdate` puts it in.
+ */
+const syntax = new Compartment()
+
+/** Puts the loaded syntax of a language into the state. */
+export const syntaxUpdate = (extension: Extension): TransactionSpec => ({
+  effects: syntax.reconfigure(extension),
+})
+
+/**
+ * For a file that has a new path. Text, cursor and history stay, so does the indentation. The
+ * syntax of the new language is the one that is loaded; the caller loads it if it is not.
+ */
 export const renameDocument = (path: string): TransactionSpec => ({
-  effects: byName.reconfigure(namedBy(path)),
+  effects: [byName.reconfigure(namedBy(path)), syntax.reconfigure(syntaxOf(path))],
 })
 
 /**
@@ -117,6 +136,7 @@ export function createEditorState(path: string, file: FileText): EditorState {
         indentWithTab,
       ]),
       byName.of(namedBy(path)),
+      syntax.of(syntaxOf(path)),
       languageSupport.of([]),
       completionList,
       gitLineMarkers,

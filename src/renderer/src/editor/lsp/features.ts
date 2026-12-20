@@ -6,7 +6,6 @@
  * all keys is `shared/shortcuts.ts`. Everything that reaches outside of the editor view (other files, the
  * sidebar, writing files) is `CodeActions`, which the store of the project provides.
  */
-import { javascriptLanguage, typescriptLanguage } from '@codemirror/lang-javascript'
 import type { Language } from '@codemirror/language'
 import { hoverTooltips, type LSPClientExtension } from '@codemirror/lsp-client'
 import { Prec } from '@codemirror/state'
@@ -76,15 +75,29 @@ const tooltipTheme = EditorView.theme({
   },
 })
 
+/**
+ * The pack of JavaScript and TypeScript, once it is there. It is no part of the page that is shown
+ * first (IDE-186): the first file in one of these languages loads it, and the docs of a server
+ * are looked at after that. Asked for before, the first doc shows its code unhighlighted.
+ */
+let javascriptPack: typeof import('@codemirror/lang-javascript') | null = null
+
 /** The languages that code in the docs of a server is highlighted as. */
 export function highlightLanguage(name: string): Language | null {
+  if (!javascriptPack) {
+    import('@codemirror/lang-javascript').then(
+      (pack) => (javascriptPack = pack),
+      (cause: unknown) => console.error(cause),
+    )
+    return null
+  }
   switch (name.toLowerCase()) {
     case 'ts':
     case 'typescript':
-      return typescriptLanguage
+      return javascriptPack.typescriptLanguage
     case 'js':
     case 'javascript':
-      return javascriptLanguage
+      return javascriptPack.javascriptLanguage
     default:
       return null
   }

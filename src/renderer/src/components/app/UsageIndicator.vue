@@ -1,8 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { useUsageStore } from '../../stores/usage'
 import { usageLabel, usageTooltip } from '../../usage/format'
-import UsagePopover from './UsagePopover.vue'
+
+// Loaded when it is first opened, not before the first paint (IDE-186).
+const UsagePopover = defineAsyncComponent(() => import('./UsagePopover.vue'))
 
 /**
  * Memory and CPU of the whole app, at the far right of the status bar. A click opens the

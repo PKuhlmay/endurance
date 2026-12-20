@@ -12,6 +12,8 @@
     "tests/**/*.ts",
     // Imported by tests/unit/repo-settings.test.ts, which checks what they set in CI.
     "playwright.config.ts",
+    // Imported by tests/unit/start-weight.test.ts, which checks the build settings.
+    "electron.vite.config.ts",
     "vitest.config.mts",
     "scripts/**/*.mts",
     "src/main/**/*.ts",

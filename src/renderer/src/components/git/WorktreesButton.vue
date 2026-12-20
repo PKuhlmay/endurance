@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+  type CSSProperties,
+} from 'vue'
 import { otherWorktrees } from '../../../../shared/git-worktrees'
 import { t } from '../../i18n'
 import { useGitWorktreesStore } from '../../stores/git-worktrees'
 import { useProjectsStore } from '../../stores/projects'
 import { everyWhileVisible, refreshOnFocus } from '../../while-visible'
-import WorktreesWindow from './WorktreesWindow.vue'
+
+// Loaded when it is first opened, not before the first paint (IDE-186).
+const WorktreesWindow = defineAsyncComponent(() => import('./WorktreesWindow.vue'))
 
 /**
  * The button at the foot of the tool rail that opens the window "Zweige und Kopien". The number

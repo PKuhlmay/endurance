@@ -1,9 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, type CSSProperties } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  ref,
+  useTemplateRef,
+  type CSSProperties,
+} from 'vue'
 import { runningSessionGroups, totalSummaryText } from '../../claude/status-summary'
 import { useClaudeStore } from '../../stores/claude'
 import { useProjectsStore } from '../../stores/projects'
-import SessionsWindow from './SessionsWindow.vue'
+
+// Loaded when it is first opened, not before the first paint (IDE-186).
+const SessionsWindow = defineAsyncComponent(() => import('./SessionsWindow.vue'))
 
 /** The Claude sessions of all projects, in the status bar. A click lists them. */
 const claude = useClaudeStore()

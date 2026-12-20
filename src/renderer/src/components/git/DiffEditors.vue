@@ -20,7 +20,7 @@ import {
 import { diffTheme } from '../../git/diff-theme'
 import { germanPhrases } from '../../editor/german'
 import { t } from '../../i18n'
-import { languageOf } from '../../editor/languages'
+import { isSyntaxLoaded, loadSyntax, syntaxOf } from '../../editor/languages'
 import { werkbankTheme } from '../../editor/theme'
 
 /** The two versions of a file side by side, only for reading. */
@@ -78,7 +78,7 @@ const extensionsFor = (path: string, label: string): Extension => [
   EditorView.lineWrapping,
   EditorState.tabSize.of(4),
   EditorState.phrases.of({ ...germanPhrases, '$ unchanged lines': t('git.diff.unchangedLines') }),
-  languageOf(path).extension(),
+  syntaxOf(path),
   diffTheme,
   werkbankTheme,
 ]
@@ -139,6 +139,12 @@ defineExpose({ go })
  * view is made, so new content gets a new one.
  */
 function build(): void {
+  // The language packs load on demand (IDE-186): the sides are drawn once theirs are there.
+  const paths = [props.beforePath, props.afterPath]
+  if (!paths.every(isSyntaxLoaded)) {
+    Promise.all(paths.map(loadSyntax)).then(build, (cause: unknown) => console.error(cause))
+    return
+  }
   // The keyboard stays in the side where it is.
   const focused = focusedSide()
   destroy()

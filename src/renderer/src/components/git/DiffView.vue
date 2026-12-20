@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { breadcrumbs } from '../../../../shared/paths'
 import { useSaidText } from '../../a11y/say-text'
@@ -8,7 +8,10 @@ import { t } from '../../i18n'
 import { shortcutLabel } from '../../platform'
 import { useGitDiffStore } from '../../stores/git-diff'
 import { isUnsaved, useEditorStore } from '../../stores/editor'
-import DiffEditors from './DiffEditors.vue'
+import type DiffEditorsComponent from './DiffEditors.vue'
+
+// The comparison editors (@codemirror/merge) load when the first comparison is opened (IDE-186).
+const DiffEditors = defineAsyncComponent(() => import('./DiffEditors.vue'))
 
 /**
  * The side-by-side view of one project, in the "editor" area: the comparison whose tab is in
@@ -74,7 +77,7 @@ watch([() => tab.value?.key, sides], () => {
   if (sides.value === null) coarse.value = false
 })
 
-const editors = useTemplateRef<InstanceType<typeof DiffEditors>>('editors')
+const editors = useTemplateRef<InstanceType<typeof DiffEditorsComponent>>('editors')
 
 /** Whether the unchanged lines are shown too (IDE-168); each comparison starts folded. */
 const expanded = ref(false)

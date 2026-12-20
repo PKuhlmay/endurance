@@ -965,7 +965,25 @@ catches up when the window gets the focus or is shown again, for all tasks toget
 the other, at most once per second. The copy status, the worktrees button and window, the
 fetch of the sync store, the git status and the file tree's stale folders use them. Not covered:
 what the main process starts itself (the Xcode build state, 1.5 s, per Xcode project, because
-sessions build while the window is hidden) and everything that running Claude sessions need. Reads and writes of one file
+sessions build while the window is hidden) and everything that running Claude sessions need.
+
+**Background throttling stays on (IDE-186).** `everyWhileVisible` and `refreshOnFocus` know the
+window is hidden from `document.hidden`, and that only changes while `backgroundThrottling` is on
+(Electron keeps a page "visible" without it). Turning it off would bring back the timers of
+IDE-181 in a minimized window. The price is that Chromium also holds back the timers of a hidden
+page to one a second, and xterm.js continues a write that took longer than 12 ms with
+`setTimeout(0)`, so a terminal drains slower while the window is hidden. A real minimized window
+could not be produced where this was measured (Chromium kept reporting "visible" for a window
+that was never on a screen), so the effect is measured with `setTimeout` held to at least 1000 ms
+in the page: `seq 100000` (684 kB) into a terminal took 3,085 ms (221–222 kB/s, three runs)
+against 178–186 ms (3.7–3.8 MB/s) without. Chromium's later "intensive" throttling (one wake-up
+a minute after five minutes hidden) was not measured. The pty pauses at 256,000 unacknowledged
+characters, so a program with a lot of output waits for the hidden window; ordinary session output is
+far below that. If this turns out to matter, the way is not to turn throttling off but to let the
+main process tell the page when the window is minimized or hidden (`BrowserWindow` events) and
+base `isPageHidden` on that.
+
+Reads and writes of one file
 run one after the other, which is why the editor's own saves never count as outside changes. A
 reading that fails on the way (the answer is lost, not "refused") decides nothing: the buffer
 stays as it is, so typed text stays savable, and the file is read again after 0.3, 1 and 3 s. A
@@ -1626,6 +1644,15 @@ const connection = useTerminalStore().connect({
   there.
 - Fonts: IBM Plex Mono, then "Symbols Nerd Font Mono" for the icons (`terminal/fonts.ts`).
   They are loaded before a terminal opens.
+- **WebGL (IDE-186):** `@xterm/addon-webgl` is a chunk of its own that loads when the first
+  terminal is shown, not with the page (that first terminal is drawn by the DOM until the chunk
+  is there and is then fitted again; every later one gets its context at once, before it is
+  fitted: the size depends on the cell the renderer measures). A shown terminal gets a context,
+  a hidden one gives it back; that stays. Measured in the built app (20 switches between two terminals): creating the
+  context takes 2.1 ms, the whole switch 2.4 ms on the main thread (median, at most 3.4 ms),
+  less than one frame. Keeping the contexts of the last few terminals would save that, and cost
+  contexts (a page has few), memory for each atlas and the rule above that a hidden terminal
+  gives its context back, so it was left as it is.
 
 #### Paths to HTML files (IDE-95)
 
@@ -4234,6 +4261,18 @@ AppleScript into the `Info.plist` (`extendInfo`; with the matching entitlements 
 unpackaged app. The scripts are TypeScript that Node runs as it is, so they only use syntax that
 can be erased and import each other with the `.mts` extension.
 
+- **What the page loads first (IDE-186):** `electron.vite.config.ts` minifies the script
+  (the one script was 3.56 MB; minified 2.03 MB; with the splitting the first script is 1.52 MB;
+  `out/renderer` went from 7.3 MB to 4.0 MB). Loaded on demand (`defineAsyncComponent` or `import()`), each a chunk of its own: the
+  Jira window, the worktrees window, the sessions window, the usage popover, the Markdown preview
+  (markdown-it, DOMPurify), the comparison editors (`@codemirror/merge`), the WebGL addon and the
+  language packs (`editor/languages.ts`: `loadSyntax` per pack, `syntaxOf` for what is loaded; a
+  state is made at once and gets its syntax a moment later through `syntaxUpdate`, see
+  `showSyntax` in the editor store). The packs of CSS, JSON and Sass stay in the first script
+  because `theme.ts` scopes a color to them; `diff` of `@codemirror/merge` too, the editor uses it
+  for reloads. Fonts: only woff2 (`onlyWoff2` in the config leaves out the `.woff` that fontsource
+  lists after each file; the symbol font is the Nerd Fonts TTF packed as woff2, 2.6 MB to 1.2 MB).
+  `tests/unit/start-weight.test.ts` keeps this from growing back.
 - **Content:** `out/`, `node_modules/node-pty`, `node_modules/electron-updater` with all it
   loads, and a small `package.json`, in `app.asar` (IDE-140: all JavaScript the main process
   loads is inside the archive, so the integrity check covers it). The language servers are the

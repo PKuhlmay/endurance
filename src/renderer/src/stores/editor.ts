@@ -36,7 +36,9 @@ import {
   maxReloadSteps,
   renameDocument,
   replaceDocument,
+  syntaxUpdate,
 } from '../editor/document'
+import { isSyntaxLoaded, loadSyntax } from '../editor/languages'
 import { isModalOpen } from '../modal'
 import { createProjectStates } from './project-state'
 import { isPageHidden } from '../while-visible'
@@ -343,6 +345,25 @@ export const useEditorStore = defineStore('editor', () => {
     }
   }
 
+  /**
+   * Puts the syntax of the language of the file into its state once the pack is loaded. A state
+   * is made at once with the packs that are there (IDE-186); a language that was not used yet
+   * follows a moment later, and the view shows it as soon as it is in.
+   */
+  function showSyntax(buffer: FileBuffer): void {
+    const { path } = buffer
+    if (isSyntaxLoaded(path)) return
+    loadSyntax(path).then(
+      (extension) => {
+        const content = contents.get(buffer)
+        // Closed, or renamed meanwhile: a rename asks for the new language by itself.
+        if (!content || !isLive(buffer) || buffer.path !== path) return
+        apply(buffer, content, syntaxUpdate(extension))
+      },
+      (cause: unknown) => console.error(cause),
+    )
+  }
+
   /** Takes over what the disk holds. Undo brings the previous text back. */
   function load(buffer: FileBuffer, content: Content, file: TextFile): void {
     content.saved = documentOf(file)
@@ -548,6 +569,7 @@ export const useEditorStore = defineStore('editor', () => {
       }
       contents.set(buffer, loaded)
       describe(buffer, loaded)
+      showSyntax(buffer)
       buffer.scroll = top
       buffer.rendered = place?.rendered === true
       buffer.refusal = null
@@ -932,7 +954,10 @@ export const useEditorStore = defineStore('editor', () => {
     live.set(keyOf(buffer), buffer)
     syncWatches()
     const content = contents.get(buffer)
-    if (content) apply(buffer, content, renameDocument(to))
+    if (content) {
+      apply(buffer, content, renameDocument(to))
+      showSyntax(buffer)
+    }
     // A picture that is a text file now has to be read as one (a.png to a.txt).
     else if (isPicture(from) && !isPicture(to)) void enqueue(buffer, () => refresh(buffer))
   }

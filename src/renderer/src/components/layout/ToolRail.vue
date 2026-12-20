@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { t } from '../../i18n'
 import { isModalOpen } from '../../modal'
 import WorktreesButton from '../git/WorktreesButton.vue'
-import JiraWindow from '../jira/JiraWindow.vue'
 import { useLayoutStore } from '../../stores/layout'
 import { useProjectsStore } from '../../stores/projects'
 import { useSearchStore } from '../../stores/search'
 import { mainKey, otherKey, shortcutAria, shortcutKeys, shortcutLabel } from '../../platform'
+
+// Loaded when it is first opened, not before the first paint (IDE-186).
+const JiraWindow = defineAsyncComponent(() => import('../jira/JiraWindow.vue'))
 
 /** Chooses what the left column shows, for the project in front. ⇧⌘F goes to the search. */
 const projects = useProjectsStore()

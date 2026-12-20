@@ -1,5 +1,5 @@
 import { redo, undo } from '@codemirror/commands'
-import { language } from '@codemirror/language'
+import { language, syntaxTree } from '@codemirror/language'
 import { Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import type { MenuItemConstructorOptions, WebContents } from 'electron'
@@ -1288,6 +1288,19 @@ describe('editor store with files', () => {
     )
   })
 
+  it('gives a file the syntax of its language once the pack has loaded (IDE-186)', async () => {
+    box.put('a.py', 'def f():\n    return 1\n')
+    box.put('b.py', 'x = 1\n')
+    const first = await open('a.py')
+
+    await vi.waitFor(() => expect(documentIn(first).facet(language)?.name).toBe('python'))
+    expect(syntaxTree(documentIn(first)).length, 'and the text is parsed').toBe(documentIn(first).doc.length)
+
+    // The pack is there now: the next file of that language has it from the start.
+    const second = await open('b.py')
+    expect(documentIn(second).facet(language)?.name).toBe('python')
+  })
+
   it('says why a file cannot be shown, and shows it once it can', async () => {
     box.put('a', Buffer.from([0, 1]))
     const binary = await open('a')
@@ -2252,7 +2265,8 @@ describe('editor store with files', () => {
       await rename('a.txt', 'b.ts')
 
       expect(label()).toEqual(['b.ts'])
-      expect(hasSyntax()).toBe(true)
+      // The pack of the language loads on demand (IDE-186).
+      await vi.waitFor(() => expect(hasSyntax()).toBe(true))
       history(undo, buffer)
       expect(textOf(buffer), 'the history went along').toBe('let x')
     })

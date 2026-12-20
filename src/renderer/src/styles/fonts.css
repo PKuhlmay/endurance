@@ -1,8 +1,13 @@
 /*
  * IBM Plex and the Nerd Fonts symbols, bundled with the app. Nothing is loaded from the network.
- * IBM Plex: SIL Open Font License 1.1. Symbols Nerd Font Mono (Nerd Fonts 3.5.1, unchanged from
- * the release NerdFontsSymbolsOnly.zip): MIT, and each icon set under its own license, listed in
- * the release's README. All license texts ship from public/licenses/.
+ * IBM Plex: SIL Open Font License 1.1. Symbols Nerd Font Mono (Nerd Fonts 3.5.1, from the release
+ * NerdFontsSymbolsOnly.zip, SymbolsNerdFontMono-Regular.ttf): MIT, and each icon set under its own
+ * license, listed in the release's README. All license texts ship from public/licenses/.
+ *
+ * Only woff2 goes into the build (IDE-186). Fontsource lists a .woff next to every .woff2, which
+ * electron.vite.config.ts leaves out. The Nerd Fonts release has TTF only, so the symbol font is
+ * that file packed as woff2 without a change to a glyph (fontTools, `flavor = 'woff2'`): 2.6 MB
+ * became 1.2 MB.
  */
 @import '@fontsource/ibm-plex-sans/400.css';
 @import '@fontsource/ibm-plex-sans/500.css';
@@ -15,5 +20,5 @@
 /* The icons of shell prompts; only the terminal asks for it. */
 @font-face {
   font-family: 'Symbols Nerd Font Mono';
-  src: url('../assets/fonts/SymbolsNerdFontMono-Regular.ttf') format('truetype');
+  src: url('../assets/fonts/SymbolsNerdFontMono-Regular.woff2') format('woff2');
 }
