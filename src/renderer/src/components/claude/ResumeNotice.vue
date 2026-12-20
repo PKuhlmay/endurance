@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { RestartMode } from '../../../../shared/claude'
 import { t } from '../../i18n'
 import type { SessionProblem } from '../../stores/claude'
+import AppNotice from '../app/AppNotice.vue'
 
 /** Why a session does not run, and what the user can do about it. */
 const props = defineProps<{
@@ -46,56 +47,16 @@ const retryLabel = computed(() =>
 </script>
 
 <template>
-  <div class="resume-notice" role="alert">
-    <p>{{ text }}</p>
-    <div class="actions">
-      <!-- The way on first, so that it is where the keyboard arrives. -->
-      <button type="button" @click="emit('restart', 'resume')">{{ retryLabel }}</button>
-      <button type="button" @click="emit('restart', startOver.mode)">{{ startOver.label }}</button>
-      <button type="button" @click="emit('close')">{{ t('claude.resume.close') }}</button>
-    </div>
-  </div>
+  <!-- The last button forgets the session, so it says so instead of "×" (IDE-195). -->
+  <AppNotice
+    :text="text"
+    kind="warning"
+    :dismiss-label="t('claude.resume.close')"
+    data-testid="resume-notice"
+    @dismiss="emit('close')"
+  >
+    <!-- The way on first, so that it is where the keyboard arrives. -->
+    <button type="button" @click="emit('restart', 'resume')">{{ retryLabel }}</button>
+    <button type="button" @click="emit('restart', startOver.mode)">{{ startOver.label }}</button>
+  </AppNotice>
 </template>
-
-<style scoped>
-.resume-notice {
-  flex-shrink: 0;
-  padding: 10px 14px;
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-line);
-}
-
-p {
-  margin: 0 0 var(--space-2);
-  /* A long path must not widen the column. */
-  overflow-wrap: anywhere;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-button {
-  min-height: var(--control-height);
-  padding: 0 14px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:hover {
-  background: var(--color-hover);
-}
-
-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
-}
-</style>

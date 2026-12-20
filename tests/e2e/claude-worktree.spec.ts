@@ -178,10 +178,13 @@ test('says why there is no copy, and lets the user try another name', async ({ c
   await copyButton(page).click()
   await copyName(page).fill('../outside')
   await submit(page).click()
-  await expect(form(page).getByRole('alert')).toContainText('Der Name darf nur')
+  await expect(form(page).getByTestId('copy-form-error')).toContainText('Der Name darf nur')
+  await expect(copyName(page)).toHaveAttribute('aria-invalid', 'true')
   await copyName(page).fill('taken')
   await submit(page).click()
-  await expect(form(page).getByRole('alert')).toContainText('„claude/taken“ gibt es schon')
+  await expect(form(page).getByTestId('copy-form-error')).toContainText(
+    '„claude/taken“ gibt es schon',
+  )
   expect(existsSync(`${weather}-kopien`)).toBe(false)
   expect(existsSync(join(tempDir, 'outside'))).toBe(false)
   await expect(tabs(page)).toHaveCount(0)
@@ -202,7 +205,7 @@ test('says that a folder without Git has no copies', async ({ claudes }) => {
   await copyName(page).fill('charts')
   await submit(page).click()
 
-  await expect(form(page).getByRole('alert')).toContainText('kein Git-Repository')
+  await expect(form(page).getByTestId('copy-form-error')).toContainText('kein Git-Repository')
   expect(existsSync(`${plain}-kopien`)).toBe(false)
 })
 
@@ -375,7 +378,7 @@ test('keeps a copy that is open as a project, and says so', async ({ claudes }) 
   await expect(copyNotice(page)).toContainText('als Projekt-Tab offen')
   expect(await askedAboutCopies(app)).toEqual([])
   expect(existsSync(copy)).toBe(true)
-  await copyNotice(page).getByRole('button', { name: 'Verstanden' }).click()
+  await copyNotice(page).getByRole('button', { name: 'Hinweis ausblenden' }).click()
   await expect(copyNotice(page)).toHaveCount(0)
   expect(errors).toEqual([])
 })
@@ -393,7 +396,7 @@ test('says that a session has lost its copy, and starts nothing elsewhere', asyn
     ...isolatedGit,
   })
   try {
-    const notice = pane(next.page).getByRole('alert')
+    const notice = pane(next.page).getByTestId('resume-notice')
     await expect(notice).toContainText(`ist nicht mehr da: ${copy}`)
     await expect(notice).toContainText('Das war eine eigene Kopie')
     await expect(notice).toContainText('arbeitet Claude direkt an deinen Dateien')

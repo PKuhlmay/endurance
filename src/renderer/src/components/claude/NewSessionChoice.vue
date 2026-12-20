@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, useTemplateRef } from 'vue'
+import { computed, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { announce } from '../../a11y/announcer'
 import { copiesFolderOf, copyBranchOf, copyNameLimit } from '../../../../shared/claude'
 import { separatorOf } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import type { LocalizedText } from '../../../../shared/i18n'
 import { show, t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
+import AppNotice from '../app/AppNotice.vue'
 
 /**
  * The other way to start a session, beside the project folder, which stays the default: in a
@@ -17,6 +19,7 @@ const emit = defineEmits<{ created: []; cancel: [] }>()
 const claude = useClaudeStore()
 // Each project has its own form, and hidden ones stay in the page.
 const titleId = useId()
+const errorId = useId()
 const field = useTemplateRef<HTMLInputElement>('field')
 const name = ref('')
 const error = ref<LocalizedText | null>(null)
@@ -29,6 +32,10 @@ const folder = computed(
 const branch = computed(() => copyBranchOf(shownName.value))
 
 onMounted(() => field.value?.focus())
+// "Git arbeitet": said once when the work starts (IDE-172).
+watch(busy, (working) => {
+  if (working) announce(t('claude.copyForm.busy'))
+})
 
 async function submit(): Promise<void> {
   if (busy.value) return
@@ -63,13 +70,24 @@ defineExpose({ cancel })
         type="text"
         :maxlength="copyNameLimit"
         :readonly="busy"
+        :aria-invalid="error !== null"
+        :aria-describedby="error ? errorId : undefined"
         autocomplete="off"
         spellcheck="false"
       />
     </label>
     <p class="hint">{{ t('claude.copyForm.hint', { folder, branch }) }}</p>
-    <p v-if="error" class="error" role="alert">{{ show(error) }}</p>
-    <p v-if="busy" class="hint" role="status">{{ t('claude.copyForm.busy') }}</p>
+    <AppNotice
+      v-if="error"
+      :id="errorId"
+      class="error"
+      :text="show(error)"
+      kind="error"
+      :dismissible="false"
+      data-testid="copy-form-error"
+    />
+    <!-- Said by `announce` when it appears, so that no region is created together with its text. -->
+    <p v-if="busy" class="hint">{{ t('claude.copyForm.busy') }}</p>
     <div class="actions">
       <button type="submit" :aria-disabled="busy">{{ t('claude.copyForm.submit') }}</button>
       <button type="button" :aria-disabled="busy" @click="cancel">
@@ -122,10 +140,10 @@ input {
   color: var(--color-text-muted);
 }
 
-/* Git's own words come on lines of their own. */
+/* The notice is a strip in other places; here it is a box in a form. */
 .error {
-  color: var(--color-error);
-  white-space: pre-line;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 .actions {

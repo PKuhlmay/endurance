@@ -82,7 +82,7 @@ const moveSession = (claudes: Claudes, folder: string) => (): void =>
 /** The option that names the conversation, and its id. */
 const conversation = (start: FakeStart | undefined): string[] => start?.args.slice(0, 2) ?? []
 
-const notice = (page: Page): Locator => pane(page).getByRole('alert')
+const notice = (page: Page): Locator => pane(page).getByTestId('resume-notice')
 const noticeButton = (page: Page, name: string): Locator =>
   notice(page).getByRole('button', { name, exact: true })
 

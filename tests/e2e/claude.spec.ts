@@ -381,7 +381,7 @@ test.describe('without claude', () => {
   test('says that it is not installed, and finds it on a retry', async ({ claudes }) => {
     const { page, errors, tempDir } = claudes
     await claudes.openProjects('weather')
-    const notice = pane(page).getByRole('alert')
+    const notice = pane(page).getByTestId('claude-not-installed')
 
     await pane(page).getByRole('button', { name: 'Sitzung starten' }).click()
 

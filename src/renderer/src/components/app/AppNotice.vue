@@ -109,8 +109,6 @@ watch(
     ref="root"
     class="notice"
     :class="[`notice--${kind}`, { 'notice--compact': compact }]"
-    role="group"
-    :aria-label="kindLabel"
     data-testid="notice"
     :data-kind="kind"
     @pointerenter="hold(true)"
@@ -119,6 +117,8 @@ watch(
     @focusout="hold(false)"
   >
     <div class="main">
+      <!-- The kind goes into the text, not into a name of the box: `aria-describedby` on a field that points here reads it too. -->
+      <span class="visually-hidden">{{ kindLabel }}: </span>
       <p class="text" :title="compact ? text : undefined">{{ text }}</p>
       <details v-if="details && !compact" class="details">
         <summary>{{ t('common.details') }}</summary>
@@ -206,6 +206,8 @@ watch(
   margin: 0;
   /* A long path or a pasted error must not widen the column. */
   overflow-wrap: anywhere;
+  /* A text of several lines (what a copy kept, what a push said) keeps them. */
+  white-space: pre-line;
 }
 
 .details {

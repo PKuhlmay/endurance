@@ -452,6 +452,11 @@ export const useClaudeStore = defineStore('claude', () => {
       const view = stateOf(projectId)
       if (view) view.copyNotice = null
     },
+    /** The × of the error above the sessions of a project. */
+    dismissError(projectId: string): void {
+      const view = stateOf(projectId)
+      if (view) view.error = null
+    },
     displayOf: (id: string): TerminalDisplay | undefined => connections.get(id)?.display,
     createSession,
     createCopySession,

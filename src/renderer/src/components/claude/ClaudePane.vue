@@ -9,6 +9,7 @@ import { show, t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
 import { focusTarget } from '../layout/area-focus'
 import TerminalView from '../terminal/TerminalView.vue'
+import AppNotice from '../app/AppNotice.vue'
 import NewSessionChoice from './NewSessionChoice.vue'
 import ResumeNotice from './ResumeNotice.vue'
 import SessionTabs from './SessionTabs.vue'
@@ -60,6 +61,11 @@ const create = (): Promise<void> => claude.createSession(props.project.id)
 /** The note goes, and so does the button that had the focus: it moves on to the session. */
 function dismissCopyNotice(): void {
   claude.dismissCopyNotice(props.project.id)
+  keepFocus(() => focusTarget('claude'))
+}
+
+function dismissError(): void {
+  claude.dismissError(props.project.id)
   keepFocus(() => focusTarget('claude'))
 }
 
@@ -148,17 +154,28 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
       @cancel="cancelCopy"
     />
 
-    <div v-if="state?.notInstalled" class="notice" role="alert">
-      <p>{{ t('claude.pane.notInstalled') }}</p>
-      <button type="button" class="action" @click="create">{{ t('claude.pane.retry') }}</button>
-    </div>
-    <p v-else-if="state?.error" class="notice notice--error" role="alert">{{ show(state.error) }}</p>
-    <div v-if="state?.copyNotice" class="notice notice--copy" role="status" data-testid="copy-notice">
-      <p>{{ show(state.copyNotice) }}</p>
-      <button type="button" class="action" @click="dismissCopyNotice">
-        {{ t('claude.pane.understood') }}
-      </button>
-    </div>
+    <AppNotice
+      v-if="state?.notInstalled"
+      :text="t('claude.pane.notInstalled')"
+      kind="error"
+      :dismissible="false"
+      data-testid="claude-not-installed"
+    >
+      <button type="button" @click="create">{{ t('claude.pane.retry') }}</button>
+    </AppNotice>
+    <AppNotice
+      v-else-if="state?.error"
+      :text="show(state.error)"
+      kind="error"
+      data-testid="claude-error"
+      @dismiss="dismissError"
+    />
+    <AppNotice
+      v-if="state?.copyNotice"
+      :text="show(state.copyNotice)"
+      data-testid="copy-notice"
+      @dismiss="dismissCopyNotice"
+    />
     <div v-if="inCopy" class="notice" :title="inCopy.folder" data-testid="session-copy">
       <p class="copy-name">
         {{ t('claude.pane.copyName', { name: inCopy.name, branch: branchText(inCopy.branch) }) }}
@@ -269,16 +286,6 @@ button:focus-visible {
 
 .notice p {
   margin: 0 0 var(--space-2);
-}
-
-.notice--error {
-  color: var(--color-error);
-  white-space: pre-line;
-}
-
-.notice--copy p {
-  overflow-wrap: anywhere;
-  white-space: pre-line;
 }
 
 .copy-name {

@@ -12,7 +12,6 @@ export const claude: Translated<typeof german> = {
   'claude.pane.notInstalled':
     'Claude Code is not installed: there is no “claude” program on your shell’s PATH.',
   'claude.pane.retry': 'Try again',
-  'claude.pane.understood': 'Got it',
   'claude.pane.copyName': 'Own copy “{name}” · {branch}',
   'claude.pane.copyHint':
     "Claude's changes are in the copy. Editor and terminal stay in the project folder: open the copy as a project to see and commit them.",

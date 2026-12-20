@@ -647,12 +647,14 @@ decision. `autoDismissMs` lets a note go by itself, but not while the pointer or
 it. `compact` is the variant for the status bar: one line, and the "…" button opens the whole
 text over the bar, with "Kopieren" (reachable and closable by keyboard).
 
-**Roles, decided once.** The notice has `role="group"` with the name of its kind and no live
-role. It says its text itself, through `announce` (assertive for an error, polite otherwise), when
-it appears and when the text changes, and only if it can be seen (`checkVisibility`: the notice of
-a project behind the one in front stays silent). So a text is read once, and no region is created
-together with its text. Tests find a notice by `data-testid` (the default is `notice`; a caller
-sets its own), not by `alert` or `status`. A region that has to exist before its text does (the
+**Roles, decided once.** The notice has no role and no live region: its kind is a hidden word in
+front of the text ("Fehler: …"), so that `aria-describedby` of a field that points at a notice
+reads it too. It says its text itself, through `announce` (assertive for an error, polite
+otherwise), when it appears and when the text changes, and only if it can be seen
+(`checkVisibility`: the notice of a project behind the one in front stays silent). So a text is
+read once, and no region is created together with its text. Tests find a notice by its
+`data-testid` (a caller sets its own) and any notice by `[data-kind]`, not by `alert` or
+`status`. A region that has to exist before its text does (the
 git views, `PathCopy`) stays mounted for good, as before, and does not use the notice.
 
 A text in the dictionary that came out of a tool is split: the sentence in German and English, the

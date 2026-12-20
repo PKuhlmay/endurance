@@ -9,7 +9,6 @@ export const claude = {
   'claude.pane.notInstalled':
     'Claude Code ist nicht installiert: Im Suchpfad deiner Shell gibt es kein Programm „claude“.',
   'claude.pane.retry': 'Erneut versuchen',
-  'claude.pane.understood': 'Verstanden',
   'claude.pane.copyName': 'Eigene Kopie „{name}“ · {branch}',
   'claude.pane.copyHint':
     'Claudes Änderungen liegen in der Kopie. Editor und Terminal bleiben im Projektordner: Öffne die Kopie als Projekt, um sie zu sehen und zu committen.',

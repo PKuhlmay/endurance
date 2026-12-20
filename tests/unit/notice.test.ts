@@ -37,8 +37,8 @@ describe('Notice', () => {
   it('names its kind for a screen reader and carries no live role of its own', () => {
     mount({ text: 'Nicht gespeichert', kind: 'error' })
     const notice = host.querySelector('[data-testid="notice"]')
-    expect(notice?.getAttribute('role')).toBe('group')
-    expect(notice?.getAttribute('aria-label')).toBe('Fehler')
+    expect(notice?.querySelector('.visually-hidden')?.textContent).toBe('Fehler: ')
+    expect(notice?.getAttribute('role')).toBeNull()
     expect(host.querySelector('[role="alert"], [role="status"], [aria-live]')).toBeNull()
   })
 
