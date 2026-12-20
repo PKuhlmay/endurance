@@ -36,8 +36,10 @@ import { t } from './i18n'
 import { useClosingStore } from './stores/closing'
 import { useProjectsStore } from './stores/projects'
 import { useStateStore } from './stores/state'
+import { useWindowTitle } from './window-title'
 
 const projects = useProjectsStore()
+useWindowTitle()
 // Opens the projects, those of the last run among them.
 const state = useStateStore()
 onMounted(() => state.start())
