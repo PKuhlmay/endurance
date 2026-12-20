@@ -62,7 +62,9 @@ export const claude: Translated<typeof german> = {
 
   // The one word for a project
   'claude.indicator.working': 'Claude is working',
-  'claude.indicator.waiting': 'waiting for you',
+  'claude.indicator.done': 'Claude is done',
+  'claude.indicator.error': 'Claude reports an error',
+  'claude.indicator.waiting':'waiting for you',
   'claude.indicator.waitingMany': {
     one: '{count} session is waiting for you',
     other: '{count} sessions are waiting for you',
@@ -98,8 +100,11 @@ export const claude: Translated<typeof german> = {
   'claude.resume.notStarted': '“{title}” could not be resumed: Claude could not be started.',
   'claude.resume.startOver': 'Start over',
   'claude.resume.startOverInProject': 'Start over in the project folder',
+  'claude.resume.ended':
+    '“{title}” has ended. “Continue” goes on with the conversation, “Start over” begins a new one.',
+  'claude.resume.continue': 'Continue',
   'claude.resume.retry': 'Try again',
-  'claude.resume.close': 'Close',
+  'claude.resume.close': 'Close session',
 
   // Failures
   'claude.error.loadSessions': 'The Claude sessions from last time could not be loaded.',
@@ -212,7 +217,9 @@ export const claude: Translated<typeof german> = {
   'claude.main.removal.remove': 'Remove copy',
   'claude.main.removal.removeWithFiles': 'Remove with these files',
 
-  // The macOS notification for a session that waits
+  // The macOS notification for a session that waits, has finished or has failed
   'claude.main.notification.title': '{title} · {project}',
   'claude.main.notification.body': 'Claude is waiting for you ({reason})',
+  'claude.main.notification.done': 'Claude is done',
+  'claude.main.notification.error': 'Claude reports an error',
 }

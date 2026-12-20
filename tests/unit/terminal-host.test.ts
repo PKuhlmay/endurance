@@ -9,7 +9,7 @@ import type { UserEnvironment } from '../../src/main/environment'
 import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
 import { createProjectRegistry, type ProjectRegistry } from '../../src/main/projects/registry'
 import { registerTerminalHandlers, type TerminalHost } from '../../src/main/terminal/host'
-import type { OpenWork } from '../../src/main/terminal/questions'
+import { closeQuestion, type OpenWork } from '../../src/main/terminal/questions'
 import {
   endTerminalsBeforeQuit,
   guardWindow,
@@ -576,7 +576,8 @@ describe('a Claude session', () => {
     expect(asked).toMatchObject([
       {
         message: 'Claude-Sitzung schließen?',
-        detail: '„Diagramme“ läuft noch. Claude wird dabei beendet.',
+        detail:
+          '„Diagramme“ läuft noch. Claude wird dabei beendet, die Sitzung wird nicht wiederhergestellt.',
       },
     ])
 
@@ -615,7 +616,8 @@ describe('a Claude session', () => {
       message: '„weather“ schließen?',
       detail:
         'Im Terminal läuft noch „pnpm“. Der Prozess wird dabei beendet.\n\n' +
-        '2 Claude-Sitzungen laufen noch: „Sitzung 1“, „Tests“. Sie werden dabei beendet.',
+        '2 Claude-Sitzungen laufen noch: „Sitzung 1“, „Tests“. ' +
+        'Sie werden dabei beendet und nicht wiederhergestellt.',
     })
     expect(await host.openWork()).toEqual({
       jobs: ['pnpm'],
@@ -633,7 +635,9 @@ describe('a Claude session', () => {
 
     await expect(invoke(terminalChannels.confirmCloseProject, weather.id)).resolves.toBe(false)
 
-    expect(asked[0]?.detail).toBe('Die Claude-Sitzung „Sitzung 1“ läuft noch. Sie wird dabei beendet.')
+    expect(asked[0]?.detail).toBe(
+      'Die Claude-Sitzung „Sitzung 1“ läuft noch. Sie wird dabei beendet und nicht wiederhergestellt.',
+    )
   })
 })
 
@@ -746,9 +750,20 @@ describe('the window and the app', () => {
     expect(confirm.mock.calls).toHaveLength(1)
     expect(confirm.mock.calls[0]?.[0].detail).toBe(
       '2 Claude-Sitzungen laufen noch: „Sitzung 1“ (weather), „Tests“ (weather). ' +
-        'Sie werden dabei beendet.',
+        'Sie werden dabei beendet und beim nächsten Start fortgesetzt.',
     )
     expect(mayReload(fakeHost(work([], ['Sitzung 1'])), () => false)).toBe(false)
+  })
+
+  it('says what becomes of the sessions in each case (IDE-191)', () => {
+    const claude = [{ title: 'Sitzung 1', project: 'weather' }]
+    const detail = (what: 'quit' | 'reload' | 'update'): string | undefined =>
+      closeQuestion({ what }, { jobs: [], claude }).detail
+    const start = 'Die Claude-Sitzung „Sitzung 1“ (weather) läuft noch. Sie wird dabei beendet'
+
+    expect(detail('quit')).toBe(`${start} und beim nächsten Start fortgesetzt.`)
+    expect(detail('update')).toBe(`${start} und beim nächsten Start fortgesetzt.`)
+    expect(detail('reload')).toBe(`${start} und danach fortgesetzt.`)
   })
 
   function quitting(busy: boolean, shutDown: () => Promise<void> = async () => {}) {

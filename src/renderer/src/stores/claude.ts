@@ -18,12 +18,14 @@ import { useTerminalStore, type TerminalConnection } from './terminal'
 
 export type ClaudeSessionStatus = 'starting' | 'running' | 'exited' | 'failed'
 
-/** Why a session from before does not run. */
+/** Why a session does not run: from before, or because its claude has ended since (IDE-191). */
 export type SessionProblem =
   // `unused` is never shown: such a session starts anew by itself.
   | Exclude<ResumeProblem, { kind: 'unused' }>
   /** claude could not be started at all. */
   | { kind: 'not-started' }
+  /** claude has ended in this run (`/exit`, a crash); nothing is wrong with the session. */
+  | { kind: 'ended' }
 
 export interface ClaudeTab {
   /** The id of the session in the main process. */
@@ -39,10 +41,13 @@ export interface ClaudeTab {
   exitCode: number | null
   /** With the status `exited`: the signal that ended claude, otherwise null. */
   signal: number | null
-  /** Whether the session is from the last run, or from the page before this one. */
-  readonly fromBefore: boolean
-  /** Why a session from before could not be continued; null while there is no such reason. */
+  /** Why the session does not run, once its claude has ended; null while there is no reason. */
   problem: SessionProblem | null
+  /**
+   * Whether claude finished or failed a turn (`done`, `error`) while another project was in
+   * front, and the user has not come back to the project since (IDE-191).
+   */
+  unseen: boolean
 }
 
 export interface ClaudeTabs {
@@ -111,12 +116,21 @@ export const useClaudeStore = defineStore('claude', () => {
   // Here and not in a view: the view of a project that has not been in front is not mounted.
   bridge.onStatusChanged(({ sessionId, projectId, current }) => {
     const tab = tabOf(projectId, sessionId)
-    if (tab) tab.activity = current
+    if (!tab) return
+    tab.activity = current
+    // Finished or failed behind the project in front: it stays marked until the user comes to
+    // the project, where the tabs of its sessions show how each one is (IDE-191).
+    tab.unseen =
+      (current.phase === 'done' || current.phase === 'error') && projects.activeId !== projectId
   })
 
-  /** Asks why a session from before did not go on, so that the user gets to see it. */
-  async function explain(tab: ClaudeTab, otherwise: SessionProblem | null): Promise<void> {
-    if (!tab.fromBefore) return
+  /** The user comes to a project: whatever its sessions did meanwhile is in view. */
+  function markSeen(projectId: string): void {
+    for (const tab of stateOf(projectId)?.tabs ?? []) tab.unseen = false
+  }
+
+  /** Asks why a session did not go on, so that the user gets to see it and can continue it. */
+  async function explain(tab: ClaudeTab, otherwise: SessionProblem): Promise<void> {
     const { terminalId } = tab
     const problem = await bridge.problem(tab.id).catch((cause: unknown) => {
       console.error(cause)
@@ -141,7 +155,7 @@ export const useClaudeStore = defineStore('claude', () => {
         tab.status = 'exited'
         tab.exitCode = exitCode
         tab.signal = signal
-        void explain(tab, null)
+        void explain(tab, { kind: 'ended' })
       },
       onFailed() {
         tab.status = 'failed'
@@ -153,7 +167,7 @@ export const useClaudeStore = defineStore('claude', () => {
   }
 
   /** Gives a session its tab, at the end, and its terminal, and starts claude there. */
-  function add(view: ClaudeTabs, { id, title }: ClaudeSessionInfo, fromBefore: boolean): void {
+  function add(view: ClaudeTabs, { id, title }: ClaudeSessionInfo): void {
     // Reactive before the connection exists, whose callbacks change it.
     const tab = reactive<ClaudeTab>({
       id,
@@ -163,8 +177,8 @@ export const useClaudeStore = defineStore('claude', () => {
       activity: { ...initialClaudeStatus },
       exitCode: null,
       signal: null,
-      fromBefore,
       problem: null,
+      unseen: false,
     })
     run(tab)
     view.tabs.push(tab)
@@ -199,7 +213,7 @@ export const useClaudeStore = defineStore('claude', () => {
       // The project may have closed meanwhile.
       if (states.of(projectId) !== state) return
       for (const session of sessions) {
-        if (!tabOf(projectId, session.id)) add(view, session, true)
+        if (!tabOf(projectId, session.id)) add(view, session)
       }
       // Without the cursor: the user has not asked for anything.
       view.activeId ??= activeId
@@ -215,7 +229,9 @@ export const useClaudeStore = defineStore('claude', () => {
   watch(
     () => projects.activeId,
     (id) => {
-      if (id !== null) void refreshCopies(id)
+      if (id === null) return
+      void refreshCopies(id)
+      markSeen(id)
     },
   )
 
@@ -238,7 +254,7 @@ export const useClaudeStore = defineStore('claude', () => {
   function show(view: ClaudeTabs, projectId: string, result: CreatedClaudeSession): void {
     view.notInstalled = result.status === 'not-installed'
     if (result.status !== 'created') return
-    add(view, result.session, false)
+    add(view, result.session)
     view.activeId = result.session.id
     view.focusRequests++
     void refreshCopies(projectId)

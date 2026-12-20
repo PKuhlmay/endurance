@@ -103,6 +103,27 @@ const describedBy = computed(() =>
             stroke-linecap="round"
           />
         </svg>
+        <!-- IDE-191: finished and failed while nobody looked. Shapes of their own, so that no two
+             icons differ in color alone. -->
+        <svg v-else-if="status.indicator === 'done'" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M3.5 8.5l3 3 6-6.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <svg v-else-if="status.indicator === 'error'" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M4 4l8 8M12 4l-8 8"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          />
+        </svg>
         <svg v-else viewBox="0 0 16 16" aria-hidden="true">
           <path d="M8 2.8v6.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
           <circle cx="8" cy="12.8" r="1.4" fill="currentColor" />

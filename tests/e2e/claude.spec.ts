@@ -201,7 +201,12 @@ test('renames a session by double click and by keyboard', async ({ claudes }) =>
   await pane(page).getByTitle('Tests schließen').click()
   await expect
     .poll(() => questions(app))
-    .toEqual([['Claude-Sitzung schließen?', '„Tests“ läuft noch. Claude wird dabei beendet.']])
+    .toEqual([
+      [
+        'Claude-Sitzung schließen?',
+        '„Tests“ läuft noch. Claude wird dabei beendet, die Sitzung wird nicht wiederhergestellt.',
+      ],
+    ])
   expect(errors).toEqual([])
 })
 
@@ -217,7 +222,7 @@ test('asks before closing a session, and gives claude the time to save', async (
   await answerQuestions(app, keep)
   const question = [
     'Claude-Sitzung schließen?',
-    '„Sitzung 1“ läuft noch. Claude wird dabei beendet.',
+    '„Sitzung 1“ läuft noch. Claude wird dabei beendet, die Sitzung wird nicht wiederhergestellt.',
   ]
 
   await pane(page).getByTitle('Sitzung 1 schließen').click()
@@ -285,7 +290,8 @@ test('asks one question for a project with two sessions and a terminal job', asy
   const question = [
     '„weather“ schließen?',
     'Im Terminal läuft noch „sleep“. Der Prozess wird dabei beendet.\n\n' +
-      '2 Claude-Sitzungen laufen noch: „Sitzung 1“, „Sitzung 2“. Sie werden dabei beendet.',
+      '2 Claude-Sitzungen laufen noch: „Sitzung 1“, „Sitzung 2“. ' +
+      'Sie werden dabei beendet und nicht wiederhergestellt.',
   ]
   await expect.poll(() => questions(app)).toEqual([question])
   await expect(tabs(page)).toHaveCount(2)
@@ -313,7 +319,8 @@ test('asks before a reload, and the new page resumes the sessions', async ({ cla
   await expect.poll(() => questions(app)).toEqual([
     [
       'Fenster neu laden?',
-      'Die Claude-Sitzung „Sitzung 1“ (weather) läuft noch. Sie wird dabei beendet.',
+      'Die Claude-Sitzung „Sitzung 1“ (weather) läuft noch. ' +
+        'Sie wird dabei beendet und danach fortgesetzt.',
     ],
   ])
   await expect(tabs(page)).toHaveText(['Sitzung 1'])
@@ -346,7 +353,7 @@ test('asks once before closing the window or quitting, and then ends claude', as
   const question = [
     'Endurance beenden?',
     '2 Claude-Sitzungen laufen noch: „Sitzung 1“ (weather), „Sitzung 2“ (weather). ' +
-      'Sie werden dabei beendet.',
+      'Sie werden dabei beendet und beim nächsten Start fortgesetzt.',
   ]
 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())

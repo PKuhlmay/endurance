@@ -256,7 +256,7 @@ test('offers to try again, and to close without a question', async ({ claudes })
   await claudes.started(5)
   await expect(notice(third.page)).toContainText('ließ sich nicht fortsetzen')
   await answerQuestions(third.app, proceed)
-  await noticeButton(third.page, 'Schließen').click()
+  await noticeButton(third.page, 'Sitzung schließen').click()
 
   await expect(tabs(third.page)).toHaveCount(0)
   await expect(notice(third.page)).toHaveCount(0)
@@ -381,4 +381,53 @@ test('asks about a session that got its first prompt right before the quit', asy
   await expect(tabs(next.page)).toHaveText(['Sitzung 1 · beendet (Code 1)'])
   expect(fakeStarts(tempDir)).toHaveLength(2)
   expect(next.errors).toEqual([])
+})
+
+test('offers to continue, begin anew or close a session whose claude has ended (IDE-191)', async ({
+  claudes,
+}) => {
+  const { page, app, tempDir } = claudes
+  const [weather, one] = await openSession(claudes)
+  const id = one.args[1] ?? ''
+  await answerQuestions(app, proceed)
+
+  // "!" makes the fake claude end, as `/exit` or a crash would.
+  await page.keyboard.type('!')
+
+  await expect(tabs(page)).toHaveText(['Sitzung 1 · beendet (Code 3)'])
+  await expect(notice(page)).toContainText('„Sitzung 1“ ist beendet')
+  await expect(notice(page).getByRole('button')).toHaveText([
+    'Fortsetzen',
+    'Neu beginnen',
+    'Sitzung schließen',
+  ])
+  // Nothing starts by itself.
+  expect(fakeStarts(tempDir)).toHaveLength(1)
+
+  // By keyboard: continue the conversation.
+  await noticeButton(page, 'Fortsetzen').focus()
+  await page.keyboard.press('Enter')
+  const [, resumed] = await claudes.started(2)
+  expect(conversation(resumed)).toEqual(['--resume', id])
+  expect(resumed?.cwd).toBe(weather)
+  await expect(notice(page)).toHaveCount(0)
+  await expect(tabs(page)).toHaveText(['Sitzung 1'])
+  await expect(input(page)).toBeFocused()
+
+  // Begin anew: another conversation.
+  await page.keyboard.type('!')
+  await noticeButton(page, 'Neu beginnen').click()
+  const [, , fresh] = await claudes.started(3)
+  const [option, after] = conversation(fresh)
+  expect(option).toBe('--session-id')
+  expect(after).not.toBe(id)
+  await expect(notice(page)).toHaveCount(0)
+
+  // Close the session, which asks nothing: its claude is gone.
+  await page.keyboard.type('!')
+  await noticeButton(page, 'Sitzung schließen').click()
+  await expect(tabs(page)).toHaveCount(0)
+  await expect(notice(page)).toHaveCount(0)
+  expect(await questions(app)).toEqual([])
+  expect(fakeStarts(tempDir)).toHaveLength(3)
 })

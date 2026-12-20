@@ -1069,7 +1069,9 @@ program with `claudeSession` counts as long as it runs, by that name, and never 
 `openWork(projectId?)` returns both kinds, and `closeQuestion` puts them into **one**
 question. It is asynchronous. Only the window's `close`, "Neu laden" and the update restart
 use `openWorkNow`, which waits for `ps` (on Windows PowerShell, about a second): Electron needs
-their answer in the same turn.
+their answer in the same turn. The text about sessions says what becomes of them (IDE-191):
+closing a session tab and closing a project forget it ("nicht wiederhergestellt"), quitting and
+the update restart continue it at the next start, a reload right after.
 
 | Moment | What happens |
 |---|---|
@@ -1224,7 +1226,13 @@ and shows a message in the pane.
 
 **UI.** `components/claude/ClaudePane.vue` per project, with `SessionTabs.vue` (rename by
 double click or F2). No new session starts by itself; those from before come back. A session
-whose claude has ended keeps its tab, with how it ended. `stores/claude.ts` holds per project
+whose claude has ended keeps its tab, with how it ended, and `ResumeNotice.vue` over the
+terminal offers "Fortsetzen" (`restart` with `resume`), "Neu beginnen" (`fresh`) and "Sitzung
+schließen" (IDE-191). That holds for every end, also `/exit` or a crash in this run, not only
+for sessions of the last run: `stores/claude.ts` asks `problem` after each end and shows
+`{ kind: 'ended' }` if the main process knows nothing more. Nothing starts without the click.
+Continuing goes through the same `start` as every start, so `endings` and `assertCurrent` still
+keep two claude from one session. `stores/claude.ts` holds per project
 `ClaudeTabs { tabs, activeId, focusRequests, creating, notInstalled, error }`. ⌘W with the
 focus in the column closes the active session. There is no close guard of its own: the one of
 the terminal store asks about everything in the project at once.
@@ -1345,8 +1353,12 @@ has them too.
 **Running** is a session whose process has not exited or failed and whose phase is not `ended`.
 Only these count in the two places below; the tab of any other stays, with its mark.
 
-- **Project tab:** "wartet auf dich" if any running session waits, else "Claude arbeitet" if
-  one works, else nothing. The accessible name of the tab stays the name of the project
+- **Project tab:** "wartet auf dich" if any running session waits, else "Claude meldet einen
+  Fehler" if one failed (`error`) while another project was in front, else "Claude arbeitet"
+  if one works, else "Claude ist fertig" if one finished (`done`) behind the user's back, else
+  nothing (IDE-191). `done` and `error` are `ClaudeTab.unseen` and go when the user comes to the
+  project, where the session tabs show each phase; a new `working` takes the flag away, too.
+  The accessible name of the tab stays the name of the project
   (`aria-labelledby`); the words are its description. A tab with them is 190 to 300 px wide, so
   with several the strip scrolls earlier.
 - **Status bar** (`claude/StatusSummary.vue`, `status-start`): "4 Claude-Sitzungen, 2 warten in
@@ -1356,16 +1368,18 @@ Only these count in the two places below; the tab of any other stays, with its m
 
 #### Notifications
 
-A macOS notification says that a session has started to wait where the user does not see it
-(`main/claude/notifications.ts`). Its title is the session's and the project's name, its text
-"Claude wartet auf dich (…)" with the reason; nothing that claude wrote.
+A macOS notification says that a session has started to wait, has finished or has failed where
+the user does not see it (`main/claude/notifications.ts`). Its title is the session's and the
+project's name, its text "Claude wartet auf dich (…)" with the reason, "Claude ist fertig" or
+"Claude meldet einen Fehler"; nothing that claude wrote.
 
-- **When:** on the step into `waiting`, if the window is not focused or another project is in
-  front. A new reason is no new wait. The session tab does not matter, and neither does a modal
+- **When:** on the step into `waiting`, `done` or `error` (IDE-191), if the window is not
+  focused or another project is in front. A new reason, or the kind of an error arriving later,
+  is no new event. The session tab does not matter, and neither does a modal
   dialog. A wait that began in sight stays without a notification, also if the user then leaves.
 - **Which project is in front** only the UI knows: `stores/claude.ts` sends it with
   `reportFrontProject`.
-- **Taken back** as soon as the session leaves `waiting`, which includes its end and its removal
+- **Taken back** as soon as the session leaves that phase, which includes its end and its removal
   (tab or project closed, page loaded anew), and all of them on `will-quit`. Looking at the
   session does not take it back.
 - **Kept in a map** until it is clicked, dismissed, refused or taken back. Electron keeps no

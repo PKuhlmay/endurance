@@ -11,7 +11,7 @@ import {
 import type { ClaudeSessionStatus, ClaudeTab } from '../../src/renderer/src/stores/claude'
 import type { ClaudePhase } from '../../src/shared/claude-status'
 
-type Session = Pick<ClaudeTab, 'status' | 'activity'>
+type Session = Pick<ClaudeTab, 'status' | 'activity'> & Partial<Pick<ClaudeTab, 'unseen'>>
 
 const session = (phase: ClaudePhase, status: ClaudeSessionStatus = 'running'): Session => ({
   status,
@@ -98,6 +98,40 @@ describe('what a project tab says', () => {
         session('idle'),
       ]),
     ).toEqual({ indicator: 'waiting', waiting: 2 })
+  })
+
+  describe('a session that has finished or failed unseen (IDE-191)', () => {
+    const unseen = (phase: ClaudePhase, status: ClaudeSessionStatus = 'running'): Session => ({
+      ...session(phase, status),
+      unseen: true,
+    })
+
+    it('says so, until somebody has looked', () => {
+      expect(projectIndicator([unseen('done')])).toBe('done')
+      expect(projectIndicator([unseen('error')])).toBe('error')
+      expect(projectIndicator([session('done'), session('error')])).toBeNull()
+    })
+
+    it('ranks them: waiting, then failed, then working, then finished', () => {
+      expect(projectIndicator([unseen('done'), session('working')])).toBe('working')
+      expect(projectIndicator([unseen('done'), unseen('error')])).toBe('error')
+      expect(projectIndicator([unseen('error'), session('working')])).toBe('error')
+      expect(projectIndicator([unseen('error'), session('waiting')])).toBe('waiting')
+    })
+
+    it('does not count a session whose claude is gone', () => {
+      expect(projectIndicator([unseen('done', 'exited')])).toBeNull()
+    })
+
+    it('has words, and counts no waiting sessions', () => {
+      expect(projectStatus([unseen('done')])).toEqual({ indicator: 'done', waiting: 0 })
+      expect(projectIndicatorDescription({ indicator: 'done', waiting: 0 })).toBe(
+        'Claude ist fertig',
+      )
+      expect(projectIndicatorDescription({ indicator: 'error', waiting: 0 })).toBe(
+        'Claude meldet einen Fehler',
+      )
+    })
   })
 
   it('names the status in words, with the number of sessions that wait (IDE-127)', () => {

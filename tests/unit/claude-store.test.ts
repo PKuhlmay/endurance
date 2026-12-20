@@ -524,6 +524,115 @@ describe('claude store', () => {
     expect(tabs()).toMatchObject([{ status: 'failed' }])
   })
 
+  describe('a session that has ended in this run (IDE-191)', () => {
+    it('says that it has ended, so that it can be continued, begun anew or closed', async () => {
+      await open()
+
+      exit({ id: tabs()[0]?.terminalId ?? '', exitCode: 0, signal: null })
+      await settle()
+
+      expect(tabs()).toMatchObject([{ problem: { kind: 'ended' } }])
+    })
+
+    it('says what the main process knows, if it knows more than that it ended', async () => {
+      bridge.problem.mockResolvedValueOnce({ kind: 'not-resumed' })
+      await open()
+
+      exit({ id: tabs()[0]?.terminalId ?? '', exitCode: 1, signal: null })
+      await settle()
+
+      expect(tabs()).toMatchObject([{ problem: { kind: 'not-resumed' } }])
+    })
+
+    it('offers the same for a claude that could not be started', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const asked = store().createSession('a')
+      created[0]?.(session('Sitzung 1'))
+      await asked
+
+      failed(new Error('no'))
+      await settle()
+
+      expect(tabs()).toMatchObject([{ status: 'failed', problem: { kind: 'not-started' } }])
+    })
+
+    it('continues the conversation in a new terminal, and only when asked', async () => {
+      const id = await open()
+      const before = tabs()[0]?.terminalId
+      exit({ id: before ?? '', exitCode: 0, signal: null })
+      await settle()
+      expect(bridge.restart).not.toHaveBeenCalled()
+
+      await store().restart('a', id, 'resume')
+
+      expect(bridge.restart).toHaveBeenCalledExactlyOnceWith(id, 'resume')
+      expect(tabs()).toMatchObject([{ status: 'starting', problem: null }])
+      expect(tabs()[0]?.terminalId).not.toBe(before)
+    })
+  })
+
+  describe('a finished or failed session that the user has not looked at (IDE-191)', () => {
+    const unseen = () => tabs().map((tab) => tab.unseen)
+
+    it('is marked while it is in a project that is not in front', async () => {
+      const other = await open('Sitzung 1', 'b')
+      useProjectsStore().activate('a')
+
+      tell(change(other, 'b', 'done'))
+
+      expect(tabs('b')).toMatchObject([{ unseen: true }])
+    })
+
+    it('is not marked in the project in front, where its tab shows how it is', async () => {
+      const one = await open('Sitzung 1')
+      await open('Sitzung 2')
+      useProjectsStore().activate('a')
+
+      tell(change(one, 'a', 'error'))
+
+      expect(unseen()).toEqual([false, false])
+    })
+
+    it('is not marked for the other phases', async () => {
+      const other = await open('Sitzung 1', 'b')
+      useProjectsStore().activate('a')
+
+      tell(change(other, 'b', 'waiting'))
+
+      expect(tabs('b')).toMatchObject([{ unseen: false }])
+    })
+
+    it('is looked at once the user goes to its project', async () => {
+      const other = await open('Sitzung 1', 'b')
+      useProjectsStore().activate('a')
+      tell(change(other, 'b', 'done'))
+
+      useProjectsStore().activate('b')
+      await settle()
+
+      expect(tabs('b')).toMatchObject([{ unseen: false }])
+    })
+
+    it('stays marked while the user is in another project', async () => {
+      const one = await open('Sitzung 1')
+      useProjectsStore().activate('b')
+      tell(change(one, 'a', 'done'))
+      await settle()
+
+      expect(unseen()).toEqual([true])
+    })
+
+    it('is not marked any more once claude goes on', async () => {
+      const other = await open('Sitzung 1', 'b')
+      useProjectsStore().activate('a')
+      tell(change(other, 'b', 'error'))
+
+      tell(change(other, 'b', 'working'))
+
+      expect(tabs('b')).toMatchObject([{ unseen: false }])
+    })
+  })
+
   it('takes the name that the main process keeps', async () => {
     const id = await open()
 

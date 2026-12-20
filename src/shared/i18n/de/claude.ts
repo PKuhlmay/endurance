@@ -60,6 +60,8 @@ export const claude = {
   // The one word for a project
   'claude.indicator.working': 'Claude arbeitet',
   'claude.indicator.waiting': 'wartet auf dich',
+  'claude.indicator.done': 'Claude ist fertig',
+  'claude.indicator.error': 'Claude meldet einen Fehler',
   'claude.indicator.waitingMany': {
     one: '{count} Sitzung wartet auf dich',
     other: '{count} Sitzungen warten auf dich',
@@ -96,8 +98,11 @@ export const claude = {
     '„{title}“ ließ sich nicht fortsetzen: Claude konnte nicht gestartet werden.',
   'claude.resume.startOver': 'Neu beginnen',
   'claude.resume.startOverInProject': 'Im Projektordner neu beginnen',
+  'claude.resume.ended':
+    '„{title}“ ist beendet. „Fortsetzen“ führt die Unterhaltung weiter, „Neu beginnen“ fängt eine neue an.',
+  'claude.resume.continue': 'Fortsetzen',
   'claude.resume.retry': 'Erneut versuchen',
-  'claude.resume.close': 'Schließen',
+  'claude.resume.close': 'Sitzung schließen',
 
   // Failures
   'claude.error.loadSessions':
@@ -211,7 +216,9 @@ export const claude = {
   'claude.main.removal.remove': 'Kopie entfernen',
   'claude.main.removal.removeWithFiles': 'Mit diesen Dateien entfernen',
 
-  // The macOS notification for a session that waits
+  // The macOS notification for a session that waits, has finished or has failed
   'claude.main.notification.title': '{title} · {project}',
   'claude.main.notification.body': 'Claude wartet auf dich ({reason})',
+  'claude.main.notification.done': 'Claude ist fertig',
+  'claude.main.notification.error': 'Claude meldet einen Fehler',
 } as const

@@ -74,8 +74,18 @@ function describeSessions(closing: Closing, sessions: readonly ClaudeAtRisk[]): 
         : t('terminal.main.sessionName', { title }),
     )
     .join(', ')
-  if (closing.what === 'session') return t('terminal.main.sessionRuns', { names })
-  return t('terminal.main.sessions', { count: sessions.length, names })
+  const values = { count: sessions.length, names }
+  // What becomes of them differs, so the question says it (IDE-191).
+  switch (closing.what) {
+    case 'session':
+      return t('terminal.main.sessionRuns', { names })
+    case 'project':
+      return t('terminal.main.sessionsForgotten', values)
+    case 'reload':
+      return t('terminal.main.sessionsReload', values)
+    default:
+      return t('terminal.main.sessions', values)
+  }
 }
 
 export const hasOpenWork = ({ jobs, claude }: OpenWork): boolean =>

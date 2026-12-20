@@ -5,7 +5,7 @@ import { locale, t } from '../i18n'
 import type { ClaudeTab } from '../stores/claude'
 import { claudeStatusText } from './status-text'
 
-type SessionState = Pick<ClaudeTab, 'status' | 'activity'>
+type SessionState = Pick<ClaudeTab, 'status' | 'activity'> & Partial<Pick<ClaudeTab, 'unseen'>>
 
 /** Every phase has a mark of its own, except `starting`, where there is nothing to tell yet. */
 export type SessionMark = Exclude<ClaudePhase, 'starting'>
@@ -21,7 +21,8 @@ export function sessionMark({ status, activity }: SessionState): SessionMark | n
 const isRunning = ({ status, activity }: SessionState): boolean =>
   (status === 'starting' || status === 'running') && activity.phase !== 'ended'
 
-export type ProjectIndicator = 'working' | 'waiting'
+/** `done` and `error` only until somebody has looked at the session (IDE-191). */
+export type ProjectIndicator = 'working' | 'waiting' | 'done' | 'error'
 
 /** Getters, so that the words follow the language when they are read. */
 export const projectIndicatorText: Readonly<Record<ProjectIndicator, string>> = {
@@ -31,13 +32,26 @@ export const projectIndicatorText: Readonly<Record<ProjectIndicator, string>> = 
   get waiting() {
     return t('claude.indicator.waiting')
   },
+  get done() {
+    return t('claude.indicator.done')
+  },
+  get error() {
+    return t('claude.indicator.error')
+  },
 }
 
-/** One word for all sessions of a project: a waiting one matters more than a working one. */
+/**
+ * One word for all sessions of a project: a waiting one matters most, then a failed one that
+ * nobody has seen. A working one stays above a finished one, as it was before `done` was shown.
+ */
 export function projectIndicator(tabs: readonly SessionState[]): ProjectIndicator | null {
-  const phases = new Set(tabs.filter(isRunning).map(({ activity }) => activity.phase))
+  const running = tabs.filter(isRunning)
+  const phases = new Set(running.map(({ activity }) => activity.phase))
   if (phases.has('waiting')) return 'waiting'
-  return phases.has('working') ? 'working' : null
+  const unseen = new Set(running.filter((tab) => tab.unseen).map(({ activity }) => activity.phase))
+  if (unseen.has('error')) return 'error'
+  if (phases.has('working')) return 'working'
+  return unseen.has('done') ? 'done' : null
 }
 
 export interface ProjectStatus {

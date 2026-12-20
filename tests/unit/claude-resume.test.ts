@@ -1426,7 +1426,7 @@ describe('claude store: sessions from before', () => {
     expect(tab('other', 'b').problem).toBeNull()
   })
 
-  it('asks nothing about a session that is new', async () => {
+  it('asks about a session that is new, too, so that it can be continued (IDE-191)', async () => {
     await loaded()
     await store().createSession('a')
     await settle()
@@ -1436,7 +1436,8 @@ describe('claude store: sessions from before', () => {
     end('new', 1)
     await settle()
 
-    expect(bridge.problem.mock.calls).toEqual([['one']])
+    expect(bridge.problem.mock.calls).toEqual([['one'], ['new']])
+    expect(tab('new', 'a').problem).toEqual({ kind: 'ended' })
   })
 
   it('starts one again in a new terminal, which gets the cursor', async () => {

@@ -42,9 +42,23 @@ export const terminal: Translated<typeof german> = {
   },
   'terminal.main.sessionName': '“{title}”',
   'terminal.main.sessionNameIn': '“{title}” ({project})',
-  'terminal.main.sessionRuns': '{names} is still running. Claude will be ended.',
+  'terminal.main.sessionRuns':
+    '{names} is still running. Claude will be ended, and the session will not be restored.',
+  // What becomes of the sessions differs: they come back after a quit, a restart for an update
+  // and a reload, and not after the project is closed (IDE-191).
   'terminal.main.sessions': {
-    one: 'The Claude session {names} is still running. It will be ended.',
-    other: '{count} Claude sessions are still running: {names}. They will be ended.',
+    one: 'The Claude session {names} is still running. It will be ended and continued at the next start.',
+    other:
+      '{count} Claude sessions are still running: {names}. They will be ended and continued at the next start.',
+  },
+  'terminal.main.sessionsReload': {
+    one: 'The Claude session {names} is still running. It will be ended and continued afterwards.',
+    other:
+      '{count} Claude sessions are still running: {names}. They will be ended and continued afterwards.',
+  },
+  'terminal.main.sessionsForgotten': {
+    one: 'The Claude session {names} is still running. It will be ended and not restored.',
+    other:
+      '{count} Claude sessions are still running: {names}. They will be ended and not restored.',
   },
 }

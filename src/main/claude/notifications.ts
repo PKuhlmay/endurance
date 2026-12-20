@@ -5,7 +5,11 @@
  */
 import type { Notification } from 'electron'
 import { claudeChannels, type ClaudeSessionLocation } from '../../shared/claude'
-import type { ClaudeStatusChange, ClaudeWaitingReason } from '../../shared/claude-status'
+import type {
+  ClaudeStatus,
+  ClaudeStatusChange,
+  ClaudeWaitingReason,
+} from '../../shared/claude-status'
 import type { MainContext } from '../domain'
 import { t } from '../i18n'
 import type { ClaudeStatusSource } from './status/store'
@@ -60,6 +64,16 @@ function reasonText(reason: ClaudeWaitingReason): string {
   }
 }
 
+/** What the notification says, or null for a status that has none. */
+function bodyOf({ phase, waitingReason }: ClaudeStatus): string | null {
+  if (phase === 'done') return t('claude.main.notification.done')
+  if (phase === 'error') return t('claude.main.notification.error')
+  if (phase === 'waiting' && waitingReason !== null) {
+    return t('claude.main.notification.body', { reason: reasonText(waitingReason) })
+  }
+  return null
+}
+
 // A project's id has 16 characters.
 const isFrontProject = (value: unknown): value is string | null =>
   value === null || (typeof value === 'string' && value.length <= 100)
@@ -107,10 +121,12 @@ export function registerSessionNotifications(
     if (!target || (target.isFocused() && frontProject === projectId)) return
     const title = titleOf(sessionId)
     const project = projects.list().find((each) => each.id === projectId)
-    if (title === undefined || !project || current.waitingReason === null) return
+    if (title === undefined || !project) return
+    const body = bodyOf(current)
+    if (body === null) return
     const notification = create({
       title: t('claude.main.notification.title', { title, project: project.name }),
-      body: t('claude.main.notification.body', { reason: reasonText(current.waitingReason) }),
+      body,
     })
     if (!notification) return
 
@@ -132,10 +148,11 @@ export function registerSessionNotifications(
   }
 
   const unsubscribe = status.onChange((change) => {
-    // Also when the session ends or goes: whatever was shown is outdated then.
-    if (change.current.phase !== 'waiting') withdraw(change.sessionId)
-    // Another reason alone is no new wait.
-    else if (change.previous.phase !== 'waiting') notify(change)
+    // Another reason, or the kind of an error, alone is nothing new.
+    if (change.previous.phase === change.current.phase) return
+    // Also when the session goes on, ends or goes: whatever was shown is outdated then.
+    withdraw(change.sessionId)
+    notify(change)
   })
 
   return {

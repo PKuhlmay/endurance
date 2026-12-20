@@ -38,9 +38,14 @@ const pill = (page: Page, project: string): Locator =>
 async function expectPill(
   page: Page,
   project: string,
-  indicator: 'working' | 'waiting' | null,
+  indicator: 'working' | 'waiting' | 'done' | 'error' | null,
 ): Promise<void> {
-  const text = { working: 'Claude arbeitet', waiting: 'wartet auf dich' }
+  const text = {
+    working: 'Claude arbeitet',
+    waiting: 'wartet auf dich',
+    done: 'Claude ist fertig',
+    error: 'Claude meldet einen Fehler',
+  }
   const keys = 'Rückschritt- oder Entfernen-Taste schließt das Projekt.'
   if (indicator === null) {
     await expect(pill(page, project)).toHaveCount(0)
@@ -136,6 +141,37 @@ test('with two sessions in each of two projects, shows which waits without a cli
   await page.getByTitle('kassenbuch schließen').click()
   await expect(projectTab(page, 'kassenbuch')).toHaveCount(0)
   await expect(summary(page)).toHaveText('2 Claude-Sitzungen')
+  expect(errors).toEqual([])
+})
+
+test('shows on the project tab that a session has finished or failed behind it, until it is seen (IDE-191)', async ({
+  claudes,
+}) => {
+  const { page, errors } = claudes
+  const [, one] = await openSession(claudes, 'kassenbuch')
+  await claudes.openProjects('wetterstation')
+  await projectTab(page, 'wetterstation').click()
+  await says(claudes, one, working)
+  await expectPill(page, 'kassenbuch', 'working')
+
+  await says(claudes, one, done)
+  await expectPill(page, 'kassenbuch', 'done')
+  // Still there after other things happen; only looking at the session takes it away.
+  await expectPill(page, 'wetterstation', null)
+  await projectTab(page, 'kassenbuch').click()
+  await expectPill(page, 'kassenbuch', null)
+
+  // In front, nothing is to be told: the user sees it.
+  await says(claudes, one, working)
+  await says(claudes, one, failed)
+  await expectPill(page, 'kassenbuch', null)
+
+  await projectTab(page, 'wetterstation').click()
+  await says(claudes, one, working)
+  await says(claudes, one, failed)
+  await expectPill(page, 'kassenbuch', 'error')
+  await projectTab(page, 'kassenbuch').click()
+  await expectPill(page, 'kassenbuch', null)
   expect(errors).toEqual([])
 })
 

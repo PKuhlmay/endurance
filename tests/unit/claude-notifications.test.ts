@@ -207,15 +207,54 @@ describe('the notification for a waiting session', () => {
     ])
   })
 
-  it('does not appear for anything but a wait', () => {
+  it('does not appear for a session that works or ends', () => {
     const id = session('one')
 
     works(id)
-    reports(id, 'state=done')
-    reports(id, 'state=error')
     status.signal(id, { source: 'exit' })
 
     expect(made).toEqual([])
+  })
+
+  describe('for a session that finishes or fails where the user does not see it (IDE-191)', () => {
+    it('appears, and says which of the two it was', () => {
+      reports(session('one', 'Diagramme'), 'state=done')
+      reports(session('two', 'Tests', 'cash-id'), 'state=error')
+
+      expect(made.map(({ content }) => content)).toEqual([
+        { title: 'Diagramme · weather', body: 'Claude ist fertig' },
+        { title: 'Tests · cash', body: 'Claude meldet einen Fehler' },
+      ])
+    })
+
+    it('stays away while the user sees the session, as for a wait', () => {
+      focused = true
+      inFront('weather-id')
+
+      reports(session('seen'), 'state=done')
+      reports(session('behind', 'Sitzung 2', 'cash-id'), 'state=done')
+
+      expect(made.map(({ content }) => content.title)).toEqual(['Sitzung 2 · cash'])
+    })
+
+    it('is taken back once the session goes on', () => {
+      const id = session('one')
+      reports(id, 'state=done')
+
+      works(id)
+
+      expect(states()).toEqual([[1, 1]])
+    })
+
+    it('leads to its session when clicked', () => {
+      reports(session('one'), 'state=done')
+
+      made[0]?.emit('click')
+
+      expect(sent).toEqual([
+        [claudeChannels.revealRequested, { sessionId: 'one', projectId: 'weather-id' }],
+      ])
+    })
   })
 
   it('stays away only while the user sees the project: in front, with the app focused', () => {
