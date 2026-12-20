@@ -261,7 +261,7 @@ test('draws only the results in sight of a long list, and the keys still reach e
   await projectWith(endurance, files)
   await rail(page, 'Suche im Projekt').click()
   await field(page).fill('needle')
-  await expect(summary(page)).toHaveText('2.000 Treffer in 2000 Dateien')
+  await expect(summary(page)).toHaveText('2000 Treffer in 2000 Dateien')
 
   // A page of results, not 2,000 of them.
   const buttons = pane(page).getByRole('button')
