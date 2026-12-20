@@ -19,8 +19,9 @@ import {
   type Extension,
   type Text,
 } from '@codemirror/state'
-import { EditorView, GutterMarker, ViewPlugin, gutter } from '@codemirror/view'
+import { EditorView, GutterMarker, ViewPlugin, gutter, keymap } from '@codemirror/view'
 import type { BlameCommit, GitBlame } from '../../../shared/git-blame'
+import { announce } from '../a11y/announcer'
 import { blameHint, blameLabel, blameText } from '../git/blame-text'
 import { t } from '../i18n'
 
@@ -100,23 +101,52 @@ export function blameEntries(state: EditorState): { from: number; commit: string
   return entries
 }
 
+/** The commit of the entry on the line `from`–`to`, if the line has one. */
+function commitOfLine(state: EditorState, from: number, to: number): BlameCommit | undefined {
+  let commit: BlameCommit | undefined
+  state.field(field).between(from, to, (_from, _to, value) => {
+    commit = (value as BlameMarker).commit
+    return false
+  })
+  return commit
+}
+
+/** Asks for the commit; `CodeView` lets the history show it. */
+function requestCommit(view: EditorView, commit: BlameCommit): void {
+  const detail: BlameCommitDetail = { commit: commit.id }
+  view.dom.dispatchEvent(new CustomEvent(blameCommitEvent, { bubbles: true, detail }))
+}
+
 const column = gutter({
   class: 'cm-blameGutter',
   markers: (view) => view.state.field(field),
   domEventHandlers: {
     click(view, line) {
-      let commit: string | undefined
-      view.state.field(field).between(line.from, line.to, (_from, _to, value) => {
-        commit = (value as BlameMarker).commit.id
-        return false
-      })
+      const commit = commitOfLine(view.state, line.from, line.to)
       if (commit === undefined) return false
-      const detail: BlameCommitDetail = { commit }
-      view.dom.dispatchEvent(new CustomEvent(blameCommitEvent, { bubbles: true, detail }))
+      requestCommit(view, commit)
       return true
     },
   },
 })
+
+/**
+ * The entries are in a gutter that the keyboard and screen readers do not reach, so a key does
+ * what the click does for the line of the cursor (IDE-170), and says whose commit it is. A line
+ * with no entry says so; the key is still its own, so that the menu does not report it as not
+ * possible.
+ */
+export function showCommitAtCursor(view: EditorView): boolean {
+  const line = view.state.doc.lineAt(view.state.selection.main.head)
+  const commit = isBlameColumnShown(view.state) ? commitOfLine(view.state, line.from, line.to) : undefined
+  if (commit === undefined) {
+    announce(t('keyboard.blameCommit.none'))
+  } else {
+    announce(blameLabel(commit))
+    requestCommit(view, commit)
+  }
+  return true
+}
 
 /** Gives the gutter a name, which CodeMirror's gutter option has no place for. */
 const named = ViewPlugin.fromClass(
@@ -161,7 +191,12 @@ const on: Extension = [column, named]
 const switchable = new Compartment()
 
 /** Part of every editor state. Draws nothing until `showBlameColumn` switches it on. */
-export const gitBlame: Extension = [field, look, switchable.of(off)]
+export const gitBlame: Extension = [
+  field,
+  look,
+  switchable.of(off),
+  keymap.of([{ key: 'Mod-Shift-F9', preventDefault: true, run: showCommitAtCursor }]),
+]
 
 /** Whether the column is drawn for the state. */
 export const isBlameColumnShown = (state: EditorState): boolean => switchable.get(state) === on

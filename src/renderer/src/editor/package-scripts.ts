@@ -16,7 +16,8 @@ import {
   type EditorState,
   type Extension,
 } from '@codemirror/state'
-import { EditorView, GutterMarker, gutter } from '@codemirror/view'
+import { EditorView, GutterMarker, gutter, keymap } from '@codemirror/view'
+import { announce } from '../a11y/announcer'
 import { t } from '../i18n'
 
 export interface ScriptLine {
@@ -174,20 +175,35 @@ const field = StateField.define<Scripts>({
 export const scriptLinesOf = (state: EditorState): readonly ScriptLine[] =>
   state.field(field, false)?.lines ?? []
 
+/** Asks for the script of the line that starts at `lineFrom`. Says whether the line has one. */
+function runScriptOfLine(view: EditorView, lineFrom: number): boolean {
+  const { lines } = view.state.field(field)
+  const script = lines.find(({ from }) => view.state.doc.lineAt(from).from === lineFrom)
+  if (!script) return false
+  const detail: RunScriptDetail = { name: script.name }
+  view.dom.dispatchEvent(new CustomEvent(runScriptEvent, { bubbles: true, detail }))
+  return true
+}
+
 const runGutter = gutter({
   class: 'cm-runGutter',
   markers: (view) => view.state.field(field).markers,
   domEventHandlers: {
-    click(view, line) {
-      const { lines } = view.state.field(field)
-      const script = lines.find(({ from }) => view.state.doc.lineAt(from).from === line.from)
-      if (!script) return false
-      const detail: RunScriptDetail = { name: script.name }
-      view.dom.dispatchEvent(new CustomEvent(runScriptEvent, { bubbles: true, detail }))
-      return true
-    },
+    click: (view, line) => runScriptOfLine(view, line.from),
   },
 })
+
+/**
+ * The play icon sits in a gutter that is hidden from the keyboard and from screen readers, so
+ * the key does what the click does for the line of the cursor (IDE-170). A line without a script
+ * says so; it is still the key's, so that the menu does not report it as not possible.
+ */
+export function runScriptAtCursor(view: EditorView): boolean {
+  if (!runScriptOfLine(view, view.state.doc.lineAt(view.state.selection.main.head).from)) {
+    announce(t('keyboard.runScript.none'))
+  }
+  return true
+}
 
 const look = EditorView.theme({
   '.cm-runGutter': { width: '24px' },
@@ -207,6 +223,7 @@ const look = EditorView.theme({
 
 export const packageScripts: Extension = [
   field,
+  keymap.of([{ key: 'Mod-Shift-F10', preventDefault: true, run: runScriptAtCursor }]),
   // Before the line numbers, so that the numbers stay beside the text.
   Prec.high(runGutter),
   look,

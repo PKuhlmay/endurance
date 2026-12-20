@@ -22,6 +22,10 @@ export const layout = {
   'layout.rail.usages': 'Verwendungen',
   'layout.rail.usagesTitle': 'Verwendungen (⌥F7 im Editor)',
   'layout.rail.problems': 'Probleme',
+  'layout.window.size': 'Größe ändern',
+  'layout.window.sizeHint':
+    'Mit den Pfeiltasten Breite und Höhe ändern, mit Umschalt in großen Schritten.',
+  'layout.window.sizeNow': 'Fenster {width} mal {height} Pixel',
   'layout.window.pin': 'Anheften',
   'layout.window.pinTitle': 'Anheften – das Fenster bleibt offen, während du arbeitest',
   'layout.window.unpinTitle': 'Lösen – das Fenster schließt wieder mit einem Klick daneben',

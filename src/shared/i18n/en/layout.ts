@@ -25,6 +25,10 @@ export const layout: Translated<typeof german> = {
   'layout.rail.usages': 'Usages',
   'layout.rail.usagesTitle': 'Usages (⌥F7 in the editor)',
   'layout.rail.problems': 'Problems',
+  'layout.window.size': 'Change size',
+  'layout.window.sizeHint':
+    'Change width and height with the arrow keys, in large steps with Shift.',
+  'layout.window.sizeNow': 'Window {width} by {height} pixels',
   'layout.window.pin': 'Pin',
   'layout.window.pinTitle': 'Pin – the window stays open while you work',
   'layout.window.unpinTitle': 'Unpin – the window closes again with a click outside it',

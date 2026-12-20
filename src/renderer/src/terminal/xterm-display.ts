@@ -10,7 +10,7 @@ import { currentPlatform } from '../platform'
 import { followReducedMotion } from '../reduced-motion'
 import type { TerminalDisplay, TerminalDisplayOptions } from './display'
 import { loadTerminalFonts, terminalFontFamily } from './fonts'
-import { createHtmlLinkProvider } from './html-links'
+import { createHtmlLinkProvider, registerHtmlLinkSource } from './html-links'
 import { clipboardKey, wordJump } from './keys'
 import { screenReaderMode } from './screen-reader'
 import { darkSchemeQuery, terminalThemeFor } from './theme'
@@ -40,6 +40,12 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
   terminal.loadAddon(fitter)
   // Paths to HTML files (a page that Claude has made) open in the browser on a click.
   terminal.registerLinkProvider(createHtmlLinkProvider(terminal, options.openHtml))
+  // The same paths open from the keyboard too (F9, IDE-170).
+  const stopHtmlSource = registerHtmlLinkSource({
+    element: () => terminal.element ?? null,
+    buffer: () => terminal.buffer.active,
+    open: options.openHtml,
+  })
 
   terminal.attachCustomKeyEventHandler((event) => {
     // Not while an input method is composing: Enter then confirms what it offers.
@@ -201,6 +207,7 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
       stopMotion()
       stopScreenReader()
       stopNames()
+      stopHtmlSource()
       stopWebgl()
       terminal.dispose()
     },

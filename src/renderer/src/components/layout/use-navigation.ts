@@ -1,8 +1,10 @@
 import { nextTick, onBeforeUnmount, onMounted } from 'vue'
+import { announce } from '../../a11y/announcer'
 import { t } from '../../i18n'
 import { isModalOpen } from '../../modal'
 import { navigationKey, stepAround, type NavigationKey } from '../../navigation-keys'
 import { useProjectsStore } from '../../stores/projects'
+import { openLastHtmlPath } from '../../terminal/html-links'
 import { areaOf, focusArea, isShown, nextArea, focusTarget, type AreaId } from './area-focus'
 
 /**
@@ -54,6 +56,9 @@ export function useNavigation(): void {
     'previous-project': () => moveToProject(-1),
     'next-file-tab': () => moveToFileTab(1),
     'previous-file-tab': () => moveToFileTab(-1),
+    'open-html-path': () => {
+      if (!openLastHtmlPath()) announce(t('keyboard.html.none'))
+    },
   }
 
   function onKeydown(event: KeyboardEvent): void {

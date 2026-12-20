@@ -254,7 +254,20 @@ function openMenuAt(event: MouseEvent, row: TreeRow | null): void {
 function closeMenu(back: boolean): void {
   const row = menu.value?.row
   menu.value = null
-  if (back) void nextTick(() => focusRow(row?.path ?? props.state.current))
+  if (!back) return
+  // An empty tree has no row to go back to; the tree itself holds the focus (IDE-170).
+  void nextTick(() => (lineCount.value === 0 ? tree.value?.focus() : focusRow(row?.path ?? props.state.current)))
+}
+
+/**
+ * An empty tree has no row that could hold the focus, so the tree itself does, and the menu of
+ * the project folder opens from the keyboard as it does on a right click (IDE-170).
+ */
+function onEmptyKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+  const box = tree.value?.getBoundingClientRect()
+  openMenu(null, (box?.left ?? 0) + 24, (box?.top ?? 0) + 24)
+  event.preventDefault()
 }
 
 watch(
@@ -376,6 +389,8 @@ defineExpose({
       data-files-tree
       :style="{ height: `${lineCount * rowHeight + roomBelow}px` }"
       :aria-label="t('files.tree.label', { project: project.name })"
+      :tabindex="lineCount === 0 && state.status === 'ready' ? 0 : undefined"
+      @keydown.self="onEmptyKeydown"
       @contextmenu.prevent="openMenuAt($event, null)"
     >
       <template v-for="line in drawn" :key="line.key">

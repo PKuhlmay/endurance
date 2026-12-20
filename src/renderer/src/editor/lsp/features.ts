@@ -1,7 +1,9 @@
 /**
  * What the editor does with the answers of a language server beyond errors: completion, info
  * on hover, go to definition (⌘B, ⌘-click), find usages (⌥F7) and rename (⇧F6). The keys are
- * those of WebStorm. Everything that reaches outside of the editor view (other files, the
+ * those of WebStorm; what the mouse shows on hover is also reachable by key: F1 shows the info at
+ * the cursor, F8 / ⇧F8 go to the next / previous problem and show its text (IDE-170). The list of
+ * all keys is `shared/shortcuts.ts`. Everything that reaches outside of the editor view (other files, the
  * sidebar, writing files) is `CodeActions`, which the store of the project provides.
  */
 import { javascriptLanguage, typescriptLanguage } from '@codemirror/lang-javascript'
@@ -9,6 +11,7 @@ import type { Language } from '@codemirror/language'
 import { hoverTooltips, type LSPClientExtension } from '@codemirror/lsp-client'
 import { EditorView, keymap } from '@codemirror/view'
 import { serverCompletions } from './completion'
+import { closeInfo, nextProblem, previousProblem, showInfoAtCursor } from './cursor-info'
 import { definitionByClick } from './definition'
 import { renameBox, type RenameTarget } from './rename-box'
 
@@ -115,6 +118,11 @@ export function codeFeatures(actions: CodeActions): LSPClientExtension[] {
             },
           },
           { key: 'Shift-F6', preventDefault: true, run: rename.command },
+          // What only the mouse showed (IDE-170): info at the cursor, and the problems one by one.
+          { key: 'F1', preventDefault: true, run: showInfoAtCursor },
+          { key: 'F8', run: nextProblem },
+          { key: 'Shift-F8', run: previousProblem },
+          { key: 'Escape', run: closeInfo },
         ]),
       ],
     },

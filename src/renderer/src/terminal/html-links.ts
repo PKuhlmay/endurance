@@ -127,6 +127,63 @@ export function htmlLinksOnLine(buffer: LinkBuffer, y: number): HtmlLink[] {
   return links
 }
 
+/** What `lastHtmlPath` reads: a buffer that tells how many rows it has. */
+export interface ScanBuffer extends LinkBuffer {
+  readonly length: number
+}
+
+/** How many rows from the end are searched; the scrollback holds far more than anyone looks back on. */
+const lastPathRows = 2000
+
+/**
+ * The last path to an HTML file in the output (IDE-170), the way to the page that Claude has just
+ * made without a mouse. A line that the terminal wrapped counts once, from its first row.
+ */
+export function lastHtmlPath(buffer: ScanBuffer): string | null {
+  for (let y = buffer.length - 1; y >= Math.max(0, buffer.length - lastPathRows); y--) {
+    if (buffer.getLine(y)?.isWrapped) continue
+    const paths = findHtmlPaths(logicalLine(buffer, y).text)
+    const last = paths[paths.length - 1]
+    if (last) return last.path
+  }
+  return null
+}
+
+/** A terminal that the keyboard can ask for the last HTML path of its output. */
+export interface HtmlLinkSource {
+  /** The element of the terminal; the one that has the focus is asked first. */
+  element(): HTMLElement | null
+  buffer(): ScanBuffer
+  open(path: string): void
+}
+
+const sources = new Set<HtmlLinkSource>()
+
+/** Lets the keyboard reach this terminal. Returns the way to take it away again. */
+export function registerHtmlLinkSource(source: HtmlLinkSource): () => void {
+  sources.add(source)
+  return () => sources.delete(source)
+}
+
+const isVisible = (element: HTMLElement | null): element is HTMLElement =>
+  element !== null && element.getClientRects().length > 0
+
+/**
+ * Opens the last HTML path of the terminal that has the focus, or, with the focus elsewhere, of
+ * the first shown terminal that has one. Says whether a page was opened.
+ */
+export function openLastHtmlPath(active: Element | null = document.activeElement): boolean {
+  const shown = [...sources].filter((source) => isVisible(source.element()))
+  const focused = shown.filter((source) => source.element()?.contains(active) === true)
+  for (const source of focused.length > 0 ? focused : shown) {
+    const path = lastHtmlPath(source.buffer())
+    if (path === null) continue
+    source.open(path)
+    return true
+  }
+  return false
+}
+
 /**
  * Links for the paths to HTML files in the output. A click without dragging (no selected text)
  * calls `open`. The links are underlined and get the pointer cursor while the mouse is over

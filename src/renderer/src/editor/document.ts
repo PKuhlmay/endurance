@@ -24,6 +24,7 @@ import {
 } from '@codemirror/view'
 import type { FileText, LineEnding } from '../../../shared/editor'
 import { baseName } from '../../../shared/paths'
+import { t } from '../i18n'
 import { germanPhrases } from './german'
 import { gitBlame } from './git-blame'
 import { gitLineMarkers } from './git-lines'
@@ -50,6 +51,8 @@ const namedBy = (path: string) => [
   baseName(path) === 'package.json' ? packageScripts : [],
   EditorView.contentAttributes.of({
     'aria-label': baseName(path),
+    // Tab indents here, so the way out has to be said (WCAG 2.1.2, IDE-170).
+    'aria-description': t('keyboard.editor.description'),
     spellcheck: 'false',
   }),
 ]

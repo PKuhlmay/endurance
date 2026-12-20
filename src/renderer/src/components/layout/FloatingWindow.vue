@@ -10,6 +10,7 @@ import {
 } from 'vue'
 import { t } from '../../i18n'
 import { isCloseOf, isInnermost, isOutside } from '../../modal'
+import WindowSizeButton from './WindowSizeButton.vue'
 
 /**
  * A window that floats above the workbench without taking room from it: a modal dialog with a
@@ -172,6 +173,7 @@ onBeforeUnmount(() => {
         <h2 :id="titleId">{{ title }}</h2>
         <span v-if="subtitle" class="subtitle" data-testid="window-subtitle">{{ subtitle }}</span>
         <span class="actions">
+          <WindowSizeButton v-if="resizable" :window="dialog" />
           <button
             v-if="pinnable"
             ref="pin"
