@@ -85,6 +85,8 @@ function dropAgent(status: SessionStatus, agentId: string): SessionStatus {
 
 /** PermissionRequest has no tool_use_id, so a result is matched by agent, tool and input. */
 function resolveRequest(status: SessionStatus, event: HookEvent): SessionStatus {
+  // Most results have no request to settle, and `Write` carries a whole file as its input.
+  if (status.openRequests.length === 0) return status
   const agentId = event.agent_id ?? ''
   const toolName = event.tool_name ?? ''
   const input = JSON.stringify(event.tool_input)

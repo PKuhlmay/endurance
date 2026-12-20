@@ -158,6 +158,26 @@ describe('hooks only', () => {
     expect(run(hooks(f.postTool('touch b', 'two')), afterOne).phase).toBe('working')
   })
 
+  it('does not serialize the input of a tool result when no request is open (IDE-187)', () => {
+    let serialized = 0
+    // What `Write` carries: a whole file.
+    const input = {
+      toJSON: () => {
+        serialized++
+        return { content: 'x'.repeat(1000) }
+      },
+    }
+    const result = f.hook('PostToolUse', { tool_name: 'Write', tool_input: input })
+
+    run(hooks(f.prompt(), f.hook('PreToolUse', { tool_name: 'Write', tool_input: input }), result))
+    expect(serialized).toBe(0)
+
+    // With a request open, the result is matched by what was asked, so the input is read.
+    const asked = f.hook('PermissionRequest', { tool_name: 'Write', tool_input: input })
+    expect(run(hooks(f.prompt(), asked, result)).openRequests).toEqual([])
+    expect(serialized).toBeGreaterThan(0)
+  })
+
   it('drops the request of a subagent that stops without running the tool', () => {
     const signals = hooks(f.prompt(), f.permission('touch a', 'sub'), f.subagentStop('sub'))
     expect(run(signals).phase).toBe('working')
