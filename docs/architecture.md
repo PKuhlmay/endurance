@@ -1658,6 +1658,13 @@ status shallow (`markRaw`: a list of 30,000 entries is replaced, never changed i
 The status is still read in full by git each time: this saves the transfer and the reactive
 copy, not the git processes.
 
+**One read at a time per project (IDE-151).** `status.read` runs one read and keeps one more
+waiting; whoever asks while one waits gets that one, which starts after the question. So in a
+repository where a read takes seconds, the reads do not pile up, and an older answer never
+arrives after a newer one. The worktree list (`stores/git-worktrees.ts`) does the same on its
+side: a read that comes within a second of the last one is not dropped but made once the gap is
+over, and a read that is refused becomes the `error` listing instead of "wird gelesen" for ever.
+
 #### Selection
 
 `useGitStore()` (`stores/git.ts`): `stateOf(projectId)` (`status`, `error`), `refresh`,

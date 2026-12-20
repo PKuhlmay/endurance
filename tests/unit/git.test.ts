@@ -429,6 +429,45 @@ describe('the status of a project', () => {
     await expect(app.invoke(gitChannels.status, 'unknown', null)).rejects.toThrow('not open')
   })
 
+  // IDE-151: in a big repository a read takes seconds, and the reports do not wait for it.
+  it('reads once at a time per project, and once more for what came in between', async () => {
+    const root = sandbox.repository('r', base)
+    const trace = join(sandbox.base, 'trace.json')
+    sandbox.env.GIT_TRACE2_EVENT = trace
+    const project = await app.open(root)
+    await app.status(project)
+    const runs = (): number =>
+      readFileSync(trace, 'utf8')
+        .split('\n')
+        .filter((line) => line.includes('"event":"start"') && line.includes('"status"')).length
+    const before = runs()
+
+    sandbox.write(join(root, 'a.txt'), 'a: edited\n')
+    const answers = await Promise.all(Array.from({ length: 6 }, () => app.status(project)))
+
+    // The first runs at once, the other five share one that starts after it.
+    expect(runs() - before).toBe(2)
+    for (const answer of answers) expect(answer).toMatchObject({ kind: 'repository', total: 1 })
+  })
+
+  it('never answers an older read after a newer one', async () => {
+    const root = sandbox.repository('r', base)
+    const project = await app.open(root)
+    await app.status(project)
+
+    const order: number[] = []
+    const first = app.status(project).then(() => order.push(1))
+    sandbox.write(join(root, 'a.txt'), 'a: edited\n')
+    const second = app.status(project).then((status) => {
+      order.push(2)
+      return status
+    })
+    const [, later] = await Promise.all([first, second])
+
+    expect(order).toEqual([1, 2])
+    expect(later).toMatchObject({ total: 1 })
+  })
+
   // IDE-178: the list of a big repository is sent once, and again only when it differs.
   it('does not send the status again when the caller holds the same version', async () => {
     const root = sandbox.repository('r', base)

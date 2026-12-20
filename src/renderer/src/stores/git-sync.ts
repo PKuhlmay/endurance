@@ -202,7 +202,8 @@ export const useGitSyncStore = defineStore('git-sync', () => {
   )
   const timer = setInterval(() => {
     const id = fetchable.value
-    if (id !== null) void fetchQuietly(id)
+    // Not one that came to the front a moment ago and was fetched then.
+    if (id !== null && isDue(id)) void fetchQuietly(id)
   }, fetchIntervalMs)
   onScopeDispose(() => clearInterval(timer))
 

@@ -779,6 +779,13 @@ describe('what git said', () => {
     expect(config.filter((_, index) => index % 2 === 0)).toEqual(Array(settings.length).fill('-c'))
   })
 
+  it('takes an ssh command of the environment that is empty as none', () => {
+    expect(quietFetchSetup('', { GIT_SSH_COMMAND: '' }).env.GIT_SSH_COMMAND).toMatch(/^ssh -o/)
+    expect(quietFetchSetup('', { GIT_SSH_COMMAND: '', GIT_SSH: '/bin/myssh' }).env.GIT_SSH_COMMAND).toMatch(
+      /^'\/bin\/myssh' -o/,
+    )
+  })
+
   it('prefers the ssh command of the environment, then the global one, then ssh', () => {
     const global = 'global\0core.sshcommand\nssh -i key\0'
     expect(quietFetchSetup(global, { GIT_SSH_COMMAND: 'mine' }).env.GIT_SSH_COMMAND).toMatch(/^mine /)

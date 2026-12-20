@@ -406,6 +406,7 @@ export const git = {
   'git.worktree.heading': 'Kopien (Worktrees)',
   'git.worktree.branches': 'Zweige',
   'git.worktree.loading': 'Kopien werden gelesen …',
+  'git.worktree.listFailed': 'Die Kopien konnten nicht gelesen werden.',
   'git.worktree.subtitle': '{copies} · {total}',
   'git.worktree.noCopies': 'keine weiteren Kopien',
   'git.worktree.copies': { one: '{count} Kopie', other: '{count} Kopien' },

@@ -22,6 +22,23 @@ import { onWindows } from './mac-only'
 
 vi.mock('electron', () => ({ dialog: {} }))
 
+/** Makes the folder for a commit's temporary index fail, or its removal (IDE-151). */
+const failing = vi.hoisted(() => ({ mkdtemp: false, rm: false }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...original,
+    mkdtemp: (prefix: string) =>
+      failing.mkdtemp
+        ? Promise.reject(Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }))
+        : original.mkdtemp(prefix),
+    rm: (path: string, options?: Parameters<typeof original.rm>[1]) =>
+      failing.rm && path.includes('endurance-commit-')
+        ? Promise.reject(Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }))
+        : original.rm(path, options),
+  }
+})
+
 let sandbox: Sandbox
 let app: GitApp
 let root: string
@@ -455,6 +472,41 @@ describe('commit: fails without a trace', () => {
     expect(silent).toMatchObject({ ok: false, reason: 'failed' })
     if (silent.ok || silent.reason !== 'failed') throw new Error('unexpected')
     expect(silent.detail).toBeNull()
+  })
+
+  it('lets go of the index when the folder for the temporary index cannot be made', async () => {
+    write('a.txt', 'a: edited\n')
+    const before = repositoryState()
+    failing.mkdtemp = true
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const result = await commit(['a.txt'])
+
+      expect(result).toMatchObject({ ok: false, reason: 'failed' })
+    } finally {
+      failing.mkdtemp = false
+      logged.mockRestore()
+    }
+    expect(repositoryState()).toEqual(before)
+    expectNoLeftovers()
+
+    // Git is not locked out: the same commit works as soon as there is room.
+    expect((await commit(['a.txt'])).ok).toBe(true)
+  })
+
+  it('reports a commit that is made as made, also when the temporary folder cannot be removed', async () => {
+    write('a.txt', 'a: edited\n')
+    failing.rm = true
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect((await commit(['a.txt'])).ok).toBe(true)
+      expect(logged).toHaveBeenCalledTimes(1)
+    } finally {
+      failing.rm = false
+      logged.mockRestore()
+    }
+    expect(committed('a.txt')).toBe('a: edited')
+    expect(existsSync(at('.git/index.lock'))).toBe(false)
   })
 
   it('leaves a repository without commits as it was', async () => {

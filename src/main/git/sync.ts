@@ -303,10 +303,11 @@ export function quietFetchSetup(output: string, userEnv: Readonly<Env>): QuietFe
     else if (/^credential\..*helper$/.test(key)) helpers.push(`${key}=${value}`)
     else if (/^http\..*extraheader$/.test(key)) extraHeaders.add(key)
   }
+  // An empty variable is none: git itself takes it so, and "-o BatchMode" alone is no command.
   const base =
-    userEnv.GIT_SSH_COMMAND ??
-    sshCommand ??
-    (userEnv.GIT_SSH === undefined ? 'ssh' : quoted(userEnv.GIT_SSH))
+    userEnv.GIT_SSH_COMMAND ||
+    sshCommand ||
+    (userEnv.GIT_SSH ? quoted(userEnv.GIT_SSH) : 'ssh')
   // A repository that redirects the fetch gets no helper and no header of the user's: nothing
   // that proves who the user is. An empty `http.extraHeader` clears the ones set before it.
   const settings = [

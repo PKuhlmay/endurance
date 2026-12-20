@@ -427,7 +427,11 @@ export function createStatusService(
     return findRepository({ projectId, uiRoot: project.root, projectRoot, env, signal })
   }
 
-  async function read(projectId: string): Promise<StatusReading> {
+  async function readNow(projectId: string): Promise<StatusReading> {
+    // Before `lifetimeOf`, which would make a lifetime for a project that is not open.
+    if (!projects.list().some(({ id }) => id === projectId)) {
+      throw new Error(`Project is not open: ${projectId}`)
+    }
     const signal = lifetimeOf(projectId)
     const found = await lookup(projectId)
     // The project may have been closed, and opened again, while git was answering.
@@ -437,7 +441,9 @@ export function createStatusService(
       const { projectRoot, gitDir, commonDir } = found.repository
       follow(projectId, { projectRoot, git: { gitDir, commonDir } })
       const reading = await readStatus(found.repository)
-      if (reading.status.kind === 'repository' && !signal.aborted) {
+      // Closed meanwhile: git was ended, and what it said is a failure of its own making.
+      if (signal.aborted) throw new Error(`Project is not open: ${projectId}`)
+      if (reading.status.kind === 'repository') {
         const { uiRoot } = found.repository
         ignored.set(
           projectId,
@@ -455,6 +461,46 @@ export function createStatusService(
     const project = projects.list().find((each) => each.id === projectId)
     if (project) follow(projectId, { projectRoot: project.root, git: null })
     return nothing(found)
+  }
+
+  /**
+   * The reads of one project: one runs, and one more waits for it. Whoever asks while one waits
+   * gets that one, which starts after the question was asked, so every answer is at least as new
+   * as the question, and an older read never ends after a newer one has begun. In a big
+   * repository a read takes seconds, and the reports do not wait for it.
+   */
+  const reads = new Map<
+    string,
+    { running: Promise<StatusReading> | null; waiting: Promise<StatusReading> | null }
+  >()
+
+  function read(projectId: string): Promise<StatusReading> {
+    let queue = reads.get(projectId)
+    if (!queue) {
+      queue = { running: null, waiting: null }
+      reads.set(projectId, queue)
+    }
+    const own = queue
+    if (own.waiting) return own.waiting
+    const start = (): Promise<StatusReading> => {
+      const run = readNow(projectId)
+      own.running = run
+      const done = (): void => {
+        if (own.running === run) own.running = null
+        if (own.running === null && own.waiting === null && reads.get(projectId) === own) {
+          reads.delete(projectId)
+        }
+      }
+      run.then(done, done)
+      return run
+    }
+    if (own.running === null) return start()
+    const never = (): void => {}
+    own.waiting = own.running.then(never, never).then(() => {
+      own.waiting = null
+      return start()
+    })
+    return own.waiting
   }
 
   return {

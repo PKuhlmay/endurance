@@ -427,6 +427,22 @@ describe('the quiet fetch', () => {
     expect(bridge.fetch.mock.calls).toEqual([[app.id], [other.id]])
   })
 
+  it('does not fetch a project on the timer that was fetched a moment ago when it came to the front (IDE-151)', async () => {
+    await opened()
+    await vi.advanceTimersByTimeAsync(100_000)
+    useProjectsStore().activate(other.id)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(bridge.fetch.mock.calls).toEqual([[app.id], [other.id]])
+
+    // The timer ticks at the interval of the store, 200 s after the fetch of `other`.
+    await vi.advanceTimersByTimeAsync(fetchIntervalMs - 100_000)
+    expect(bridge.fetch).toHaveBeenCalledTimes(2)
+
+    // It is due at the tick after that.
+    await vi.advanceTimersByTimeAsync(fetchIntervalMs)
+    expect(bridge.fetch.mock.calls.at(-1)).toEqual([other.id])
+  })
+
   it('has nothing to fetch for a branch without a counterpart, or without a repository', async () => {
     answers.set(app.id, repository([], { tracking: null }))
     await opened()

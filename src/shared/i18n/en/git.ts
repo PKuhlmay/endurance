@@ -404,6 +404,7 @@ export const git: Translated<typeof german> = {
   'git.worktree.heading': 'Copies (worktrees)',
   'git.worktree.branches': 'Branches',
   'git.worktree.loading': 'Reading copies …',
+  'git.worktree.listFailed': 'The copies could not be read.',
   'git.worktree.subtitle': '{copies} · {total}',
   'git.worktree.noCopies': 'no other copies',
   'git.worktree.copies': { one: '{count} copy', other: '{count} copies' },

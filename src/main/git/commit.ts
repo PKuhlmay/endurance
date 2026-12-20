@@ -208,12 +208,20 @@ async function commitTask(
 
   const lock = await IndexLock.take(`${indexFile}.lock`, signal)
   if (lock === null) return { ok: false, reason: 'locked', lockFile: `${indexFile}.lock` }
-  const work = await mkdtemp(join(repository.gitDir, 'endurance-commit-'))
+  // Everything after the lock is taken is inside the `try`: the lock goes on every way out,
+  // also when the folder cannot be made (disk full, no permission, too many files open).
+  let work: string | null = null
   try {
+    work = await mkdtemp(join(repository.gitDir, 'endurance-commit-'))
     return await commitLocked(status, operation, lock, work, request)
   } finally {
     lock.release()
-    await rm(work, { recursive: true, force: true })
+    // The commit may be made by now: a folder that cannot be removed (EBUSY) is not its failure.
+    if (work !== null) {
+      await rm(work, { recursive: true, force: true }).catch((error: unknown) => {
+        console.error(error)
+      })
+    }
   }
 }
 
@@ -311,15 +319,23 @@ async function commitLocked(
   }
   if (problem !== null) return signal.aborted ? cancelled : failed(problem)
 
-  const differs =
-    head.commit === null
-      ? (await operation.git(['ls-files', '--cached', '-z'], own)).stdout !== ''
-      : (
-          await operation.git(
-            ['diff-index', '--cached', '--quiet', '--ignore-submodules=none', head.commit],
-            own,
-          )
-        ).code !== 0
+  // Whether the commit would hold anything. What git fails at is not an answer.
+  let differs: boolean
+  if (head.commit === null) {
+    const listed = await operation.git(['ls-files', '--cached', '-z'], own)
+    if (listed.code !== 0) return signal.aborted ? cancelled : failed(saidBy(listed) ?? message('git.main.exited'))
+    differs = listed.stdout !== ''
+  } else {
+    const compared = await operation.git(
+      ['diff-index', '--cached', '--quiet', '--ignore-submodules=none', head.commit],
+      own,
+    )
+    // 1 means that there is a difference, any other code but 0 that git failed.
+    if (compared.code !== 0 && compared.code !== 1) {
+      return signal.aborted ? cancelled : failed(saidBy(compared) ?? message('git.main.exited'))
+    }
+    differs = compared.code === 1
+  }
   if (!differs) return { ok: false, reason: 'nothing-to-commit' }
 
   const made = await operation.git(['commit', '--cleanup=verbatim', '--file=-'], {

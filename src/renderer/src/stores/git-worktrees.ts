@@ -20,6 +20,8 @@ interface WorktreeState {
   /** Counts the reads, so that only the latest answer is taken. */
   requests: number
   readAt: number
+  /** The timer of a read that came too soon after the last one, or null. */
+  catchUp: ReturnType<typeof setTimeout> | null
   /** The folders whose changes are being counted. */
   counting: Set<string>
 }
@@ -31,6 +33,7 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
       changes: {},
       requests: 0,
       readAt: 0,
+      catchUp: null,
       counting: new Set(),
     }),
   )
@@ -52,7 +55,14 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
     const state = states.of(projectId)
     if (!state) return
     const now = Date.now()
-    if (!force && now - state.readAt < minGapMs) return
+    if (!force && now - state.readAt < minGapMs) {
+      // Not dropped: what came in is read once the gap is over, however many came.
+      state.catchUp ??= setTimeout(() => {
+        state.catchUp = null
+        void refresh(projectId, true)
+      }, minGapMs - (now - state.readAt))
+      return
+    }
     state.readAt = now
     const request = ++state.requests
     let listing: WorktreeListing
@@ -60,8 +70,10 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
       listing = await window.endurance.git.listWorktrees(projectId)
     } catch (cause) {
       // Not for a project that has closed meanwhile.
-      if (states.of(projectId) === state) console.error(cause)
-      return
+      if (states.of(projectId) !== state) return
+      console.error(cause)
+      // The window shows this instead of waiting for an answer that does not come.
+      listing = { kind: 'error', detail: t('git.worktree.listFailed') }
     }
     if (states.of(projectId) !== state || state.requests !== request) return
     // The same list again changes nothing, and must not make the window redraw.
