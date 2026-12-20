@@ -20,6 +20,9 @@ export default defineConfig({
   workers: 1,
   timeout: 60_000,
   expect: { timeout: 15_000 },
+  // A broken build fails every spec; in CI the run ends after ten failures instead of using the
+  // 90 minutes of the job (IDE-204).
+  maxFailures: inCi ? 10 : 0,
   // In CI one retry at most. A test that only passes on it is marked flaky in the report.
   retries: inCi ? 1 : 0,
   // `github` puts a failure on the changed line of the run page.

@@ -85,6 +85,11 @@ describe('the test runners in CI', () => {
     expect((await playwrightConfig('')).forbidOnly).toBe(false)
   })
 
+  it('stops the E2E run after ten failures in CI, never locally (IDE-204)', async () => {
+    expect((await playwrightConfig('1')).maxFailures).toBe(10)
+    expect((await playwrightConfig('')).maxFailures).toBe(0)
+  })
+
   it('runs a unit test that failed once more in CI, never locally', async () => {
     vi.stubEnv('CI', '1')
     vi.resetModules()
@@ -117,6 +122,15 @@ describe('the workflows (IDE-202)', () => {
 
   it('runs lint, types and the unit tests on every system, Windows included', () => {
     expect(ci).toMatch(/Lint, types and unit tests[\s\S]*?os: \[macos-15, ubuntu-24\.04, windows-2025\]/)
+  })
+
+  it('does not let Homebrew update itself before every install (IDE-204)', () => {
+    expect(ci).toMatch(/^env:\n\s+HOMEBREW_NO_AUTO_UPDATE: '1'$/m)
+  })
+
+  it('checks the workflow files and the shell scripts with actionlint and shellcheck (IDE-204)', () => {
+    expect(ci).toMatch(/go install github\.com\/rhysd\/actionlint\/cmd\/actionlint@v\d+\.\d+\.\d+/)
+    expect(ci).toContain('shellcheck scripts/*.sh')
   })
 
   it('checks that the notices of the licenses are up to date', () => {

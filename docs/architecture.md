@@ -4,31 +4,49 @@ Three parts, as Electron splits them: the main process (`src/main`) does everyth
 the system, the preload script (`src/preload`) is the bridge, and the UI (`src/renderer`) is a
 sandboxed web page.
 
+**Contents:** [Domains](#domains) · [Window layout](#window-layout) · [Projects](#projects) ·
+[Paths](#paths) · [Projects in the UI](#projects-in-the-ui) · [Domain interfaces](#domain-interfaces)
+(one `###` per domain: start screen, files, editor, search, Jira, usage, updates, state,
+terminal, Claude sessions, git, language servers) · [IPC](#ipc) (with the texts of the UI) · [User environment](#user-environment) · [Platform](#platform) ·
+[Window security](#window-security) · [Packaging](#packaging) (macOS, Linux, Windows, packages in
+CI and in the release) · [TypeScript](#typescript) · [Tests](#tests)
+
+**Words.** The UI is German, the code and this text are English; the same thing has two names.
+
+| UI (German) | Here | Meaning |
+|---|---|---|
+| Kopie, „eigene Kopie“ | copy, worktree | A second working folder of the same repository on its own branch (`git worktree`); a Claude session can run in one |
+| Zweige und Kopien | branches and copies window | The window that lists branches and worktrees with their disk space |
+| Parken, geparkt | park, parked | A project tab moved to the right group of the title bar; display only, nothing is stopped |
+| Sitzung | session | One `claude` program in a terminal of a project |
+| Werkbank | "Werkbank" | The name of the chosen layout variant (`docs/design/`) |
+| Versionshinweise, „Was ist neu“ | release notes | The text of a release, shown in the dialog of the updater |
+| `IDE-<n>` | ticket key | A ticket of the private tracker of the author; in comments and in this text it points to the decision behind a line, and the tracker is not public |
+
 ## Domains
 
-Each domain (`projects`, `start`, `files`, `editor`, `search`, `state`, `terminal`, `claude`,
-`git`, `jira`, `language`, `update`) has its own files, so that parallel tickets stay out of each other's way. `app` (facts about the
-running application) is the smallest complete example.
+Each domain (`app`, `claude`, `editor`, `files`, `git`, `jira`, `language`, `projects`, `search`,
+`start`, `state`, `terminal`, `update`, `usage`) has its own files, so that parallel tickets stay
+out of each other's way. `app` (facts about the running application) is the smallest complete
+example.
 
 | Place | Content | `app` example |
 |---|---|---|
 | `src/shared/<domain>.ts` | Channel names, data types, the `<Domain>Api` interface | `appChannels`, `AppInfo`, `AppApi` |
 | `src/main/<domain>/` | Logic and `register<Domain>Ipc(ipc, ...)` | `registerAppIpc` |
 | `src/preload/<domain>.ts` | `<domain>Bridge: <Domain>Api` | `appBridge` |
-| `src/renderer/src/stores/<domain>.ts` | Pinia store, the only caller of the bridge | `useAppStore` |
+| `src/renderer/src/stores/<domain>.ts` | Pinia store, where the bridge is called (two exceptions: `components/editor/CodeView.vue` calls `git.readBlame` itself, and `main.ts` reads `app` before the page is mounted, to set the language) | `useAppStore` |
 | `src/renderer/src/components/<area>/` | Vue components | `app/AppInfo.vue` |
 | `tests/unit/<domain>.test.ts`, `tests/e2e/<domain>.spec.ts` | Tests | `app.test.ts`, `app.spec.ts` |
 
-A new domain adds one line to each collection point (plus its import), in alphabetical order
-after `app` and `projects`:
+A new domain adds one line to each collection point (plus its import):
 
-- `src/main/register-domains.ts`
-- `src/shared/bridge.ts` (`EnduranceApi`)
-- `src/preload/index.ts`
+- `src/shared/bridge.ts` (`EnduranceApi`) and `src/preload/index.ts`, in alphabetical order
+- `src/main/register-domains.ts`, in the order in which the domains need each other (the terminals
+  come before `claude` and `update`, which ask them)
 - `src/renderer/src/App.vue`, if it takes a place in the window
 
-When two branches add their lines in the same place, keep both. `files`, `editor` and `start` are
-registered already, as empty stubs (see "Work in parallel").
+When two branches add their lines in the same place, keep both.
 
 In the main process, a domain is a `RegisterDomain` (`src/main/domain.ts`). It gets the
 `MainContext` and takes what it needs: `ipc`, `send` (events to the UI), `projects` (the
@@ -530,41 +548,6 @@ that happens when it asks the main process for the content.
 
 Nobody has to tell the editor that a file was deleted or changed on disk, it notices by itself.
 A rename in the app is the exception, see "Renames in the tree" under "Editor".
-
-## Work in parallel: IDE-16/17, IDE-19, IDE-20
-
-The registrations of all three are in place, so none of them has to edit `register-domains.ts`,
-`bridge.ts`, `preload/index.ts`, `tsconfig*`, or the E2E tests of the window and the layout.
-
-| | IDE-16 + IDE-17 (start screen) | IDE-19 (file tree) | IDE-20 (editor) |
-|---|---|---|---|
-| Fill (exists) | `shared/start.ts`, `main/start/index.ts`, `preload/start.ts`, `components/start/StartScreen.vue` | `shared/files.ts`, `main/files/index.ts`, `preload/files.ts`, `components/files/FilesPane.vue` | `shared/editor.ts`, `main/editor/index.ts`, `preload/editor.ts`, `components/editor/EditorPane.vue`, `stores/editor.ts` |
-| Create | `stores/start.ts`, more in `main/start/`, `components/start/` | `stores/files.ts`, more in `main/files/`, `components/files/` | more in `main/editor/`, `components/editor/` |
-| Tests to create | `tests/unit/start.test.ts`, `tests/e2e/start.spec.ts` | `tests/unit/files.test.ts`, `tests/e2e/files.spec.ts` | extend `tests/unit/editor.test.ts`, `tests/e2e/editor.spec.ts` |
-| Shared files | one assertion in `tests/e2e/projects.spec.ts` | none | `App.vue` for status bar items; `main/index.ts` for quit handling or the app menu |
-
-(Paths of the first two rows are below `src/` and `src/renderer/src/`.)
-
-Files that any of them may have to touch: `package.json` and `pnpm-lock.yaml` for new packages
-(on a conflict keep both entries in `package.json`, then let `pnpm install` rewrite the lock
-file), `styles/tokens.css` (keep both), `tests/e2e/harness.ts` (prefer helpers in the own spec
-file) and this document (each ticket adds its own section at the end of "Domain interfaces").
-
-- **Start screen.** Replace the content of `StartScreen.vue`. Keep `data-testid="start-screen"`,
-  a button named "Ordner öffnen …" that calls `openFromDialog()` (the E2E harness uses it),
-  `projects.error` as `role="alert"`, and a draggable header of `--titlebar-height` that leaves
-  room for the window buttons. The assertion to adapt is the text "Noch kein Projekt geöffnet."
-  in `projects.spec.ts`, if that text goes. Recent projects: see "Who can grant access". Open
-  several with `openPaths(roots)`. Clone and new project: the main process lets the user choose
-  the place, creates the folder, calls `open` and returns the `Project` for `show`. For
-  `git clone`, use `getUserEnvironment()`, put `--` before the URL, refuse URLs that name a
-  remote helper (`ext::…`), and build the folder name without path separators.
-- **File tree.** Every call takes `projectId` and a path, checked as under "Checking paths".
-  Stop watchers in `projects.onDidClose` (main). Report changes with `send` and `subscribe`,
-  with the `projectId` in the payload. Open files with `openFile`.
-- **Editor.** Keep the signature and behavior of `openFile`; extend `EditorState` freely.
-  Register the close guard in the setup of the editor store. Read and write through
-  `resolvePath`.
 
 ## Domain interfaces
 
@@ -3876,19 +3859,21 @@ can be erased and import each other with the `.mts` extension.
   IDE-38: the language servers are scripts that the app binary runs as Node
   (`ELECTRON_RUN_AS_NODE=1`), and vtsls starts tsserver the same way. With it off, each of them
   would start the app again. The price: whatever can start the app binary with that variable
-  can run code as the user, which it could do without the app anyway. After flipping them the whole
+  runs code under the identity of the app, and on a Mac with the privacy permissions that were
+  granted to the app (folders such as Documents or Downloads, if the user allowed them), which
+  plain code of the user does not have. After flipping them the whole
   bundle is signed again. Playwright's Electron support needs `--inspect`, so it cannot drive the
   packaged app. Chromium's own switches, such as
   `--remote-debugging-port`, still work: fuses do not cover them.
 - **Packaged means careful:** `app.isPackaged` is true, so the app ignores
   `ELECTRON_RENDERER_URL` and `ENDURANCE_TEST_HIDDEN`. `ENDURANCE_USER_DATA` still works.
-- **Installing:** `pnpm install:app` (`scripts/install.mts`) replaces
+- **Installing:** `pnpm install:app` (`scripts/install-app.mts`) replaces
   `/Applications/Endurance.app` only if it is a real folder with our identifier, and not while an
   app with that identifier runs, wherever it was started from. It copies next to the target
   first and then swaps by renaming.
 
 - **Release:** `pnpm release` is `pnpm build` and then `scripts/make-installer.mts`, which puts
-  the app in `dist/Endurance_<version>_macOS-arm64.dmg` (name from `scripts/release-assets.mts`, the same scheme
+  the app in `dist/Endurance_<version>_macOS-<arch>.dmg` (name from `scripts/release-assets.mts`, the same scheme
   for every system: `Endurance_<version>_<macOS|Linux|Windows>-<arch>[-<kind>].<ext>`; `hdiutil`, volume "Endurance <version>", the
   app and a link to `/Applications` to drag it to). The version is the one of `package.json`;
   the script refuses an app of another version. It then verifies the image, mounts it read-only
@@ -3899,8 +3884,11 @@ can be erased and import each other with the `.mts` extension.
   uses nothing from `node_modules`) and, with
   the App Store Connect API key in `APPLE_API_KEY_PATH`, `APPLE_API_KEY` and `APPLE_API_ISSUER`,
   notarized and stapled together with the image (`scripts/apple-signing.mts`). Without an identity
-  it is ad hoc signed and Gatekeeper on another Mac refuses it. 1.0.0 is the first one (tag
-  `v1.0.0`).
+  it is ad hoc signed and Gatekeeper on another Mac refuses it. With an identity the build has
+  to come from a clean checkout: `requireCleanTree` (`scripts/clean-tree.mts`) refuses changed or
+  staged files that git knows, in `package-app.mts`, `sign-app.mts` and `make-installer.mts`.
+  When the API key is there, `make-installer.mts` also asks Gatekeeper (`spctl`) about the image
+  and about the app that comes out of the zip, not only about the app in the image.
 - **Update files (IDE-188):** installed apps update from the release itself, so each installer
   script also leaves what electron-updater reads (`scripts/update-feed.mts`, written by us because
   electron-builder only writes it when it publishes). On a Mac `make-installer.mts` zips the app
@@ -3973,8 +3961,11 @@ version of Node from `.nvmrc` (one exact version; `engines.node` in `package.jso
 the app accepts), runs on a named runner image and picks the newest `Xcode_26.*` of the image.
 Lint, types and unit tests run on macOS, Ubuntu and Windows, the E2E specs on the same three
 (`tests/e2e/windows-gaps.ts` lists what Windows skips). In CI Playwright fails on a committed
-`test.only` (`forbidOnly`) and Vitest tries a failed test once more (`retry`), never on a
-developer's machine. ESLint runs with the type information of the program
+`test.only` (`forbidOnly`), stops after ten failures (`maxFailures`) and Vitest tries a failed
+test once more (`retry`), never on a developer's machine. The job `workflows` runs actionlint
+(built from its tagged version with the Go of the runner image) over `.github/workflows/` and
+shellcheck over `scripts/*.sh`; `brew install` does not update Homebrew first
+(`HOMEBREW_NO_AUTO_UPDATE`). ESLint runs with the type information of the program
 (`@typescript-eslint/no-floating-promises` and `no-misused-promises`; the type service reads
 the three tsconfig files through `tsconfig.json`). The macOS leg checks that `pnpm notices`
 leaves the license list unchanged.

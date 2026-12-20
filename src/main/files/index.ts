@@ -17,9 +17,10 @@ export const registerFilesIpc: RegisterDomain = (context) => {
       showInFinder: (path) => {
         if (!isHiddenTestRun(app, process.env)) shell.showItemInFolder(path)
       },
-      copyText: clipboardWriter(isHiddenTestRun(app, process.env), (text) =>
-        clipboard.writeText(text),
-      ),
+      // `writeText` is asynchronous in Electron; nobody waits for it, so a failure is logged.
+      copyText: clipboardWriter(isHiddenTestRun(app, process.env), (text) => {
+        clipboard.writeText(text).catch((error: unknown) => console.error(error))
+      }),
       openExternal: externalOpener(isHiddenTestRun(app, process.env), (url) =>
         shell.openExternal(url),
       ),

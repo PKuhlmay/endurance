@@ -19,6 +19,7 @@ import {
 } from './app-bundle.mts'
 import { appleSettings } from './apple-settings.mts'
 import { notarize, signBundle } from './apple-signing.mts'
+import { requireCleanTree } from './clean-tree.mts'
 import { createIco, createIcns, createPng } from './icon.mts'
 import {
   copyLanguageServers,
@@ -35,12 +36,16 @@ interface Manifest {
   productName: string
   version: string
   main: string
+  author: string
+  description: string
   repository: { url: string }
   dependencies: Record<string, string>
   devDependencies: { electron: string }
 }
 
 const root = resolve(import.meta.dirname, '..')
+// Signed with a Developer ID only from a commit, before the long part starts (IDE-204).
+if (buildPlatform === 'darwin' && appleSettings(process.env)) requireCleanTree(root, process.env)
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Manifest
 const workFolder = join(outputFolder, 'work')
 rmSync(workFolder, { recursive: true, force: true })
@@ -87,6 +92,13 @@ await packager({
   appBundleId: bundleId,
   appVersion: version,
   appCategoryType: 'public.app-category.developer-tools',
+  // What Windows shows in the properties of Endurance.exe and in the task manager; ignored on
+  // the other systems (IDE-204).
+  win32metadata: {
+    CompanyName: manifest.author,
+    FileDescription: manifest.description,
+    ProductName: bundleName,
+  },
   // The questions macOS asks when a program in a terminal of the app wants to use the microphone,
   // the camera or another app; the matching entitlements are in resources/entitlements.mac.plist.
   extendInfo: {

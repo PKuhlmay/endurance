@@ -245,7 +245,15 @@ pnpm release
 ```
 
 Without `APPLE_SIGNING_IDENTITY` the build is signed ad hoc and runs on that Mac only. With the
-identity but no API key it is signed but not notarized.
+identity but no API key it is signed but not notarized. With the identity, `pnpm build` and `pnpm
+release` refuse a checkout with changed or staged files (untracked ones do not count): what is
+signed and sent to Apple has to be a commit.
+
+## Checking the workflow files
+
+CI runs actionlint and shellcheck (job `workflows` in `ci.yml`). Locally: `brew install actionlint
+shellcheck`, then `actionlint` in the repository and `shellcheck scripts/*.sh`. Run `actionlint`
+after every change of a workflow; it also checks the scripts inside `run:` with shellcheck.
 
 ## If notarization fails
 

@@ -5,9 +5,11 @@
 // never runs next to the certificate. Reads the signing settings from the environment
 // (apple-settings.mts); `SIGNING_KEYCHAIN` names the keychain the certificate was imported to.
 import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { builtApp } from './app-bundle.mts'
 import { appleSettings } from './apple-settings.mts'
 import { notarize, signBundle } from './apple-signing.mts'
+import { requireCleanTree } from './clean-tree.mts'
 
 const apple = appleSettings(process.env)
 if (!apple?.notary) {
@@ -19,6 +21,7 @@ if (!existsSync(builtApp)) {
   process.exit(1)
 }
 
+requireCleanTree(resolve(import.meta.dirname, '..'), process.env)
 signBundle(builtApp, apple, process.env['SIGNING_KEYCHAIN'])
 notarize(builtApp, apple)
 console.log(`\nSigned and notarized: ${builtApp}`)

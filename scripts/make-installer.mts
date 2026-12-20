@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { buildArch, builtApp, bundleId, bundleName, outputFolder, readBundleId } from './app-bundle.mts'
 import { appleSettings } from './apple-settings.mts'
 import { notarize, signImage } from './apple-signing.mts'
+import { requireCleanTree } from './clean-tree.mts'
 import { releaseAssetName } from './release-assets.mts'
 import { writeUpdateFeed } from './update-feed.mts'
 
@@ -44,6 +45,8 @@ if (builtVersion(builtApp) !== version) {
     `${builtApp} ist Version ${builtVersion(builtApp)}, package.json sagt ${version}. Zuerst „pnpm build“.`,
   )
 }
+// An image that is signed and sent to Apple comes from a commit (IDE-204).
+if (appleSettings(process.env)) requireCleanTree(root, process.env)
 
 const work = mkdtempSync(join(tmpdir(), 'endurance-installer-'))
 try {
@@ -71,8 +74,16 @@ try {
   }
 
   // Check what was made: the image is sound, and the app in it is ours, in this version, and its
-  // signature holds.
+  // signature holds. What Gatekeeper says about the image itself, as it does when it is opened
+  // from the internet: accepted, with a notarization ticket (IDE-204).
   execFileSync('/usr/bin/hdiutil', ['verify', image], { stdio: 'inherit' })
+  if (apple?.notary) {
+    execFileSync(
+      '/usr/sbin/spctl',
+      ['--assess', '--type', 'open', '--context', 'context:primary-signature', '--verbose=2', image],
+      { stdio: 'inherit' },
+    )
+  }
   const mountPoint = join(work, 'mount')
   mkdirSync(mountPoint)
   execFileSync('/usr/bin/hdiutil', ['attach', image, '-readonly', '-nobrowse', '-mountpoint', mountPoint], {
@@ -107,6 +118,13 @@ try {
   if (readBundleId(unzipped) !== bundleId) throw new Error('Die App im Zip hat eine andere Kennung.')
   if (builtVersion(unzipped) !== version) throw new Error('Die App im Zip hat eine andere Version.')
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', unzipped], { stdio: 'inherit' })
+  // Gatekeeper does not assess a zip, but the app that comes out of it: the same question as for
+  // the app in the image (IDE-204).
+  if (apple?.notary) {
+    execFileSync('/usr/sbin/spctl', ['--assess', '--type', 'execute', '--verbose=2', unzipped], {
+      stdio: 'inherit',
+    })
+  }
   const feed = writeUpdateFeed(archive, { version, platform: 'darwin', arch: buildArch })
   console.log(`\nUpdate: ${archive}\nUpdate feed: ${feed}`)
 } finally {

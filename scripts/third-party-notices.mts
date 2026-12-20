@@ -17,7 +17,12 @@ const root = resolve(import.meta.dirname, '..')
 const output = join(root, 'src', 'renderer', 'public', 'licenses', 'THIRD-PARTY-NOTICES.txt')
 
 const listed = JSON.parse(
-  execFileSync('pnpm', ['licenses', 'list', '--prod', '--json'], { cwd: root, encoding: 'utf8' }),
+  // pnpm is `pnpm.cmd` on Windows, which Node only starts through a shell (fixed arguments).
+  execFileSync('pnpm', ['licenses', 'list', '--prod', '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+  }),
 ) as Record<string, Listed[]>
 
 /** The text of the first LICENSE-like file in a package folder, or null. */
