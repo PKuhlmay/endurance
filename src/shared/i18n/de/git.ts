@@ -193,6 +193,17 @@ export const git = {
   'git.commit.indexProblem':
     'Der Commit ist da, aber der Index konnte nicht nachgezogen werden. Sieh im Terminal nach.\n{problem}',
 
+  // --- Conflicts ----------------------------------------------------------------------------
+  'git.conflicts.banner': '„{what}“ ist noch nicht abgeschlossen.',
+  'git.conflicts.markResolved': 'Als gelöst markieren',
+  'git.conflicts.gone': '„{name}“ hat keine Änderungen mehr.',
+  'git.conflicts.notConflicted': '„{name}“ hat keinen Konflikt mehr.',
+  'git.conflicts.unavailable': 'Das Repository ist gerade nicht erreichbar. Nichts wurde geändert.',
+  'git.conflicts.resolveFailed': '„{name}“ ließ sich nicht als gelöst markieren.',
+  'git.conflicts.nothing': 'Es läuft nichts, was sich abbrechen ließe.',
+  'git.conflicts.changed': 'Es läuft jetzt „{what}“, nicht mehr das, was du gesehen hast. Nichts wurde abgebrochen.',
+  'git.conflicts.abortFailed': 'Das Abbrechen hat nicht geklappt. Alles ist noch, wie es war.',
+
   // --- Push and pull ------------------------------------------------------------------------
   'git.sync.push': 'Push',
   'git.sync.pull': 'Pull',
@@ -544,4 +555,38 @@ export const git = {
   'git.main.discard.rename.title': 'Umbenennung zu „{name}“ verwerfen?',
   'git.main.discard.rename.detail':
     '{originalPath} → {path}\n\n„{originalPath}“ wird aus dem letzten Commit wiederhergestellt. Was unter dem neuen Namen liegt, kommt mit allen Änderungen in den Papierkorb.',
+
+  // Discarding a folder or a selection: one question for all of it (native dialog).
+  'git.main.discardMany.title': { one: '{count} Datei verwerfen?', other: '{count} Dateien verwerfen?' },
+  'git.main.discardMany.more': 'und {count} weitere',
+  'git.main.discardMany.trashed': {
+    one: 'Der geänderte Inhalt von {count} Datei kommt in den Papierkorb und lässt sich von dort zurückholen.',
+    other:
+      'Der geänderte Inhalt von {count} Dateien kommt in den Papierkorb und lässt sich von dort zurückholen.',
+  },
+  'git.main.discardMany.lost': {
+    one: 'Bei {count} Datei geht ein Stand verloren, den der Papierkorb nicht aufnimmt (etwa eine Vormerkung ohne Datei).',
+    other:
+      'Bei {count} Dateien geht ein Stand verloren, den der Papierkorb nicht aufnimmt (etwa eine Vormerkung ohne Datei).',
+  },
+
+  // Conflicts: marking a file as resolved, and ending a merge or rebase (native dialog).
+  'git.main.activity.merge': 'Merge',
+  'git.main.activity.rebase': 'Rebase',
+  'git.main.activity.cherryPick': 'Cherry-Pick',
+  'git.main.activity.revert': 'Revert',
+  'git.main.activity.am': 'git am',
+  'git.main.conflict.resolve.title': '„{name}“ als gelöst markieren?',
+  'git.main.conflict.resolve.detail':
+    '{path}\n\nIn der Datei stehen noch Konfliktmarkierungen (<<<<<<<, =======, >>>>>>>). Markierst du sie als gelöst, kommen sie so in den nächsten Commit.',
+  'git.main.conflict.resolve.confirm': 'Trotzdem als gelöst markieren',
+  'git.main.conflict.resolve.cancel': 'Abbrechen',
+  'git.main.conflict.abort.title': '„{what}“ abbrechen?',
+  'git.main.conflict.abort.detail':
+    'Alles, was „{what}“ bisher gemacht hat, geht verloren, auch die Konflikte, die du schon gelöst hast. Der Zweig ist danach wieder so, wie er vor „{what}“ war; Änderungen, die dabei geparkt wurden, kommen zurück. Das lässt sich nicht rückgängig machen.',
+  'git.main.conflict.abort.confirm': '„{what}“ abbrechen',
+  'git.main.conflict.abort.keep': 'Weitermachen',
+  'git.main.conflict.nothingToAbort': 'Es läuft nichts, was sich abbrechen ließe.',
+  'git.main.conflict.abortChanged':
+    'Es läuft jetzt etwas anderes als vorhin: „{what}“. Nichts wurde abgebrochen.',
 } as const

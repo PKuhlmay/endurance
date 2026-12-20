@@ -6,6 +6,7 @@
 import type { GitBlameApi } from './git-blame'
 import type { GitBranchesApi } from './git-branches'
 import type { GitCommitApi } from './git-commit'
+import type { GitConflictsApi } from './git-conflicts'
 import type { GitDiffApi } from './git-diff'
 import type { GitIgnoreApi } from './git-ignore'
 import type { GitLogApi } from './git-log'
@@ -170,6 +171,7 @@ export interface GitApi
     GitMarkersApi,
     GitDiffApi,
     GitCommitApi,
+    GitConflictsApi,
     GitIgnoreApi,
     GitSyncApi,
     GitBranchesApi,

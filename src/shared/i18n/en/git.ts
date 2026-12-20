@@ -194,6 +194,17 @@ export const git: Translated<typeof german> = {
   'git.commit.indexProblem':
     'The commit was created, but the index couldn’t be updated. Check in the terminal.\n{problem}',
 
+  // --- Conflicts ----------------------------------------------------------------------------
+  'git.conflicts.banner': 'The {what} is not finished.',
+  'git.conflicts.markResolved': 'Mark as resolved',
+  'git.conflicts.gone': '“{name}” has no changes any more.',
+  'git.conflicts.notConflicted': '“{name}” has no conflict any more.',
+  'git.conflicts.unavailable': 'The repository can’t be reached right now. Nothing was changed.',
+  'git.conflicts.resolveFailed': '“{name}” could not be marked as resolved.',
+  'git.conflicts.nothing': 'Nothing is going on that could be aborted.',
+  'git.conflicts.changed': 'The {what} is going on now, not what you saw. Nothing was aborted.',
+  'git.conflicts.abortFailed': 'Aborting did not work. Everything is as it was.',
+
   // --- Push and pull ------------------------------------------------------------------------
   'git.sync.push': 'Push',
   'git.sync.pull': 'Pull',
@@ -541,4 +552,37 @@ export const git: Translated<typeof german> = {
   'git.main.discard.rename.title': 'Discard rename to “{name}”?',
   'git.main.discard.rename.detail':
     '{originalPath} → {path}\n\n“{originalPath}” will be restored from the last commit. What is at the new name goes to the Trash with all its changes.',
+
+  // Discarding a folder or a selection: one question for all of it (native dialog).
+  'git.main.discardMany.title': { one: 'Discard {count} file?', other: 'Discard {count} files?' },
+  'git.main.discardMany.more': 'and {count} more',
+  'git.main.discardMany.trashed': {
+    one: 'The changed content of {count} file goes to the Trash and can be taken back from there.',
+    other: 'The changed content of {count} files goes to the Trash and can be taken back from there.',
+  },
+  'git.main.discardMany.lost': {
+    one: '{count} file loses a state that the Trash does not take (such as a staged change without a file).',
+    other:
+      '{count} files lose a state that the Trash does not take (such as a staged change without a file).',
+  },
+
+  // Conflicts: marking a file as resolved, and ending a merge or rebase (native dialog).
+  'git.main.activity.merge': 'merge',
+  'git.main.activity.rebase': 'rebase',
+  'git.main.activity.cherryPick': 'cherry-pick',
+  'git.main.activity.revert': 'revert',
+  'git.main.activity.am': 'git am',
+  'git.main.conflict.resolve.title': 'Mark “{name}” as resolved?',
+  'git.main.conflict.resolve.detail':
+    '{path}\n\nThe file still has conflict markers (<<<<<<<, =======, >>>>>>>). If you mark it as resolved, they go into the next commit as they are.',
+  'git.main.conflict.resolve.confirm': 'Mark as resolved anyway',
+  'git.main.conflict.resolve.cancel': 'Cancel',
+  'git.main.conflict.abort.title': 'Abort the {what}?',
+  'git.main.conflict.abort.detail':
+    'Everything that the {what} has done so far is lost, including the conflicts that you have resolved already. The branch is then as it was before the {what}; changes that were parked meanwhile come back. This can’t be undone.',
+  'git.main.conflict.abort.confirm': 'Abort the {what}',
+  'git.main.conflict.abort.keep': 'Keep going',
+  'git.main.conflict.nothingToAbort': 'Nothing is going on that could be aborted.',
+  'git.main.conflict.abortChanged':
+    'Something else is going on now: the {what}. Nothing was aborted.',
 }

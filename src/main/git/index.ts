@@ -8,6 +8,7 @@ import { rootsOfSavedProjects } from '../projects/trust'
 import { isHiddenTestRun } from '../window/test-run'
 import { createCommitTemplates } from './commit-template'
 import { confirmDiscard } from './dialog'
+import { askNative } from './question-dialog'
 import { registerGitHandlers } from './service'
 
 export const registerGitIpc: RegisterDomain = (context) => {
@@ -16,6 +17,7 @@ export const registerGitIpc: RegisterDomain = (context) => {
     environment: async () => (await getUserEnvironment()).env,
     confirm: (question) => confirmDiscard(context.window(), question),
     trashItem: (path) => shell.trashItem(path),
+    ask: (question) => askNative(context.window(), question),
     showInFinder: finderShower(isHiddenTestRun(app, process.env), (path) =>
       shell.showItemInFolder(path),
     ),

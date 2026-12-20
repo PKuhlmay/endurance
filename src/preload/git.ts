@@ -3,6 +3,7 @@ import { gitChannels, type GitApi, type GitStatusApi } from '../shared/git'
 import { gitBlameBridge } from './git-blame'
 import { gitBranchesBridge } from './git-branches'
 import { gitCommitBridge } from './git-commit'
+import { gitConflictsBridge } from './git-conflicts'
 import { gitDiffBridge } from './git-diff'
 import { gitIgnoreBridge } from './git-ignore'
 import { gitLogBridge } from './git-log'
@@ -23,6 +24,7 @@ export const gitBridge: GitApi = {
   ...gitMarkersBridge,
   ...gitDiffBridge,
   ...gitCommitBridge,
+  ...gitConflictsBridge,
   ...gitIgnoreBridge,
   ...gitSyncBridge,
   ...gitBranchesBridge,

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue'
+import { computed, ref, useTemplateRef, watchEffect } from 'vue'
 import { isCheckable } from '../../../../shared/git'
+import { keepFocus } from '../../a11y/focus'
 import { useChangeFolders } from '../../git/use-change-folders'
 import { show, t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
+import { activityName, useGitConflictsStore } from '../../stores/git-conflicts'
 import { useProjectsStore } from '../../stores/projects'
 import FoldButtons from '../files/FoldButtons.vue'
 import ChangeList from './ChangeList.vue'
@@ -53,13 +55,27 @@ function toggleAll(event: Event): void {
   }
 }
 
+const conflicts = useGitConflictsStore()
+const conflictState = computed(() => (project.value ? conflicts.stateOf(project.value.id) : undefined))
+const activity = computed(() => conflictState.value?.activity ?? null)
+const activityWord = computed(() => (activity.value ? activityName(activity.value) : ''))
+
+const pane = useTemplateRef<HTMLElement>('pane')
+
+function abortActivity(): void {
+  if (!project.value || conflictState.value?.busy) return
+  void conflicts.abort(project.value.id)
+  // The button goes with what it ends: the focus goes to the list of changes.
+  keepFocus(() => pane.value?.querySelector<HTMLElement>('[role="tree"] input, .header input') ?? null)
+}
+
 function retry(): void {
   if (project.value) void git.refresh(project.value.id)
 }
 </script>
 
 <template>
-  <div v-if="project" class="changes-pane" data-testid="changes-pane">
+  <div v-if="project" ref="pane" class="changes-pane" data-testid="changes-pane">
     <div class="header">
       <input
         v-if="changes.length > 0"
@@ -87,6 +103,26 @@ function retry(): void {
       <p>{{ state.error }}</p>
       <button type="button" :aria-label="t('git.dismiss')" @click="git.dismissError(project.id)">
         ×
+      </button>
+    </div>
+
+    <!-- A merge, rebase or the like that is not finished: where its conflicts are solved from. -->
+    <div
+      v-if="activity"
+      class="activity"
+      role="group"
+      :aria-label="t('git.conflicts.banner', { what: activityWord })"
+      data-testid="git-activity"
+    >
+      <p>{{ t('git.conflicts.banner', { what: activityWord }) }}</p>
+      <button
+        type="button"
+        class="activity-abort"
+        :aria-disabled="conflictState?.busy ? true : undefined"
+        data-testid="git-abort-activity"
+        @click="abortActivity"
+      >
+        {{ t('git.main.conflict.abort.confirm', { what: activityWord }) }}
       </button>
     </div>
 
@@ -164,6 +200,33 @@ function retry(): void {
   overflow: auto;
   color: var(--color-error);
   font-size: var(--font-size-small);
+}
+
+/* A merge or rebase that is not finished, and the way out of it. */
+.activity {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 0 12px 6px;
+  font-size: var(--font-size-small);
+}
+
+.activity p {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.activity-abort {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid var(--color-line-strong);
+}
+
+.activity-abort[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* git's own messages have line breaks, and long paths. */

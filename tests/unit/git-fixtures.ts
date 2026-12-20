@@ -8,6 +8,7 @@ import { vi } from 'vitest'
 import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
 import { createProjectRegistry } from '../../src/main/projects/registry'
 import type { DiscardQuestion } from '../../src/main/git/discard'
+import type { GitQuestion } from '../../src/main/git/questions'
 import { registerGitHandlers, type GitDependencies } from '../../src/main/git/service'
 import {
   gitChannels,
@@ -110,7 +111,9 @@ export function createGitApp(sandbox: Sandbox, overrides: Partial<GitDependencie
   /** What was shown in the Finder. */
   const shown: string[] = []
   const asked: DiscardQuestion[] = []
-  const answers = { confirm: true }
+  /** What was asked besides the discard of one file (IDE-193). */
+  const questions: GitQuestion[] = []
+  const answers = { confirm: true, ask: true }
   const { git, dispose } = registerGitHandlers(
     { ipc, projects, send, window: () => null },
     {
@@ -118,6 +121,10 @@ export function createGitApp(sandbox: Sandbox, overrides: Partial<GitDependencie
       confirm: async (question) => {
         asked.push(question)
         return answers.confirm
+      },
+      ask: async (question) => {
+        questions.push(question)
+        return answers.ask
       },
       trashItem: async (path) => {
         const { renameSync } = await import('node:fs')
@@ -146,6 +153,7 @@ export function createGitApp(sandbox: Sandbox, overrides: Partial<GitDependencie
     send,
     handlers,
     asked,
+    questions,
     answers,
     trashed,
     shown,

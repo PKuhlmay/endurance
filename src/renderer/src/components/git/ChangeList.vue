@@ -13,6 +13,7 @@ import {
 } from '../../git/change-tree'
 import { t } from '../../i18n'
 import { useGitChangeTreeStore } from '../../stores/git-change-tree'
+import { useGitConflictsStore } from '../../stores/git-conflicts'
 import { useGitDiffStore } from '../../stores/git-diff'
 import { useGitStore } from '../../stores/git'
 import { useGitIgnoreStore } from '../../stores/git-ignore'
@@ -32,6 +33,7 @@ const git = useGitStore()
 const diffs = useGitDiffStore()
 const folders = useGitChangeTreeStore()
 const ignores = useGitIgnoreStore()
+const conflicts = useGitConflictsStore()
 
 /** Matches the height of `.row`. */
 const rowHeight = 24
@@ -183,13 +185,17 @@ interface MenuTarget {
   change: GitChange | null
 }
 
-type MenuAction = 'discard' | 'ignore'
+type MenuAction = 'discard' | 'ignore' | 'resolve'
 
 /** The open context menu. */
 const menu = ref<({ x: number; y: number } & MenuTarget) | null>(null)
 
 function itemsFor({ path, change }: MenuTarget): { action: MenuAction; label: string; key?: string }[] {
   const items: { action: MenuAction; label: string; key?: string }[] = []
+  // A conflict is not discarded: it is solved in the file, and then marked as solved.
+  if (change?.kind === 'conflicted' && change.repository === null) {
+    items.push({ action: 'resolve', label: t('git.conflicts.markResolved') })
+  }
   if (change && isDiscardable(change)) {
     items.push({ action: 'discard', label: t('git.changes.discard'), key: shortcutLabel('⌘⌫') })
   }
@@ -224,6 +230,9 @@ function chooseMenuItem(action: MenuAction): void {
   if (action === 'discard' && target.change) {
     const { change } = target
     void nextTick(() => discard(change))
+  } else if (action === 'resolve' && target.change) {
+    const { path } = target.change
+    void nextTick(() => conflicts.markResolved(props.project.id, path))
   } else if (action === 'ignore') void nextTick(() => ignores.add(props.project.id, target.path))
 }
 

@@ -12,6 +12,7 @@ import {
   registerGitCommitTemplate,
   type CommitTemplates,
 } from './commit-template'
+import { registerGitConflicts } from './conflicts'
 import type { GitContext } from './context'
 import { registerGitDiff } from './diff'
 import { createDiscard, type DiscardActions } from './discard'
@@ -19,6 +20,7 @@ import { registerGitIgnore } from './ignore'
 import { registerGitLog } from './log'
 import { registerGitMarkers } from './markers'
 import { createGitOperations } from './operations'
+import type { AskUser } from './questions'
 import { createStatusService } from './status'
 import { registerGitSync } from './sync'
 import { registerGitWorktreeActions } from './worktree-actions'
@@ -30,6 +32,8 @@ export interface GitDependencies extends DiscardActions {
   environment: () => Promise<Readonly<Env>>
   /** Shows a worktree's folder in the Finder. */
   showInFinder: (path: string) => void
+  /** Asks the user before ending a merge or rebase, and before the like (IDE-193). */
+  ask: AskUser
   /** Which folders have the commit template on (IDE-193). Without it, none has. */
   commitTemplates?: CommitTemplates
   watchTree?: WatchTree
@@ -49,6 +53,7 @@ export function registerGitHandlers(
     environment,
     confirm,
     trashItem,
+    ask,
     showInFinder,
     commitTemplates = createMemoryCommitTemplates(),
     watchTree = watchRecursively,
@@ -78,6 +83,7 @@ export function registerGitHandlers(
   registerGitDiff(git)
   registerGitCommit(git)
   registerGitCommitTemplate(git, commitTemplates)
+  registerGitConflicts(git, ask)
   registerGitIgnore(git)
   registerGitSync(git)
   registerGitBranches(git)

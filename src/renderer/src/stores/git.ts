@@ -242,7 +242,14 @@ export const useGitStore = defineStore('git', () => {
     if (state) state.error = null
   }
 
+  /** What went wrong with an action on the changes, to be shown over the list. */
+  function setError(projectId: string, text: string | null): void {
+    const state = states.of(projectId)
+    if (state) state.error = text
+  }
+
   return {
+    setError,
     stateOf,
     refresh,
     changesOf,
