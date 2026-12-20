@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import LiveRegions from './a11y/LiveRegions.vue'
 import AppInfo from './components/app/AppInfo.vue'
 import UpdateDialog from './components/app/UpdateDialog.vue'
 import UsageIndicator from './components/app/UsageIndicator.vue'
@@ -79,4 +80,6 @@ onMounted(() => state.start())
   <UnsavedDialog />
   <UpdateDialog />
   <PathCopy />
+  <!-- Mounted for good: a region that appears together with its text is often not read out. -->
+  <LiveRegions />
 </template>
