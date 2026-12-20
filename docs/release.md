@@ -95,6 +95,25 @@ What it cannot reach, and what to do by hand:
   `codesign -d --entitlements - /Applications/Endurance.app` lists them; in an Endurance terminal
   `osascript -e 'tell application "Finder" to get name of startup disk'` has to show the question
   "Endurance wants to control Finder" (reset with `tccutil reset AppleEvents de.kuhlmay.endurance`).
+- **The hardened runtime with fewer entitlements (IDE-140).** `resources/entitlements.mac.plist`
+  has `allow-jit` but no longer `allow-unsigned-executable-memory`, and only the app and its helper
+  apps (`Endurance.app`, `Endurance Helper*.app`) get the file; frameworks, libraries, `.node`
+  files, `spawn-helper` and ShipIt are signed with the hardened runtime and no entitlements. That
+  was tried on an ad hoc signed copy of Electron with `--options runtime` (`allow-jit` alone: page
+  JIT, WebAssembly, the main process and the language servers in utility processes ran; no
+  entitlements: crash on start), but not with a Developer ID signature, library validation and
+  notarization. With the first signed build check: the app starts; open a TypeScript, a Vue
+  and a Python file and see that completions come (the servers run as utility processes with
+  WebAssembly and JIT); a terminal opens a shell (node-pty and `spawn-helper` with no
+  entitlements). If one of them crashes at once (`EXC_BAD_ACCESS`, "Code Signature Invalid" in
+  Console), put `com.apple.security.cs.allow-unsigned-executable-memory` back in the plist (the
+  comment in the file says how) and tell IDE-140.
+- **The fuses and the switches of a packaged app.** `npx @electron/fuses read --app
+  /Applications/Endurance.app` has to show `RunAsNode` as Disabled. `Endurance.app/Contents/MacOS/
+  Endurance --remote-debugging-port=9222` has to print "Endurance does not start with
+  --remote-debugging-port." and end without a window; `ELECTRON_RUN_AS_NODE=1 …/Endurance -e
+  "console.log(1)"` has to open the app (not print `1`); give that one an empty
+  `ENDURANCE_USER_DATA=<folder>`, so it does not touch the real data.
 
 ## Broken release
 

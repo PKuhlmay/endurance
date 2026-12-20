@@ -1123,7 +1123,7 @@ no chart library; the item is disabled until the first sample.
 - **Names** (`main/usage/names.ts`): from the command line. The main process is "Hauptprozess";
   Electron helpers by `--type=` ("Fenster (Renderer)", "Grafik (GPU)", "Netzwerkdienst", "Dienst
   (…)"); `claude` is "Claude-Sitzung"; shells by their name (`-zsh` is "zsh"); a node program
-  (or Electron's binary without a type: `ELECTRON_RUN_AS_NODE`) as "node (script.js)", with the
+  (or Electron's binary without a type) as "node (script.js)", with the
   package folder for scripts that say nothing (`lib/cli.mjs` of `typescript-language-server`);
   anything else by its program. The sample lists the eight biggest by memory (`processes`) and
   adds the rest up (`others`).
@@ -3122,9 +3122,29 @@ automatic type acquisition off. The Vue plugin is in `globalPlugins`; it lets ts
 `.vue` files (script and template). The Vue language server has no settings: it gets `null` for
 everything it asks.
 
-**Processes.** (sourcekit-lsp is the exception, see "Swift packages".) A server is started as `process.execPath <script> --stdio` with
-`ELECTRON_RUN_AS_NODE=1`, the project as the working directory and the environment from
-`getUserEnvironment()` (never `process.env`). vtsls starts tsserver the same way. The scripts
+**Processes.** (sourcekit-lsp is the exception, see "Swift packages".) A server runs in an
+Electron **utility process** (IDE-140: `utilityProcess.fork`, no `ELECTRON_RUN_AS_NODE`, because
+the fuse `RunAsNode` is off), with the project as the working directory and the environment from
+`getUserEnvironment()` (never `process.env`). A utility process has no stdin, so the server
+connects to a pipe instead of `--stdio`: `UtilityServer` (`language/utility-process.ts`) listens
+on a unix socket in a fresh `mkdtemp` folder (mode 0700; a random named pipe on Windows), forks
+with `--pipe=<path>` (`pipeArguments` replaces `--stdio`), serves the one connection and
+presents it as a `ServerProcess` (`language/server-process.ts`: `stdin`, `stdout`, `stderr`,
+`kill`) to `ServerConnection`, which does not know the difference. What the child writes on
+stdout/stderr goes to the log. The fork target is not the server but `server-host.js`
+(`language/server-host.ts`, a second main entry in `electron.vite.config.ts`, loaded from the
+archive): it takes the server script as its first argument and requires it. Because Electron's
+`child_process.fork` is disabled without the fuse, the host replaces it: the **tsserver that vtsls
+starts runs as a worker thread of the same utility process**, connected through the worker's
+message port as `process.send` (`--useNodeIpc`), with `--max-old-space-size` read from the
+arguments as the worker's heap limit. It also makes the `execFileSync` of tsserver's Windows
+`watchGuard.js` succeed (untested on Windows). The environment variable
+`ENDURANCE_LANGUAGE_SERVER=<script file name>` marks the process, because the command line of a
+utility process does not show the script (the E2E tests find servers by it). Visible changes: one
+process fewer per project (no separate tsserver), and the process view ("Names" under "Usage") can
+only call the servers a "Dienst (…)" of Electron, not "node (vtsls.js)", because the script is
+not in the command line; reading `ENDURANCE_LANGUAGE_SERVER` would give the names back (not done,
+`main/usage/` belongs to another ticket). The scripts
 come from `node_modules` (`dependencies`: `@vtsls/language-server`, `@vue/language-server`,
 `typescript`, `@vue/typescript-plugin`); `resolveServerPaths` looks them up when a server starts,
 so a missing package fails that start, not the app. See "Packaging" for the packaged app.
@@ -3290,8 +3310,9 @@ the plugin and the diagnostics are.
 
 `some-sass-language-server` 2.3.9 (pinned in `package.json`; `npm view` showed it as the latest on
 2026-12-02) takes `.scss`, `.sass` and `.css` files (`serverFor` gives `'scss'`). It is one pure
-JavaScript bundle without dependencies, run like vtsls (`process.execPath bin/some-sass-language-server
---stdio`, `ELECTRON_RUN_AS_NODE=1`, the project as working directory, `getUserEnvironment()`).
+JavaScript bundle without dependencies, run like vtsls (a utility process through `server-host.js`
+on `bin/some-sass-language-server`, over a pipe, the project as working directory,
+`getUserEnvironment()`).
 `resolveServerPaths` finds it as `node_modules/some-sass-language-server` directly: its
 `exports` leave out `package.json`, so the `require.resolve` of the other packages does not work.
 It starts with the first stylesheet shown in a project, ends with the project, and restarts after
@@ -3449,8 +3470,8 @@ the keys of IDE-39 in a `.vue` file (it waits for IDE-39: it runs when
 `pyright` 1.1.414 (pinned in `package.json`; basedpyright was left out: it is larger, starts in the stricter mode "recommended" and shows many more messages in a foreign project)
 takes `.py` and `.pyi` files (`serverFor` gives `'python'`, the LSP language id is `python`,
 the status bar says "Python-Server"). It is one Node bundle with its own typeshed. It runs like
-vtsls: `process.execPath node_modules/pyright/langserver.index.js --stdio` with
-`ELECTRON_RUN_AS_NODE=1`, the project as working directory, `getUserEnvironment()` as environment.
+vtsls: a utility process through `server-host.js` on `node_modules/pyright/langserver.index.js`,
+over a pipe, the project as working directory, `getUserEnvironment()` as environment.
 It starts with the first Python file of a project, ends with the project and restarts after a
 crash, all through the same manager. `resolveServerPaths` has `pyrightBin`. Packaging copies the
 `pyright` package (`languageServerPackages`); its only dependency, `fsevents`, is optional and is
@@ -3542,8 +3563,8 @@ below. Building, running and the simulator stay in Xcode or the terminal. The UI
   "Swift-Server nicht verfügbar", the reason is in the log, and the next Swift file that is brought
   to the front tries again. The other servers and the app are not touched.
 - `LaunchSpec.native` says that `script` is the program itself. `spawnServer` (`language/index.ts`)
-  then runs `spawn(program, [], { cwd: <project>, env })` with the user's environment and without
-  `ELECTRON_RUN_AS_NODE`. It speaks LSP on stdio; `ServerConnection`, the restart policy and the
+  then runs `spawn(program, [], { cwd: <project>, env })` with the user's environment, as a plain
+  child process (not a utility process, no host). It speaks LSP on stdio; `ServerConnection`, the restart policy and the
   shutdown (`shutdown`, `exit`, SIGKILL after 2 s) are the same as for vtsls. It has no arguments
   and no settings (`workspace/configuration` is answered with `null`).
 
@@ -4051,6 +4072,18 @@ watches (`fs.inotify.max_user_watches`).
   so no update loses data. What Chromium keeps per origin, the zoom level of "Darstellung", starts at
   100 % once.
 - A packaged app ignores `ELECTRON_RENDERER_URL`.
+- **Switches that open the app (IDE-140).** Fuses cover `--inspect` and `NODE_OPTIONS`, not
+  Chromium's own switches: `--remote-debugging-port` hands every window, with the privileges of
+  the app, to anything on the machine that can reach the port; `--js-flags`, `--load-extension` and
+  the `*-cmd-prefix` switches run what they are told in the app's processes. `refusedSwitch`
+  (`src/main/window/launch-switches.ts`, a pure function with a unit test) names the first such
+  switch in `process.argv` of a **packaged** app. `src/main/index.ts` asks it before anything
+  else (before the data folder is chosen), prints "Endurance does not start with <switch>." and
+  ends with exit code 1, so no window and no folder appear. It reads `--x`, `-x`, `--x=value`,
+  case-insensitively, and `/x` on Windows; it stops at a bare `--`. `pnpm dev`, the unpackaged
+  E2E tests (which need `--remote-debugging-pipe` from Playwright) and `electron-vite preview`
+  are not packaged and are not touched. The list is in the source; a switch that is not on it
+  still works, so add one when a new case is known.
 
 A sandboxed preload script has to be a single CommonJS file. So `package.json` must not set
 `"type": "module"`, and the preload script has one entry point.
@@ -4068,13 +4101,17 @@ unpackaged app. The scripts are TypeScript that Node runs as it is, so they only
 can be erased and import each other with the `.mts` extension.
 
 - **Content:** `out/`, `node_modules/node-pty`, `node_modules/electron-updater` with all it
-  loads, the language servers with all they load, and a
-  small `package.json`, in `app.asar`. The UI's packages are bundled by Vite. electron-vite leaves
+  loads, and a small `package.json`, in `app.asar` (IDE-140: all JavaScript the main process
+  loads is inside the archive, so the integrity check covers it). The language servers are the
+  exception, see below. The UI's packages are bundled by Vite. electron-vite leaves
   everything in `dependencies` external in main and preload code, and there only node-pty and
-  electron-updater are imported from them. electron-updater goes in with the servers
-  (`updaterPackages` in `scripts/updater-package.mts`, laid out by `scripts/language-servers.mts`),
-  and `pnpm build` checks it like them: the packaged binary runs as Node and requires the
-  updaters of all three systems and the GitHub provider (`verifyPackagedUpdater`), so a missing
+  electron-updater are imported from them. electron-updater stays **inside** the archive
+  (`updaterPackages` in `scripts/updater-package.mts`, laid out by `scripts/language-servers.mts`
+  `copyPackages`): it is plain JavaScript that main requires, it finds `app-update.yml` through
+  `process.resourcesPath` (not through its own folder), and it needs no real files. `pnpm build`
+  checks it: Electron of the checkout, as Node, requires the
+  updaters of all three systems and the GitHub provider from `app.asar` (`verifyPackagedUpdater`),
+  so a missing
   dependency stops the build instead of the first update check. **Any further package that main
   or preload import has to be added to the package by hand** (`package-app.mts`); the build
   stops if one is missing (IDE-200): `scripts/check-packaged-imports.mts` runs as Node in the
@@ -4085,15 +4122,20 @@ can be erased and import each other with the `.mts` extension.
   computed name, like the servers, is not seen. Packages that main only starts as programs (the servers)
   are not imported; they are in `dependencies` and copied by `scripts/language-servers.mts`.
   Packages that are bundled into main (`vscode-jsonrpc`) are `devDependencies`.
-- **Language servers** (`scripts/language-servers.mts`) go below `node_modules` with their
-  `dependencies`, laid out as Node looks them up: a package nests below the one that needs it
+- **Language servers** (`scripts/language-servers.mts`) go to `Resources/language-servers/
+  node_modules`, **next to** `app.asar` and not in it, with their `dependencies`, laid out as
+  Node looks them up: a package nests below the one that needs it
   where another version is in the way (`vscode-languageserver-protocol` exists in two). The
   packages the main process asks for take the top level and serve everyone, so vtsls, which
   depends on TypeScript 5.9 for the version it falls back to, runs on the TypeScript 6 of the
-  app. Like node-pty, they are unpacked (`app.asar.unpacked`, the whole `node_modules`): Node
-  runs them from files, and the main process looks there (`serverRoot` in
-  `main/language/servers.ts`). A server and tsserver run as Node, which the fuse `RunAsNode` has
-  to allow, see "Fuses".
+  app. They cannot be inside the archive: tsserver sets `process.noAsar` and reads `lib.d.ts`
+  and the other servers read their own folders as real files. Nor is that the `app.asar.unpacked`
+  folder: that one holds only `node-pty` (`asar: { unpack: '**/node_modules/node-pty/**' }`), so
+  nothing the main process `require`s lives outside the sealed archive. The servers are copied
+  after the packager has run (`copyLanguageServers`), and the main process looks there
+  (`serverRoot` in `main/language/servers.ts`). They are started in utility processes, so the fuse
+  `RunAsNode` can be off, see "Fuses" and "Processes" under "Language servers". Their code is
+  not covered by the integrity check; it is signed as files of the bundle, like any resource.
 - **node-pty** (`scripts/node-pty.mts`) is copied with what runs here: `lib/` and the
   darwin-arm64 `pty.node` and `spawn-helper`. It is native, so it needs no rebuild (N-API).
   node-pty 1.1.0 publishes `spawn-helper` without the execute bit: `postinstall` sets it, and
@@ -4103,14 +4145,16 @@ can be erased and import each other with the `.mts` extension.
   one by one before the bundle. The integrity check covers `app.asar`, not these files.
 - **Check:** at the end, `pnpm build` verifies both signatures and the execute bit, and starts a
   shell through the packaged node-pty (`scripts/packaged-pty.mts`). That check runs with the
-  Electron of the checkout, as plain Node and without a window. Then it runs the packaged
-  executable itself as Node on the packaged `vtsls.js --version`, `vue-language-server.js
+  Electron of the checkout (`checkoutElectron()` in `scripts/app-bundle.mts`: the unflipped
+  `node_modules/electron` with `ELECTRON_RUN_AS_NODE=1`), as plain Node and without a window; the
+  packaged binary cannot run scripts any more, and that is the point. Then it runs the packaged
+  `out/main/server-host.js` the same way on `vtsls.js --version`, `vue-language-server.js
   --version`, the launcher of some-sass-language-server and `pyright/index.js --version`
-  (`verifyPackagedLanguageServers`), which shows that the fuse is on and the files are there.
-  some-sass-language-server and pyright have no (non-optional) dependencies, so each adds one
-  folder to `app.asar.unpacked/node_modules`.
+  (`verifyPackagedLanguageServers`), which shows that the files are there and that the host
+  loads them from the archive.
   What it does not show is a server working in the installed app: only the unpackaged app is
-  tested end to end.
+  tested end to end, and the packaged app is never started by a script (no flipped binary, no
+  window in CI).
 - **Icon:** `resources/icon.svg`, turned into an `.icns` on every build by `sips` and
   `iconutil` (`scripts/icon.mts`).
 - **Names:** the bundle, its executable and the menu bar title are "Endurance", the identifier is
@@ -4121,18 +4165,21 @@ can be erased and import each other with the `.mts` extension.
   code runs (checked with 45.5.0 and a temporary home), but it does as soon as anything asks for
   `userData` before `useDataFolder` has set it. With this name, even that cannot reach the folder
   `Endurance/` of the older app.
-- **Fuses:** off are `NODE_OPTIONS` and the `--inspect` arguments; on are `RunAsNode`, the
-  integrity check of `app.asar` and loading the app from it only; `GrantFileProtocolExtraPrivileges`
-  is off (IDE-136, see "Window security"). `RunAsNode` has to be on since
-  IDE-38: the language servers are scripts that the app binary runs as Node
-  (`ELECTRON_RUN_AS_NODE=1`), and vtsls starts tsserver the same way. With it off, each of them
-  would start the app again. The price: whatever can start the app binary with that variable
-  runs code under the identity of the app, and on a Mac with the privacy permissions that were
-  granted to the app (folders such as Documents or Downloads, if the user allowed them), which
-  plain code of the user does not have. After flipping them the whole
+- **Fuses:** off are `RunAsNode` (IDE-140), `NODE_OPTIONS` and the `--inspect` arguments; on are
+  the integrity check of `app.asar` and loading the app from it only;
+  `GrantFileProtocolExtraPrivileges` is off (IDE-136, see "Window security"). `RunAsNode` was on
+  from IDE-38 to IDE-140 because the language servers were scripts that the app binary ran as
+  Node (`ELECTRON_RUN_AS_NODE=1`). With it on, whatever can start the app binary with that
+  variable runs code under the identity of the app, and on a Mac with the privacy permissions
+  that were granted to the app (folders such as Documents or Downloads), which plain code of the
+  user does not have. Now the servers run in utility processes (see "Processes" under "Language
+  servers") and the variable does nothing: `ELECTRON_RUN_AS_NODE=1 Endurance -e …` starts the app
+  instead of the script (shown with the fuse flipped on a copy of Electron; Electron's
+  `child_process.fork` also refuses to work with the fuse off). After flipping them the whole
   bundle is signed again. Playwright's Electron support needs `--inspect`, so it cannot drive the
-  packaged app. Chromium's own switches, such as
-  `--remote-debugging-port`, still work: fuses do not cover them.
+  packaged app.
+  Fuses do not cover Chromium's own switches (`--remote-debugging-port`, `--remote-debugging-pipe`,
+  `--js-flags`, `--load-extension` and more): the app refuses them itself, see "Window security".
 - **Packaged means careful:** `app.isPackaged` is true, so the app ignores
   `ELECTRON_RENDERER_URL` and `ENDURANCE_TEST_HIDDEN`. `ENDURANCE_USER_DATA` still works.
 - **Installing:** `pnpm install:app` (`scripts/install-app.mts`) replaces
