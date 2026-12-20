@@ -459,3 +459,97 @@ test('stays usable with a long file, many changes and a very long line', async (
   expect(Math.max(first, second, third)).toBeLessThan(8000)
   expect(errors).toEqual([])
 })
+
+/** Sixty lines with three separate changes: line 10 changed, line 30 gone, a line new after 50. */
+const longOriginal = Array.from({ length: 60 }, (_, index) => `line ${index + 1}`)
+const longEdited = longOriginal
+  .map((line) => (line === 'line 10' ? 'line 10 changed' : line))
+  .filter((line) => line !== 'line 30')
+  .flatMap((line) => (line === 'line 50' ? [line, 'added line'] : [line]))
+
+const folded = (side: Locator): Locator => side.locator('.cm-collapsedLines')
+const announcement = (page: Page): Locator => view(page).getByTestId('git-diff-announce')
+
+test('opens the folded lines with a button that the keyboard reaches (IDE-168)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = createRepository(endurance, 'weather', { 'long.txt': `${longOriginal.join('\n')}\n` })
+  write(root, 'long.txt', `${longEdited.join('\n')}\n`)
+  await openFolders(endurance, root)
+  await compare(page, 'long.txt')
+
+  const expand = view(page).getByRole('button', { name: 'Alle Zeilen zeigen' })
+  await expect(folded(after(page)).first()).toBeVisible()
+  await expect(expand).toHaveAttribute('aria-pressed', 'false')
+
+  await expand.focus()
+  await page.keyboard.press('Enter')
+  await expect(expand).toHaveAttribute('aria-pressed', 'true')
+  await expect(folded(before(page))).toHaveCount(0)
+  await expect(folded(after(page))).toHaveCount(0)
+  await expect(after(page)).toContainText('line 20')
+
+  await page.keyboard.press('Space')
+  await expect(expand).toHaveAttribute('aria-pressed', 'false')
+  await expect(folded(after(page)).first()).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('marks changes with a sign, jumps between them by key and says where it is (IDE-169)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = createRepository(endurance, 'weather', { 'long.txt': `${longOriginal.join('\n')}\n` })
+  write(root, 'long.txt', `${longEdited.join('\n')}\n`)
+  await openFolders(endurance, root)
+  await compare(page, 'long.txt')
+  await expect(changedLines(after(page)).first()).toHaveText('line 10 changed')
+
+  // The sides say which version they show.
+  await expect(before(page).locator('.cm-content')).toHaveAttribute(
+    'aria-label',
+    'Vorher: Letzter Commit',
+  )
+  await expect(after(page).locator('.cm-content')).toHaveAttribute(
+    'aria-label',
+    'Nachher: Auf der Platte',
+  )
+  // A sign in the strip beside the lines, and an underline in the changed parts.
+  const sign = (side: Locator): Promise<string> =>
+    side
+      .locator('.cm-changedLineGutter')
+      .first()
+      .evaluate((element) => getComputedStyle(element, '::before').content)
+  expect(await sign(before(page))).toBe('"−"')
+  expect(await sign(after(page))).toBe('"+"')
+  expect(
+    await after(page)
+      .locator('.cm-changedText')
+      .first()
+      .evaluate((element) => getComputedStyle(element).textDecorationLine),
+  ).toBe('underline')
+
+  const says = (text: string): Promise<void> => expect(announcement(page)).toHaveText(text)
+  await after(page).locator('.cm-content').focus()
+  await page.keyboard.press('F7')
+  await says('Änderung 1 von 3: Zeile 10 geändert')
+  await page.keyboard.press('F7')
+  await says('Änderung 2 von 3: Zeile 30 entfernt, nur im Vorher')
+  await page.keyboard.press('F7')
+  await says('Änderung 3 von 3: Zeile 50 hinzugefügt')
+  await expect(after(page).locator('.cm-line', { hasText: 'added line' })).toBeInViewport()
+  await page.keyboard.press('F7')
+  await says('Änderung 1 von 3: Zeile 10 geändert')
+  await page.keyboard.press('Shift+F7')
+  await says('Änderung 3 von 3: Zeile 50 hinzugefügt')
+  await page.keyboard.press('Shift+F7')
+  await says('Änderung 2 von 3: Zeile 30 entfernt, nur im Vorher')
+
+  // The buttons in the bar do the same, from where the cursor is.
+  await view(page).getByRole('button', { name: 'Nächste Änderung' }).click()
+  await says('Änderung 3 von 3: Zeile 50 hinzugefügt')
+  await view(page).getByRole('button', { name: 'Vorige Änderung' }).click()
+  await says('Änderung 2 von 3: Zeile 30 entfernt, nur im Vorher')
+  expect(errors).toEqual([])
+})

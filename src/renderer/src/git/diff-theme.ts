@@ -4,19 +4,34 @@ import { EditorView } from '@codemirror/view'
  * What the comparison adds to the look of the editor: the colors of what differs. Goes before
  * the theme of the editor, so that it wins. The values are in styles/tokens.css.
  */
-const side = (name: 'a' | 'b', kind: 'removed' | 'added') => ({
+const side = (name: 'a' | 'b', kind: 'removed' | 'added', sign: '+' | '−') => ({
   [`&.cm-merge-${name} .cm-changedLine`]: {
     backgroundColor: `var(--color-diff-${kind}-surface)`,
   },
-  [`&.cm-merge-${name} .cm-changedText`]: { background: `var(--color-diff-${kind}-mark)` },
-  [`&.cm-merge-${name} .cm-changedLineGutter`]: {
-    background: `var(--color-diff-${kind}-gutter)`,
+  // The colour alone is no more than 1.1 to 2.1 : 1 against the page (IDE-169): the parts that
+  // differ are underlined as well, in the strong colour of the strip.
+  [`&.cm-merge-${name} .cm-changedText`]: {
+    background: `var(--color-diff-${kind}-mark)`,
+    textDecoration: 'underline',
+    textDecorationColor: `var(--color-diff-${kind}-gutter)`,
+    textDecorationThickness: '2px',
+    textUnderlineOffset: '2px',
   },
+  // A strip with the sign of the change in it: + for what is new, − for what is gone.
+  [`&.cm-merge-${name} .cm-changeGutter`]: { width: '1.4em', padding: '0' },
+  [`&.cm-merge-${name} .cm-changedLineGutter`]: {
+    background: `var(--color-diff-${kind}-surface)`,
+    boxShadow: `inset 3px 0 0 var(--color-diff-${kind}-gutter)`,
+    color: `var(--color-diff-${kind}-gutter)`,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  [`&.cm-merge-${name} .cm-changedLineGutter::before`]: { content: `"${sign}"` },
 })
 
 export const diffTheme = EditorView.theme({
-  ...side('a', 'removed'),
-  ...side('b', 'added'),
+  ...side('a', 'removed', '−'),
+  ...side('b', 'added', '+'),
   // Half the width of the area each: less room for the numbers than in the editor.
   '.cm-lineNumbers .cm-gutterElement': { minWidth: '32px', padding: '0 6px 0 4px' },
   '.cm-content': { outline: 'none' },

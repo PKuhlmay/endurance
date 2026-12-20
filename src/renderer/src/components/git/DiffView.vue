@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { breadcrumbs } from '../../../../shared/paths'
 import { insteadOfSides, noteText, sideTitles } from '../../git/diff-text'
 import { t } from '../../i18n'
+import { shortcutLabel } from '../../platform'
 import { useGitDiffStore } from '../../stores/git-diff'
 import { isUnsaved, useEditorStore } from '../../stores/editor'
 import DiffEditors from './DiffEditors.vue'
@@ -69,6 +70,33 @@ watch([() => tab.value?.key, sides], () => {
   if (sides.value === null) coarse.value = false
 })
 
+const editors = useTemplateRef<InstanceType<typeof DiffEditors>>('editors')
+
+/** Whether the unchanged lines are shown too (IDE-168); each comparison starts folded. */
+const expanded = ref(false)
+const collapsible = ref(false)
+watch(
+  () => tab.value?.key,
+  () => {
+    expanded.value = false
+    announcement.value = ''
+  },
+)
+
+/**
+ * What the last jump to a change said. The region stays in the page; an equal text is cleared
+ * first so that it is read again.
+ */
+const announcement = ref('')
+async function announce(text: string): Promise<void> {
+  announcement.value = ''
+  await nextTick()
+  announcement.value = text
+}
+
+const sideLabel = (side: 'before' | 'after', version: string): string =>
+  t('git.diff.sideLabel', { side: t(side === 'before' ? 'git.diff.before' : 'git.diff.after'), version })
+
 const canOpen = computed(() => result.value?.onDisk === true)
 function openFile(): void {
   if (request.value) editor.showFile(props.project.id, request.value.path)
@@ -83,6 +111,32 @@ function scrolled(top: number): void {
   <section v-if="tab && request" class="diff" data-testid="git-diff" :aria-label="t('git.diff.label')">
     <div class="bar">
       <span class="path" data-testid="git-diff-path" :title="path">{{ path }}</span>
+      <template v-if="sides">
+        <button
+          type="button"
+          :title="t('git.diff.previousHint', { shortcut: shortcutLabel('⇧F7') })"
+          @click="editors?.go(-1)"
+        >
+          {{ t('git.diff.previous') }}
+        </button>
+        <button
+          type="button"
+          :title="t('git.diff.nextHint', { shortcut: shortcutLabel('F7') })"
+          @click="editors?.go(1)"
+        >
+          {{ t('git.diff.next') }}
+        </button>
+        <button
+          v-if="collapsible || expanded"
+          type="button"
+          :aria-pressed="expanded"
+          :title="t('git.diff.expandHint')"
+          data-testid="git-diff-expand"
+          @click="expanded = !expanded"
+        >
+          {{ t('git.diff.expand') }}
+        </button>
+      </template>
       <button
         type="button"
         :disabled="!canOpen"
@@ -104,15 +158,24 @@ function scrolled(top: number): void {
     <DiffEditors
       v-if="sides"
       :key="tab.key"
+      ref="editors"
       :before="sides.before"
       :after="sides.after"
       :before-path="renamedFrom ?? request.path"
       :after-path="request.path"
+      :before-label="sideLabel('before', titles[0])"
+      :after-label="sideLabel('after', titles[1])"
       :scroll-top="tab.scrollTop"
+      :expanded="expanded"
       @scrolled="scrolled"
       @coarse="coarse = $event"
+      @collapsible="collapsible = $event"
+      @announce="announce"
     />
     <p v-else class="message" role="status">{{ message }}</p>
+    <p class="visually-hidden" role="status" aria-live="polite" data-testid="git-diff-announce">
+      {{ announcement }}
+    </p>
   </section>
 </template>
 

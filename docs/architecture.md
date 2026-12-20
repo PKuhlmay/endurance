@@ -1797,6 +1797,22 @@ neighbour takes over, then the left one, and after the last the file of before. 
 file open, the comparison is shown (the last closed file tab hands over to it). Comparisons
 are not kept across restarts.
 
+**Keyboard, signs and announcements (IDE-168, IDE-169).** The widget "N unveränderte Zeilen" of
+`@codemirror/merge` is a `div` that only a click opens, and the sides cannot take a cursor, so
+the bar has the toggle button "Alle Zeilen zeigen" (`aria-pressed`; it builds the view without
+`collapseUnchanged`, and only shows while something is folded, `hasCollapsedStretch` in
+`git/diff-navigation.ts`). Changes are reached with the buttons "Vorige/Nächste Änderung" in the
+bar, or with **F7** and **⇧F7** inside a side (the keymap of `DiffEditors.vue`; they collide
+with nothing: ⇧F6 renames, ⌥F7 finds usages in the editor of a file). The jump goes around at the
+ends; which change comes next is counted in `DiffEditors` (`stepChange`), not read from the
+cursor, because a side without the keyboard gives its cursor back to the page's selection. Each
+jump says "Änderung 2 von 3: Zeile 30 entfernt, nur im Vorher" (`describeChunk`) into a polite
+`role="status"` region of `DiffView` that stays in the page. Changed lines carry a sign in the
+strip beside the numbers (− before, + after, `::before` in `diff-theme.ts`), changed parts are
+underlined in the strip colour (all at least 3.5 : 1 against their ground, light and dark), and
+the two sides are named "Vorher: Letzter Commit", "Nachher: Auf der Platte". Not checked with
+VoiceOver.
+
 **Following changes.** The comparison in front of the project in front is read again on
 `git.onChanged` (files, index, HEAD, refs: the watcher of the status) and when the window gets
 the focus; the others when they come to the front. One read at a time per tab and one more
