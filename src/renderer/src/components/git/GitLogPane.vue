@@ -139,7 +139,7 @@ function readMore(): void {
 
 .header {
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .title {
@@ -158,12 +158,12 @@ function readMore(): void {
 .hint {
   flex: none;
   margin: 0;
-  padding: 4px 12px;
+  padding: var(--space-1) var(--space-3);
   color: var(--color-text-muted);
 }
 
 .note {
-  padding: 6px 12px 4px 31px;
+  padding: var(--space-15) var(--space-3) var(--space-1) 31px;
   font-size: var(--font-size-small);
 }
 
@@ -181,11 +181,11 @@ function readMore(): void {
 .retry {
   flex: none;
   align-self: flex-start;
-  margin: 0 12px 4px;
-  padding: 3px 10px;
+  margin: 0 var(--space-3) var(--space-1);
+  padding: var(--space-1) 10px;
   background: none;
   border: 1px solid var(--color-line-strong);
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   cursor: pointer;

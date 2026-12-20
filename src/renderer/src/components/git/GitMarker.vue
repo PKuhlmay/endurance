@@ -37,7 +37,7 @@ const change = computed(() =>
 .git-letter {
   flex: none;
   margin-left: auto;
-  padding-left: 8px;
+  padding-left: var(--space-2);
   color: var(--color-git-modified);
   font-weight: 600;
 }

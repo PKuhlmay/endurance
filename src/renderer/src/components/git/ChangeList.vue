@@ -20,6 +20,7 @@ import { useGitIgnoreStore } from '../../stores/git-ignore'
 import ContextMenu from '../files/ContextMenu.vue'
 import FileIcon from '../files/FileIcon.vue'
 import { mainKey, otherKey, shortcutLabel } from '../../platform'
+import { rowHeights } from '../../row-heights'
 
 /**
  * The changed files of one project as a tree of folders, with their checkboxes. With many
@@ -37,8 +38,8 @@ const folders = useGitChangeTreeStore()
 const ignores = useGitIgnoreStore()
 const conflicts = useGitConflictsStore()
 
-/** Matches the height of `.row`. */
-const rowHeight = 24
+/** Matches the height of `.row` (`--row-height`, see row-heights.ts). */
+const rowHeight = rowHeights.list
 /** Rows drawn above and below those in sight. */
 const overscan = 6
 
@@ -473,9 +474,9 @@ const indent = (level: number): { paddingLeft: string } => ({
   left: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 24px;
-  padding: 0 12px;
+  gap: var(--space-2);
+  height: var(--row-height);
+  padding: 0 var(--space-3);
   white-space: nowrap;
 }
 
@@ -512,7 +513,7 @@ input:focus-visible {
   display: flex;
   flex: 1;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-15);
   min-width: 0;
   cursor: pointer;
 }

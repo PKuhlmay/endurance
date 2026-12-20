@@ -31,11 +31,11 @@ defineEmits<{ remove: [root: string] }>()
 
 <style scoped>
 .missing {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 h2 {
-  margin: 0 4px 4px;
+  margin: 0 var(--space-1) var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--font-size-ui);
   font-weight: 500;
@@ -51,7 +51,7 @@ li {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 7px 12px;
+  padding: var(--space-2) var(--space-3);
   color: var(--color-text-muted);
 }
 
@@ -79,7 +79,8 @@ li {
 }
 
 button {
-  height: 30px;
+  min-height: 30px;
+  white-space: nowrap;
   font-size: var(--font-size-ui);
 }
 </style>

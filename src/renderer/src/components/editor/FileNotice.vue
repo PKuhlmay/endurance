@@ -86,8 +86,8 @@ const takeDisk = (): Promise<void> => decide(editor.takeDisk)
   flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 8px 16px;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
   background: var(--color-waiting-surface);
   border-bottom: 1px solid var(--color-line);
   color: var(--color-waiting);
@@ -105,18 +105,19 @@ p {
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 button {
-  height: 28px;
-  padding: 0 12px;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 

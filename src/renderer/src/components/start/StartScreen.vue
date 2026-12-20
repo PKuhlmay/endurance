@@ -181,7 +181,7 @@ async function createProject(): Promise<void> {
   height: 100vh;
   overflow: hidden;
   background: var(--color-surface);
-  font-size: 14px;
+  font-size: var(--font-size-medium);
 }
 
 /* The title bar of this screen: it moves the window and holds the macOS window buttons. */
@@ -210,16 +210,16 @@ async function createProject(): Promise<void> {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   width: 250px;
-  padding: 24px 16px;
+  padding: var(--space-6) var(--space-4);
   overflow-y: auto;
   background: var(--color-ground);
   border-right: 1px solid var(--color-line);
 }
 
 h1 {
-  margin: 0 0 12px 4px;
+  margin: 0 0 var(--space-3) var(--space-1);
   font-size: 20px;
   font-weight: 600;
 }
@@ -231,15 +231,15 @@ h1 {
 .restore {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
   color: var(--color-text-secondary);
   font-size: var(--font-size-ui);
 }
 
 .restore input {
   flex: none;
-  margin: 3px 0 0;
+  margin: var(--space-1) 0 0;
   accent-color: var(--color-accent);
 }
 
@@ -248,26 +248,26 @@ h1 {
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  padding: 24px 24px 0;
+  padding: var(--space-6) var(--space-6) 0;
 }
 
 .error {
-  margin: 12px 4px 0;
+  margin: var(--space-3) var(--space-1) 0;
   overflow-wrap: anywhere;
   color: var(--color-error);
 }
 
 .create-failure,
 .state-notice {
-  margin: 12px 4px 0;
+  margin: var(--space-3) var(--space-1) 0;
 }
 
 .caption {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 4px 16px;
-  margin: 20px 4px 8px;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-5) var(--space-1) var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--font-size-ui);
 }
@@ -279,7 +279,7 @@ h1 {
 }
 
 .empty {
-  margin: 8px 4px;
+  margin: var(--space-2) var(--space-1);
   color: var(--color-text-muted);
 }
 
@@ -288,8 +288,8 @@ footer {
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 4px;
+  gap: var(--space-4);
+  padding: 14px var(--space-1);
   border-top: 1px solid var(--color-chrome);
   color: var(--color-text-secondary);
 }

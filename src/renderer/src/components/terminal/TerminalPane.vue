@@ -329,17 +329,17 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
 }
 
 .header {
-  gap: 4px;
+  gap: var(--space-1);
   padding: 0 10px;
 }
 
 .title {
-  margin-right: 8px;
+  margin-right: var(--space-2);
 }
 
 .strip {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -351,7 +351,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
   align-items: center;
   height: 22px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
   font-weight: 400;
 }
@@ -373,7 +373,7 @@ button {
 
 .select {
   align-self: stretch;
-  padding: 0 4px 0 8px;
+  padding: 0 var(--space-1) 0 var(--space-2);
   white-space: nowrap;
 }
 
@@ -391,12 +391,12 @@ button {
 
 .field {
   width: 140px;
-  height: 20px;
-  margin: 0 2px;
-  padding: 0 6px;
+  min-height: var(--control-height-xs);
+  margin: 0 var(--space-05);
+  padding: 0 var(--space-15);
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;
 }
@@ -404,8 +404,8 @@ button {
 .close {
   width: 16px;
   height: 16px;
-  margin-right: 3px;
-  border-radius: 4px;
+  margin-right: var(--space-1);
+  border-radius: var(--radius-small);
   color: var(--color-text-muted);
   line-height: 1;
 }
@@ -418,7 +418,7 @@ button {
   flex: none;
   width: 22px;
   height: 22px;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
   font-weight: 400;
 }
@@ -445,7 +445,7 @@ button:focus-visible,
   flex-shrink: 0;
   align-items: center;
   gap: 10px;
-  padding: 4px 12px;
+  padding: var(--space-1) var(--space-3);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-line);
 }
@@ -460,12 +460,13 @@ button:focus-visible,
 
 .restart {
   flex: none;
-  height: 22px;
+  min-height: 22px;
   padding: 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 5px;
+  border-radius: var(--radius);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .restart:hover {
@@ -474,7 +475,7 @@ button:focus-visible,
 
 .hint {
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   color: var(--color-text-muted);
 }
 

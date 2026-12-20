@@ -215,7 +215,7 @@ button {
   display: flex;
   align-items: center;
   align-self: stretch;
-  padding: 0 4px 0 12px;
+  padding: 0 var(--space-1) 0 var(--space-3);
   white-space: pre;
 }
 
@@ -231,7 +231,7 @@ button {
   flex: none;
   width: 8px;
   height: 8px;
-  margin-right: 6px;
+  margin-right: var(--space-15);
 }
 
 .mark[data-mark='working'] {
@@ -280,8 +280,8 @@ button {
 .close {
   width: 16px;
   height: 16px;
-  margin-right: 6px;
-  border-radius: 4px;
+  margin-right: var(--space-15);
+  border-radius: var(--radius-small);
   color: var(--color-text-muted);
   line-height: 1;
 }
@@ -292,12 +292,12 @@ button {
 
 .field {
   width: 140px;
-  height: 24px;
-  margin: 0 6px;
-  padding: 0 6px;
+  min-height: var(--control-height-s);
+  margin: 0 var(--space-15);
+  padding: 0 var(--space-15);
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;
 }

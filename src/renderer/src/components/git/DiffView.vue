@@ -191,9 +191,9 @@ function scrolled(top: number): void {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   height: var(--breadcrumb-height);
-  padding: 0 8px 0 16px;
+  padding: 0 var(--space-2) 0 var(--space-4);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
 }
@@ -212,11 +212,12 @@ function scrolled(top: number): void {
 
 button {
   flex: none;
-  height: 22px;
+  min-height: 22px;
   padding: 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
+  white-space: nowrap;
   color: var(--color-text);
   font: inherit;
   font-weight: 500;
@@ -237,7 +238,7 @@ button:focus-visible {
   flex-shrink: 0;
   max-height: 30%;
   margin: 0;
-  padding: 6px 16px;
+  padding: var(--space-15) var(--space-4);
   overflow-y: auto;
   background: var(--color-waiting-surface);
   border-top: 1px solid var(--color-line);
@@ -258,7 +259,7 @@ button:focus-visible {
 }
 
 .titles span {
-  padding: 3px 12px;
+  padding: var(--space-1) var(--space-3);
 }
 
 .titles span + span {
@@ -267,7 +268,7 @@ button:focus-visible {
 
 .message {
   margin: 0;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   overflow: auto;
   color: var(--color-text-muted);
   white-space: pre-wrap;

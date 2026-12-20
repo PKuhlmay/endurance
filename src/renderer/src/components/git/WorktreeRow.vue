@@ -191,8 +191,8 @@ const subline = computed(() => {
 .row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
+  gap: var(--space-3);
+  padding: var(--space-2) 14px;
   border-bottom: 1px solid var(--color-rail);
   cursor: default;
 }
@@ -220,7 +220,7 @@ const subline = computed(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-05);
   min-width: 0;
 }
 
@@ -228,7 +228,7 @@ const subline = computed(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 2px 8px;
+  gap: var(--space-05) var(--space-2);
   white-space: nowrap;
 }
 
@@ -247,11 +247,11 @@ code,
 
 .branch {
   min-width: 0;
-  padding: 0 6px;
+  padding: 0 var(--space-15);
   overflow: hidden;
   background: var(--color-ground);
   border: 1px solid var(--color-line);
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   color: var(--color-text-secondary);
   text-overflow: ellipsis;
 }
@@ -272,7 +272,7 @@ code,
   flex: none;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 110px;
 }
 
@@ -308,8 +308,8 @@ code,
 
 .chip {
   flex: none;
-  padding: 0 8px;
-  border-radius: 9px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-large);
   font-size: var(--font-size-small);
 }
 
@@ -347,7 +347,7 @@ code,
 .actions {
   display: flex;
   gap: 14px;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .actions button {
@@ -373,12 +373,12 @@ code,
 .actions button:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--radius-small);
 }
 
 .link:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--radius-small);
 }
 </style>

@@ -685,7 +685,7 @@ watch(
 
 h3 {
   margin: 0;
-  padding: 10px 14px 4px;
+  padding: 10px 14px var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -706,11 +706,11 @@ ul {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 14px 0 0;
+  padding: var(--space-3) 14px 0 0;
 }
 
 .branches-head h3 {
-  padding-top: 4px;
+  padding-top: var(--space-1);
 }
 
 /* Gives way to the heading when the window is narrow. */
@@ -718,12 +718,12 @@ ul {
   display: flex;
   flex: 0 1 220px;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-15);
   min-width: 120px;
-  height: 26px;
-  padding: 0 8px;
+  min-height: 26px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text-muted);
 }
 
@@ -759,14 +759,14 @@ ul {
 }
 
 .branches {
-  padding-bottom: 6px;
+  padding-bottom: var(--space-15);
 }
 
 .branch {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 28px;
+  min-height: var(--row-height-roomy);
   padding: 0 14px;
   white-space: nowrap;
   cursor: pointer;
@@ -817,7 +817,7 @@ ul {
 
 .note {
   margin: 0;
-  padding: 6px 14px 8px;
+  padding: var(--space-15) 14px var(--space-2);
   color: var(--color-text-muted);
 }
 
@@ -837,26 +837,26 @@ ul {
 .create {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .foot {
   flex-wrap: wrap;
-  row-gap: 6px;
+  row-gap: var(--space-15);
 }
 
 .create {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 
 /* The form of the Claude column, here without the column's frame. */
 .copy-form {
-  margin: 0 -16px 8px;
+  margin: 0 -16px var(--space-2);
 }
 
 .copy-form :deep(.choice) {
   max-height: none;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   border-bottom: 0;
 }
 
@@ -864,7 +864,7 @@ ul {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
   margin-left: auto;
   color: var(--color-text-muted);
@@ -874,23 +874,24 @@ ul {
 .create input {
   flex: 1;
   min-width: 0;
-  height: 26px;
-  padding: 0 8px;
+  min-height: 26px;
+  padding: 0 var(--space-2);
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
 }
 
 button {
-  height: 26px;
-  padding: 0 12px;
+  min-height: 26px;
+  padding: 0 var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 

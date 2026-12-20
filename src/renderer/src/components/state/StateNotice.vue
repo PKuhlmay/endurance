@@ -22,7 +22,7 @@ const text = computed(() => state.notices.map(show).join(' '))
 .state-notice {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-15);
   min-width: 0;
   color: var(--color-error);
 }
@@ -37,7 +37,7 @@ const text = computed(() => state.notices.map(show).join(' '))
 
 button {
   flex: none;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   background: none;
   border: 0;
   color: inherit;

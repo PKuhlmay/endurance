@@ -200,7 +200,7 @@ ul {
 .results {
   flex: 1;
   min-height: 0;
-  margin-top: 6px;
+  margin-top: var(--space-15);
   overflow: auto;
 }
 
@@ -219,10 +219,10 @@ h3 {
   display: flex;
   align-items: baseline;
   box-sizing: border-box;
-  gap: 6px;
+  gap: var(--space-15);
   height: 26px;
   margin: 0;
-  padding: 4px 12px;
+  padding: var(--space-1) var(--space-3);
   font: inherit;
   white-space: nowrap;
 }
@@ -252,15 +252,16 @@ h3 {
 
 .hit {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: var(--space-2);
   width: 100%;
-  padding: 0 12px;
+  height: 22px;
+  padding: 0 var(--space-3);
   background: none;
   border: 0;
   color: inherit;
   font-family: var(--font-code);
   font-size: var(--font-size-small);
-  line-height: 22px;
   text-align: left;
   cursor: pointer;
 }
@@ -301,8 +302,8 @@ mark {
 
 .more {
   box-sizing: border-box;
-  height: 24px;
-  padding: 2px 12px 6px;
+  height: var(--row-height);
+  padding: var(--space-05) var(--space-3) var(--space-15);
   color: var(--color-waiting);
   font-size: var(--font-size-small);
 }

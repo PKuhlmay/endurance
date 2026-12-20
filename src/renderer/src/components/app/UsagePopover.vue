@@ -200,14 +200,14 @@ onBeforeUnmount(() => dialog.value?.close())
   left: auto;
   box-sizing: border-box;
   width: 440px;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 96px);
+  max-width: calc(100vw - var(--dialog-inset-x));
+  max-height: calc(100vh - var(--dialog-inset-y));
   margin: 0;
   padding: 0;
   overflow: auto;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow-popup);
   color: var(--color-text);
   font-size: var(--font-size-ui);
@@ -225,7 +225,7 @@ onBeforeUnmount(() => dialog.value?.close())
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 12px 16px 14px;
+  padding: var(--space-3) var(--space-4) 14px;
 }
 
 .head,
@@ -233,7 +233,7 @@ onBeforeUnmount(() => dialog.value?.close())
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 h2,
@@ -244,19 +244,19 @@ h3 {
 }
 
 .value {
-  font-size: 15px;
+  font-size: var(--font-size-heading);
   font-weight: 600;
 }
 
 .block {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .chart-wrap {
   position: relative;
-  margin-top: 2px;
+  margin-top: var(--space-05);
 }
 
 .max {
@@ -277,8 +277,8 @@ h3 {
 .legend {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 4px 0 0;
+  gap: var(--space-05);
+  margin: var(--space-1) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -286,7 +286,7 @@ h3 {
 .legend li {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .swatch {
@@ -328,7 +328,7 @@ h3 {
 }
 
 .processes th {
-  padding: 2px 0 4px;
+  padding: var(--space-05) 0 var(--space-1);
   border-bottom: 1px solid var(--color-line);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
@@ -341,7 +341,7 @@ h3 {
 }
 
 .processes td {
-  height: 24px;
+  height: var(--row-height);
   padding: 0;
 }
 
@@ -371,15 +371,16 @@ h3 {
 }
 
 .close {
-  height: 26px;
+  min-height: 26px;
   padding: 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-size: var(--font-size-small);
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 

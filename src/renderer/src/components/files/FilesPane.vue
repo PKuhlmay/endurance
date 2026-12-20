@@ -96,12 +96,12 @@ const activeFile = computed((): string | null => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: var(--control-height-s);
+  height: var(--control-height-s);
   padding: 0;
   background: none;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: var(--color-text-muted);
   cursor: pointer;
 }
@@ -133,7 +133,7 @@ svg {
 .notice {
   flex-shrink: 0;
   margin: 0;
-  padding: 6px 12px;
+  padding: var(--space-15) var(--space-3);
   border-top: 1px solid var(--color-line);
   color: var(--color-text-muted);
 }
@@ -141,7 +141,7 @@ svg {
 .error {
   flex-shrink: 0;
   margin: 0;
-  padding: 6px 12px;
+  padding: var(--space-15) var(--space-3);
   border-top: 1px solid var(--color-line);
   color: var(--color-error);
 }

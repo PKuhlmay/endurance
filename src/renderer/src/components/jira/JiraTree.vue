@@ -193,15 +193,15 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 .item:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 2px 8px 2px 4px;
+  gap: var(--space-2);
+  min-height: var(--row-height-roomy);
+  padding: var(--space-05) var(--space-2) var(--space-05) var(--space-1);
   cursor: pointer;
 }
 
@@ -215,14 +215,14 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 }
 
 .row.epic {
-  margin-top: 6px;
+  margin-top: var(--space-15);
   background: var(--color-ground);
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-weight: 600;
 }
 
 .row.group {
-  margin-top: 6px;
+  margin-top: var(--space-15);
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -237,7 +237,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   padding: 0;
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   color: var(--color-text-muted);
   font: inherit;
   font-size: var(--font-size-small);
@@ -267,9 +267,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   color: var(--color-jira-badge-text);
-  font-size: 11px;
+  font-size: var(--font-size-status);
   font-weight: 700;
 }
 
@@ -313,7 +313,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   height: 6px;
   overflow: hidden;
   background: var(--color-line);
-  border-radius: 3px;
+  border-radius: var(--radius-small);
 }
 
 .bar > span {
@@ -336,10 +336,10 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   min-width: 0;
   max-width: 40%;
   overflow: hidden;
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: var(--font-size-small);
   font-weight: 500;
 }
@@ -371,9 +371,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 .detail {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-start;
-  padding: 2px 8px 10px;
+  padding: var(--space-05) var(--space-2) 10px;
 }
 
 .description {
@@ -384,11 +384,12 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 }
 
 .detail button {
-  height: 26px;
+  min-height: 26px;
   padding: 0 10px;
+  white-space: nowrap;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-size: var(--font-size-small);

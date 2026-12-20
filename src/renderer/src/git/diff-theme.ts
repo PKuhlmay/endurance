@@ -33,7 +33,7 @@ export const diffTheme = EditorView.theme({
   ...side('a', 'removed', '−'),
   ...side('b', 'added', '+'),
   // Half the width of the area each: less room for the numbers than in the editor.
-  '.cm-lineNumbers .cm-gutterElement': { minWidth: '32px', padding: '0 6px 0 4px' },
+  '.cm-lineNumbers .cm-gutterElement': { minWidth: '32px', padding: '0 var(--space-15) 0 var(--space-1)' },
   '.cm-content': { outline: 'none' },
   '&.cm-focused .cm-content': { boxShadow: 'inset 0 0 0 1px var(--color-accent)' },
   '.cm-collapsedLines': {

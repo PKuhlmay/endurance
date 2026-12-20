@@ -119,10 +119,10 @@ function onCancel(): void {
 <style scoped>
 .update {
   width: 460px;
-  max-width: calc(100vw - 32px);
-  padding: 20px;
+  max-width: calc(100vw - var(--dialog-inset-x));
+  padding: var(--space-5);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   background: var(--color-surface);
   color: var(--color-text);
   -webkit-app-region: no-drag;
@@ -133,8 +133,8 @@ function onCancel(): void {
 }
 
 h2 {
-  margin: 0 0 4px;
-  font-size: 15px;
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-heading);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -149,18 +149,18 @@ p {
 }
 
 .caption {
-  margin-top: 12px;
-  margin-bottom: 4px;
+  margin-top: var(--space-3);
+  margin-bottom: var(--space-1);
   font-size: var(--font-size-small);
 }
 
 .notes {
   max-height: 220px;
   min-height: 48px;
-  padding: 8px;
+  padding: var(--space-2);
   overflow-y: auto;
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--color-ground);
   line-height: 1.5;
   white-space: pre-wrap;
@@ -175,12 +175,12 @@ p {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 8px 8px 8px 12px;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   border-left: 3px solid var(--color-accent);
   background: var(--color-hover);
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
@@ -194,8 +194,8 @@ p {
 .progress {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 12px;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
 }
@@ -218,8 +218,8 @@ progress {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 20px;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }
 
 .skip {
@@ -227,14 +227,15 @@ progress {
 }
 
 button {
-  height: 30px;
+  min-height: 30px;
   padding: 0 14px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 

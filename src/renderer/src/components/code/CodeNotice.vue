@@ -35,8 +35,8 @@ const notice = computed(() => code.stateOf(props.project.id)?.notice ?? null)
   flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 6px 16px;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-15) var(--space-4);
   background: var(--color-selection);
   border-bottom: 1px solid var(--color-line);
   color: var(--color-text);
@@ -56,12 +56,12 @@ p {
 
 button {
   flex: none;
-  min-height: 24px;
+  min-height: var(--control-height-s);
   white-space: nowrap;
   padding: 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;
   cursor: pointer;

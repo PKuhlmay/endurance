@@ -66,7 +66,7 @@ const retryLabel = computed(() =>
 }
 
 p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   /* A long path must not widen the column. */
   overflow-wrap: anywhere;
 }
@@ -74,18 +74,19 @@ p {
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 button {
-  height: 28px;
+  min-height: var(--control-height);
   padding: 0 14px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 

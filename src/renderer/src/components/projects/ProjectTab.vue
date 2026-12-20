@@ -165,7 +165,7 @@ button {
   align-items: center;
   min-width: 112px;
   max-width: 220px;
-  height: 36px;
+  min-height: 36px;
   border: 1px solid transparent;
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
@@ -201,11 +201,11 @@ button {
   flex: 1;
   align-items: center;
   align-self: stretch;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 0 4px 0 12px;
+  padding: 0 var(--space-1) 0 var(--space-3);
   overflow: hidden;
-  border-radius: 7px 0 0;
+  border-radius: var(--radius) 0 0;
   white-space: nowrap;
 }
 
@@ -221,11 +221,11 @@ button {
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: var(--space-1);
   min-width: 20px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
+  min-height: 18px;
+  padding: 0 var(--space-15);
+  border-radius: var(--radius-large);
   font-size: var(--font-size-status);
   font-weight: 600;
   line-height: 1;
@@ -289,8 +289,8 @@ button {
   flex: none;
   width: 22px;
   height: 22px;
-  margin-right: 6px;
-  border-radius: 5px;
+  margin-right: var(--space-15);
+  border-radius: var(--radius);
   color: var(--color-text-muted);
   font-weight: 400;
   line-height: 1;

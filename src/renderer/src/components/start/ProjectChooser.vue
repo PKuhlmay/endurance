@@ -56,7 +56,7 @@ watch(dialog, (element) => element?.showModal(), { flush: 'post' })
   padding: 0;
   background: none;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
   cursor: pointer;
 }

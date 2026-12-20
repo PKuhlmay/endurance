@@ -148,15 +148,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 12px;
-  padding-right: 16px;
+  gap: var(--space-3);
+  padding-right: var(--space-4);
 }
 
 .breadcrumb {
   flex: 1;
   min-width: 0;
   height: var(--breadcrumb-height);
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
@@ -181,7 +181,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   z-index: 1;
   align-self: start;
   margin: 0;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   color: var(--color-text-muted);
 }
 </style>

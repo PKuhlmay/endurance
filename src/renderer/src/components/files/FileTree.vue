@@ -14,6 +14,7 @@ import NameField from './NameField.vue'
 import { pathKinds, pathMenuItems, pathTargetOf, type PathMenuAction } from './path-menu'
 import { mainKey, otherKey, shortcutLabel } from '../../platform'
 import { fileManagerName } from '../../platform'
+import { rowHeights } from '../../row-heights'
 
 /**
  * The tree of one project, with the keys of a tree view and a context menu. Only the rows in
@@ -34,8 +35,8 @@ const gitIgnore = useGitIgnoreStore()
 const tree = useTemplateRef<HTMLElement>('tree')
 const scroller = useTemplateRef<HTMLElement>('scroller')
 
-/** Matches the height of `.row`. */
-const rowHeight = 26
+/** Matches the height of `.row` (`--row-height-tree`, see row-heights.ts). */
+const rowHeight = rowHeights.tree
 /** Rows drawn above and below those in sight. */
 const overscan = 8
 /** Room below the last row: a right click there means the project folder. */
@@ -496,10 +497,9 @@ defineExpose({
   right: 0;
   left: 0;
   display: flex;
-  align-items: flex-start;
-  height: 26px;
-  padding-right: 12px;
-  line-height: 26px;
+  align-items: center;
+  height: var(--row-height-tree);
+  padding-right: var(--space-3);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -560,14 +560,14 @@ defineExpose({
 
 .mark {
   flex: none;
-  margin-left: 6px;
+  margin-left: var(--space-15);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
 }
 
 .hint {
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   color: var(--color-text-muted);
 }
 </style>

@@ -71,10 +71,10 @@ function onClose(): void {
 <style scoped>
 .unsaved {
   width: 420px;
-  max-width: calc(100vw - 32px);
-  padding: 20px;
+  max-width: calc(100vw - var(--dialog-inset-x));
+  padding: var(--space-5);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   background: var(--color-surface);
   color: var(--color-text);
   -webkit-app-region: no-drag;
@@ -85,7 +85,7 @@ function onClose(): void {
 }
 
 h2 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   font-size: var(--font-size-ui);
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -98,15 +98,15 @@ p {
 
 ul {
   max-height: 160px;
-  margin: 12px 0 0;
-  padding-left: 20px;
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
   overflow: auto;
 }
 
 .actions {
   display: flex;
-  gap: 8px;
-  margin-top: 20px;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }
 
 .space {
@@ -114,14 +114,15 @@ ul {
 }
 
 button {
-  height: 30px;
+  min-height: 30px;
   padding: 0 14px;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 

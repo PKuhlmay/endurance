@@ -153,12 +153,12 @@ button {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--control-height-l);
+  height: var(--control-height-l);
   padding: 0;
   background: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
   cursor: pointer;
 }

@@ -391,23 +391,23 @@ function refresh(): void {
 .signin {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   max-width: 360px;
-  margin: 12px auto 0;
+  margin: var(--space-3) auto 0;
 }
 
 .signin-head {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: center;
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   text-align: center;
 }
 
 .signin-head h3 {
-  margin: 4px 0 0;
-  font-size: 16px;
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-heading);
   font-weight: 600;
 }
 
@@ -429,14 +429,14 @@ function refresh(): void {
 .signin label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   font-size: var(--font-size-small);
   font-weight: 500;
   color: var(--color-text-secondary);
 }
 
 .signin input {
-  height: 32px;
+  min-height: var(--control-height-l);
   padding: 0 10px;
   font-size: var(--font-size-ui);
 }
@@ -447,7 +447,7 @@ function refresh(): void {
 
 .signin .wide {
   width: 100%;
-  height: 32px;
+  min-height: var(--control-height-l);
   font-size: var(--font-size-ui);
   font-weight: 600;
 }
@@ -464,19 +464,19 @@ function refresh(): void {
 .help summary:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
 }
 
 .help ol {
-  margin: 6px 0 0;
-  padding-left: 20px;
+  margin: var(--space-15) 0 0;
+  padding-left: var(--space-5);
 }
 
 .safe {
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   background: var(--color-ground);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
 }
@@ -492,7 +492,7 @@ function refresh(): void {
 .key label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   font-size: var(--font-size-small);
   color: var(--color-text-secondary);
 }
@@ -503,7 +503,7 @@ function refresh(): void {
 
 .key {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-end;
   margin: 10px 0;
 }
@@ -514,11 +514,11 @@ function refresh(): void {
 }
 
 input {
-  height: 28px;
-  padding: 0 8px;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;
 }
@@ -529,11 +529,12 @@ input:focus-visible {
 }
 
 button {
-  height: 26px;
+  min-height: 26px;
   padding: 0 10px;
+  white-space: nowrap;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-size: var(--font-size-small);
@@ -555,13 +556,13 @@ button:focus-visible {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .account-actions {
   display: flex;
   flex: none;
-  gap: 6px;
+  gap: var(--space-15);
 }
 
 /* A long address is cut short; the buttons beside it stay whole. */
@@ -583,22 +584,22 @@ button:disabled {
 }
 
 .note {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 
 .problem {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
   color: var(--color-error);
 }
 
 .confirm {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 8px 0;
-  padding: 8px 10px;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-2) 10px;
   background: var(--color-ground);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .confirm p {
@@ -607,11 +608,11 @@ button:disabled {
 
 .confirm-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--space-15);
 }
 
 .refresh-failed {
-  margin: 8px 0;
+  margin: var(--space-2) 0;
 }
 
 .refresh-failed .problem {

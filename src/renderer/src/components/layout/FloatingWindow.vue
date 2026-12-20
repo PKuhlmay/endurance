@@ -187,14 +187,14 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 96px);
+  max-width: calc(100vw - var(--dialog-inset-x));
+  max-height: calc(100vh - var(--dialog-inset-y));
   margin: 0;
   padding: 0;
   overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow-popup);
   color: var(--color-text);
   font-size: var(--font-size-ui);
@@ -223,8 +223,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex: none;
   align-items: baseline;
-  gap: 12px;
-  padding: 12px 16px 8px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-2);
 }
 
 .subtitle {
@@ -247,33 +247,34 @@ h2 {
   overflow: auto;
   /* Reserve the scrollbar's space up front, so content does not shift once it scrolls. */
   scrollbar-gutter: stable;
-  padding: 0 16px 14px;
+  padding: 0 var(--space-4) 14px;
 }
 
 .foot {
   flex: none;
-  padding: 8px 16px 10px;
+  padding: var(--space-2) var(--space-4) 10px;
   background: var(--color-surface);
   border-top: 1px solid var(--color-line);
 }
 
 .close {
-  height: 26px;
+  min-height: 26px;
   padding: 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-size: var(--font-size-small);
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-15);
   /* Pushes the buttons to the right edge, whatever is beside the title. */
   margin-left: auto;
 }
@@ -286,7 +287,7 @@ h2 {
   padding: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
   cursor: pointer;
 }

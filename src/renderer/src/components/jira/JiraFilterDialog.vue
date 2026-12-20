@@ -187,14 +187,14 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
 <style scoped>
 .filter-dialog {
   box-sizing: border-box;
-  width: min(420px, calc(100vw - 32px));
-  max-height: calc(100vh - 64px);
-  padding: 16px;
+  width: min(420px, calc(100vw - var(--dialog-inset-x)));
+  max-height: calc(100vh - var(--dialog-inset-y));
+  padding: var(--space-4);
   /* The one place that scrolls, with many statuses and epics. */
   overflow: auto;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow-popup);
   color: var(--color-text);
   font-size: var(--font-size-ui);
@@ -212,7 +212,7 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
 form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 h3 {
@@ -223,17 +223,17 @@ h3 {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   font-size: var(--font-size-small);
   color: var(--color-text-secondary);
 }
 
 input[type='text'] {
-  height: 28px;
-  padding: 0 8px;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;
 }
@@ -246,16 +246,16 @@ input:focus-visible {
 fieldset {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   margin: 0;
-  padding: 6px 10px 8px;
+  padding: var(--space-15) 10px var(--space-2);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 legend {
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
 }
@@ -266,14 +266,14 @@ legend {
 
 .check {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
 }
 
 .mode {
   display: flex;
-  gap: 16px;
-  padding-bottom: 4px;
+  gap: var(--space-4);
+  padding-bottom: var(--space-1);
   color: var(--color-text-secondary);
 }
 
@@ -284,16 +284,17 @@ legend {
 
 .actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   justify-content: flex-end;
 }
 
 button {
-  height: 26px;
-  padding: 0 12px;
+  min-height: 26px;
+  padding: 0 var(--space-3);
+  white-space: nowrap;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-size: var(--font-size-small);

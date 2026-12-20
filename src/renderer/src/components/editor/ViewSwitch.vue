@@ -28,10 +28,10 @@ const emit = defineEmits<{ choose: [rendered: boolean] }>()
 .view-switch {
   display: flex;
   flex: none;
-  height: 20px;
+  height: var(--control-height-xs);
   overflow: hidden;
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 button {

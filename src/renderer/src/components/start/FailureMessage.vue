@@ -25,7 +25,7 @@ p {
 
 pre {
   max-height: 9em;
-  margin: 6px 0 0;
+  margin: var(--space-15) 0 0;
   overflow: auto;
   font-family: var(--font-code);
   font-size: var(--font-size-small);

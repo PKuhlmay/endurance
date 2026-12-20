@@ -166,7 +166,7 @@ function retry(): void {
   flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
-  padding-bottom: 8px;
+  padding-bottom: var(--space-2);
 }
 
 .changes-pane:focus-visible {
@@ -178,8 +178,8 @@ function retry(): void {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px 6px;
+  gap: var(--space-2);
+  padding: 10px var(--space-3) var(--space-15);
   user-select: none;
 }
 
@@ -201,7 +201,7 @@ function retry(): void {
 .hint {
   flex: none;
   margin: 0;
-  padding: 0 12px 4px;
+  padding: 0 var(--space-3) var(--space-1);
   color: var(--color-text-muted);
 }
 
@@ -209,10 +209,10 @@ function retry(): void {
   display: flex;
   flex: 0 1 auto;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 36px;
   max-height: 120px;
-  padding: 0 12px 6px;
+  padding: 0 var(--space-3) var(--space-15);
   overflow: auto;
   color: var(--color-error);
   font-size: var(--font-size-small);
@@ -255,10 +255,10 @@ function retry(): void {
 }
 
 button {
-  padding: 0 6px;
+  padding: 0 var(--space-15);
   background: none;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   cursor: pointer;
@@ -267,8 +267,8 @@ button {
 .retry {
   flex: none;
   align-self: flex-start;
-  margin: 0 12px;
-  padding: 3px 10px;
+  margin: 0 var(--space-3);
+  padding: var(--space-1) 10px;
   border: 1px solid var(--color-line-strong);
 }
 

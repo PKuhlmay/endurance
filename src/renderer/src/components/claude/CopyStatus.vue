@@ -73,9 +73,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .copy {
   min-width: 0;
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: var(--color-selection);
   color: var(--color-text);
   font-weight: 500;

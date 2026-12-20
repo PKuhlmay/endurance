@@ -339,14 +339,14 @@ button {
 .select {
   align-self: stretch;
   min-width: 0;
-  padding: 0 4px 0 14px;
+  padding: 0 var(--space-1) 0 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .detail {
-  margin-left: 2px;
+  margin-left: var(--space-05);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
   font-weight: 400;
@@ -364,10 +364,10 @@ button {
   display: grid;
   flex: none;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 8px;
-  border-radius: 5px;
+  width: var(--control-height-xs);
+  height: var(--control-height-xs);
+  margin-right: var(--space-2);
+  border-radius: var(--radius);
   color: var(--color-text-muted);
   font-weight: 400;
   line-height: 1;

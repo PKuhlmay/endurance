@@ -226,7 +226,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   flex: none;
   align-items: baseline;
   gap: 10px;
-  padding: 4px 32px 2px 12px;
+  padding: var(--space-1) var(--space-8) var(--space-05) var(--space-3);
 }
 
 .id {
@@ -270,10 +270,10 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   position: absolute;
   top: 2px;
   right: 6px;
-  padding: 0 6px;
+  padding: 0 var(--space-15);
   background: none;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   cursor: pointer;
@@ -283,7 +283,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   flex: none;
   max-height: 4.2em;
   margin: 0;
-  padding: 0 12px 4px;
+  padding: 0 var(--space-3) var(--space-1);
   overflow: auto;
   font: inherit;
   white-space: pre-wrap;
@@ -293,7 +293,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 .hint {
   flex: none;
   margin: 0;
-  padding: 0 12px 4px;
+  padding: 0 var(--space-3) var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
 }
@@ -316,10 +316,10 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 .file {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-15);
   width: 100%;
-  height: 24px;
-  padding: 0 12px;
+  min-height: var(--row-height);
+  padding: 0 var(--space-3);
   background: none;
   border: 0;
   color: inherit;

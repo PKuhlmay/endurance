@@ -242,16 +242,17 @@ p {
 .filter {
   display: flex;
   flex-shrink: 0;
-  gap: 4px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
 }
 
 .filter button {
-  height: 26px;
+  min-height: 26px;
+  white-space: nowrap;
   padding: 0 10px;
   background: none;
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
   font: inherit;
   cursor: pointer;
@@ -275,7 +276,7 @@ p {
 .summary,
 .empty {
   flex-shrink: 0;
-  padding: 6px 12px 0;
+  padding: var(--space-15) var(--space-3) 0;
   color: var(--color-text-muted);
 }
 
@@ -284,14 +285,14 @@ p {
 }
 
 .empty {
-  padding-top: 12px;
+  padding-top: var(--space-3);
   color: var(--color-text-secondary);
 }
 
 .limited,
 .hint {
   flex-shrink: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--color-line);
   color: var(--color-text-muted);
 }
@@ -305,16 +306,16 @@ ul {
 .results {
   flex: 1;
   min-height: 0;
-  margin-top: 6px;
+  margin-top: var(--space-15);
   overflow: auto;
 }
 
 h3 {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-15);
   margin: 0;
-  padding: 4px 12px;
+  padding: var(--space-1) var(--space-3);
   font: inherit;
   white-space: nowrap;
 }
@@ -347,10 +348,10 @@ h3 {
 
 .problem {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-start;
   width: 100%;
-  padding: 3px 12px 3px 20px;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-5);
   background: none;
   border: 0;
   color: inherit;
@@ -379,7 +380,7 @@ h3 {
   flex: none;
   width: 16px;
   height: 16px;
-  margin-top: 2px;
+  margin-top: var(--space-05);
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;

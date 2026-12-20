@@ -75,11 +75,11 @@ function jump(projectId: string, sessionId: string): void {
 .groups {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .group h3 {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -88,7 +88,7 @@ function jump(projectId: string, sessionId: string): void {
 ul {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-05);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -97,12 +97,12 @@ ul {
 .entry {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 5px 8px;
+  padding: var(--space-15) var(--space-2);
   background: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   text-align: left;

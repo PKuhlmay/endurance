@@ -90,7 +90,7 @@ defineExpose({ cancel })
 }
 
 p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   /* A long name or path must not widen the column. */
   overflow-wrap: anywhere;
 }
@@ -101,19 +101,19 @@ p {
 
 label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 
 input {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  height: 28px;
-  margin-top: 4px;
-  padding: 0 8px;
+  min-height: var(--control-height);
+  margin-top: var(--space-1);
+  padding: 0 var(--space-2);
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;
 }
@@ -131,18 +131,19 @@ input {
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 button {
-  height: 28px;
+  min-height: var(--control-height);
   padding: 0 14px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 

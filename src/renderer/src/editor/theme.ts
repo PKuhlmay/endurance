@@ -57,7 +57,7 @@ const frame = EditorView.theme({
     fontFamily: 'var(--font-code)',
     lineHeight: 'var(--code-line-height)',
   },
-  '.cm-content': { padding: '4px 0', caretColor: 'var(--color-text)' },
+  '.cm-content': { padding: 'var(--space-1) 0', caretColor: 'var(--color-text)' },
   '.cm-gutters': {
     backgroundColor: 'var(--color-surface)',
     color: 'var(--color-line-number)',

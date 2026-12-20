@@ -147,7 +147,7 @@ function onClick(event: MouseEvent): void {
   background: var(--color-surface);
   color: var(--color-text);
   font-family: var(--font-ui);
-  font-size: 16px;
+  font-size: var(--font-size-heading);
   line-height: 1.65;
   user-select: text;
 }
@@ -162,7 +162,7 @@ function onClick(event: MouseEvent): void {
   box-sizing: border-box;
   max-width: 820px;
   margin: 0 auto;
-  padding: 24px 32px 64px;
+  padding: var(--space-6) var(--space-8) 64px;
   /* Not `anywhere`: that one also lowers the minimum width of table cells (IDE-158). */
   overflow-wrap: break-word;
 }
@@ -296,17 +296,17 @@ function onClick(event: MouseEvent): void {
 .markdown :deep(code) {
   padding: 0.15em 0.35em;
   background: var(--color-ground);
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   font-size: 0.875em;
 }
 
 /* The same size as inline code (14px at the size of the text). */
 .markdown :deep(pre) {
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   overflow: auto;
   background: var(--color-ground);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-size: 0.875em;
   line-height: 1.5;
 }
@@ -314,7 +314,7 @@ function onClick(event: MouseEvent): void {
 .markdown :deep(mark) {
   padding: 0.05em 0.2em;
   background: var(--color-waiting-surface);
-  border-radius: 3px;
+  border-radius: var(--radius-small);
   color: var(--color-text);
 }
 
@@ -323,7 +323,7 @@ function onClick(event: MouseEvent): void {
   background: var(--color-ground);
   border: 1px solid var(--color-line-strong);
   border-bottom-width: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   color: var(--color-text);
   font-family: var(--font-code);
   font-size: 0.875em;
@@ -363,7 +363,7 @@ function onClick(event: MouseEvent): void {
 
 .markdown :deep(th),
 .markdown :deep(td) {
-  padding: 6px 13px;
+  padding: var(--space-15) var(--space-3);
   border: 1px solid var(--color-line);
   /* A cell does not break inside of a word: a wide table scrolls instead (IDE-158). */
   overflow-wrap: normal;

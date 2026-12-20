@@ -96,12 +96,12 @@ button {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--control-height-l);
+  height: var(--control-height-l);
   padding: 0;
   background: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
   cursor: pointer;
 }
@@ -136,12 +136,12 @@ svg {
   right: -5px;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   background: var(--color-waiting-mark);
   border: 1px solid var(--color-rail);
   border-radius: 8px;
   color: var(--color-on-accent);
-  font-size: 11px;
+  font-size: var(--font-size-status);
   font-weight: 600;
   line-height: 14px;
   text-align: center;

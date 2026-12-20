@@ -49,12 +49,12 @@ defineEmits<{ expand: []; collapse: [] }>()
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: var(--control-height-s);
+  height: var(--control-height-s);
   padding: 0;
   background: none;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: var(--color-text-muted);
   cursor: pointer;
 }

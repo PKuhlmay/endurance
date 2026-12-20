@@ -58,13 +58,14 @@ function open(): void {
 <style scoped>
 .problem-count {
   flex: none;
-  height: 20px;
+  min-height: var(--control-height-xs);
+  white-space: nowrap;
   /* The padding is taken back, so that the text stays where it was. */
   margin: 0 -6px;
-  padding: 0 6px;
+  padding: 0 var(--space-15);
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   color: inherit;
   font: inherit;
   cursor: pointer;

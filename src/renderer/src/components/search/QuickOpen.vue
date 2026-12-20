@@ -210,14 +210,14 @@ onBeforeUnmount(() => {
   align-items: center;
   align-self: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 140px;
-  height: 28px;
+  min-height: var(--control-height);
   padding: 0 10px;
   overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text-muted);
   font: inherit;
   white-space: nowrap;
@@ -242,14 +242,14 @@ onBeforeUnmount(() => {
 /* Near the top, where the field was clicked, and as high as what it holds. */
 .quick-open {
   width: 600px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 96px);
+  max-width: calc(100vw - var(--dialog-inset-x));
+  max-height: calc(100vh - var(--dialog-inset-y));
   margin: 48px auto auto;
   padding: 0;
   overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow-popup);
   color: var(--color-text);
   -webkit-app-region: no-drag;
@@ -262,17 +262,17 @@ onBeforeUnmount(() => {
 .panel {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 98px);
+  max-height: calc(100vh - var(--dialog-inset-y));
 }
 
 .field {
   flex-shrink: 0;
-  margin: 8px;
+  margin: var(--space-2);
   padding: 0 10px;
-  height: 32px;
+  min-height: var(--control-height-l);
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
 }
@@ -295,11 +295,10 @@ onBeforeUnmount(() => {
 .option {
   display: flex;
   flex: none;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
-  height: 28px;
+  min-height: var(--row-height-roomy);
   padding: 0 18px;
-  line-height: 28px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -327,7 +326,7 @@ onBeforeUnmount(() => {
 .notice {
   flex-shrink: 0;
   margin: 0;
-  padding: 6px 18px 10px;
+  padding: var(--space-15) 18px 10px;
   color: var(--color-text-muted);
 }
 
@@ -336,8 +335,8 @@ onBeforeUnmount(() => {
 }
 
 .notice {
-  padding-top: 6px;
-  padding-bottom: 6px;
+  padding-top: var(--space-15);
+  padding-bottom: var(--space-15);
   border-top: 1px solid var(--color-line);
   font-size: var(--font-size-small);
 }

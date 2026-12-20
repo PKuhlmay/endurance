@@ -26,7 +26,7 @@ defineProps<{
 <style scoped>
 .hint {
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   color: var(--color-text-muted);
 }
 </style>

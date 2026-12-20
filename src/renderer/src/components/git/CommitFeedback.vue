@@ -48,7 +48,7 @@ defineEmits<{ dismiss: [] }>()
 .feedback {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--font-size-small);
 }
 
@@ -79,22 +79,22 @@ p,
 /* Output of git and of hooks: their own line breaks, and long lines. */
 .detail {
   max-height: 120px;
-  margin: 4px 0 0;
-  padding: 6px 8px;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-15) var(--space-2);
   overflow: auto;
   background: var(--color-ground);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
   font-family: var(--font-code);
   font-size: var(--font-size-small);
 }
 
 button {
-  padding: 0 6px;
+  padding: 0 var(--space-15);
   background: none;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   cursor: pointer;

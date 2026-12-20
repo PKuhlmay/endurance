@@ -123,14 +123,14 @@ defineExpose({ focusFirst: () => focusAt(0) })
 .recent-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-05);
 }
 
 .recent-row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 11px 12px;
+  padding: var(--space-3) var(--space-3);
   border-radius: 8px;
   color: var(--color-text-muted);
   cursor: pointer;

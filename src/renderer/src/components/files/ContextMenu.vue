@@ -108,7 +108,7 @@ function onKeydown(event: KeyboardEvent): void {
   display: flex;
   flex-direction: column;
   min-width: 220px;
-  padding: 4px;
+  padding: var(--space-1);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: 8px;
@@ -121,11 +121,11 @@ function onKeydown(event: KeyboardEvent): void {
 button {
   display: flex;
   justify-content: space-between;
-  gap: 24px;
-  padding: 5px 10px;
+  gap: var(--space-6);
+  padding: var(--space-15) 10px;
   background: none;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -149,7 +149,7 @@ button:disabled {
 
 .separator {
   height: 1px;
-  margin: 4px 2px;
+  margin: var(--space-1) var(--space-05);
   background: var(--color-line);
 }
 </style>

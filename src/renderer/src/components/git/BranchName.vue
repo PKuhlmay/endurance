@@ -110,13 +110,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
 .branch-name {
   flex: none;
   max-width: 280px;
-  height: 20px;
+  min-height: var(--control-height-xs);
   margin: 0 -6px;
-  padding: 0 6px;
+  padding: 0 var(--space-15);
   overflow: hidden;
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   color: inherit;
   font: inherit;
   text-overflow: ellipsis;
@@ -126,7 +126,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
 
 /* Inline, not flex, so that a long name still ends in an ellipsis. */
 .icon {
-  margin-right: 4px;
+  margin-right: var(--space-1);
   vertical-align: -2px;
 }
 

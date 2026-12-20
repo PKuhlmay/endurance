@@ -105,6 +105,40 @@
   --font-size-ui: 13px;
   --font-size-code: 13px;
   --font-size-small: 12px;
+  --font-size-medium: 14px; /* the start view */
+  --font-size-heading: 16px;
+  --font-size-title: 18px;
+
+  /* Spacing: steps of 4 px (the number is the count of 4 px), and the two halves that many rules
+     use. A value in between (5, 7, 10 px …) is not on the scale: it moves to the next step only
+     where that is 1 px away. */
+  --space-05: 2px;
+  --space-1: 4px;
+  --space-15: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Corners: small (chips, marks), normal (buttons, fields, rows), large (popups and dialogs) */
+  --radius-small: 4px;
+  --radius: 6px;
+  --radius-large: 10px;
+  --radius-pill: 999px;
+
+  /* Heights of buttons, fields and chips. The rows of lists are in `row-heights.ts`: the lists that
+     are drawn by index need the number in the script as well, so the script sets those. */
+  --control-height-xs: 20px;
+  --control-height-s: 24px;
+  --control-height: 28px;
+  --control-height-l: 32px;
+  --control-height-xl: 38px;
+
+  /* The room that a dialog or a window leaves around itself in the window of the app */
+  --dialog-inset-x: 32px;
+  --dialog-inset-y: 96px;
 
   /* Fixed sizes of the window frame. The resizable ones are in stores/layout.ts. */
   --titlebar-height: 46px;

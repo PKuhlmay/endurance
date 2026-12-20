@@ -14,6 +14,7 @@ import {
 import { t } from '../../i18n'
 import { useGitLogStore, type GitLogProjectState } from '../../stores/git-log'
 import { buildGraph } from '../../git/log-graph'
+import { rowHeights } from '../../row-heights'
 import RefLabels from './RefLabels.vue'
 
 /**
@@ -38,8 +39,8 @@ const clock = setInterval(() => {
 }, 30_000)
 onBeforeUnmount(() => clearInterval(clock))
 
-/** Matches the height of `.row`. */
-const rowHeight = 24
+/** Matches the height of `.row` (`--row-height`, see row-heights.ts). */
+const rowHeight = rowHeights.list
 /** Ref labels in a row; further ones are "+N", so that the row stays one line. */
 const maxRefLabels = 3
 /** Rows drawn above and below those in sight. */
@@ -370,8 +371,8 @@ function dotStyle(index: number): Record<string, string> {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 24px;
-  padding: 0 12px;
+  height: var(--row-height);
+  padding: 0 var(--space-3);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -393,7 +394,7 @@ function dotStyle(index: number): Record<string, string> {
 .graph {
   position: relative;
   flex: none;
-  height: 24px;
+  height: var(--row-height);
 }
 
 .graph svg {

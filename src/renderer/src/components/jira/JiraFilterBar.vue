@@ -282,15 +282,15 @@ function closeMenu(back: boolean): void {
 .bar {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 8px 0;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
 }
 
 .filters {
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-15);
 }
 
 .bar.dragging {
@@ -319,14 +319,14 @@ function closeMenu(back: boolean): void {
   /* A long name is cut short inside the pill, not run out of it. */
   min-width: 0;
   max-width: 100%;
-  height: 26px;
+  min-height: 26px;
   padding: 0 10px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: inherit;
   font: inherit;
   font-size: var(--font-size-small);
@@ -370,7 +370,7 @@ function closeMenu(back: boolean): void {
   background: var(--color-selection);
   border: 1px solid var(--color-accent);
   border-left-color: var(--color-line-strong);
-  border-radius: 0 999px 999px 0;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--font-size-small);
@@ -390,11 +390,11 @@ function closeMenu(back: boolean): void {
 }
 
 .search {
-  height: 28px;
-  padding: 0 8px;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;
 }

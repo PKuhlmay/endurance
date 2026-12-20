@@ -208,7 +208,7 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
 .title {
   display: flex;
   align-items: center;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
 }
 
 button {
@@ -224,7 +224,7 @@ button {
   width: 34px;
   padding: 0;
   color: var(--color-text-secondary);
-  font-size: 17px;
+  font-size: var(--font-size-title);
   font-weight: 400;
 }
 
@@ -233,12 +233,13 @@ button {
 }
 
 .action {
-  height: 28px;
+  min-height: var(--control-height);
   padding: 0 14px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .action:hover {
@@ -259,7 +260,7 @@ button:focus-visible {
 }
 
 .notice p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 
 .notice--error {
@@ -284,7 +285,7 @@ button:focus-visible {
 .empty-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .body {
@@ -294,11 +295,11 @@ button:focus-visible {
 }
 
 .empty {
-  padding: 8px 14px;
+  padding: var(--space-2) 14px;
 }
 
 .empty p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   color: var(--color-text-muted);
 }
 
@@ -308,7 +309,7 @@ button:focus-visible {
   bottom: 0;
   left: 0;
   margin: 0;
-  padding: 6px 14px;
+  padding: var(--space-15) 14px;
   background: var(--color-surface);
   border-top: 1px solid var(--color-line);
   color: var(--color-text-muted);

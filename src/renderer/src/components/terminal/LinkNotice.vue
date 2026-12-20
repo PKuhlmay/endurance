@@ -19,7 +19,7 @@ const terminal = useTerminalStore()
 .link-notice {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-15);
   min-width: 0;
   color: var(--color-error);
 }
@@ -33,7 +33,7 @@ const terminal = useTerminalStore()
 
 button {
   flex: none;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   background: none;
   border: 0;
   color: inherit;

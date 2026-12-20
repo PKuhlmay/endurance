@@ -94,12 +94,12 @@ onBeforeUnmount(() => clearTimeout(timer))
   inset: auto auto calc(var(--statusbar-height) + 6px) 12px;
   box-sizing: border-box;
   width: 440px;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - var(--dialog-inset-x));
   margin: 0;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow-popup);
   color: var(--color-text);
   white-space: normal;

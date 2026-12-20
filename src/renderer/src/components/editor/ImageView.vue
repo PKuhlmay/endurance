@@ -292,9 +292,9 @@ watch([scale, size], () => void nextTick(measure))
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 16px;
-  min-height: 32px;
-  padding: 0 16px;
+  gap: var(--space-1) var(--space-4);
+  min-height: var(--control-height-l);
+  padding: 0 var(--space-4);
   background: var(--color-ground);
   border-top: 1px solid var(--color-line);
   color: var(--color-text-secondary);
@@ -304,7 +304,7 @@ watch([scale, size], () => void nextTick(measure))
 .zoom {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .level {
@@ -314,14 +314,15 @@ watch([scale, size], () => void nextTick(measure))
 }
 
 button {
-  height: 22px;
+  min-height: 22px;
   min-width: 26px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 

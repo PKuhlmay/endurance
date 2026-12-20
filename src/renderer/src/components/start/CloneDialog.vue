@@ -170,9 +170,9 @@ function onClose(): void {
 <style scoped>
 .clone {
   width: min(560px, calc(100% - 48px));
-  padding: 20px 24px;
+  padding: var(--space-5) var(--space-6);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   color: var(--color-text);
 }
 
@@ -186,14 +186,14 @@ form {
 }
 
 h2 {
-  margin: 0 0 4px;
-  font-size: 17px;
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-title);
   font-weight: 600;
 }
 
 label,
 .label {
-  margin: 12px 0 4px;
+  margin: var(--space-3) 0 var(--space-1);
   font-weight: 500;
 }
 
@@ -218,18 +218,18 @@ label,
 }
 
 .target {
-  margin: 6px 0 0;
+  margin: var(--space-15) 0 0;
   overflow-wrap: anywhere;
   color: var(--color-text-muted);
   font-size: var(--font-size-ui);
 }
 
 .clone-failure {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .status {
-  margin: 12px 0 0;
+  margin: var(--space-3) 0 0;
 }
 
 .status:empty {
@@ -238,14 +238,14 @@ label,
 
 progress {
   width: 100%;
-  margin-top: 6px;
+  margin-top: var(--space-15);
   accent-color: var(--color-accent);
 }
 
 .buttons {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 20px;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }
 </style>

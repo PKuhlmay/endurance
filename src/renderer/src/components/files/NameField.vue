@@ -80,12 +80,12 @@ function onKeydown(event: KeyboardEvent): void {
 
 input {
   width: 100%;
-  height: 22px;
-  margin: 2px 0;
-  padding: 0 4px;
+  min-height: 22px;
+  margin: var(--space-05) 0;
+  padding: 0 var(--space-1);
   background: var(--color-surface);
   border: 1px solid var(--color-accent);
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   color: var(--color-text);
   font: inherit;
 }
@@ -108,7 +108,7 @@ input[aria-invalid='true'] {
   right: 0;
   left: 0;
   z-index: 1;
-  padding: 2px 4px 4px;
+  padding: var(--space-05) var(--space-1) var(--space-1);
   background: var(--color-surface);
   color: var(--color-error);
   font-size: var(--font-size-small);

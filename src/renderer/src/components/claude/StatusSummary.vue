@@ -92,12 +92,12 @@ async function jump(projectId: string, sessionId: string): Promise<void> {
 .trigger {
   display: block;
   max-width: 100%;
-  height: 20px;
-  padding: 0 6px;
+  min-height: var(--control-height-xs);
+  padding: 0 var(--space-15);
   overflow: hidden;
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   color: inherit;
   font: inherit;
   text-overflow: ellipsis;

@@ -62,7 +62,7 @@ onBeforeUnmount(() => {
 .terminal-view {
   position: absolute;
   inset: 0;
-  padding: 6px 0 4px 14px;
+  padding: var(--space-15) 0 var(--space-1) 14px;
   background: var(--color-surface);
 }
 

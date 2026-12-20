@@ -484,7 +484,7 @@ button {
 .strip {
   display: flex;
   flex: 0 1 auto;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 120px;
   margin-bottom: -1px;
   overflow-x: auto;
@@ -504,7 +504,7 @@ button {
 .parked {
   display: flex;
   flex: 0 1 auto;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   max-width: 50%;
   margin-bottom: -1px;
@@ -534,9 +534,9 @@ button {
   width: 32px;
   height: 34px;
   margin-bottom: 1px;
-  border-radius: 7px;
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
-  font-size: 18px;
+  font-size: var(--font-size-title);
 }
 
 .add:hover {
@@ -554,8 +554,8 @@ button {
   z-index: 20;
   display: flex;
   align-items: center;
-  height: 36px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 0 var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: 8px 8px 0 0;

@@ -48,17 +48,18 @@ function show(): void {
 .usage {
   /* Wide enough for "1023 MB · 100 % CPU" and "12,0 GB · 100 % CPU". */
   min-width: calc(20ch + 12px);
-  height: 20px;
+  min-height: var(--control-height-xs);
   /* The padding is taken back, so that the text stays where it was. */
   margin: 0 -6px;
-  padding: 0 6px;
+  padding: 0 var(--space-15);
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   color: inherit;
   font: inherit;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  white-space: nowrap;
   cursor: pointer;
 }
 

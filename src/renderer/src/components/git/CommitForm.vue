@@ -265,13 +265,13 @@ function clearNotice(): void {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 12px 4px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-1);
 }
 
 .line {
   display: flex;
-  gap: 6px;
+  gap: var(--space-15);
 }
 
 /* Nothing to show but the live regions: no padding, no gap. */
@@ -319,24 +319,24 @@ input,
 textarea {
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
 }
 
 select,
 input {
-  height: 30px;
+  min-height: 30px;
 }
 
 select {
-  padding: 0 4px;
+  padding: 0 var(--space-1);
 }
 
 input {
   flex: 1;
   width: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
 }
 
 textarea {
@@ -344,7 +344,7 @@ textarea {
   field-sizing: content;
   min-height: 52px;
   max-height: 120px;
-  padding: 6px 8px;
+  padding: var(--space-15) var(--space-2);
   resize: none;
 }
 
@@ -366,16 +366,16 @@ button:focus-visible {
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-15);
 }
 
 .commit {
   flex: 1 1 auto;
-  min-height: 32px;
+  min-height: var(--control-height-l);
   padding: 0 10px;
   background: var(--color-accent);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--color-surface);
   font: inherit;
   font-weight: 600;
@@ -384,11 +384,11 @@ button:focus-visible {
 
 .commit-push {
   flex: 1.4 1 auto;
-  min-height: 32px;
+  min-height: var(--control-height-l);
   padding: 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
   font-weight: 500;

@@ -67,7 +67,7 @@ const split = computed(() => splitRefs(props.refs, props.limit))
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -77,14 +77,14 @@ const split = computed(() => splitRefs(props.refs, props.limit))
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-1);
   box-sizing: border-box;
   min-width: 0;
   max-width: 160px;
-  height: 18px;
-  padding: 0 6px 0 5px;
+  min-height: 18px;
+  padding: 0 var(--space-15);
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-large);
   font-size: var(--font-size-small);
   line-height: 16px;
   white-space: nowrap;
@@ -102,7 +102,7 @@ const split = computed(() => splitRefs(props.refs, props.limit))
 
 /* The colors are those of the Claude status and the Jira window, which have light and dark. */
 .ref--tag {
-  border-radius: 3px;
+  border-radius: var(--radius-small);
   background: var(--color-waiting-surface);
   color: var(--color-waiting);
 }
@@ -131,7 +131,7 @@ const split = computed(() => splitRefs(props.refs, props.limit))
 
 .ref--more {
   flex: none;
-  padding: 0 5px;
+  padding: 0 var(--space-15);
   border-color: var(--color-line-strong);
   color: var(--color-text-muted);
 }

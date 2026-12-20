@@ -66,7 +66,7 @@ p {
 .error,
 .notice {
   flex-shrink: 0;
-  padding: 6px 12px 0;
+  padding: var(--space-15) var(--space-3) 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
 }

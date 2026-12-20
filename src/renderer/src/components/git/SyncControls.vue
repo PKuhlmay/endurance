@@ -190,20 +190,21 @@ function dismiss(): void {
 .sync {
   display: flex;
   flex: none;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 18px;
-  padding: 0 7px;
+  gap: var(--space-1);
+  min-height: 18px;
+  padding: 0 var(--space-2);
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-large);
   font: inherit;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
 }
 

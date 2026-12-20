@@ -300,14 +300,14 @@ onBeforeUnmount(() => dialog.value?.close())
   position: fixed;
   top: auto;
   bottom: calc(var(--statusbar-height) + 6px);
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 96px);
+  max-width: calc(100vw - var(--dialog-inset-x));
+  max-height: calc(100vh - var(--dialog-inset-y));
   margin: 0;
   padding: 0;
   overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow-popup);
   color: var(--color-text);
   -webkit-app-region: no-drag;
@@ -320,24 +320,24 @@ onBeforeUnmount(() => dialog.value?.close())
 .panel {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 98px);
+  max-height: calc(100vh - var(--dialog-inset-y));
 }
 
 .field {
   flex: 1;
   min-width: 0;
-  height: 30px;
+  min-height: 30px;
   padding: 0 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: inherit;
   font: inherit;
 }
 
 .panel > .field {
   flex: none;
-  margin: 8px;
+  margin: var(--space-2);
 }
 
 .field:focus-visible {
@@ -358,11 +358,10 @@ onBeforeUnmount(() => dialog.value?.close())
 .option {
   display: flex;
   flex: none;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
-  height: 28px;
-  padding: 0 16px;
-  line-height: 28px;
+  min-height: var(--row-height-roomy);
+  padding: 0 var(--space-4);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -397,7 +396,7 @@ onBeforeUnmount(() => dialog.value?.close())
 .notice {
   flex: none;
   margin: 0;
-  padding: 6px 16px 8px;
+  padding: var(--space-15) var(--space-4) var(--space-2);
   color: var(--color-text-muted);
 }
 
@@ -410,24 +409,24 @@ onBeforeUnmount(() => dialog.value?.close())
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 8px 8px;
+  gap: var(--space-15);
+  padding: 10px var(--space-2) var(--space-2);
   border-top: 1px solid var(--color-line);
 }
 
 .create label {
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   font-weight: 600;
 }
 
 .create-row {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .start {
   margin: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
 }
@@ -437,7 +436,7 @@ onBeforeUnmount(() => dialog.value?.close())
   flex: 0 1 auto;
   max-height: 140px;
   margin: 0;
-  padding: 8px 16px 12px;
+  padding: var(--space-2) var(--space-4) var(--space-3);
   overflow: auto;
   border-top: 1px solid var(--color-line);
   color: var(--color-error);
@@ -447,11 +446,12 @@ onBeforeUnmount(() => dialog.value?.close())
 }
 
 button {
-  height: 30px;
+  min-height: 30px;
   padding: 0 14px;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
+  white-space: nowrap;
   color: inherit;
   font: inherit;
   font-weight: 500;

@@ -60,7 +60,7 @@ defineExpose({ focusAbort: () => abort.value?.focus() })
 
 <style scoped>
 .question {
-  padding: 20px;
+  padding: var(--space-5);
 }
 
 h2 {
@@ -78,16 +78,17 @@ h2 {
 .actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 button {
-  height: 30px;
+  min-height: 30px;
   padding: 0 14px;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius);
+  white-space: nowrap;
   color: inherit;
   font: inherit;
   font-weight: 500;

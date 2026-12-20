@@ -177,9 +177,9 @@ const px = (size: number): string => `${size}px`
   display: flex;
   flex-shrink: 0;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
   height: var(--titlebar-height);
-  padding: 0 12px 0 var(--traffic-lights-space);
+  padding: 0 var(--space-3) 0 var(--traffic-lights-space);
   background: var(--color-chrome);
   border-bottom: 1px solid var(--color-line);
   user-select: none;
@@ -197,7 +197,7 @@ const px = (size: number): string => `${size}px`
   flex: 1 1 auto;
   align-items: flex-end;
   align-self: stretch;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -223,7 +223,7 @@ const px = (size: number): string => `${size}px`
   flex: 0 0 var(--rail-width);
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-15);
   padding: 10px 0;
   background: var(--color-rail);
   border-right: 1px solid var(--color-line);
@@ -308,7 +308,7 @@ const px = (size: number): string => `${size}px`
   align-items: center;
   gap: 18px;
   height: var(--statusbar-height);
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   overflow: hidden;
   background: var(--color-chrome);
   border-top: 1px solid var(--color-line);
