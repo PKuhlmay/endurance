@@ -74,7 +74,8 @@ function fakePty() {
       return session
     },
     running,
-    foregroundJobs: (asked) => asked.flatMap((each) => (each as FakeSession).job ?? []),
+    foregroundJobs: async (asked) => asked.flatMap((each) => (each as FakeSession).job ?? []),
+    foregroundJobsNow: (asked) => asked.flatMap((each) => (each as FakeSession).job ?? []),
     killOwner: async (owner) => {
       await Promise.all(running(owner).map((each) => each.kill()))
     },
@@ -568,14 +569,15 @@ describe('a Claude session', () => {
 
   it('is closed without a question once it has ended', async () => {
     const session = await startClaude(first, () => 'Sitzung 1')
-    expect(host.openWork().claude).toHaveLength(1)
+    expect((await host.openWork()).claude).toHaveLength(1)
     session.end({ exitCode: 0, signal: null })
     answer = false
 
     await expect(host.close(first)).resolves.toBe(true)
 
     expect(asked).toEqual([])
-    expect(host.openWork()).toEqual({ jobs: [], claude: [] })
+    expect(await host.openWork()).toEqual({ jobs: [], claude: [] })
+    expect(host.openWorkNow()).toEqual({ jobs: [], claude: [] })
   })
 
   it('goes into one question with the other sessions and jobs of its project', async () => {
@@ -597,7 +599,7 @@ describe('a Claude session', () => {
         'Im Terminal läuft noch „pnpm“. Der Prozess wird dabei beendet.\n\n' +
         '2 Claude-Sitzungen laufen noch: „Sitzung 1“, „Tests“. Sie werden dabei beendet.',
     })
-    expect(host.openWork()).toEqual({
+    expect(await host.openWork()).toEqual({
       jobs: ['pnpm'],
       claude: [
         { title: 'Sitzung 1', project: 'weather' },
@@ -626,7 +628,7 @@ describe('the window and the app', () => {
 
   function fakeHost(open: OpenWork) {
     return {
-      openWork: vi.fn(() => open),
+      openWorkNow: vi.fn(() => open),
       closeAll: vi.fn(async () => {}),
     }
   }

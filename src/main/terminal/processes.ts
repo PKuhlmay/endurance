@@ -1,6 +1,9 @@
 /** Reading the process table, to find what belongs to a terminal. */
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
+import { promisify } from 'node:util'
 import { baseName } from '../../shared/paths'
+
+const execFileAsync = promisify(execFile)
 
 export interface ProcessRow {
   pid: number
@@ -35,18 +38,24 @@ export function parseProcessList(output: string): ProcessRow[] {
   })
 }
 
-const noTerminal = '??'
+/**
+ * What `ps` prints for a process without a controlling terminal: `??` on a Mac, `?` with procps
+ * on Linux, a dash with other implementations. A session leader loses its terminal when it ends,
+ * so that is also what a shell that has ended but not yet been reported shows (IDE-146).
+ */
+const hasTerminal = (tty: string): boolean => !['', '?', '??', '-'].includes(tty)
 
 /**
  * The processes of a terminal whose first process is `leader`: those on its controlling
- * terminal and all its descendants. Empty if the leader is not in the list.
+ * terminal and all its descendants. Empty if the leader is not in the list. A leader without
+ * a terminal, or one that has ended, has only its descendants: what else has no terminal, or
+ * what is still on the terminal it had, is not its own.
  */
 export function terminalProcesses(rows: readonly ProcessRow[], leader: number): ProcessRow[] {
   const first = rows.find((row) => row.pid === leader)
   if (!first) return []
-  const found = new Set(
-    rows.filter((row) => row === first || (first.tty !== noTerminal && row.tty === first.tty)),
-  )
+  const byTerminal = hasTerminal(first.tty) && !first.zombie
+  const found = new Set(rows.filter((row) => row === first || (byTerminal && row.tty === first.tty)))
   const parents = new Set([...found].map((row) => row.pid))
   for (let grew = true; grew; ) {
     grew = false
@@ -74,8 +83,13 @@ export function foregroundJob(rows: readonly ProcessRow[], leader: number): stri
 
 /** What the terminals need from the operating system. */
 export interface SystemProcesses {
-  /** All processes, read now. Empty if that fails. */
-  list(): ProcessRow[]
+  /** All processes, read now, while the app goes on. Empty if that fails. */
+  list(): Promise<ProcessRow[]>
+  /**
+   * The same, with the app waiting for it. Only for what has to be answered within the same turn:
+   * the window that is about to close, the page that is about to reload (IDE-179).
+   */
+  listNow(): ProcessRow[]
   /** Sends a signal; a negative target means a process group. False if nothing is there. */
   signal(target: number, signal: NodeJS.Signals | 0): boolean
   /**
@@ -84,20 +98,32 @@ export interface SystemProcesses {
   endTree?(pid: number): void
 }
 
-const psArguments = ['-axww', '-o', 'pid=,ppid=,pgid=,tpgid=,tty=,stat=,comm=']
+// -e is every process, with or without a terminal, on a Mac and with procps alike; the BSD form
+// `-axww` leaves that to how procps reads it. Checked on procps-ng 4.0.4 (IDE-146).
+const psArguments = ['-e', '-ww', '-o', 'pid=,ppid=,pgid=,tpgid=,tty=,stat=,comm=']
+
+const psOptions = {
+  encoding: 'utf8',
+  maxBuffer: 16 * 1024 * 1024,
+  timeout: 2000,
+  // The format of the numbers and names must not depend on the user's language.
+  env: { LC_ALL: 'C' },
+} as const
 
 export const systemProcesses: SystemProcesses = {
-  // Synchronous: it is also needed while the window closes. Takes a few dozen milliseconds.
-  list() {
+  async list() {
     try {
-      const output = execFileSync('/bin/ps', psArguments, {
-        encoding: 'utf8',
-        maxBuffer: 16 * 1024 * 1024,
-        timeout: 2000,
-        // The format of the numbers and names must not depend on the user's language.
-        env: { LC_ALL: 'C' },
-      })
-      return parseProcessList(output)
+      const { stdout } = await execFileAsync('/bin/ps', psArguments, psOptions)
+      return parseProcessList(stdout)
+    } catch (error) {
+      console.error(error)
+      return []
+    }
+  },
+  // Takes a few dozen milliseconds.
+  listNow() {
+    try {
+      return parseProcessList(execFileSync('/bin/ps', psArguments, psOptions))
     } catch (error) {
       console.error(error)
       return []

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, renameSync, rmdirSync, rmSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { message, type LocalizedText } from '../../shared/i18n'
 import type { CloneProgress, StartFailure } from '../../shared/start'
@@ -146,10 +147,24 @@ export function startClone({
     if (child?.pid !== undefined) signalTree(child.pid, signal)
   }
 
-  function removeStaging(): void {
+  const removal = { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }
+
+  /** Waits for the removal, as the app goes on meanwhile: a half-made clone can be large. */
+  async function removeStaging(): Promise<void> {
     if (!hasStaging) return
     try {
-      rmSync(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+      await rm(staging, removal)
+      hasStaging = false
+    } catch (error) {
+      console.error(error)
+    }
+  }
+
+  /** For quitting the app, which cannot wait for anything. */
+  function removeStagingNow(): void {
+    if (!hasStaging) return
+    try {
+      rmSync(staging, removal)
       hasStaging = false
     } catch (error) {
       console.error(error)
@@ -219,7 +234,7 @@ export function startClone({
 
   const done = run().finally(() => {
     clearTimeout(killTimer)
-    removeStaging()
+    return removeStaging()
   })
 
   return {
@@ -233,7 +248,7 @@ export function startClone({
     abandon() {
       stopped = true
       signalGit('SIGKILL')
-      removeStaging()
+      removeStagingNow()
     },
   }
 }

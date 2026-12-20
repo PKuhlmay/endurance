@@ -91,6 +91,55 @@ describe('the process list', () => {
     expect(terminalProcesses(rows, 100).map(({ pid }) => pid)).toEqual([100, 101])
   })
 
+  // IDE-146. Real output of procps-ng 4.0.4 (debian:stable-slim, `docker run -t`), the columns of
+  // `psArguments`: 129 and 130 each lead a session without a terminal, 134 is a zombie, 1 and
+  // the last two are on pts/0.
+  const linuxPs = [
+    '      1       0       1       1 pts/0    Ss+  sh',
+    '    129       1     129      -1 ?        Ss   sh',
+    '    130       1     130      -1 ?        Ss   sleep',
+    '    132     129     129      -1 ?        S    sleep',
+    '    133     129     129      -1 ?        S    sleep',
+    '    134     130     130      -1 ?        Z    sh',
+    '    135       1       1       1 pts/0    R+   ps',
+    '    136       1       1       1 pts/0    S+   head',
+  ].join('\n')
+
+  it('reads the ps of Linux, where "?" is the missing terminal', () => {
+    const rows = parseProcessList(linuxPs)
+
+    expect(rows.map(({ pid, tty, zombie }) => [pid, tty, zombie])).toEqual([
+      [1, 'pts/0', false],
+      [129, '?', false],
+      [130, '?', false],
+      [132, '?', false],
+      [133, '?', false],
+      [134, '?', true],
+      [135, 'pts/0', false],
+      [136, 'pts/0', false],
+    ])
+  })
+
+  it('does not take the processes without a terminal of Linux for the terminal of a leader that has none', () => {
+    const rows = parseProcessList(linuxPs)
+
+    expect(terminalProcesses(rows, 129).map(({ pid }) => pid)).toEqual([129, 132, 133])
+    // The shell has ended and node-pty has not said so yet: nothing but itself is left.
+    expect(terminalProcesses(rows, 134).map(({ pid }) => pid)).toEqual([134])
+    // With a terminal it still goes by that: 136 shares pts/0 with 135, though not its parent.
+    expect(terminalProcesses(rows, 135).map(({ pid }) => pid)).toContain(136)
+  })
+
+  it('does not extend over the terminal of a zombie leader, whatever the terminal is called', () => {
+    const rows = [
+      row(100, { tty: 'ttys001', zombie: true }),
+      row(101, { ppid: 100, tty: 'ttys001' }),
+      row(200, { tty: 'ttys001' }),
+    ]
+
+    expect(terminalProcesses(rows, 100).map(({ pid }) => pid)).toEqual([100, 101])
+  })
+
   it('names the job in the foreground', () => {
     const job = row(101, { ppid: 100, tty: 'ttys001', command: '/opt/homebrew/bin/pnpm' })
     const helper = row(102, { ppid: 101, pgid: 101, tty: 'ttys001', command: 'node' })
@@ -113,10 +162,12 @@ describe('the process list', () => {
     expect(foregroundJob([], 100)).toBeNull()
   })
 
-  it.skipIf(onWindows)('reads the processes of this Mac (not on Windows: it runs /bin/ps)', () => {
-    const own = systemProcesses.list().find(({ pid }) => pid === process.pid)
+  it.skipIf(onWindows)('reads the processes of this Mac (not on Windows: it runs /bin/ps)', async () => {
+    const own = (await systemProcesses.list()).find(({ pid }) => pid === process.pid)
 
     expect(own?.ppid).toBe(process.ppid)
+    // The same table, read with the app waiting.
+    expect(systemProcesses.listNow().find(({ pid }) => pid === process.pid)?.ppid).toBe(process.ppid)
     expect(systemProcesses.signal(process.pid, 0)).toBe(true)
     expect(systemProcesses.signal(2 ** 22, 0)).toBe(false)
   })

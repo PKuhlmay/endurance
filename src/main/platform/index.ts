@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 
 
@@ -101,18 +101,17 @@ export const hasProcessGroups = (platform: Platform = currentPlatform()): boolea
 
 /**
  * Ends a program that was started with its own group, together with all it started. Windows has
- * no signals that could ask it to end: the whole tree goes at once.
+ * no signals that could ask it to end: the whole tree goes at once. taskkill is started and not
+ * waited for, as the app must not stand still meanwhile (IDE-179); whoever needs the end waits
+ * for the program itself.
  */
 export function signalTree(pid: number, signal: NodeJS.Signals, platform = currentPlatform()): void {
   try {
     if (hasProcessGroups(platform)) process.kill(-pid, signal)
     else {
       const taskkill = `${process.env['SystemRoot'] ?? 'C:\\Windows'}\\System32\\taskkill.exe`
-      execFileSync(taskkill, ['/pid', String(pid), '/t', '/f'], {
-        stdio: 'ignore',
-        timeout: 5000,
-        windowsHide: true,
-      })
+      // An error means that the tree has already ended.
+      execFile(taskkill, ['/pid', String(pid), '/t', '/f'], { timeout: 5000, windowsHide: true }, () => {})
     }
   } catch {
     // The tree has already ended.

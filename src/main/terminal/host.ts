@@ -34,7 +34,12 @@ export interface TerminalHost {
     program: (user: UserEnvironment) => Program | Promise<Program>,
   ): Promise<PtySession>
   /** What would be lost with the terminals of one project or of all. */
-  openWork(projectId?: string): OpenWork
+  openWork(projectId?: string): Promise<OpenWork>
+  /**
+   * The same, with the app waiting while the processes are read. Only for the window that is
+   * about to close and the page that is about to reload, which need the answer in the same turn.
+   */
+  openWorkNow(projectId?: string): OpenWork
   /**
    * Ends a terminal, after asking the user if something would be lost. False if the user keeps
    * it. True also for a terminal that is gone already.
@@ -95,7 +100,9 @@ export function registerTerminalHandlers(
    * What would be lost with these terminals. A Claude session counts as long as it runs, as a
    * whole: it does not hand the terminal to what it starts, so it never looks like a job.
    */
-  function workOf(open: readonly Entry[]): OpenWork {
+  function workOf(
+    open: readonly Entry[],
+  ): { plain: PtySession[]; claude: ClaudeAtRisk[] } {
     const plain: PtySession[] = []
     const claude: ClaudeAtRisk[] = []
     for (const { projectId, running } of open) {
@@ -106,15 +113,20 @@ export function registerTerminalHandlers(
         plain.push(running.session)
       }
     }
-    return { jobs: pty.foregroundJobs(plain), claude }
+    return { plain, claude }
+  }
+  const askWork = async (open: readonly Entry[]): Promise<OpenWork> => {
+    const { plain, claude } = workOf(open)
+    return { jobs: await pty.foregroundJobs(plain), claude }
   }
 
-  const openWork = (projectId?: string): OpenWork =>
-    workOf(
-      [...entries.values()].filter(
-        (entry) => projectId === undefined || entry.projectId === projectId,
-      ),
-    )
+  const entriesOf = (projectId?: string): Entry[] =>
+    [...entries.values()].filter((entry) => projectId === undefined || entry.projectId === projectId)
+  const openWork = (projectId?: string): Promise<OpenWork> => askWork(entriesOf(projectId))
+  const openWorkNow = (projectId?: string): OpenWork => {
+    const { plain, claude } = workOf(entriesOf(projectId))
+    return { jobs: pty.foregroundJobsNow(plain), claude }
+  }
 
   /** Takes a terminal away from the UI and ends its program. */
   function end(id: string): Promise<void> {
@@ -180,7 +192,7 @@ export function registerTerminalHandlers(
   async function close(id: string): Promise<boolean> {
     const entry = entries.get(id)
     if (!entry) return true
-    const work = workOf([entry])
+    const work = await askWork([entry])
     const what = entry.running?.claude ? 'session' : 'terminal'
     if (hasOpenWork(work) && !(await confirm(closeQuestion({ what }, work)))) return false
     // Not waited for: a program that ignores the hangup takes a while.
@@ -189,7 +201,7 @@ export function registerTerminalHandlers(
   }
 
   async function confirmCloseProject(projectId: string): Promise<boolean> {
-    const work = openWork(projectId)
+    const work = await openWork(projectId)
     const project = projects.list().find((each) => each.id === projectId)
     if (!hasOpenWork(work) || !project) return true
     return confirm(closeQuestion({ what: 'project', name: project.name }, work))
@@ -248,6 +260,7 @@ export function registerTerminalHandlers(
   return {
     start,
     openWork,
+    openWorkNow,
     close,
     closeAll,
     shutDown() {

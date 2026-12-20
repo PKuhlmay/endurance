@@ -2,7 +2,7 @@
 import type { IPty, IPtyForkOptions } from 'node-pty'
 import type { TerminalSize } from '../../shared/terminal'
 import { commandLine, findOnPath, type Platform } from '../platform'
-import { foregroundJob, terminalProcesses, type SystemProcesses } from './processes'
+import { foregroundJob, terminalProcesses, type ProcessRow, type SystemProcesses } from './processes'
 
 export interface PtySpec {
   /** Groups terminals for cleanup, for example the id of a project. */
@@ -48,7 +48,9 @@ export interface PtyService {
   /** The running terminals, of one owner or all. */
   running(owner?: string): PtySession[]
   /** For each session with a job in the foreground, the name of that job. Reads the processes. */
-  foregroundJobs(sessions: readonly PtySession[]): string[]
+  foregroundJobs(sessions: readonly PtySession[]): Promise<string[]>
+  /** The same, with the app waiting for the answer: for what cannot go on without it (IDE-179). */
+  foregroundJobsNow(sessions: readonly PtySession[]): string[]
   killOwner(owner: string): Promise<void>
   killAll(): Promise<void>
 }
@@ -107,6 +109,19 @@ export function createPtyService({
   }
   const live = new Map<PtySession, Running>()
 
+  /**
+   * The process table for the programs that end now. Those that are asked to end in the same
+   * moment (all terminals of a project, all at quit) share one reading: a reading that is under
+   * way is joined, not started again.
+   */
+  let reading: Promise<ProcessRow[]> | null = null
+  function readRows(): Promise<ProcessRow[]> {
+    reading ??= processes.list().finally(() => {
+      reading = null
+    })
+    return reading
+  }
+
   /** Waits until `done` says so. False if it has not after `ms`. */
   async function until(done: () => boolean, ms: number): Promise<boolean> {
     for (const end = Date.now() + ms; !done(); await delay(pollMs)) {
@@ -137,7 +152,7 @@ export function createPtyService({
       if (!(await until(ended, killedMs))) console.error(`Process ${leader} did not end`)
       return
     }
-    const rows = processes.list()
+    const rows = await readRows()
     const own = rows.find((row) => row.pid === process.pid)?.pgid
     const reachable = (group: number): boolean => group > 1 && group !== own
     const first = rows.find((row) => row.pid === leader)
@@ -241,10 +256,16 @@ export function createPtyService({
       return created.session
     },
     running,
-    foregroundJobs(sessions) {
+    async foregroundJobs(sessions) {
       const alive = sessions.filter((session) => !session.exit)
       if (alive.length === 0) return []
-      const rows = processes.list()
+      const rows = await processes.list()
+      return alive.flatMap((session) => foregroundJob(rows, session.pid) ?? [])
+    },
+    foregroundJobsNow(sessions) {
+      const alive = sessions.filter((session) => !session.exit)
+      if (alive.length === 0) return []
+      const rows = processes.listNow()
       return alive.flatMap((session) => foregroundJob(rows, session.pid) ?? [])
     },
     killOwner: (owner) => killOwner(owner),

@@ -180,11 +180,30 @@ describePosix('PTY service (not on Windows: needs zsh, sh, process groups and si
     busy.session.write('sleep 300\r')
 
     await vi.waitFor(
-      () => expect(service.foregroundJobs([idle.session, busy.session])).toEqual(['sleep']),
+      async () => expect(await service.foregroundJobs([idle.session, busy.session])).toEqual(['sleep']),
       wait,
     )
+    expect(service.foregroundJobsNow([idle.session, busy.session])).toEqual(['sleep'])
     busy.session.write('\x03')
-    await vi.waitFor(() => expect(service.foregroundJobs([busy.session])).toEqual([]), wait)
+    await vi.waitFor(async () => expect(await service.foregroundJobs([busy.session])).toEqual([]), wait)
+  })
+
+  // IDE-179: each read of the process table used to run on its own and block the app meanwhile.
+  it('reads the process table once, and without blocking, for all terminals that end together', async () => {
+    const list = vi.fn(() => systemProcesses.list())
+    service = createPtyService({
+      spawn,
+      processes: { ...systemProcesses, list },
+      graceMs: 400,
+    })
+    const terminals = Array.from({ length: 10 }, () => run('/bin/sleep', ['300']))
+
+    await service.killAll()
+
+    expect(terminals.map(({ session }) => session.exit !== null)).toEqual(Array(10).fill(true))
+    expect(list).toHaveBeenCalledTimes(1)
+    // Not the answer itself: the read returns while the table is still being read.
+    expect(list.mock.results[0]?.value).toBeInstanceOf(Promise)
   })
 
   it('ends the shell, the job in front and the jobs in the background', async () => {

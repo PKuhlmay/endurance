@@ -991,13 +991,18 @@ const session = await terminals.start({ projectId, id, size }, (user) => ({
   closed the terminal. `pause` and `resume` belong to the flow control.
 
 **PTY service** (`createPtyService`): `spawn(spec)` with `owner`, `file`, `args`, `cwd`, the
-whole `env` and `size`; `running(owner?)`, `foregroundJobs(sessions)`, `killOwner(owner)`,
-`killAll()`. The host uses the project id as `owner`.
+whole `env` and `size`; `running(owner?)`, `foregroundJobs(sessions)` (async; `foregroundJobsNow`
+waits for the answer), `killOwner(owner)`, `killAll()`. The host uses the project id as `owner`.
 
 #### Ending processes
 
 A shell puts every job into a process group of its own, so ending a terminal reads the process
-table (`ps`) and takes what is on its terminal or descends from its program. All those groups
+table (`ps -e -ww`, checked with procps-ng 4.0.4 and on a Mac) and takes what is on its terminal
+or descends from its program. The table is read **without blocking the app, and once** for all
+terminals that end in the same moment (all of a project, all at quit); `list()` is asynchronous.
+A program without a controlling terminal (`ps` prints `??` on a Mac, `?` with procps) or a leader
+that has ended already (a zombie) has only its descendants: what else has no terminal is not its
+own (IDE-146). All those groups
 get `SIGHUP` (and `SIGCONT`). After 2 s (or the program's `graceMs`), what is left of the program's own group and of the
 group in the foreground gets `SIGKILL`. Two things survive on purpose or by nature: a
 **background** job that ignores the hangup (`nohup … &`), and a process that has left the
@@ -1009,7 +1014,9 @@ started program. It does not see work inside the program itself: a shell loop ma
 built-ins, or a **busy `claude`**, which does not hand the terminal to its subprocesses. So a
 program with `claudeSession` counts as long as it runs, by that name, and never as a job.
 `openWork(projectId?)` returns both kinds, and `closeQuestion` puts them into **one**
-question.
+question. It is asynchronous. Only the window's `close`, "Neu laden" and the update restart
+use `openWorkNow`, which waits for `ps` (on Windows PowerShell, about a second): Electron needs
+their answer in the same turn.
 
 | Moment | What happens |
 |---|---|
@@ -3157,9 +3164,10 @@ PowerShell, started with `-NoLogo`.
   systems in a relative entry of the `PATH` (IDE-134). A program that starts in a folder of the
   user (`rg`, `git clone`) therefore gets its full path from `programFile` in `platform/`;
   it and `findOnPath` skip every relative entry. `git` of the start screen, `ps` and the hook's
-  `curl` start in `/` or by their place; node-pty gets the program of a terminal the same way. Every `spawn` sets `windowsHide`, and no process group (`detached`
-  would open a console). `signalTree` ends a tree with `taskkill /t /f`; there is no polite signal,
-  so a git that is stopped there can leave a lock file behind.
+  `curl` start in `/` or by their place; node-pty gets the program of a terminal the same way.
+  Every `spawn` sets `windowsHide`, and no process group (`detached` would open a console).
+  `signalTree` ends a tree with `taskkill /t /f`, started and not waited for (IDE-179); there is
+  no polite signal, so a git that is stopped there can leave a lock file behind.
 - **Scripts** (`claude.cmd`, `pnpm.cmd`) start only through cmd: `commandLine` in `platform/`
   builds the whole command line for node-pty.
 - **Terminals** have no signals: the tree of the shell is ended at once. What runs in the

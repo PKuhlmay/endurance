@@ -39,6 +39,12 @@ import {
 import { resolve as writeOut, type LocalizedText } from '../../src/shared/i18n'
 import { onWindows } from './mac-only'
 
+// Real, but watched: the removal after a cancel must not be the synchronous one (IDE-179).
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>()
+  return { ...actual, rmSync: vi.fn(actual.rmSync) }
+})
+
 /** The sentence a text reads in German, so that the assertions keep asserting the words. */
 const words = (text: LocalizedText | null): string | null =>
   text === null ? null : writeOut('de', text)
@@ -529,6 +535,19 @@ exit 128`)
     expect(await job.done).toEqual({ status: 'cancelled' })
     await vi.waitFor(() => expect(isAlive(helper)).toBe(false))
     expect(readdirSync(parent)).toEqual([])
+  })
+
+  it.skipIf(onWindows)('removes the half-made folder after a cancel without blocking the app (not on Windows: a fake git that is a shell script)', async () => {
+    const env = fakeGit(hangingClone)
+    const job = clone('/some/repository', { env })
+    await helperPid(env)
+    vi.mocked(rmSync).mockClear()
+
+    job.cancel()
+    expect(await job.done).toEqual({ status: 'cancelled' })
+
+    expect(readdirSync(parent)).toEqual([])
+    expect(rmSync).not.toHaveBeenCalled()
   })
 
   it.skipIf(onWindows)('kills a git that does not stop when asked to (not on Windows: a fake git that is a shell script, process groups)', async () => {

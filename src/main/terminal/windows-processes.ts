@@ -3,9 +3,12 @@
  * controlling terminal and no signals: the shell's child is taken for the job in the
  * foreground, and a terminal is ended by ending its whole tree.
  */
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
+import { promisify } from 'node:util'
 import { signalTree } from '../platform'
 import type { ProcessRow, SystemProcesses } from './processes'
+
+const execFileAsync = promisify(execFile)
 
 interface Listed {
   ProcessId: number
@@ -58,17 +61,31 @@ const listCommand =
   '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ' +
   'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Json -Compress'
 
+const powerShell = (): string => `${system32()}\\WindowsPowerShell\\v1.0\\powershell.exe`
+const listArguments = ['-NoProfile', '-NonInteractive', '-Command', listCommand]
+const listOptions = {
+  encoding: 'utf8',
+  maxBuffer: 16 * 1024 * 1024,
+  timeout: 10_000,
+  windowsHide: true,
+} as const
+
 export const windowsProcesses: SystemProcesses = {
-  // Synchronous like the one of the other systems. PowerShell takes about a second to answer;
-  // it is only asked before a terminal is closed.
-  list() {
+  // PowerShell takes about a second to answer, so the app must not wait for it (IDE-179).
+  async list() {
     try {
-      const output = execFileSync(
-        `${system32()}\\WindowsPowerShell\\v1.0\\powershell.exe`,
-        ['-NoProfile', '-NonInteractive', '-Command', listCommand],
-        { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 10_000, windowsHide: true },
-      )
-      return parseWindowsProcesses(output)
+      const { stdout } = await execFileAsync(powerShell(), listArguments, listOptions)
+      return parseWindowsProcesses(stdout)
+    } catch (error) {
+      console.error(error)
+      return []
+    }
+  },
+  // For the window that is about to close and the page that is about to reload, which need the
+  // answer in the same turn.
+  listNow() {
+    try {
+      return parseWindowsProcesses(execFileSync(powerShell(), listArguments, listOptions))
     } catch (error) {
       console.error(error)
       return []

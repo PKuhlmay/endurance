@@ -3,24 +3,31 @@ import type { App, BrowserWindow, MessageBoxOptions } from 'electron'
 import type { TerminalHost } from './host'
 import { closeQuestion, hasOpenWork } from './questions'
 
+/*
+ * The three questions below are answered in the same turn: Electron wants `preventDefault` of
+ * the window's `close` at once, and the callers of the other two take a boolean. So they read the
+ * processes with `openWorkNow`; everything else that asks (`close`, `confirmCloseProject`) waits
+ * for `openWork` instead of blocking (IDE-179).
+ */
+
 /** Asks the user without giving control back. True means: go ahead. */
 export type ConfirmNow = (question: MessageBoxOptions) => boolean
 
 /** Whether the page may be reloaded, which ends all terminals. */
 export function mayReload(
-  host: Pick<TerminalHost, 'openWork'>,
+  host: Pick<TerminalHost, 'openWorkNow'>,
   confirm: ConfirmNow,
 ): boolean {
-  const work = host.openWork()
+  const work = host.openWorkNow()
   return !hasOpenWork(work) || confirm(closeQuestion({ what: 'reload' }, work))
 }
 
 /** Whether the app may restart to install an update (IDE-188): it ends all terminals. */
 export function mayRestartForUpdate(
-  host: Pick<TerminalHost, 'openWork'>,
+  host: Pick<TerminalHost, 'openWorkNow'>,
   confirm: ConfirmNow,
 ): boolean {
-  const work = host.openWork()
+  const work = host.openWorkNow()
   return !hasOpenWork(work) || confirm(closeQuestion({ what: 'update' }, work))
 }
 
@@ -32,14 +39,14 @@ export function mayRestartForUpdate(
  */
 export function guardWindow(
   window: Pick<BrowserWindow, 'on' | 'webContents'>,
-  host: Pick<TerminalHost, 'openWork' | 'closeAll'>,
+  host: Pick<TerminalHost, 'openWorkNow' | 'closeAll'>,
   confirm: ConfirmNow,
   restarting: () => boolean = () => false,
 ): void {
   // Before the page is asked whether it may go. Nothing ends here, so it can still say no.
   window.on('close', (event) => {
     if (restarting()) return
-    const work = host.openWork()
+    const work = host.openWorkNow()
     if (hasOpenWork(work) && !confirm(closeQuestion({ what: 'quit' }, work))) event.preventDefault()
   })
   const pageGone = (): void => void host.closeAll()
