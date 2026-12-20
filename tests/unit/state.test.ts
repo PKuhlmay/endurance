@@ -83,6 +83,7 @@ const full: SavedState = {
   panes: { left: 300, right: 400, bottom: 200 },
   bottomShown: { terminal: true, gitLog: false },
   foldedColumns: { left: true, right: false },
+  fonts: { editor: 16, terminal: 11 },
   activeProject: p('cash'),
   projects: [
     { root: p('weather'), files: [], activeFile: null },
@@ -232,6 +233,7 @@ describe('state file', () => {
       panes: { left: 300, right: 'wide', bottom: 200 },
       bottomShown: { terminal: 'yes', gitLog: false },
       foldedColumns: { left: 1, right: false },
+      fonts: { editor: 400, terminal: 13 },
       activeProject: 7,
       projects: [
         null,
@@ -604,6 +606,28 @@ describe('session: restoring', () => {
     session.flush()
     expect(savedRoots()).toEqual([cash.root])
     expect(saved().restoreOnStart).toBe(false)
+  })
+
+  it('keeps the font sizes even when the projects are not restored (IDE-175)', async () => {
+    save({ restoreOnStart: false, fonts: { editor: 18, terminal: 10 } })
+    const { session } = run()
+
+    expect((await session.load()).fonts).toEqual({ editor: 18, terminal: 10 })
+  })
+
+  it.each([
+    ['too small', { editor: 7, terminal: 13 }],
+    ['too large', { editor: 13, terminal: 33 }],
+    ['not whole', { editor: 13.5, terminal: 13 }],
+    ['not a number', { editor: '13', terminal: 13 }],
+    ['one missing', { editor: 13 }],
+  ])('does not take a font size that is %s, and says the file was not all usable', (_, fonts) => {
+    put(JSON.stringify({ version: 1, restoreOnStart: true, fonts }))
+
+    const file = openStateFile(stateFile(), moment)
+
+    expect(file.initial.fonts).toBeUndefined()
+    expect(file.notice).not.toBeNull()
   })
 
   it('hands the window of the last run over', () => {
@@ -1162,6 +1186,7 @@ describe('the IPC of the state', () => {
     expect(
       accepts(stateChannels.report, { ...good, foldedColumns: { left: true, right: false } }),
     ).toBe(true)
+    expect(accepts(stateChannels.report, { ...good, fonts: { editor: 14, terminal: 12 } })).toBe(true)
     const [one] = good.projects
     expect(accepts(stateChannels.report, { ...good, projects: [{ ...one, parked: true }] })).toBe(
       true,
@@ -1175,6 +1200,8 @@ describe('the IPC of the state', () => {
       { ...good, panes: { left: 1, right: 2 } },
       { ...good, foldedColumns: { left: true } },
       { ...good, foldedColumns: { left: 1, right: 0 } },
+      { ...good, fonts: { editor: 13 } },
+      { ...good, fonts: 13 },
       { ...good, projects: {} },
       { ...good, projects: [null] },
       { ...good, projects: [{ ...one, projectId: 1 }] },

@@ -704,6 +704,20 @@ Claude session is named "Terminal-Eingabe: <title of its tab>" (`TerminalDisplay
 by the stores through `ConnectOptions.title`). The 16 ANSI colors reach 4.5:1 on their ground,
 except the dark `black` (`tests/unit/accessibility.test.ts`).
 
+### Font size of the editor and the terminals (IDE-175)
+
+The items "Schrift größer / kleiner / Standardgröße" of the menu "Darstellung" have no key. They
+reach the UI as `menu:command` like the others, and `runMenuCommand` handles them without a key
+event (`font-commands.ts`): the focus decides the target, inside a `.xterm` (terminal or Claude
+session) the terminals, anywhere else the editor. `stores/fonts.ts` holds both sizes (steps of
+1 px, `fontSizeLimits`); the state store reports and restores them. The editor follows the
+property `--font-size-editor` on the page, which the store sets; the line height is derived from
+it (`--code-line-height`, 21 px at 13 px). `CodeView` keeps the line at the top: it takes that
+line before the new size is applied and asks the view to scroll to it once the heights have
+settled (`scrollIntoView`; a burst of steps keeps the first line, not a place that is already
+off). A terminal sets `terminal.options.fontSize` and fits again; the existing `onResize` tells the
+pty the new columns and rows. The new size is announced (`keyboard.font.*`).
+
 ### Opening a file in the editor
 
 The file tree asks the editor for a file with one call:
@@ -1328,6 +1342,7 @@ only one to write `state.json` in the app's data folder:
               "maximized": false, "fullScreen": false },
   "panes": { "left": 250, "right": 380, "bottom": 250 },
   "foldedColumns": { "left": false, "right": true },
+  "fonts": { "editor": 13, "terminal": 13 },
   "activeProject": "/Users/someone/dev/weather",
   "projects": [
     {
@@ -1359,6 +1374,13 @@ only one to write `state.json` in the app's data folder:
   is shown in the parked group; a file without it has none. File paths are relative to `root`,
   with no `.` or `..` part, so they cannot name anything outside. `cursor` counts from 1; `scroll` is the line
   at the top of the view and the pixels scrolled past it. Either can be `null`.
+- **Font sizes and zoom (IDE-175).** `fonts` holds the size in whole CSS pixels for the editor and
+  for the terminals and Claude sessions (`fontSizeLimits`: 8 to 32, default 13). The two are read
+  together; a missing, non-integer or out-of-range value drops both to the default and the file
+  counts as partly invalid. Unlike the panes, `fonts` is read and kept whatever `restoreOnStart`
+  says: it is a setting, not a session. The page zoom of the menu "Darstellung" is not in the
+  file: Chromium keeps the level of the app's origin in its own `Preferences` (written with a delay
+  of about 10 s, so a kill within that time loses it; a normal quit keeps it).
 - **Extending:** add an optional field, for example to a project, like `claude` (see "Resuming
   after a restart"). A missing field gets its default and unknown fields are ignored, so the
   version stays. It only goes up when an old

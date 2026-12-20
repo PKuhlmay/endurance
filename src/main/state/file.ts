@@ -5,8 +5,10 @@ import { message, type LocalizedText } from '../../shared/i18n'
 import {
   stateLimits,
   type CursorPosition,
+  fontSizeLimits,
   type SavedBottomShown,
   type SavedFoldedColumns,
+  type SavedFontSizes,
   type SavedLeftView,
   type SavedPaneSizes,
   type ScrollPosition,
@@ -82,6 +84,7 @@ export interface SavedState {
   panes: SavedPaneSizes | null
   bottomShown?: SavedBottomShown
   foldedColumns?: SavedFoldedColumns
+  fonts?: SavedFontSizes
   /** The root of the project in front. */
   activeProject: string | null
   /** In tab order. */
@@ -287,6 +290,17 @@ export const parseFoldedColumns = (value: unknown): SavedFoldedColumns | null =>
     ? { left: value.left, right: value.right }
     : null
 
+const isFontSize = (value: unknown): value is number =>
+  Number.isInteger(value) &&
+  (value as number) >= fontSizeLimits.min &&
+  (value as number) <= fontSizeLimits.max
+
+/** Both sizes within the limits, or nothing: a file edited by hand must not blow up the UI. */
+export const parseFontSizes = (value: unknown): SavedFontSizes | null =>
+  isRecord(value) && isFontSize(value.editor) && isFontSize(value.terminal)
+    ? { editor: value.editor, terminal: value.terminal }
+    : null
+
 type Parsed =
   | { kind: 'state'; state: SavedState; complete: boolean }
   | { kind: 'newer' }
@@ -309,12 +323,14 @@ function parseState(text: string): Parsed {
   }
   const bottomShown = optional(content.bottomShown, parseBottomShown, note)
   const foldedColumns = optional(content.foldedColumns, parseFoldedColumns, note)
+  const fonts = optional(content.fonts, parseFontSizes, note)
   const state: SavedState = {
     restoreOnStart: optional(content.restoreOnStart, parseBoolean, note) ?? true,
     window: optional(content.window, parseWindow, note),
     panes: optional(content.panes, parsePanes, note),
     ...(bottomShown ? { bottomShown } : {}),
     ...(foldedColumns ? { foldedColumns } : {}),
+    ...(fonts ? { fonts } : {}),
     activeProject: optional(
       content.activeProject,
       (root) => (isFolderPath(root) ? root : null),

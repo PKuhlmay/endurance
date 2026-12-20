@@ -31,7 +31,7 @@ export interface CodeActions {
 const tooltipTheme = EditorView.theme({
   '.cm-tooltip': {
     fontFamily: 'var(--font-ui)',
-    fontSize: 'var(--font-size-code)',
+    fontSize: 'var(--font-size-editor)',
     backgroundColor: 'var(--color-surface)',
     color: 'var(--color-text)',
     border: '1px solid var(--color-line-strong)',
@@ -40,19 +40,19 @@ const tooltipTheme = EditorView.theme({
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': {
     fontFamily: 'var(--font-code)',
-    fontSize: 'var(--font-size-code)',
+    fontSize: 'var(--font-size-editor)',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': {
     backgroundColor: 'var(--color-selection)',
     color: 'var(--color-text)',
   },
   '.cm-completionDetail': { color: 'var(--color-text-muted)', fontStyle: 'normal' },
-  '.cm-completionInfo': { fontSize: 'var(--font-size-code)', maxWidth: '40em' },
+  '.cm-completionInfo': { fontSize: 'var(--font-size-editor)', maxWidth: '40em' },
   '.cm-lsp-documentation': { padding: '4px 8px', lineHeight: '1.45' },
   '.cm-lsp-documentation pre': {
     margin: '2px 0',
     fontFamily: 'var(--font-code)',
-    fontSize: 'var(--font-size-code)',
+    fontSize: 'var(--font-size-editor)',
     whiteSpace: 'pre-wrap',
   },
   '.cm-lsp-documentation code': { fontFamily: 'var(--font-code)' },
@@ -66,7 +66,7 @@ const tooltipTheme = EditorView.theme({
     border: '1px solid var(--color-line-strong)',
     borderRadius: '4px',
     fontFamily: 'var(--font-code)',
-    fontSize: 'var(--font-size-code)',
+    fontSize: 'var(--font-size-editor)',
     color: 'inherit',
     backgroundColor: 'var(--color-surface)',
   },

@@ -9,6 +9,7 @@ import { columnKey } from '../column-keys'
 import { navigationKey } from '../navigation-keys'
 import { currentPlatform } from '../platform'
 import { followReducedMotion } from '../reduced-motion'
+import { useFontsStore } from '../stores/fonts'
 import type { TerminalDisplay, TerminalDisplayOptions } from './display'
 import { loadTerminalFonts, terminalFontFamily } from './fonts'
 import { createHtmlLinkProvider, registerHtmlLinkSource } from './html-links'
@@ -18,10 +19,11 @@ import { darkSchemeQuery, terminalThemeFor } from './theme'
 
 export function createTerminalDisplay(options: TerminalDisplayOptions): TerminalDisplay {
   const scheme = window.matchMedia(darkSchemeQuery)
+  const fonts = useFontsStore()
   const terminal = new Terminal({
     allowProposedApi: true, // for the Unicode addon
     fontFamily: terminalFontFamily,
-    fontSize: 13,
+    fontSize: fonts.sizes.terminal,
     lineHeight: 1.2,
     cursorBlink: true,
     scrollback: 10_000,
@@ -90,6 +92,15 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
       terminal.options.screenReaderMode = on
     },
     { immediate: true },
+  )
+  // A new size changes the size of a cell, so the terminal takes the room again and tells the
+  // program its new number of columns and rows (`onResize` below) (IDE-175).
+  const stopFontSize = watch(
+    () => fonts.sizes.terminal,
+    (size) => {
+      terminal.options.fontSize = size
+      fit()
+    },
   )
   const title = ref(t('terminal.pane.title'))
   /** The name and description of the input; they follow the language and the title. */
@@ -208,6 +219,7 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
       scheme.removeEventListener('change', followScheme)
       stopMotion()
       stopScreenReader()
+      stopFontSize()
       stopNames()
       stopHtmlSource()
       stopWebgl()

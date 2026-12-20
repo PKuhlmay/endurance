@@ -2,8 +2,10 @@ import { ref } from 'vue'
 import { isMenuCommand, type MenuApi, type MenuCommand } from '../../shared/menu'
 import { keysOn, shortcutById, type Keys } from '../../shared/shortcuts'
 import { announce } from './a11y/announcer'
+import { changeFont, isFontCommand } from './font-commands'
 import { t } from './i18n'
 import { currentPlatform, type Platform } from './platform'
+import { useFontsStore } from './stores/fonts'
 
 /**
  * What a chosen menu item does in the page (IDE-170). The function of a key is done the way the
@@ -60,6 +62,12 @@ function targetOfKey(): Element {
 export function runMenuCommand(command: MenuCommand, platform: Platform = currentPlatform()): void {
   if (command === 'keyboardOverview') {
     keyboardOverviewOpen.value = true
+    return
+  }
+  if (isFontCommand(command)) {
+    // No key to press: the item does it, on what has the focus (IDE-175).
+    const { target, size } = changeFont(command, document.activeElement, useFontsStore())
+    announce(t(`keyboard.font.${target}`, { size }))
     return
   }
   const [keys] = keysOn(shortcutById(command), platform)

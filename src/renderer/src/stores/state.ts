@@ -5,6 +5,7 @@ import { message, type LocalizedText } from '../../../shared/i18n'
 import { isPageHidden } from '../while-visible'
 import { useEditorStore } from './editor'
 import { useFilesStore } from './files'
+import { useFontsStore } from './fonts'
 import { useLayoutStore } from './layout'
 import { useProjectsStore } from './projects'
 
@@ -21,6 +22,7 @@ export const useStateStore = defineStore('state', () => {
   const editor = useEditorStore()
   const layout = useLayoutStore()
   const files = useFilesStore()
+  const fonts = useFontsStore()
   const ready = shallowRef(false)
   const restoreOnStart = shallowRef(true)
   // As they came, so that `show` writes them in the language that is active when they are read.
@@ -41,6 +43,7 @@ export const useStateStore = defineStore('state', () => {
     panes: layout.preferred,
     bottomShown: layout.bottomShown,
     foldedColumns: layout.folded,
+    fonts: fonts.sizes,
   })
 
   function apply(loaded: LoadedSession): void {
@@ -54,6 +57,7 @@ export const useStateStore = defineStore('state', () => {
     if (loaded.panes) layout.preferred = { ...loaded.panes }
     if (loaded.bottomShown) layout.bottomShown = { ...loaded.bottomShown }
     if (loaded.foldedColumns) layout.folded = { ...loaded.foldedColumns }
+    if (loaded.fonts) fonts.take(loaded.fonts)
     if (loaded.activeProjectId !== null) projects.activate(loaded.activeProjectId)
     restoreOnStart.value = loaded.restoreOnStart
     notices.value = loaded.notices

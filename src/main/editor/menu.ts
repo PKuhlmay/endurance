@@ -222,6 +222,8 @@ export function applicationMenuTemplate(
         // The side columns and the font size (IDE-175).
         ...itemsOf('view', ['toggleLeftColumn', 'toggleRightColumn']),
         { type: 'separator' },
+        ...itemsOf('view', ['fontLarger', 'fontSmaller', 'fontReset']),
+        { type: 'separator' },
         ...itemsOf('view', ['reload', 'forceReload']),
         ...(developerTools
           ? [{ role: 'toggleDevTools' as const, label: t('menu.view.devTools') }]

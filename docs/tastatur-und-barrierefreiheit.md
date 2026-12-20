@@ -21,6 +21,12 @@ Control-Taste, auch auf dem Mac.
   ihr öffnet (die Suche, „Verwendungen“, eine Claude-Sitzung), klappt sie wieder aus; auch F6
   stoppt an einer eingeklappten Spalte und klappt sie aus. Der Fokus bleibt nie in einer
   eingeklappten Spalte: er geht in den Editor.
+- **Die Schriftgröße** von Editor und Terminal stellt man im Menü Darstellung ein: „Schrift größer“,
+  „Schrift kleiner“, „Schrift auf Standardgröße“ (ein Pixel pro Schritt, 8 bis 32 Pixel, Standard
+  13). Eine Regel für alle drei: ist der Fokus in einem Terminal oder einer Claude-Sitzung,
+  gilt es für alle Terminals und Claude-Sitzungen; überall sonst für den Editor. Die App sagt
+  die neue Größe an. Die Größen bleiben nach einem Neustart. Den Zoom der ganzen Oberfläche
+  (Darstellung → Vergrößern, Verkleinern, Originalgröße) behält Chromium von selbst.
 - **Strg+Tab** und **Strg+Bild ↓ / Bild ↑** wechseln den Datei-Tab und das Projekt, auch auf dem Mac
   mit der Control-Taste.
 - **Tab** geht durch die Bedienelemente eines Bereichs. In einem Terminal und in einer
@@ -80,6 +86,9 @@ tun: Umschalt+F6 ist im Editor „Symbol umbenennen“ und sonst „Voriger Bere
 | Voriges Projekt | ⌃Bild ↑ | Strg+Bild ↑ | Im ganzen Fenster |
 | Linke Spalte (Dateien) ein- und ausblenden | ⇧⌘E | Strg+Umschalt+E | Im ganzen Fenster |
 | Rechte Spalte (Claude) ein- und ausblenden | ⇧⌘J | Strg+Umschalt+J | Im ganzen Fenster |
+| Schrift größer | Nur im Menü Darstellung: wirkt aufs Terminal, wenn der Fokus in einem Terminal oder einer Claude-Sitzung ist, sonst auf den Editor | wie auf dem Mac | Im ganzen Fenster |
+| Schrift kleiner | Nur im Menü Darstellung: wirkt aufs Terminal, wenn der Fokus in einem Terminal oder einer Claude-Sitzung ist, sonst auf den Editor | wie auf dem Mac | Im ganzen Fenster |
+| Schrift auf Standardgröße | Nur im Menü Darstellung: wirkt aufs Terminal, wenn der Fokus in einem Terminal oder einer Claude-Sitzung ist, sonst auf den Editor | wie auf dem Mac | Im ganzen Fenster |
 | Zur Definition springen | ⌘B | Strg+B | Im Editor |
 | Zurück zur Stelle vor dem Sprung | ⌥⌘← | Alt+← | Im Editor |
 | Verwendungen suchen | ⌥F7 | Alt+F7 | Im Editor |

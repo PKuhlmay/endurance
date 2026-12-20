@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { nextTick } from 'vue'
 import { useEditorStore, type FileBuffer } from '../../src/renderer/src/stores/editor'
 import { useFilesStore } from '../../src/renderer/src/stores/files'
+import { useFontsStore } from '../../src/renderer/src/stores/fonts'
 import { useLayoutStore } from '../../src/renderer/src/stores/layout'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
 import { useStateStore } from '../../src/renderer/src/stores/state'
@@ -255,6 +256,7 @@ describe('state store', () => {
     panes: { left: 300, right: 400, bottom: 200 },
     bottomShown: { terminal: false, gitLog: true },
     foldedColumns: { left: false, right: true },
+    fonts: { editor: 15, terminal: 12 },
     notices: ['Erstens.', 'Zweitens.'],
     projects: [
       { projectId: weather.id, files: [file('a', 4), file('b')], activeFile: path('b') },
@@ -282,6 +284,7 @@ describe('state store', () => {
     expect(useLayoutStore().preferred).toEqual(saved.panes)
     expect(useLayoutStore().bottomShown).toEqual({ terminal: false, gitLog: true })
     expect(useLayoutStore().folded).toEqual({ left: false, right: true })
+    expect(useFontsStore().sizes).toEqual({ editor: 15, terminal: 12 })
     expect(useEditorStore().stateOf(weather.id)).toEqual({
       openPaths: [path('a'), path('b')],
       activePath: path('b'),
@@ -349,6 +352,7 @@ describe('state store', () => {
       panes: saved.panes,
       bottomShown: saved.bottomShown,
       foldedColumns: saved.foldedColumns,
+      fonts: saved.fonts,
       // The tree of the project that was shown before the answer is restored (IDE-196).
       projects: saved.projects.map((each) =>
         each.projectId === weather.id ? { ...each, view: noView } : each,
@@ -413,6 +417,10 @@ describe('state store', () => {
     expect((await after(() => useLayoutStore().toggleBottom('gitLog')))?.bottomShown).toEqual({
       terminal: true,
       gitLog: false,
+    })
+    expect((await after(() => useFontsStore().change('terminal', 3)))?.fonts).toEqual({
+      editor: 13,
+      terminal: 16,
     })
     expect((await after(() => useLayoutStore().toggleFold('left')))?.foldedColumns).toEqual({
       left: true,

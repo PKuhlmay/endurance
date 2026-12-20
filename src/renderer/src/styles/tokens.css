@@ -101,7 +101,8 @@
   /* #f4f5f8 on white, translucent: the selection is drawn beneath the line of the cursor. */
   --color-active-line: rgb(35 55 115 / 5%);
   --color-selection-match: #eef2fe;
-  --code-line-height: 21px;
+  /* 21 px at the default size of 13 px; follows the editor's font size (IDE-175). */
+  --code-line-height: calc(var(--font-size-editor) * 21 / 13);
   --breadcrumb-height: 28px;
 
   /* Claude session status */
@@ -145,6 +146,8 @@
   --font-code: 'IBM Plex Mono', ui-monospace, monospace;
   --font-size-ui: 13px;
   --font-size-code: 13px;
+  /* The editor's own size; the font sizes store sets it on the page (IDE-175). */
+  --font-size-editor: var(--font-size-code);
   --font-size-small: 12px;
   --font-size-medium: 14px; /* the start view */
   --font-size-heading: 16px;

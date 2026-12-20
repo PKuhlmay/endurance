@@ -287,6 +287,34 @@ test('keeps the terminals of a project running while another is in front', async
   expect(errors).toEqual([])
 })
 
+test('takes a new font size from the menu, fits its columns again and tells the shell (IDE-175)', async ({
+  terminals,
+}) => {
+  const { page, app, errors } = terminals
+  const [weather = ''] = await openWithShell(terminals, 'weather')
+  await focusTerminal(page)
+  const before = await terminalState(page)
+
+  await clickMenu(app, 'shortcut-fontLarger')
+  await clickMenu(app, 'shortcut-fontLarger')
+
+  // Wider cells, so fewer columns in the same pane; the shell is told the same number.
+  await expect.poll(async () => (await terminalState(page)).cols).toBeLessThan(before.cols)
+  const larger = await terminalState(page)
+  await enter(page, 'stty size > size.txt')
+  await written(join(weather, 'size.txt'), `${larger.rows} ${larger.cols}\n`)
+  // The terminal font is the one that changed here, and the focus is still in the terminal.
+  const editorSize = await page.evaluate(() =>
+    document.documentElement.style.getPropertyValue('--font-size-editor'),
+  )
+  expect(editorSize).toBe('13px')
+  await expect(input(page)).toBeFocused()
+
+  await clickMenu(app, 'shortcut-fontReset')
+  await expect.poll(async () => (await terminalState(page)).cols).toBe(before.cols)
+  expect(errors).toEqual([])
+})
+
 test('has several tabs per project, chosen by mouse and keyboard', async ({ terminals }) => {
   const { page, errors, shells } = terminals
   const [weather = ''] = await openWithShell(terminals, 'weather')

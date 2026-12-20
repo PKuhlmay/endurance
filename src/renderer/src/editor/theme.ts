@@ -50,7 +50,7 @@ const frame = EditorView.theme({
     height: '100%',
     backgroundColor: 'var(--color-surface)',
     color: 'var(--color-text)',
-    fontSize: 'var(--font-size-code)',
+    fontSize: 'var(--font-size-editor)',
   },
   '&.cm-focused': { outline: 'none' },
   // A frame on top of the content says which area has the keys (IDE-174).

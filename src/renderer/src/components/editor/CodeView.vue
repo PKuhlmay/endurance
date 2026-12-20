@@ -17,6 +17,7 @@ import { languageSupport } from '../../editor/language'
 import { completionList } from '../../editor/lsp/completion'
 import { runScriptEvent, type RunScriptDetail } from '../../editor/package-scripts'
 import { useEditorStore, type FileBuffer } from '../../stores/editor'
+import { useFontsStore } from '../../stores/fonts'
 import { useGitBlameStore } from '../../stores/git-blame'
 import { useGitMarkersStore } from '../../stores/git-markers'
 import { useLanguageStore } from '../../stores/language'
@@ -72,6 +73,36 @@ function scrollToTop(target: EditorView, { line, offset }: ScrollPosition): void
     },
   })
 }
+
+// A new font size changes the height of every line. The line at the top stays at the top (IDE-175):
+// its place is taken before the size is applied, which a synchronous watcher still sees.
+// Another step before the view has settled would read a place that is already off, so the line is
+// kept until things have been quiet for a moment.
+const fonts = useFontsStore()
+let fontAnchor: ScrollPosition | null = null
+let fontAnchorTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => fonts.sizes.editor,
+  () => {
+    const current = view
+    if (!current) return
+    const top = (fontAnchor ??= topOf(current))
+    clearTimeout(fontAnchorTimer)
+    fontAnchorTimer = setTimeout(() => (fontAnchor = null), 400)
+    void nextTick().then(() => {
+      if (view !== current) return
+      // The view measures again and keeps looking for the line until the heights have settled;
+      // the lines that were never on the screen only have an estimated height until then.
+      current.dispatch({
+        effects: EditorView.scrollIntoView(current.state.doc.line(top.line).from, {
+          y: 'start',
+          yMargin: 0,
+        }),
+      })
+    })
+  },
+  { flush: 'sync' },
+)
 
 // Scrolling fires an event for every wheel step and frame; the place is looked up and stored once
 // per frame (IDE-183).
@@ -228,6 +259,7 @@ onMounted(() => {
   show()
 })
 onBeforeUnmount(() => {
+  clearTimeout(fontAnchorTimer)
   view?.scrollDOM.removeEventListener('scroll', onScroll)
   view?.dom.removeEventListener(runScriptEvent, onRunScript)
   view?.dom.removeEventListener(blameCommitEvent, onBlameCommit)

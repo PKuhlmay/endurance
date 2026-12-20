@@ -44,7 +44,7 @@ export interface Shortcut {
    * A control that has no key of its own and is reached with Tab: the text under this key of the
    * dictionary says how. Then `keys` is empty.
    */
-  howto?: 'keyboard.howto.showAllLines'
+  howto?: 'keyboard.howto.showAllLines' | 'keyboard.howto.fontSize'
   /**
    * The menu that has the function. A function with a key and no menu item has none because it
    * is no command: "Escape, then Tab" is a way of using the editor.
@@ -112,6 +112,33 @@ export const shortcuts = [
     group: 'view',
     scope: 'window',
     keys: [{ mod: true, shift: true, key: 'J' }],
+    menu: 'view',
+  },
+  // The font size has no key of its own: every symbol key is another one on another layout, and
+  // the free letters are taken. The menu does it, for the editor or the terminal, whichever has
+  // the focus (IDE-175).
+  {
+    id: 'fontLarger',
+    group: 'view',
+    scope: 'window',
+    keys: [],
+    howto: 'keyboard.howto.fontSize',
+    menu: 'view',
+  },
+  {
+    id: 'fontSmaller',
+    group: 'view',
+    scope: 'window',
+    keys: [],
+    howto: 'keyboard.howto.fontSize',
+    menu: 'view',
+  },
+  {
+    id: 'fontReset',
+    group: 'view',
+    scope: 'window',
+    keys: [],
+    howto: 'keyboard.howto.fontSize',
     menu: 'view',
   },
 

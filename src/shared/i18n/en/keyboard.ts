@@ -21,6 +21,9 @@ export const keyboard: Translated<typeof german> = {
   'keyboard.shortcut.previousProject': 'Previous Project',
   'keyboard.shortcut.toggleLeftColumn': 'Show or Hide the Left Column (Files)',
   'keyboard.shortcut.toggleRightColumn': 'Show or Hide the Right Column (Claude)',
+  'keyboard.shortcut.fontLarger': 'Larger Font',
+  'keyboard.shortcut.fontSmaller': 'Smaller Font',
+  'keyboard.shortcut.fontReset': 'Default Font Size',
   'keyboard.shortcut.goToDefinition': 'Go to Definition',
   'keyboard.shortcut.goBack': 'Back to Where the Jump Started',
   'keyboard.shortcut.findUsages': 'Find Usages',
@@ -45,6 +48,9 @@ export const keyboard: Translated<typeof german> = {
 
   'keyboard.group.general': 'General',
   'keyboard.group.areas': 'Areas, Tabs and Projects',
+  'keyboard.howto.fontSize':
+    'Only in the View menu: it acts on the terminal when the focus is in a terminal or a Claude session, otherwise on the editor',
+
   'keyboard.group.view': 'View',
   'keyboard.group.code': 'Editor and Code',
   'keyboard.group.git': 'Git and Comparison',
@@ -81,5 +87,8 @@ export const keyboard: Translated<typeof german> = {
   'keyboard.runScript.none': 'There is no script on this line.',
   'keyboard.blameCommit.none':
     'No blame for this line. It is in the View menu, and a new line has none yet.',
+  // Said after the font size has been changed from the menu.
+  'keyboard.font.editor': 'Editor font size: {size} pixels',
+  'keyboard.font.terminal': 'Terminal and Claude font size: {size} pixels',
   'keyboard.html.none': 'There is no path to an HTML file in the terminal.',
 }

@@ -16,6 +16,7 @@ import {
   parseBottomShown,
   parseCursor,
   parseFoldedColumns,
+  parseFontSizes,
   parsePanes,
   parseScroll,
   type SavedClaude,
@@ -127,6 +128,8 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
   let panes = restoreOnStart ? saved.panes : null
   let bottomShown = restoreOnStart ? saved.bottomShown : undefined
   let foldedColumns = restoreOnStart ? saved.foldedColumns : undefined
+  // A setting, like the zoom: it does not depend on whether the projects come back (IDE-175).
+  let fonts = saved.fonts
   let activeId: string | null = null
   /** By project id. */
   const tabs = new Map<string, Tabs>()
@@ -163,6 +166,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       panes,
       ...(bottomShown ? { bottomShown } : {}),
       ...(foldedColumns ? { foldedColumns } : {}),
+      ...(fonts ? { fonts } : {}),
       activeProject: open.find((each) => each.id === activeId)?.root ?? null,
       projects: open.map(({ id, root }) => {
         const claude = claudeSessions?.savedOf(id)
@@ -337,6 +341,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
         panes,
         ...(bottomShown ? { bottomShown } : {}),
         ...(foldedColumns ? { foldedColumns } : {}),
+        ...(fonts ? { fonts } : {}),
         notices: told,
       }
     },
@@ -357,6 +362,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       panes = parsePanes(session.panes) ?? panes
       bottomShown = parseBottomShown(session.bottomShown) ?? bottomShown
       foldedColumns = parseFoldedColumns(session.foldedColumns) ?? foldedColumns
+      fonts = parseFontSizes(session.fonts) ?? fonts
       scheduleSave()
     },
 

@@ -73,6 +73,15 @@ export interface SavedFoldedColumns {
   right: boolean
 }
 
+/** The font sizes of the editor and of the terminals, in CSS pixels (IDE-175). */
+export interface SavedFontSizes {
+  editor: number
+  terminal: number
+}
+
+/** The sizes the font can take, in whole pixels; a size outside of it is not read (IDE-175). */
+export const fontSizeLimits = { min: 8, max: 32, default: 13 } as const
+
 export interface ProjectSession {
   projectId: string
   /** In tab order. Absolute paths, built from the project's root. */
@@ -98,6 +107,8 @@ export interface Session {
   bottomShown?: SavedBottomShown
   /** Absent: neither is folded. */
   foldedColumns?: SavedFoldedColumns
+  /** Absent: the default size. */
+  fonts?: SavedFontSizes
 }
 
 export interface LoadedSession extends Session {

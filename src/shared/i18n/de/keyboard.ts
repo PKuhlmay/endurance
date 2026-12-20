@@ -22,6 +22,9 @@ export const keyboard = {
   'keyboard.shortcut.previousProject': 'Voriges Projekt',
   'keyboard.shortcut.toggleLeftColumn': 'Linke Spalte (Dateien) ein- und ausblenden',
   'keyboard.shortcut.toggleRightColumn': 'Rechte Spalte (Claude) ein- und ausblenden',
+  'keyboard.shortcut.fontLarger': 'Schrift größer',
+  'keyboard.shortcut.fontSmaller': 'Schrift kleiner',
+  'keyboard.shortcut.fontReset': 'Schrift auf Standardgröße',
   'keyboard.shortcut.goToDefinition': 'Zur Definition springen',
   'keyboard.shortcut.goBack': 'Zurück zur Stelle vor dem Sprung',
   'keyboard.shortcut.findUsages': 'Verwendungen suchen',
@@ -46,6 +49,9 @@ export const keyboard = {
 
   'keyboard.group.general': 'Allgemein',
   'keyboard.group.areas': 'Bereiche, Tabs und Projekte',
+  'keyboard.howto.fontSize':
+    'Nur im Menü Darstellung: wirkt aufs Terminal, wenn der Fokus in einem Terminal oder einer Claude-Sitzung ist, sonst auf den Editor',
+
   'keyboard.group.view': 'Ansicht',
   'keyboard.group.code': 'Editor und Code',
   'keyboard.group.git': 'Git und Vergleich',
@@ -87,5 +93,8 @@ export const keyboard = {
   'keyboard.runScript.none': 'In dieser Zeile steht kein Script.',
   'keyboard.blameCommit.none':
     'Kein Blame für diese Zeile. Er steht im Menü Darstellung, und eine neue Zeile hat noch keinen.',
+  // Said after the font size has been changed from the menu.
+  'keyboard.font.editor': 'Schriftgröße im Editor: {size} Pixel',
+  'keyboard.font.terminal': 'Schriftgröße in Terminal und Claude: {size} Pixel',
   'keyboard.html.none': 'Im Terminal steht kein Pfad zu einer HTML-Datei.',
 } as const
