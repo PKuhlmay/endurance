@@ -484,6 +484,9 @@ test('closes the tabs of what the tree moves to the Trash, and keeps typed text'
     const questions: Electron.MessageBoxOptions[] = []
     ;(globalThis as unknown as { trashQuestions: typeof questions }).trashQuestions = questions
     dialog.showMessageBox = (async (...args: unknown[]) => {
+      // The question about trusting a folder (IDE-130) is not one about the Trash.
+      const trust = globalThis.trustStub.answer(args.at(-1) as Electron.MessageBoxOptions)
+      if (trust !== undefined) return { response: trust, checkboxChecked: false }
       questions.push(args.at(-1) as Electron.MessageBoxOptions)
       return { response: 0, checkboxChecked: false }
     }) as typeof dialog.showMessageBox

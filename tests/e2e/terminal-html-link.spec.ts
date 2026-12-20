@@ -25,6 +25,9 @@ test.beforeEach(async ({ claudes }) => {
   await claudes.app.evaluate(({ dialog }) => {
     globalThis.pageQuestion = { answer: 1, asked: [] }
     dialog.showMessageBox = (async (...args: unknown[]) => {
+      // The question about trusting a folder (IDE-130) is not one about a page.
+      const trust = globalThis.trustStub.answer(args.at(-1) as Electron.MessageBoxOptions)
+      if (trust !== undefined) return { response: trust, checkboxChecked: false }
       globalThis.pageQuestion.asked.push(args.at(-1) as Electron.MessageBoxOptions)
       return { response: globalThis.pageQuestion.answer, checkboxChecked: false }
     }) as typeof dialog.showMessageBox

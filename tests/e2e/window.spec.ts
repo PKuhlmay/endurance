@@ -135,7 +135,8 @@ test('the page cannot give itself access to a folder', async ({ endurance }) => 
   expect(result).toEqual({
     attempts: ['refused', 'refused'],
     open: [],
-    channels: ['close', 'list', 'openDialog', 'openPath'],
+    // `askTrust` shows the native question; the page cannot answer it (IDE-130).
+    channels: ['askTrust', 'close', 'list', 'onTrustChanged', 'openDialog', 'openPath'],
   })
 })
 

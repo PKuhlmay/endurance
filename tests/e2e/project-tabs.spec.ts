@@ -340,16 +340,20 @@ test('keeps the project views where they are when the tabs are moved or parked (
   // Brings a project to the front and scrolls the file tree in it.
   const scrollIn = async (name: string): Promise<void> => {
     await tab(page, name).click()
-    await expect(
-      shownTree.getByRole('treeitem', { name: 'file-150.txt', exact: true }),
-    ).toBeAttached()
-    await page.evaluate(() => {
-      let node: Element | null = document.querySelector(
-        '.project-view:not(.project-view--hidden) [role=tree]',
-      )
-      while (node && node.scrollHeight <= node.clientHeight) node = node.parentElement
-      if (node) node.scrollTop = 900
-    })
+    // The tree draws only the rows in sight (IDE-177): row 40 is there once it has scrolled, which
+    // it can only do when the new files are listed.
+    await expect(async () => {
+      await page.evaluate(() => {
+        let node: Element | null = document.querySelector(
+          '.project-view:not(.project-view--hidden) [role=tree]',
+        )
+        while (node && node.scrollHeight <= node.clientHeight) node = node.parentElement
+        if (node) node.scrollTop = 900
+      })
+      await expect(
+        shownTree.getByRole('treeitem', { name: 'file-040.txt', exact: true }),
+      ).toBeAttached({ timeout: 500 })
+    }).toPass({ timeout: 15_000 })
   }
   // The views of the first area in the DOM order, each with the largest scroll offset inside.
   const views = (): Promise<string[]> =>
