@@ -82,9 +82,4 @@ function open(): void {
 .problem-count:hover {
   background: var(--color-selection);
 }
-
-.problem-count:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
 </style>

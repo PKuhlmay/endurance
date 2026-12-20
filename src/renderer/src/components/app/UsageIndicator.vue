@@ -81,9 +81,4 @@ function show(): void {
 .usage:hover:not(:disabled) {
   background: var(--color-selection);
 }
-
-.usage:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
 </style>

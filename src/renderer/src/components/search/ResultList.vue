@@ -281,8 +281,7 @@ h3 {
 
 .hit:focus-visible {
   background: var(--color-selection);
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 .line {

@@ -274,11 +274,6 @@ p {
   color: var(--color-accent);
 }
 
-.filter button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
 .summary,
 .empty {
   flex-shrink: 0;
@@ -378,8 +373,7 @@ h3 {
 
 .problem:focus-visible {
   background: var(--color-selection);
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 /* The shape says what the severity is; the colour only backs it up. */

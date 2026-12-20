@@ -550,8 +550,6 @@ function refresh(): void {
 }
 
 .help summary:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
   border-radius: var(--radius-small);
 }
 
@@ -611,11 +609,6 @@ input {
   font: inherit;
 }
 
-input:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -1px;
-}
-
 button {
   min-height: 26px;
   padding: 0 10px;
@@ -627,11 +620,6 @@ button {
   font: inherit;
   font-size: var(--font-size-small);
   cursor: pointer;
-}
-
-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 
 .primary {

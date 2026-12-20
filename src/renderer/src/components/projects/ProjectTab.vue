@@ -320,7 +320,6 @@ button {
 }
 
 .select:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -3px;
+  outline-offset: var(--focus-offset-inset);
 }
 </style>

@@ -274,10 +274,4 @@ button:disabled {
   color: var(--color-text-muted);
   border-color: var(--color-line);
 }
-
-button:focus-visible,
-.notes:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
 </style>

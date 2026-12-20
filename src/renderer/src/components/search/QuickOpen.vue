@@ -258,11 +258,6 @@ onBeforeUnmount(() => {
   font-size: var(--font-size-small);
 }
 
-.trigger:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
 /* Near the top, where the field was clicked, and as high as what it holds. */
 .quick-open {
   width: 600px;
@@ -299,11 +294,6 @@ onBeforeUnmount(() => {
   border-radius: var(--radius);
   color: inherit;
   font: inherit;
-}
-
-.field:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -1px;
 }
 
 .options {

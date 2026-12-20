@@ -258,11 +258,6 @@ function dismiss(): void {
   background: var(--color-selection);
 }
 
-.chip:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
 .icon {
   flex: none;
 }

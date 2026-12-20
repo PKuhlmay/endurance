@@ -329,10 +329,4 @@ h2 {
   border-color: var(--color-accent);
   color: var(--color-accent);
 }
-
-.close:focus-visible,
-.pin:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
 </style>

@@ -279,8 +279,7 @@ button {
 }
 
 button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 .notice {

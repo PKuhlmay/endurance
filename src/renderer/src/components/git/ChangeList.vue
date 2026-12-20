@@ -503,8 +503,7 @@ const indent = (level: number): { paddingLeft: string } => ({
 
 /* The tree item has the focus (it is not the checkbox in it any more). */
 .row:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 input {
@@ -515,11 +514,6 @@ input {
 
 input[aria-disabled='true'] {
   opacity: 0.4;
-}
-
-input:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
 }
 
 .file {

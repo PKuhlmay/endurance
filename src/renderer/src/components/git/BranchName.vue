@@ -133,9 +133,4 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
 .branch-name:hover {
   background: var(--color-selection);
 }
-
-.branch-name:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
 </style>

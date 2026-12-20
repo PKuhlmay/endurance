@@ -190,6 +190,12 @@
   --mark-chosen-bar: inset 3px 0 0 var(--color-accent);
   --mark-chosen-ring: inset 0 0 0 1px var(--color-accent);
 
+  /* The focus ring of the whole app (style.css): outside the control, or inside it where the
+     neighbours or the edge of a scroll area would cut it off (rows, tabs, buttons of a strip). */
+  --focus-ring: 2px solid var(--color-accent);
+  --focus-offset: 2px;
+  --focus-offset-inset: -2px;
+
   /* The layers, from below: a part that lies over its neighbours, a window that floats over the
      areas (a pinned one too), a menu over everything, and what is carried by the pointer. */
   --z-raised: 1;

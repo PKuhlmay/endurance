@@ -236,11 +236,6 @@ button:disabled {
   cursor: default;
 }
 
-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
 .notes {
   flex-shrink: 0;
   max-height: 30%;

@@ -101,9 +101,4 @@ button {
   color: var(--color-on-accent);
   font-weight: 600;
 }
-
-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
 </style>

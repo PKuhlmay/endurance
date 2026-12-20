@@ -390,8 +390,7 @@ function dotStyle(index: number): Record<string, string> {
 }
 
 .row:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 /* The lines of the history in front of the subject; the dot stands on its lane. */

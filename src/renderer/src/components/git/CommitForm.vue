@@ -361,14 +361,6 @@ textarea {
   resize: none;
 }
 
-select:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
 .hint {
   margin: 0;
   color: var(--color-text-muted);

@@ -153,8 +153,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .preview:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 /* A limited line length, in the middle. */
@@ -336,11 +335,6 @@ function onClick(event: MouseEvent): void {
 .markdown :deep(summary) {
   cursor: pointer;
   font-weight: 600;
-}
-
-.markdown :deep(summary:focus-visible) {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 
 .markdown :deep(pre code) {

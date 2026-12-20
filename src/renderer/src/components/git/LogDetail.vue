@@ -341,8 +341,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 
 button:focus-visible,
 .message:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 .name,

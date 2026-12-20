@@ -69,9 +69,4 @@ function ask(): void {
 .project-trust__button:hover {
   background: var(--color-selection);
 }
-
-.project-trust__button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
 </style>

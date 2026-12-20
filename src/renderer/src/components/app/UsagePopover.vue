@@ -393,9 +393,4 @@ h3 {
   white-space: nowrap;
   cursor: pointer;
 }
-
-.close:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
 </style>

@@ -23,6 +23,25 @@ body {
   overflow: hidden;
 }
 
+/* A button is a blank one: what it looks like is its component's, or a class of controls.css. */
+button {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/*
+ * The one focus ring (IDE-162). A control that sits inside its neighbours sets only
+ * `outline-offset: var(--focus-offset-inset)`.
+ */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 /* Less motion, when the system asks for it (IDE-164): a change shows at its end state at once,
    a loop runs once. This holds for what no component thought of, like the cursor of the editor.
    The terminal cursor is a script's (terminal/xterm-display.ts). */

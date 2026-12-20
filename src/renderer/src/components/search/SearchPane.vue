@@ -115,11 +115,6 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
   font: inherit;
 }
 
-.field:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -1px;
-}
-
 p {
   margin: 0;
 }

@@ -387,13 +387,6 @@ function closeMenu(back: boolean): void {
   color: var(--color-text);
 }
 
-.edit:focus-visible,
-.filter:focus-visible,
-.search:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
 .search {
   min-height: var(--control-height);
   padding: 0 var(--space-2);

@@ -73,9 +73,4 @@ function onKeydown(event: KeyboardEvent): void {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-
-.size:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
 </style>

@@ -252,8 +252,7 @@ watch([scale, size], () => void nextTick(measure))
 }
 
 .scroller:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 /* At least as large as the area, so that a small image stays in its middle. */
@@ -331,10 +330,5 @@ button[aria-pressed='true'] {
   background: var(--color-selected);
   box-shadow: var(--mark-chosen-ring);
   font-weight: 500;
-}
-
-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
 }
 </style>

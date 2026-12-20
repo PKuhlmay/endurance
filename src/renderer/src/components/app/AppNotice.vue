@@ -222,13 +222,6 @@ summary {
   cursor: pointer;
 }
 
-summary:focus-visible,
-pre:focus-visible,
-p:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
 pre {
   max-height: 9em;
   margin: var(--space-1) 0 0;
@@ -251,12 +244,6 @@ button,
   flex: none;
   font: inherit;
   cursor: pointer;
-}
-
-button:focus-visible,
-.actions :slotted(button:focus-visible) {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
 }
 
 /* The × and the three dots: no frame, the color of the text. */

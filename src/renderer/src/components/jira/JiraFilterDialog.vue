@@ -257,11 +257,6 @@ input[type='text'] {
   font: inherit;
 }
 
-input:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -1px;
-}
-
 fieldset {
   display: flex;
   flex-direction: column;
@@ -313,11 +308,6 @@ button {
   font: inherit;
   font-size: var(--font-size-small);
   cursor: pointer;
-}
-
-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 
 .primary {

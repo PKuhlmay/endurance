@@ -191,8 +191,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 }
 
 .item:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
   border-radius: var(--radius);
 }
 
@@ -394,10 +393,5 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   font: inherit;
   font-size: var(--font-size-small);
   cursor: pointer;
-}
-
-.detail button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 </style>

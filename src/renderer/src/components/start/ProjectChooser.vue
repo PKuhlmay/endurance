@@ -66,8 +66,7 @@ watch(dialog, (element) => element?.showModal(), { flush: 'post' })
 }
 
 .chooser-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -3px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 /* Covers the whole window, title bar included. */

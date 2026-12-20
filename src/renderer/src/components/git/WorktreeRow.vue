@@ -213,8 +213,7 @@ const subline = computed(() => {
 }
 
 .row:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 .main {
@@ -371,15 +370,8 @@ code,
   cursor: default;
 }
 
-.actions button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-small);
-}
-
+.actions button:focus-visible,
 .link:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
   border-radius: var(--radius-small);
 }
 </style>

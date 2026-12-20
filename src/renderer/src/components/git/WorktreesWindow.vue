@@ -762,8 +762,8 @@ ul {
 }
 
 .search:focus-within {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -1px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset-inset);
 }
 
 .branches {
@@ -786,8 +786,7 @@ ul {
 }
 
 .branch:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: var(--focus-offset-inset);
 }
 
 .branch--current {
@@ -908,11 +907,5 @@ button:disabled,
 button[aria-disabled='true'] {
   color: var(--color-text-muted);
   cursor: default;
-}
-
-button:focus-visible,
-.create input:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 </style>

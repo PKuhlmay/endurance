@@ -339,11 +339,6 @@ onBeforeUnmount(() => dialog.value?.close())
   margin: var(--space-2);
 }
 
-.field:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -1px;
-}
-
 .options {
   max-height: 280px;
   min-height: 0;
@@ -447,10 +442,5 @@ button {
 button[aria-disabled='true'] {
   color: var(--color-text-muted);
   cursor: default;
-}
-
-button:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 </style>
