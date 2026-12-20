@@ -9,6 +9,8 @@ import { isExpandable, maxOpenFolders, type ExpandPolicy } from './expand-all'
 export function useFoldAll(
   project: Project,
   state: FilesState | undefined,
+  /** Whether the project is in front: a project out of sight does not go through its rows. */
+  isActive: () => boolean,
 ): {
   canExpand: ComputedRef<boolean>
   canCollapse: ComputedRef<boolean>
@@ -26,14 +28,17 @@ export function useFoldAll(
 
   // Every folder that is listed is a row, so the rows say what is left to open.
   const canExpand = computed(() => {
-    if (!state || state.status !== 'ready' || state.expanding) return false
+    if (!isActive() || !state || state.status !== 'ready' || state.expanding) return false
     const rules = policy()
     const open = state.rows.filter((row) => row.expanded).length
     return open < maxOpenFolders && state.rows.some((row) => isExpandable(row, rules))
   })
   // While it opens, it can be stopped with this.
   const canCollapse = computed(
-    () => state?.status === 'ready' && (state.expanding || state.rows.some((row) => row.expanded)),
+    () =>
+      isActive() &&
+      state?.status === 'ready' &&
+      (state.expanding || state.rows.some((row) => row.expanded)),
   )
 
   return {

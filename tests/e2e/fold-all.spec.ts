@@ -33,6 +33,26 @@ const openFoldersOf = (page: Page): Promise<string[]> =>
       ),
     )
 
+/**
+ * The names of the open folders of the project in front, read from the files store: the tree
+ * draws only the rows in sight (IDE-177), so the page cannot count them all.
+ */
+const openFolderNames = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    interface Stores {
+      _s: Map<string, { activeId?: string; stateOf?: (id: string) => unknown }>
+    }
+    const root = document.querySelector('#app') as Element & {
+      __vue_app__: { config: { globalProperties: { $pinia: Stores } } }
+    }
+    const stores = root.__vue_app__.config.globalProperties.$pinia._s
+    const id = stores.get('projects')?.activeId ?? ''
+    const state = stores.get('files')?.stateOf?.(id) as {
+      rows: { name: string; expanded: boolean }[]
+    }
+    return state.rows.filter((row) => row.expanded).map((row) => row.name)
+  })
+
 const project = (endurance: Parameters<typeof createRepository>[0]): string =>
   endurance.createFolder('project')
 
@@ -137,14 +157,14 @@ test('stops at the limit of open folders and says so', async ({ endurance }) => 
 
   const notice = page.getByTestId('expand-notice')
   await expect(notice).toHaveText(/500 offenen Ordnern/)
-  await expect(files(page).locator('li[aria-expanded="true"]')).toHaveCount(500)
-  await expect(entry(page, 'd499')).toHaveAttribute('aria-expanded', 'true')
-  await expect(entry(page, 'd500')).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(async () => (await openFolderNames(page)).length).toBe(500)
+  expect(await openFolderNames(page)).toContain('d499')
+  expect(await openFolderNames(page)).not.toContain('d500')
   // At the limit, there is nothing more to do.
   await expect(expandAll(files(page))).toBeDisabled()
 
   await collapseAll(files(page)).click()
-  await expect(files(page).locator('li[aria-expanded="true"]')).toHaveCount(0)
+  await expect.poll(() => openFolderNames(page)).toEqual([])
   await expect(notice).toHaveCount(0)
   await expect(expandAll(files(page))).toBeEnabled()
   expect(errors).toEqual([])

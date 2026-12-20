@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import type { GitChange } from '../../../../shared/git'
 import type { NewEntryKind } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
 import { t } from '../../i18n'
@@ -14,7 +15,12 @@ import { pathKinds, pathMenuItems, pathTargetOf, type PathMenuAction } from './p
 import { mainKey, otherKey, shortcutLabel } from '../../platform'
 import { fileManagerName } from '../../platform'
 
-/** The tree of one project, with the keys of a tree view and a context menu. */
+/**
+ * The tree of one project, with the keys of a tree view and a context menu. Only the rows in
+ * sight are drawn, plus a few more above and below, the row with the focus and the rows with
+ * a name field (IDE-177, like `git/ChangeList.vue`): a folder of 5,000 files is 40 rows in the
+ * page, not 5,000. Every row is `rowHeight` high and placed by its index.
+ */
 const props = defineProps<{
   project: Project
   /** The state of this project in the files store. */
@@ -26,27 +32,51 @@ const files = useFilesStore()
 const markers = useGitMarkersStore()
 const gitIgnore = useGitIgnoreStore()
 const tree = useTemplateRef<HTMLElement>('tree')
+const scroller = useTemplateRef<HTMLElement>('scroller')
 
-/** A row of the tree, or the row that holds the name field of a new entry. */
-type Line = { key: string; row: TreeRow } | { key: string; row: null; level: number }
+/** Matches the height of `.row`. */
+const rowHeight = 26
+/** Rows drawn above and below those in sight. */
+const overscan = 8
+/** Room below the last row: a right click there means the project folder. */
+const roomBelow = 28
 
-const lines = computed((): Line[] => {
-  const result: Line[] = props.state.rows.map((row) => ({ key: row.path, row }))
+const scrollTop = ref(0)
+const height = ref(0)
+
+/** The row that holds the name field of a new entry, and where it goes. */
+const createLine = computed(() => {
+  const { edit, rows } = props.state
+  if (edit?.type !== 'create') return null
+  const index = rows.findIndex((row) => row.path === edit.folder)
+  // A folder that is not in the tree any more has no place for the field (and not the top).
+  if (index < 0 && edit.folder !== props.project.root) return null
+  const level = (rows[index]?.level ?? 0) + 1
+  return { at: index + 1, key: `new ${edit.kind} ${edit.folder}`, level }
+})
+
+/** The rows and the field of a new entry: what the list is made of. */
+const lineCount = computed(() => props.state.rows.length + (createLine.value ? 1 : 0))
+
+/** The index of a row among the lines, or -1 if it is not shown. */
+function lineOf(path: string | null): number {
+  if (path === null) return -1
+  const index = props.state.rows.findIndex((row) => row.path === path)
+  const create = createLine.value
+  return index >= 0 && create && index >= create.at ? index + 1 : index
+}
+
+/** The row that is the tab stop of the tree, the one with the focus. */
+const currentIndex = computed(() => lineOf(props.state.current))
+const renamingIndex = computed(() => {
   const { edit } = props.state
-  if (edit?.type === 'create') {
-    const index = props.state.rows.findIndex((row) => row.path === edit.folder)
-    const level = (props.state.rows[index]?.level ?? 0) + 1
-    result.splice(index + 1, 0, { key: `new ${edit.kind} ${edit.folder}`, row: null, level })
-  }
-  return result
+  return edit?.type === 'rename' ? lineOf(edit.path) : -1
 })
 
 const isRenaming = (row: TreeRow): boolean =>
   props.state.edit?.type === 'rename' && props.state.edit.path === row.path
 
-const ignored = (row: TreeRow): boolean => markers.isIgnored(props.project.id, row.path)
-
-function description(row: TreeRow): string | undefined {
+function describe(row: TreeRow, ignored: boolean): string | undefined {
   if (row.kind === 'unavailable') {
     return row.link
       ? t('files.tree.brokenLink', { name: row.name })
@@ -55,7 +85,66 @@ function description(row: TreeRow): string | undefined {
   if (props.state.unreadable.has(row.path)) return t('files.tree.unreadable', { name: row.name })
   const note = row.link ? t('files.tree.link', { name: row.name }) : undefined
   // Not only by color: the name says it for screen readers, and the tooltip too.
-  return ignored(row) ? t('files.tree.ignored', { text: note ?? row.name }) : note
+  return ignored ? t('files.tree.ignored', { text: note ?? row.name }) : note
+}
+
+/** One drawn line: a row with what is asked once for it, or the field of a new entry. */
+type Drawn =
+  | {
+      index: number
+      key: string
+      row: TreeRow
+      ignored: boolean
+      change: GitChange | undefined
+      description: string | undefined
+    }
+  | { index: number; key: string; row: null; level: number }
+
+const drawn = computed((): Drawn[] => {
+  const count = lineCount.value
+  const first = Math.max(Math.floor(scrollTop.value / rowHeight) - overscan, 0)
+  const end = Math.min(Math.ceil((scrollTop.value + height.value) / rowHeight) + overscan, count)
+  const indexes = new Set<number>()
+  for (let index = first; index < end; index++) indexes.add(index)
+  // The focus and the name fields must not go when they scroll out of sight.
+  for (const kept of [currentIndex.value, renamingIndex.value, createLine.value?.at ?? -1]) {
+    if (kept >= 0 && kept < count) indexes.add(kept)
+  }
+  const create = createLine.value
+  // In the order of the list, which is also the order for screen readers.
+  return [...indexes]
+    .sort((a, b) => a - b)
+    .flatMap((index): Drawn[] => {
+      if (create && index === create.at) {
+        return [{ index, key: create.key, row: null, level: create.level }]
+      }
+      const row = props.state.rows[create && index > create.at ? index - 1 : index]
+      if (!row) return []
+      const ignored = markers.isIgnored(props.project.id, row.path)
+      const change =
+        row.kind === 'folder' && !row.link
+          ? undefined
+          : markers.changeOf(props.project.id, row.path)
+      return [{ index, key: row.path, row, ignored, change, description: describe(row, ignored) }]
+    })
+})
+
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  const element = scroller.value
+  if (!element) return
+  observer = new ResizeObserver(() => {
+    // Showing a project again may have put the scroll position back to the top.
+    height.value = element.clientHeight
+    scrollTop.value = element.scrollTop
+  })
+  observer.observe(element)
+  height.value = element.clientHeight
+})
+onBeforeUnmount(() => observer?.disconnect())
+
+function onScroll(): void {
+  scrollTop.value = scroller.value?.scrollTop ?? 0
 }
 
 const rowElement = (path: string): HTMLElement | undefined =>
@@ -63,13 +152,28 @@ const rowElement = (path: string): HTMLElement | undefined =>
     (element) => element.dataset.path === path,
   )
 
+/**
+ * Gives a row the focus. A row out of sight is not drawn: making it the selected one keeps it
+ * drawn (it is the tab stop), at its place, and focusing it scrolls there.
+ */
+async function bringFocusTo(path: string): Promise<void> {
+  let element = rowElement(path)
+  if (!element) {
+    if (lineOf(path) < 0) return
+    files.select(props.project.id, path)
+    await nextTick()
+    element = rowElement(path)
+  }
+  element?.focus()
+}
+
 function focusRow(path: string | null | undefined): void {
-  if (path) rowElement(path)?.focus()
+  if (path) void bringFocusTo(path)
 }
 
 // A change can remove or move what has the focus: a row deleted from outside, the name field.
 watch(
-  lines,
+  [() => props.state.rows, () => props.state.edit],
   async () => {
     const focused = document.activeElement
     if (!(focused instanceof HTMLElement) || !tree.value?.contains(focused)) return
@@ -252,26 +356,28 @@ defineExpose({
 </script>
 
 <template>
-  <div class="scroll">
+  <div ref="scroller" class="scroll" @scroll.passive="onScroll">
     <p v-if="state.status === 'unreachable'" class="hint" role="status">
       {{ t('files.tree.unreachable') }}
     </p>
     <p
-      v-else-if="state.status === 'ready' && lines.length === 0"
+      v-else-if="state.status === 'ready' && lineCount === 0"
       class="hint"
       role="status"
     >
       {{ t('files.tree.empty') }}
     </p>
+    <!-- One flat list of the rows in sight: the levels are `aria-level`, not nested lists. -->
     <ul
       ref="tree"
       class="tree"
       role="tree"
       data-files-tree
+      :style="{ height: `${lineCount * rowHeight + roomBelow}px` }"
       :aria-label="t('files.tree.label', { project: project.name })"
       @contextmenu.prevent="openMenuAt($event, null)"
     >
-      <template v-for="line in lines" :key="line.key">
+      <template v-for="line in drawn" :key="line.key">
         <li
           v-if="line.row"
           class="row"
@@ -281,11 +387,12 @@ defineExpose({
           }"
           role="treeitem"
           :data-path="line.row.path"
-          :data-ignored="ignored(line.row) ? '' : undefined"
-          :style="indent(line.row.level)"
-          :title="description(line.row) ?? line.row.name"
+          :data-ignored="line.ignored ? '' : undefined"
+          :data-change="line.change?.kind"
+          :style="{ top: `${line.index * rowHeight}px`, ...indent(line.row.level) }"
+          :title="line.description ?? line.row.name"
           :tabindex="line.row.path === state.current ? 0 : -1"
-          :aria-label="description(line.row)"
+          :aria-label="line.description"
           :aria-level="line.row.level"
           :aria-posinset="line.row.position"
           :aria-setsize="line.row.setSize"
@@ -331,7 +438,7 @@ defineExpose({
           v-else-if="state.edit?.type === 'create'"
           class="row"
           role="treeitem"
-          :style="indent(line.level)"
+          :style="{ top: `${line.index * rowHeight}px`, ...indent(line.level) }"
           :aria-level="line.level"
         >
           <span class="chevron" aria-hidden="true">{{
@@ -372,20 +479,25 @@ defineExpose({
   overflow: auto;
 }
 
-/* Fills the panel, and keeps room below the last row: a right click there means the project
-   folder. */
+/* Fills the panel. Its height (set in the template) is that of all rows and the room below the
+   last one: a right click there means the project folder. */
 .tree {
+  position: relative;
   flex: 1 0 auto;
   margin: 0;
-  padding: 0 0 28px;
+  padding: 0;
   list-style: none;
   user-select: none;
 }
 
+/* Placed by its index; `rowHeight` in the script is its height. */
 .row {
+  position: absolute;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: flex-start;
-  min-height: 26px;
+  height: 26px;
   padding-right: 12px;
   line-height: 26px;
   white-space: nowrap;
@@ -423,16 +535,16 @@ defineExpose({
 }
 
 /* A file that git lists has the color of its letter, GitMarker.vue, on its name. */
-.row:has(> [data-git]) > .name {
+.row[data-change] > .name {
   color: var(--color-git-modified);
 }
 
-.row:has(> [data-git='added']) > .name {
+.row[data-change='added'] > .name {
   color: var(--color-git-added);
 }
 
-.row:has(> [data-git='deleted']) > .name,
-.row:has(> [data-git='conflicted']) > .name {
+.row[data-change='deleted'] > .name,
+.row[data-change='conflicted'] > .name {
   color: var(--color-error);
 }
 
@@ -442,7 +554,7 @@ defineExpose({
   color: var(--color-git-ignored);
 }
 
-.row--selected:has(> [data-git]) > .name {
+.row--selected[data-change] > .name {
   font-weight: 500;
 }
 

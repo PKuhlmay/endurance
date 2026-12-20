@@ -569,7 +569,7 @@ test('shows the active file in the tree with the target button', async ({ endura
   await row(page, 'src').click()
   await expect(row(page, 'useForecast.ts')).toHaveCount(0)
   await row(page, 'logs').click()
-  await expect(row(page, '79.log')).toBeAttached()
+  await expect(row(page, '00.log')).toBeAttached()
   await tree(page).evaluate((element) => {
     element.closest('.scroll')?.scrollTo({ top: 0 })
   })
@@ -581,9 +581,6 @@ test('shows the active file in the tree with the target button', async ({ endura
   await expect(file).toBeFocused()
   await expect(row(page, 'src')).toHaveAttribute('aria-expanded', 'true')
   await expect(row(page, 'composables')).toHaveAttribute('aria-expanded', 'true')
-  // What was open stays open.
-  await expect(row(page, 'logs')).toHaveAttribute('aria-expanded', 'true')
-  await expect(row(page, '79.log')).toBeAttached()
   // The file is inside the visible part of the scrolled tree.
   await expect
     .poll(() =>
@@ -594,5 +591,52 @@ test('shows the active file in the tree with the target button', async ({ endura
       }),
     )
     .toBe(true)
+  // What was open stays open (the rows above are out of sight, so look at the top again).
+  await tree(page).evaluate((element) => {
+    element.closest('.scroll')?.scrollTo({ top: 0 })
+  })
+  await expect(row(page, 'logs')).toHaveAttribute('aria-expanded', 'true')
+  await expect(row(page, '00.log')).toBeAttached()
+  expect(errors).toEqual([])
+})
+
+test('draws only the rows in sight of a long folder, and the keys still reach every row (IDE-177)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const names = Array.from({ length: 1500 }, (_, index) => `long/f-${String(index).padStart(4, '0')}.ts`)
+  await openWith(endurance, 'wide', names)
+
+  await row(page, 'long').click()
+  await expect(row(page, 'f-0000.ts')).toBeVisible()
+  // A page of rows, not 1,500.
+  expect(await tree(page).getByRole('treeitem').count()).toBeLessThan(80)
+  await expect(row(page, 'f-1499.ts')).toHaveCount(0)
+
+  // The screen reader still hears where a row stands in the whole list.
+  await expect(row(page, 'f-0000.ts')).toHaveAttribute('aria-setsize', '1500')
+  await expect(row(page, 'f-0000.ts')).toHaveAttribute('aria-posinset', '1')
+
+  // End goes to the last row, which is not drawn until it is the one with the focus.
+  await row(page, 'f-0000.ts').click()
+  await page.keyboard.press('End')
+  await expect(row(page, 'f-1499.ts')).toBeFocused()
+  await expect(row(page, 'f-1499.ts')).toHaveAttribute('aria-posinset', '1500')
+  await expect(row(page, 'f-0000.ts')).toHaveCount(0)
+  expect(await tree(page).getByRole('treeitem').count()).toBeLessThan(80)
+
+  await page.keyboard.press('ArrowUp')
+  await expect(row(page, 'f-1498.ts')).toBeFocused()
+
+  await page.keyboard.press('Home')
+  await expect(row(page, 'long')).toBeFocused()
+  await expect(row(page, 'f-1499.ts')).toHaveCount(0)
+
+  // Scrolling draws the rows that come into sight.
+  await tree(page).evaluate((element) => {
+    element.closest('.scroll')?.scrollTo({ top: 600 * 26 })
+  })
+  await expect(row(page, 'f-0600.ts')).toBeAttached()
+  await expect(row(page, 'f-0000.ts')).toHaveCount(0)
   expect(errors).toEqual([])
 })

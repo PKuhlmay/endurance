@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, markRaw, onScopeDispose, reactive, ref, type Ref } from 'vue'
+import { computed, markRaw, onScopeDispose, reactive, ref, shallowReactive, type Ref } from 'vue'
 import {
   childPath,
   isAtOrBelowPath,
@@ -169,8 +169,12 @@ function rowsOf(
 }
 
 /** The selected row if it is there, else the closest folder above it, else the first row. */
-function focusRow(rows: TreeRow[], selected: string | null, root: string): string | null {
-  const paths = new Set(rows.map((row) => row.path))
+function focusRow(
+  rows: TreeRow[],
+  paths: Set<string>,
+  selected: string | null,
+  root: string,
+): string | null {
   for (let path = selected; path !== null && path !== root; path = parentPath(path)) {
     if (paths.has(path)) return path
     if (parentPath(path) === path) break
@@ -185,7 +189,8 @@ function isShown(tree: Tree, folder: string): boolean {
 }
 
 function createTree(project: Project): Tree {
-  const listings = reactive(new Map<string, FileEntry[]>())
+  // Shallow: the arrays are replaced as a whole, and 5,000 entries must not become 5,000 proxies.
+  const listings = shallowReactive(new Map<string, FileEntry[]>())
   const expanded = reactive(new Set<string>())
   const holds = ref(0)
   let last: TreeRow[] = []
@@ -196,7 +201,11 @@ function createTree(project: Project): Tree {
     if (!sameRows(last, now)) last = now
     return last
   })
-  const current = computed((): string | null => focusRow(rows.value, view.selected, project.root))
+  // Built when the rows change, not when the selection does (every arrow key).
+  const rowPaths = computed(() => new Set(rows.value.map((row) => row.path)))
+  const current = computed((): string | null =>
+    focusRow(rows.value, rowPaths.value, view.selected, project.root),
+  )
   const view: FilesState = reactive({
     rows,
     status: 'loading' as FilesState['status'],
@@ -331,7 +340,9 @@ export const useFilesStore = defineStore('files', () => {
       view.unreadable.delete(folder)
       // Not replaced by the same entries: nothing redraws, which a report about all open
       // folders after a storm of file events relies on.
-      if (!sameEntries(tree.listings.get(folder), entries)) tree.listings.set(folder, entries)
+      if (!sameEntries(tree.listings.get(folder), entries)) {
+        tree.listings.set(folder, markRaw(entries))
+      }
       if (isRoot) view.status = 'ready'
       reconcile(tree, folder, entries)
     }

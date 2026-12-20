@@ -465,10 +465,18 @@ test('guards a restored tab even before anybody has touched the window', async (
     lookWithoutTouching(app, "document.querySelector('.cm-content')?.textContent ?? ''")
   await expect.poll(shown).toContain('only here')
 
-  // Deleted outside: now the editor holds the only copy of the text.
-  rmSync(join(weather, 'a.ts'))
+  // Text in the editor that is on no disk. Typing would be a touch of the user, so the change
+  // goes into the editor from the main process (a file that is deleted outside, but not typed
+  // into, is not unsaved: IDE-189).
+  await lookWithoutTouching(
+    app,
+    `(() => {
+      const content = document.querySelector('.cm-content')
+      content.cmTile.root.view.dispatch({ changes: { from: 0, insert: 'typed ' } })
+    })()`,
+  )
   await expect
-    .poll(() => lookWithoutTouching(app, "!!document.querySelector('.tab--deleted')"))
+    .poll(() => lookWithoutTouching(app, "!!document.querySelector('.tab--unsaved')"))
     .toBe(true)
 
   await quit(app)

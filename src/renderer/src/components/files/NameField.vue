@@ -71,6 +71,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <style scoped>
 .name-field {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -100,8 +101,15 @@ input[aria-invalid='true'] {
   outline-color: var(--color-error);
 }
 
+/* Below the field, over the rows under it: the rows of the tree have a fixed height. */
 .error {
-  padding-bottom: 4px;
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  padding: 2px 4px 4px;
+  background: var(--color-surface);
   color: var(--color-error);
   font-size: var(--font-size-small);
   line-height: 1.35;

@@ -584,6 +584,22 @@ Only `stores/files.ts` calls the bridge.
     `fetchInto` does not replace a listing by an equal one. Now: opening takes 0.45 s, a storm
     leaves the page 60 ms at most. The limit of 500 follows from the rows: more folders mean a
     longer single redraw, not a heavier watcher.
+- **Only the rows in sight are drawn** (IDE-177, the pattern of `git/ChangeList.vue`).
+  `FileTree.vue` gives every row the fixed height `rowHeight` (26 px) and places it by its index
+  in a list as high as all rows; `drawn` keeps the rows in sight plus 8 above and below, the row
+  with the focus (`state.current`, the tab stop), the row with a rename field and the line of a
+  new entry. The levels stay `aria-level`, `aria-posinset` and `aria-setsize` of the flat list,
+  so a screen reader hears the whole tree and not the part in the page. A key to a row out of
+  sight (End, a folder's last child) first selects it, which draws it, then focuses it; reveal of
+  the open file does the same. Per drawn row, `ignored` and the git change are read once (the
+  colour of a changed name is `data-change` on the row, no `:has()`), `files/use-fold-all.ts`
+  looks at the rows only for the project in front, the `listings` of the store are shallow
+  (5,000 entries are not 5,000 proxies), and the set of paths behind `current` is built when
+  the rows change, not at each selection. Measured with a folder of 5,000 files (built app,
+  hidden window): before, 5,002 rows and 30,195 nodes in the page, 216 MB more for the page,
+  42 ms from an arrow key to the next frame; now 33 rows, 381 nodes, 7 MB more, 2.3 ms.
+  The create line is added only if its folder is a row or the project folder. The error text of
+  a name field floats below the field (`NameField.vue`), as a row has a fixed height.
 
 ### Editor
 

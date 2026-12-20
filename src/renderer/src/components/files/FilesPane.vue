@@ -21,7 +21,7 @@ const state = useFilesStore().stateOf(props.project.id)
 const tree = useTemplateRef('tree')
 const isReady = computed(() => state?.status === 'ready')
 
-const fold = useFoldAll(props.project, state)
+const fold = useFoldAll(props.project, state, () => props.active)
 
 const editor = useEditorStore()
 /** The file in front in the editor; none while a comparison is, or without a tab. */
