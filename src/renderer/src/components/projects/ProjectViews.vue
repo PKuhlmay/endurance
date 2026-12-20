@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { useProjectsStore } from '../../stores/projects'
 
@@ -13,17 +13,21 @@ defineSlots<{ default(props: { project: Project; active: boolean }): unknown }>(
 
 const projects = useProjectsStore()
 
-// By object, not by id: a project that is closed and opened again starts with a new view.
-const shown = reactive(new WeakSet<Project>())
+// In the order of the first showing, by object, not by id: a project that is closed and opened
+// again starts with a new view. The tab order changes (IDE-127: move, park), so it must not
+// decide the order here: Vue would move the views in the DOM, and a moved view loses its scroll
+// positions and its focus (IDE-144).
+const shown = shallowRef<Project[]>([])
 watch(
   () => projects.active,
   (project) => {
-    if (project) shown.add(project)
+    // Closed projects drop out here, so that the list does not hold them for good.
+    const open = shown.value.filter((view) => projects.projects.includes(view))
+    shown.value = project && !open.includes(project) ? [...open, project] : open
   },
   { immediate: true },
 )
-// In tab order, which never changes, so no view is ever moved in the DOM.
-const mounted = computed(() => projects.projects.filter((project) => shown.has(project)))
+const mounted = computed(() => shown.value.filter((project) => projects.projects.includes(project)))
 </script>
 
 <template>

@@ -1,5 +1,6 @@
 // Moving, parking and dragging the project tabs in the title bar (IDE-127).
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, launchApp, test, type Endurance } from './harness'
 
@@ -318,6 +319,69 @@ test('has a context menu, also by keyboard, and the keys cross both groups', asy
   await page.getByRole('menuitem', { name: 'Wieder aufnehmen' }).click()
   await expectGroups(page, ['gamma', 'alpha', 'beta'], [])
   await expect(tab(page, 'beta')).toBeFocused()
+  expect(errors).toEqual([])
+})
+
+test('keeps the project views where they are when the tabs are moved or parked (IDE-144)', async ({
+  endurance,
+}) => {
+  const { page, errors, openProjects } = endurance
+  const roots = await openProjects('alpha', 'beta')
+  for (const root of roots) {
+    for (let index = 0; index < 200; index += 1) {
+      writeFileSync(join(root, `file-${String(index).padStart(3, '0')}.txt`), 'x\n')
+    }
+  }
+  const shownTree = page
+    .locator('.project-view:not(.project-view--hidden)')
+    .getByRole('tree')
+    .first()
+
+  // Brings a project to the front and scrolls the file tree in it.
+  const scrollIn = async (name: string): Promise<void> => {
+    await tab(page, name).click()
+    await expect(
+      shownTree.getByRole('treeitem', { name: 'file-150.txt', exact: true }),
+    ).toBeAttached()
+    await page.evaluate(() => {
+      let node: Element | null = document.querySelector(
+        '.project-view:not(.project-view--hidden) [role=tree]',
+      )
+      while (node && node.scrollHeight <= node.clientHeight) node = node.parentElement
+      if (node) node.scrollTop = 900
+    })
+  }
+  // The views of the first area in the DOM order, each with the largest scroll offset inside.
+  const views = (): Promise<string[]> =>
+    page.evaluate(() =>
+      [...(document.querySelector('.project-views')?.children ?? [])].map((view) => {
+        let top = 0
+        for (const node of view.querySelectorAll('*')) top = Math.max(top, node.scrollTop)
+        return `${(view as HTMLElement).dataset.projectId ?? '?'}:${top > 0 ? 'scrolled' : 'top'}`
+      }),
+    )
+
+  await scrollIn('beta')
+  await scrollIn('alpha')
+  const before = await views()
+  expect(before).toHaveLength(2)
+  expect(before.every((view) => view.endsWith(':scrolled'))).toBe(true)
+
+  await tab(page, 'alpha').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Nach rechts verschieben' }).click()
+  await expectGroups(page, ['beta', 'alpha'], [])
+  expect(await views()).toEqual(before)
+
+  await tab(page, 'alpha').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Parken' }).click()
+  await expectGroups(page, ['beta'], ['alpha'])
+  await tab(page, 'alpha').click()
+  expect(await views()).toEqual(before)
+
+  await tab(page, 'alpha').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Wieder aufnehmen' }).click()
+  await expectGroups(page, ['beta', 'alpha'], [])
+  expect(await views()).toEqual(before)
   expect(errors).toEqual([])
 })
 

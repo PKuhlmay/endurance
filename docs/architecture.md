@@ -449,6 +449,9 @@ export const useFilesStore = defineStore('files', () => {
   runs inside stay.
 - A view mounts when its project first comes to the front, and unmounts when it closes. So it
   renders from the state in the store; it must not depend on having seen earlier events.
+- The views stand in the DOM in the order of their first showing, not in tab order: moving or
+  parking a tab changes the tab order, and a view that Vue moves in the DOM loses its scroll
+  positions and its focus (IDE-144).
 - Its `project` prop never changes. It may keep `stateOf(project.id)` from its setup; that
   object stays valid for the life of the view.
 - Hidden views are `visibility: hidden` and `inert`: they keep their full size and follow when
