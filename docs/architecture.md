@@ -3446,7 +3446,9 @@ can be erased and import each other with the `.mts` extension.
   the script refuses an app of another version. It then verifies the image, mounts it read-only
   and checks that the app in it has our identifier, that version and a valid signature. Local
   only unless `APPLE_SIGNING_IDENTITY` names a Developer ID certificate: then the app is signed
-  with it (hardened runtime, `resources/entitlements.mac.plist`, `@electron/osx-sign`) and, with
+  with it (hardened runtime, `resources/entitlements.mac.plist`; `codesign` on every Mach-O
+  file, framework and helper app from the inside out, `signingOrder` in `apple-signing.mts`, which
+  uses nothing from `node_modules`) and, with
   the App Store Connect API key in `APPLE_API_KEY_PATH`, `APPLE_API_KEY` and `APPLE_API_ISSUER`,
   notarized and stapled together with the image (`scripts/apple-signing.mts`). Without an identity
   it is ad hoc signed and Gatekeeper on another Mac refuses it. 1.0.0 is the first one (tag
@@ -3504,6 +3506,17 @@ installed `Endurance.exe` on Windows. A start that ends early fails with the exi
 output. The macOS leg is unsigned (ad hoc, as `pnpm build` makes it); the signed app is started
 again in the signing job of the release. What these start checks cannot show: the Chromium
 sandbox, a real desktop, FUSE, and a signature that only Gatekeeper rejects.
+
+**Signing is separate from building (IDE-141).** `release.yml` runs the package workflow for all
+three systems with no secret, then the job `sign` on macOS, which is the only job with the
+environment `release` and so the only one that sees the `APPLE_*` secrets: it unpacks the zip of
+the unsigned app, imports the certificate into a keychain of its own (`-T` for `codesign` and
+`security`, not `-A`), runs `scripts/sign-app.mts` (signs inside out, notarizes with a 30 minute
+limit, staples), starts the signed app, and only then runs `scripts/make-installer.mts` for the
+dmg (signed and notarized as well), the zip and `latest-mac.yml`. It runs no `pnpm install` and
+restores no cache, so no package of the dependency tree and no cache entry runs next to the
+key. The job `draft` takes the signed Mac files and those of the other two systems, adds the
+checksums and a provenance attestation, and refuses to touch a release that is published.
 
 ## TypeScript
 

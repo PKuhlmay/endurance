@@ -127,7 +127,7 @@ if (!mac) {
   // Nothing to sign: the AppImage (make-appimage.mts) and the Windows installer, which stays
   // unsigned for now (make-setup.mts, IDE-121), are made from this folder.
 } else if (apple) {
-  await signBundle(builtApp, apple)
+  signBundle(builtApp, apple)
   notarize(builtApp, apple)
 } else {
   // node-pty's binaries come first: the bundle's signature seals them.

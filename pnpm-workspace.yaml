@@ -12,6 +12,11 @@ allowBuilds:
   # Pulled in by electron-builder for Squirrel.Windows installers, which we do not build.
   electron-winstaller: false
 
+# A version is only picked when it has been on the registry for a day (in minutes): a poisoned
+# release is usually found and pulled within hours (IDE-141). Written out although pnpm 12 has it
+# as the default, so that nobody lowers it by accident. The lockfile pins what is installed.
+minimumReleaseAge: 1440
+
 # Versions with security fixes that these packages do not allow by themselves (IDE-128). Each line
 # names its parent, so that nothing else gets another major version. Remove a line once the parent
 # asks for a fixed version itself; electron-builder 27 does for its three.

@@ -5,6 +5,14 @@ name: Release
 # draft release. Next to them go the zip of the Mac app and the three latest*.yml files, which
 # installed apps read to update themselves (IDE-188). Publishing the draft is done by hand, and
 # is what makes the update visible. Setup and steps: docs/release.md.
+#
+# The order (IDE-199, IDE-200, IDE-141):
+#   check    the tag, the changelog, the commit is on main, CI is green for it. No secret.
+#   package  every system built and started, unsigned (package.yml). No secret.
+#   sign     the Mac app signed, notarized and started, then the dmg, zip and update file. The one
+#            job with the environment "release", which holds the signing secrets and asks a
+#            reviewer before it starts. Runs no `pnpm install`.
+#   draft    all files in one draft release, with checksums and an attestation. No signing secret.
 on:
   push:
     tags: ['v*']
@@ -22,7 +30,7 @@ jobs:
   # main, or CI of the commit is not green.
   check:
     name: Check the tag and the commit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -74,6 +82,33 @@ jobs:
             echo "::error::CHANGELOG.md has no section '## $VERSION'; it becomes the text of the release."
             exit 1
           fi
+
+  # Builds and starts the installer of every system, unsigned, with no secret in reach.
+  package:
+    needs: check
+    uses: ./.github/workflows/package.yml
+    permissions:
+      contents: read
+
+  # The only job that sees the signing secrets, and only after a reviewer of the environment
+  # "release" has let it start (docs/release.md). It signs what the package job built; the
+  # scripts it runs use nothing but Node and Apple's tools.
+  sign:
+    name: Sign the Mac app
+    needs: [check, package]
+    runs-on: macos-15
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache, and no package manager: nothing but the files of this commit runs here.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
       - name: The signing secrets are set
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -89,33 +124,24 @@ jobs:
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
-            echo "::error::Missing repository secrets:$missing (see docs/release.md)"
+            echo "::error::Missing secrets in the environment 'release' (Settings, Environments):$missing. See docs/release.md."
             exit 1
           fi
-
-  # The macOS leg is the only one that sees the signing secrets. No leg can write releases.
-  build:
-    name: Build the installer (${{ matrix.os }})
-    needs: check
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        # The older Ubuntu on purpose: the AppImage then also runs on systems with an older glibc.
-        os: [macos-15, ubuntu-22.04, windows-2025]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version-file: package.json
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          name: unsigned-macos-15
+          path: unsigned
+      - name: Unpack the unsigned app
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          mkdir -p dist/Endurance-darwin-arm64
+          ditto -x -k "unsigned/Endurance_${VERSION}_macOS-arm64.zip" dist/Endurance-darwin-arm64
+          test -d dist/Endurance-darwin-arm64/Endurance.app
 
-      # The certificate lives in a keychain of its own that is deleted at the end of the job.
+      # The certificate lives in a keychain of its own that is deleted at the end of the job. Only
+      # the signing tools may use the key (-T), not every application.
       - name: Import the signing certificate
-        if: ${{ runner.os == 'macOS' }}
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -127,7 +153,7 @@ jobs:
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
           printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security import "$RUNNER_TEMP/certificate.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -t cert -f pkcs12 -k "$keychain"
           rm -f "$RUNNER_TEMP/certificate.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
           # The new keychain goes first; the list of the others is split on purpose.
@@ -135,57 +161,67 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
 
       - name: Write the App Store Connect API key
-        if: ${{ runner.os == 'macOS' }}
         env:
           APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
         run: |
           printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/AuthKey.p8"
           echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
-      # pnpm build signs and notarizes the app, then the installer is made from it, signed and
-      # notarized as well.
-      - name: Build the disk image
-        if: ${{ runner.os == 'macOS' }}
+      - name: Sign and notarize the app
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: pnpm release
+        run: node scripts/sign-app.mts
 
-      - name: Build the AppImage or the Windows installer
-        if: ${{ runner.os != 'macOS' }}
-        run: pnpm release
+      # Signing can make an app that no longer starts (a missing entitlement), so it is started
+      # before the installers are made from it.
+      - name: Start the signed app
+        run: node scripts/smoke-start.mts 20 dist/Endurance-darwin-arm64/Endurance.app/Contents/MacOS/Endurance
+
+      # The disk image, signed and notarized, the zip of the app and the update file.
+      - name: Make the installer
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: node scripts/make-installer.mts
+
+      - name: Remove the keychain and the key
+        if: ${{ always() }}
+        run: |
+          [ -z "$SIGNING_KEYCHAIN" ] || security delete-keychain "$SIGNING_KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installer-${{ matrix.os }}
+          name: installer-macos-15-signed
           path: |
             dist/*.dmg
             dist/*.zip
-            dist/*.AppImage
-            dist/*.exe
             dist/latest*.yml
           if-no-files-found: error
 
-      - name: Remove the keychain and the key
-        if: ${{ always() && runner.os == 'macOS' }}
-        run: |
-          security delete-keychain "$SIGNING_KEYCHAIN" || true
-          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"
-
-  # Needs no secret but the token: it collects the files of all builds into one draft.
+  # Needs no signing secret: it collects the files of all systems into one draft.
   draft:
     name: Draft release
-    needs: [check, build]
-    runs-on: ubuntu-latest
+    needs: [check, package, sign]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
+      # For the attestation of where the files come from.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only the installers: the unsigned Mac files of the package workflow are not named so.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: files
+          pattern: installer-*
           merge-multiple: true
       - name: Release notes from the changelog
         env:
@@ -196,7 +232,12 @@ jobs:
           cd files
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - name: Create the draft (or replace the files of the existing one)
+      # The checksums sit in the release next to the files and prove nothing about where they come
+      # from; this does: `gh attestation verify <file> --repo <owner>/<repo>`.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: files/*
+      - name: Create the draft (or replace the files of the existing draft)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -204,6 +245,12 @@ jobs:
           PRERELEASE: ${{ needs.check.outputs.prerelease }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Installed apps update from a published release; its files are never replaced.
+            draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+            if [ "$draft" != "true" ]; then
+              echo "::error::The release $TAG is published already, and its files are not replaced. Make a new version."
+              exit 1
+            fi
             gh release upload "$TAG" files/* --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"
           else

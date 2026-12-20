@@ -1,0 +1,18 @@
+# Pull requests for new versions of the packages and of the actions (IDE-141). Each one runs CI;
+# nothing is merged by itself. An Electron patch is taken within a week (docs/release.md).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Not the day a version appears: the same wait as `minimumReleaseAge` in pnpm-workspace.yaml.
+    cooldown:
+      default-days: 1
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 1
