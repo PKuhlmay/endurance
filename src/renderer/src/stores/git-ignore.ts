@@ -104,7 +104,9 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
     // The one of the repository that holds the path: an inner repository, else the project's
     // folder. A repository above the project is out of the editor's reach.
     const top = innerRepositoryOf(projectId, keyOf(path))?.root ?? project.root
-    if ((await editor.unsavedFiles(projectId)).includes(childPath(top, '.gitignore'))) {
+    // Both in one Unicode form: the editor keeps the name as the disk gave it, `top` is composed.
+    const unsaved = (await editor.unsavedFiles(projectId)).map(keyOf)
+    if (unsaved.includes(keyOf(childPath(top, '.gitignore')))) {
       state.error = t('git.ignore.unsaved', { name })
       return false
     }

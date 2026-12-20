@@ -148,6 +148,21 @@ describe('adding', () => {
       )
     })
 
+    it('notices unsaved text in a .gitignore below a folder with an umlaut, in either Unicode form (IDE-151)', async () => {
+      await answer(
+        repository(['/p/app/secret.env'], [], [
+          { root: '/p/app/Ärger', untracked: ['/p/app/Ärger/new.txt'] },
+        ]),
+      )
+      // The editor knows the file under the name the disk gave it.
+      vi.spyOn(useEditorStore(), 'unsavedFiles').mockResolvedValue([
+        '/p/app/Ärger/.gitignore'.normalize('NFD'),
+      ])
+
+      await expect(store.add(app.id, '/p/app/Ärger/new.txt')).resolves.toBe(false)
+      expect(bridge.addToGitignore).not.toHaveBeenCalled()
+    })
+
     it('writes while only the .gitignore of the project has unsaved text', async () => {
       vi.spyOn(useEditorStore(), 'unsavedFiles').mockResolvedValue(['/p/app/.gitignore'])
       await expect(store.add(app.id, '/p/app/nested/new.txt')).resolves.toBe(true)

@@ -20,7 +20,7 @@ import {
 import { resolve as writeOut } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fixtures'
-import { onWindows } from './mac-only'
+import { onMac, onWindows } from './mac-only'
 
 describe('comparing both sides of a change', () => {
   let sandbox: Sandbox
@@ -199,6 +199,29 @@ describe('comparing both sides of a change', () => {
       expect(await working(project, 'run.sh')).toEqual(
         compared('echo\n', 'echo\n', [{ kind: 'mode', executable: true }]),
       )
+    })
+
+    it.skipIf(onWindows)('says nothing of a mode that git is told to leave alone (IDE-151; not on Windows: no permission bits)', async () => {
+      const root = sandbox.repository('r', { 'run.sh': 'echo\n' })
+      sandbox.git(root, 'update-index', '--chmod=+x', 'run.sh')
+      sandbox.git(root, 'commit', '--quiet', '--message=executable')
+      // As on a disk without permission bits: the file looks like a plain one, and git does not mind.
+      sandbox.git(root, 'config', 'core.fileMode', 'false')
+      chmodSync(join(root, 'run.sh'), 0o644)
+      sandbox.write(join(root, 'run.sh'), 'echo changed\n')
+      const project = await app.open(root)
+
+      expect(await working(project, 'run.sh')).toEqual(compared('echo\n', 'echo changed\n'))
+    })
+
+    it.skipIf(!onMac)('finds a file whose name the disk gives in another Unicode form than git (IDE-151; a Mac does that)', async () => {
+      const nfc = 'Ä.txt'
+      const nfd = nfc.normalize('NFD')
+      const root = sandbox.repository('r', { [nfc]: 'a\n' })
+      sandbox.write(join(root, nfc), 'b\n')
+      const project = await app.open(root)
+
+      expect(await working(project, nfd)).toEqual(compared('a\n', 'b\n'))
     })
 
     it('tells apart what only differs in line endings or byte order mark', async () => {

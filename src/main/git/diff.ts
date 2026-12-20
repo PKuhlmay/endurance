@@ -183,9 +183,10 @@ async function treeEntry(
     path,
   ])
   if (result.code !== 0) throw new Failed(errorDetail(result))
+  const wanted = path.normalize('NFC')
   for (const record of result.stdout.split('\0')) {
     const tab = record.indexOf('\t')
-    if (tab < 0 || record.slice(tab + 1) !== path) continue
+    if (tab < 0 || record.slice(tab + 1).normalize('NFC') !== wanted) continue
     const [mode = '', type = '', oid = '', size = ''] = record.slice(0, tab).split(/ +/)
     // A folder: no file of this name.
     return type === 'tree' ? null : { mode, type, oid, size: Number(size) }
@@ -270,10 +271,13 @@ async function compareWorkingTree(
   ])
   if (status.code !== 0) throw new Failed(errorDetail(status))
   const { head, records } = parseStatus(status.stdout)
-  // A pathspec also matches what is below a folder of that name.
-  const own = records.filter(
-    (record) => record.path === place.path || record.path === `${place.path}/`,
-  )
+  // A pathspec also matches what is below a folder of that name. On a Mac git prints a name in
+  // its composed form, and the disk may have given it in the decomposed one.
+  const wanted = place.path.normalize('NFC')
+  const own = records.filter((record) => {
+    const path = record.path.normalize('NFC')
+    return path === wanted || path === `${wanted}/`
+  })
   if (own.length === 0) return { kind: 'unchanged', onDisk }
   if (own.some((record) => record.path.endsWith('/'))) throw new Refused('nested')
   if (own.some((record) => record.submodule)) throw new Refused('submodule')
@@ -295,7 +299,27 @@ async function compareWorkingTree(
     const reading = await git.status.read(repository.projectId)
     entry = await committed(findChanges(reading, [place.uiPath])?.[0]?.originalPath)
   }
-  return compared(await versionOf(repository, entry), after, known, onDisk)
+  const before = await versionOf(repository, entry)
+  return compared(before, await withTrustedMode(repository, before, after), known, onDisk)
+}
+
+/**
+ * The file on disk with the mode that git would see. Where `core.fileMode` is off (a disk without
+ * permission bits, and every checkout on Windows) the bits of the disk say nothing, and git
+ * keeps the committed mode: so does the comparison, instead of "no longer executable" for each
+ * executable file.
+ */
+async function withTrustedMode(
+  repository: Repository,
+  before: Version | null,
+  after: Version | null,
+): Promise<Version | null> {
+  if (before === null || after === null) return after
+  if (before.mode === linkMode || after.mode === linkMode) return after
+  const setting = await readGit(repository, ['config', '--type=bool', '--get', 'core.filemode'])
+  // 1: not set, which is "on" for git.
+  if (setting.code !== 0 || setting.stdout.trim() !== 'false') return after
+  return { ...after, mode: before.mode }
 }
 
 /** A file as a commit changed it. */
