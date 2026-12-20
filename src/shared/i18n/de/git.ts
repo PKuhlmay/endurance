@@ -121,6 +121,7 @@ export const git = {
   'git.branchQuestion.confirm': 'Trotzdem wechseln',
 
   // --- The commit form ----------------------------------------------------------------------
+  'git.commitForm.template': 'Vorlage [TYP] TICKET - Nachricht voranstellen',
   'git.commitForm.type': 'Commit-Typ',
   'git.commitForm.ticket': 'Ticket',
   'git.commitForm.messageLabel': 'Commit-Nachricht',

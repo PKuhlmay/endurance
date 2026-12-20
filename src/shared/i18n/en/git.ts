@@ -123,6 +123,7 @@ export const git: Translated<typeof german> = {
   'git.branchQuestion.confirm': 'Switch anyway',
 
   // --- The commit form ----------------------------------------------------------------------
+  'git.commitForm.template': 'Start the message with [TYPE] TICKET - ',
   'git.commitForm.type': 'Commit type',
   'git.commitForm.ticket': 'Ticket',
   'git.commitForm.messageLabel': 'Commit message',

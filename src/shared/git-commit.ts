@@ -4,16 +4,27 @@ import type { LocalizedText } from './i18n'
 
 export const gitCommitChannels = {
   commit: 'git:commit-create',
+  template: 'git:commit-template',
+  setTemplate: 'git:commit-template-set',
 } as const
 
 /** In the order of the design: the first one is the default. */
 export const commitTypes = ['FEATURE', 'TASK', 'BUGFIX'] as const
 export type CommitType = (typeof commitTypes)[number]
 
-/** `[TYPE] TICKET - Message`, or `[TYPE] Message` without a ticket. Ends with a line break. */
-export function composeCommitMessage(type: CommitType, ticket: string, message: string): string {
+/**
+ * With the template (IDE-193) `[TYPE] TICKET - Message`, or `[TYPE] Message` without a ticket;
+ * without it the message as it is. Ends with a line break.
+ */
+export function composeCommitMessage(
+  template: boolean,
+  type: CommitType,
+  ticket: string,
+  message: string,
+): string {
   const key = ticket.trim()
   const text = message.replace(/\r\n?/g, '\n').trim()
+  if (!template) return `${text}\n`
   return `[${type}] ${key === '' ? '' : `${key} - `}${text}\n`
 }
 
@@ -83,4 +94,11 @@ export type CommitResult =
 export interface GitCommitApi {
   /** Commits the changes of the request, and nothing else. */
   commit(request: CommitRequest): Promise<CommitResult>
+  /**
+   * Whether the message of this project's commits gets the template `[TYPE] TICKET - Message`.
+   * Off unless the user turned it on, or the project was known before there was a choice.
+   */
+  commitTemplate(projectId: string): Promise<boolean>
+  /** Remembers the choice for the project's folder. */
+  setCommitTemplate(projectId: string, on: boolean): Promise<void>
 }

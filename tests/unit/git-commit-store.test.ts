@@ -51,6 +51,8 @@ const done: CommitResult = {
 let answers: Map<string, GitStatus>
 let report: (projectId: string) => void
 let commitBridge: Mock<GitCommitApi['commit']>
+let templateBridge: Mock<GitCommitApi['commitTemplate']>
+let setTemplateBridge: Mock<GitCommitApi['setCommitTemplate']>
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -63,7 +65,13 @@ beforeEach(() => {
     structuredClone(request)
     return done
   })
+  // Most of these tests are about the template, so the folder has it on, as one that was known
+  // before there was a choice.
+  templateBridge = vi.fn(async () => true)
+  setTemplateBridge = vi.fn(async () => {})
   const bridge: GitStatusApi & GitCommitApi = {
+    commitTemplate: templateBridge,
+    setCommitTemplate: setTemplateBridge,
     status: vi.fn(async (id: string) => answers.get(id) ?? { kind: 'no-repository' as const }),
     discard: vi.fn(async () => ({ ok: true as const })),
     onChanged: vi.fn((listener) => {
@@ -128,17 +136,56 @@ describe('ticketFromBranch', () => {
 })
 
 describe('composeCommitMessage', () => {
-  it('writes [TYPE] TICKET - Message', () => {
-    expect(composeCommitMessage('TASK', 'IDE-34', 'Add form')).toBe('[TASK] IDE-34 - Add form\n')
+  it('writes [TYPE] TICKET - Message with the template', () => {
+    expect(composeCommitMessage(true, 'TASK', 'IDE-34', 'Add form')).toBe(
+      '[TASK] IDE-34 - Add form\n',
+    )
   })
   it('drops the hyphen with the ticket', () => {
-    expect(composeCommitMessage('BUGFIX', '', 'Fix it')).toBe('[BUGFIX] Fix it\n')
-    expect(composeCommitMessage('BUGFIX', '  ', 'Fix it')).toBe('[BUGFIX] Fix it\n')
+    expect(composeCommitMessage(true, 'BUGFIX', '', 'Fix it')).toBe('[BUGFIX] Fix it\n')
+    expect(composeCommitMessage(true, 'BUGFIX', '  ', 'Fix it')).toBe('[BUGFIX] Fix it\n')
   })
   it('keeps the lines of a longer message', () => {
-    expect(composeCommitMessage('FEATURE', 'A-1', '\nSubject\r\n\r\nBody\n# kept  \n')).toBe(
-      '[FEATURE] A-1 - Subject\n\nBody\n# kept\n',
+    expect(
+      composeCommitMessage(true, 'FEATURE', 'A-1', '\nSubject\r\n\r\nBody\n# kept  \n'),
+    ).toBe('[FEATURE] A-1 - Subject\n\nBody\n# kept\n')
+  })
+  it('writes the message as it is without the template (IDE-193)', () => {
+    expect(composeCommitMessage(false, 'TASK', 'IDE-34', '\nAdd form\r\n\r\nBody  \n')).toBe(
+      'Add form\n\nBody\n',
     )
+  })
+})
+
+describe('the template of a folder (IDE-193)', () => {
+  it('is off until the main process says it is on', async () => {
+    templateBridge.mockImplementation(async () => false)
+    const { commits, state } = await opened()
+    state.message = 'Add the form'
+
+    await commits.commit(app.id)
+
+    expect(state.template).toBe(false)
+    expect(commitBridge.mock.calls[0]?.[0].message).toBe('Add the form\n')
+  })
+
+  it('follows what the main process kept for the folder', async () => {
+    const { state } = await opened()
+    expect(templateBridge).toHaveBeenCalledWith(app.id)
+    expect(state.template).toBe(true)
+  })
+
+  it('is kept by the main process when it is switched, and a late answer does not undo it', async () => {
+    let answer: (on: boolean) => void = () => {}
+    templateBridge.mockImplementation(() => new Promise<boolean>((resolve) => (answer = resolve)))
+    const { commits, state } = await opened()
+
+    commits.setTemplate(app.id, false)
+    answer(true)
+    await settled()
+
+    expect(state.template).toBe(false)
+    expect(setTemplateBridge).toHaveBeenCalledWith(app.id, false)
   })
 })
 

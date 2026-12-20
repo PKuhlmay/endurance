@@ -117,6 +117,12 @@ function commitAndPush(): void {
   void sync.commitAndPush(props.project.id)
 }
 
+function toggleTemplate(event: Event): void {
+  if (event.target instanceof HTMLInputElement) {
+    commits.setTemplate(props.project.id, event.target.checked)
+  }
+}
+
 function clearNotice(): void {
   if (draft.value?.notice) draft.value.notice = null
 }
@@ -124,7 +130,16 @@ function clearNotice(): void {
 
 <template>
   <div v-if="draft && isShown" class="commit-form" data-testid="commit-form">
-    <div class="line">
+    <label class="template-switch">
+      <input
+        type="checkbox"
+        :checked="draft.template"
+        data-testid="commit-template"
+        @change="toggleTemplate"
+      />
+      {{ t('git.commitForm.template') }}
+    </label>
+    <div v-if="draft.template" class="line">
       <select v-model="draft.type" :aria-label="t('git.commitForm.type')" data-testid="commit-type">
         <option v-for="type in commitTypes" :key="type" :value="type">[{{ type }}]</option>
       </select>
@@ -195,6 +210,22 @@ function clearNotice(): void {
 .line {
   display: flex;
   gap: 6px;
+}
+
+/* The switch for the template: a checkbox with its words, not a field of the form. */
+.template-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
+.template-switch input {
+  flex: none;
+  width: auto;
+  height: auto;
+  margin: 0;
 }
 
 select,

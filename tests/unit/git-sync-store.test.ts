@@ -63,6 +63,8 @@ let bridge: {
   pull: Mock<GitSyncApi['pull']>
   fetch: Mock<GitSyncApi['fetch']>
   commit: Mock<GitCommitApi['commit']>
+  commitTemplate: Mock<GitCommitApi['commitTemplate']>
+  setCommitTemplate: Mock<GitCommitApi['setCommitTemplate']>
 }
 
 beforeEach(() => {
@@ -76,6 +78,8 @@ beforeEach(() => {
     pull: vi.fn<GitSyncApi['pull']>(async () => synced),
     fetch: vi.fn<GitSyncApi['fetch']>(async () => 'done' as FetchOutcome),
     commit: vi.fn<GitCommitApi['commit']>(async () => committed),
+    commitTemplate: vi.fn<GitCommitApi['commitTemplate']>(async () => true),
+    setCommitTemplate: vi.fn<GitCommitApi['setCommitTemplate']>(async () => {}),
   }
   const status: GitStatusApi = {
     status: vi.fn(async (id: string) => answers.get(id) ?? { kind: 'no-repository' as const }),

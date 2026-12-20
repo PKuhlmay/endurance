@@ -22,6 +22,8 @@ export interface CommitFailure {
 }
 
 export interface GitCommitState {
+  /** Whether the message gets `[TYPE] TICKET - ` in front; the main process remembers it. */
+  template: boolean
   type: CommitType
   ticket: string
   message: string
@@ -118,9 +120,12 @@ function noticeOf(result: Extract<CommitResult, { ok: true }>): string {
 
 export const useGitCommitStore = defineStore('git-commit', () => {
   const git = useGitStore()
+  /** The projects whose choice was made in this session, before the stored one arrived. */
+  const templateTouched = new Set<string>()
 
   const states = createProjectStates((project) => {
     const state: GitCommitState = reactive({
+      template: false,
       type: 'FEATURE',
       ticket: '',
       message: '',
@@ -144,8 +149,26 @@ export const useGitCommitStore = defineStore('git-commit', () => {
       },
       { immediate: true },
     )
+    // What the main process has kept for the folder; a choice made meanwhile is not undone.
+    void window.endurance.git
+      .commitTemplate(project.id)
+      .then((on) => {
+        if (!templateTouched.has(project.id)) state.template = on
+      })
+      .catch((cause: unknown) => console.error(cause))
     return state
   })
+
+  /** Turns the template on or off for the project's folder, and keeps it there. */
+  function setTemplate(projectId: string, on: boolean): void {
+    const state = states.of(projectId)
+    if (!state) return
+    templateTouched.add(projectId)
+    state.template = on
+    void window.endurance.git.setCommitTemplate(projectId, on).catch((cause: unknown) => {
+      console.error(cause)
+    })
+  }
 
   const stateOf = (projectId: string): GitCommitState | undefined => states.of(projectId)
 
@@ -185,7 +208,7 @@ export const useGitCommitStore = defineStore('git-commit', () => {
     try {
       result = await window.endurance.git.commit({
         projectId,
-        message: composeCommitMessage(state.type, state.ticket, submitted),
+        message: composeCommitMessage(state.template, state.type, state.ticket, submitted),
         // Plain values: the status is reactive, and a proxy cannot cross to the main process.
         head: { branch: status.head.branch, commit: status.head.commit },
         changes: checked.map(({ path, kind, originalPath }) => ({ path, kind, originalPath })),
@@ -215,5 +238,5 @@ export const useGitCommitStore = defineStore('git-commit', () => {
     state.notice = null
   }
 
-  return { stateOf, canCommit, commit, dismiss }
+  return { stateOf, canCommit, commit, dismiss, setTemplate }
 })

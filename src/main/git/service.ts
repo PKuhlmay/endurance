@@ -7,6 +7,11 @@ import { watchRecursively } from '../files/watcher'
 import { registerGitBlame } from './blame'
 import { registerGitBranches } from './branches'
 import { registerGitCommit } from './commit'
+import {
+  createMemoryCommitTemplates,
+  registerGitCommitTemplate,
+  type CommitTemplates,
+} from './commit-template'
 import type { GitContext } from './context'
 import { registerGitDiff } from './diff'
 import { createDiscard, type DiscardActions } from './discard'
@@ -25,6 +30,8 @@ export interface GitDependencies extends DiscardActions {
   environment: () => Promise<Readonly<Env>>
   /** Shows a worktree's folder in the Finder. */
   showInFinder: (path: string) => void
+  /** Which folders have the commit template on (IDE-193). Without it, none has. */
+  commitTemplates?: CommitTemplates
   watchTree?: WatchTree
 }
 
@@ -38,7 +45,14 @@ const isStringOrNull = (value: unknown): value is string | null =>
  */
 export function registerGitHandlers(
   context: Pick<MainContext, 'ipc' | 'send' | 'projects' | 'window'>,
-  { environment, confirm, trashItem, showInFinder, watchTree = watchRecursively }: GitDependencies,
+  {
+    environment,
+    confirm,
+    trashItem,
+    showInFinder,
+    commitTemplates = createMemoryCommitTemplates(),
+    watchTree = watchRecursively,
+  }: GitDependencies,
 ): { git: GitContext; dispose: () => void } {
   const { ipc, send, projects, window } = context
   const status = createStatusService(context, environment, watchTree)
@@ -63,6 +77,7 @@ export function registerGitHandlers(
   registerGitMarkers(git)
   registerGitDiff(git)
   registerGitCommit(git)
+  registerGitCommitTemplate(git, commitTemplates)
   registerGitIgnore(git)
   registerGitSync(git)
   registerGitBranches(git)
