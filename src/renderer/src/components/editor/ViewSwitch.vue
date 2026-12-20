@@ -50,6 +50,7 @@ button + button {
 
 button[aria-pressed='true'] {
   background: var(--color-selected);
+  box-shadow: var(--mark-chosen-ring);
   color: var(--color-text);
   font-weight: 500;
 }

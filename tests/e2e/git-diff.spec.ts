@@ -122,7 +122,7 @@ test('shows old and new side by side with the differences highlighted, read only
   expect(await background(after(page))).toBe('rgb(226, 246, 231)')
   const keyword = after(page).locator('.cm-line span', { hasText: /^export$/ })
   expect(await keyword.first().evaluate((span) => getComputedStyle(span).color)).toBe(
-    'rgb(124, 58, 237)',
+    'rgb(123, 57, 235)',
   )
 
   // Nothing can be changed here.

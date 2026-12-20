@@ -208,7 +208,8 @@ const subline = computed(() => {
 }
 
 .row--selected {
-  background: var(--color-hover);
+  background: var(--color-selection);
+  box-shadow: var(--mark-chosen-bar);
 }
 
 .row:focus-visible {

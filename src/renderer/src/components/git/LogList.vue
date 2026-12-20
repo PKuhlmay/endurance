@@ -383,6 +383,7 @@ function dotStyle(index: number): Record<string, string> {
 
 .row--chosen {
   background: var(--color-selection);
+  box-shadow: var(--mark-chosen-bar);
 }
 
 .row:focus-visible {

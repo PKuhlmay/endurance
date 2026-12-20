@@ -511,6 +511,7 @@ defineExpose({
 .row--selected,
 .row--selected:hover {
   background: var(--color-selection);
+  box-shadow: var(--mark-chosen-bar);
 }
 
 .row:focus-visible {

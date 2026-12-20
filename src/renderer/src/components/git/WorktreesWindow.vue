@@ -722,7 +722,7 @@ ul {
   min-width: 120px;
   min-height: 26px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-field-border);
   border-radius: var(--radius);
   color: var(--color-text-muted);
 }
@@ -784,6 +784,7 @@ ul {
 
 .branch--current {
   background: var(--color-selection);
+  box-shadow: var(--mark-chosen-bar);
 }
 
 .branch--unavailable {
@@ -877,7 +878,7 @@ ul {
   min-height: 26px;
   padding: 0 var(--space-2);
   background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-field-border);
   border-radius: var(--radius);
   color: inherit;
   font: inherit;

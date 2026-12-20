@@ -32,7 +32,8 @@
   --color-error-surface: #fde8e6;
 
   /* Start screen: lists, form fields and the letters in front of the projects */
-  --color-line-strong: #c5cad6; /* borders of buttons and form fields */
+  --color-line-strong: #c5cad6; /* borders of buttons */
+  --color-field-border: #81848c; /* borders of text fields: 3:1 on every surface (WCAG 1.4.11) */
   --color-hover: #eef2fe;
   --color-selected: var(--color-selection); /* the same colour under its older name */
   --color-avatar-1: #2b55e0;
@@ -52,7 +53,7 @@
   /* Git: the status letters of changed files */
   --color-git-modified: #1d4ed8; /* also renamed */
   --color-git-added: #166534; /* deleted and conflicts use --color-error */
-  --color-git-ignored: #7a8296; /* names of ignored files and folders; 3.7:1 on the sidebar */
+  --color-git-ignored: #5f6575; /* names of ignored files and folders; 4.5:1 on every surface */
   /* #e9f8ee on white, translucent: the selection is drawn beneath the lines. */
   --color-git-line: rgb(35 185 85 / 10%); /* new and changed lines of the editor */
 
@@ -90,12 +91,12 @@
   --color-diff-added-gutter: #15803d;
 
   /* Editor */
-  --color-syntax-keyword: #7c3aed;
-  --color-syntax-string: #15803d;
-  --color-syntax-comment: #5f6b7a;
+  --color-syntax-keyword: #7b39eb;
+  --color-syntax-string: #137538;
+  --color-syntax-comment: #5b6675;
   --color-syntax-function: #1d4ed8;
-  --color-syntax-type: #b45309;
-  --color-line-number: #6b7385;
+  --color-syntax-type: #a44c08;
+  --color-line-number: #5e6575;
   --color-run: #15803d; /* play icon of a package.json script in the editor gutter */
   /* #f4f5f8 on white, translucent: the selection is drawn beneath the line of the cursor. */
   --color-active-line: rgb(35 55 115 / 5%);
@@ -180,6 +181,12 @@
   --dialog-inset-x: 32px;
   --dialog-inset-y: 96px;
 
+  /* The second mark of a chosen row or a pressed button, besides its colour (WCAG 1.4.11: the
+     colour of the surface is under 3:1 against its neighbours): a bar at the left edge of a row,
+     a ring around a button. Both are the accent colour, which is 3:1 and more on every surface. */
+  --mark-chosen-bar: inset 3px 0 0 var(--color-accent);
+  --mark-chosen-ring: inset 0 0 0 1px var(--color-accent);
+
   /* The layers, from below: a part that lies over its neighbours, a window that floats over the
      areas (a pinned one too), a menu over everything, and what is carried by the pointer. */
   --z-raised: 1;
@@ -210,7 +217,7 @@
     --color-text: #e8e8e8;
     --color-text-secondary: #cbcbcb;
     --color-text-muted: #a3a3a3;
-    --color-accent: #7b97f2;
+    --color-accent: #8aa3f3;
     --color-on-accent: #101626;
     --color-error: #f28b82;
 
@@ -221,6 +228,7 @@
     --color-error-surface: #3b2224;
 
     --color-line-strong: #4d4d4d;
+    --color-field-border: #777777;
     --color-hover: #2c2c2c;
     --color-avatar-1: #7b97f2;
     --color-avatar-2: #3fbfae;
@@ -237,7 +245,7 @@
 
     --color-git-modified: #7ba4f7;
     --color-git-added: #6fcf8e;
-    --color-git-ignored: #7f7f7f;
+    --color-git-ignored: #a6a6a6;
     --color-git-line: rgb(80 200 120 / 14%);
 
     /* Lighter badges with a dark letter: each is 4.5:1 with the letter and above 3:1 on the sidebar. */
@@ -273,10 +281,10 @@
 
     --color-syntax-keyword: #bb9af7;
     --color-syntax-string: #86d19a;
-    --color-syntax-comment: #8f949c;
-    --color-syntax-function: #7ba4f7;
+    --color-syntax-comment: #a3a7ad;
+    --color-syntax-function: #7ea6f7;
     --color-syntax-type: #e6b366;
-    --color-line-number: #868c95;
+    --color-line-number: #a2a7ae;
     --color-run: #56c27a;
     --color-active-line: rgb(255 255 255 / 5%);
     --color-selection-match: #2a3550;

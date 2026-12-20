@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   overflow: hidden;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--color-field-border);
   border-radius: var(--radius);
   color: var(--color-text-muted);
   font: inherit;
@@ -271,7 +271,7 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   min-height: var(--control-height-l);
   background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-field-border);
   border-radius: var(--radius);
   color: inherit;
   font: inherit;
@@ -305,6 +305,7 @@ onBeforeUnmount(() => {
 
 .option--current {
   background: var(--color-selection);
+  box-shadow: var(--mark-chosen-bar);
 }
 
 .name {

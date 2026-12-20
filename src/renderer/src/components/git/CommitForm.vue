@@ -318,7 +318,7 @@ select,
 input,
 textarea {
   background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-field-border);
   border-radius: var(--radius);
   color: inherit;
   font: inherit;

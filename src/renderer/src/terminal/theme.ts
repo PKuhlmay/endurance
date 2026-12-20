@@ -17,7 +17,7 @@ export const lightTerminalTheme: ITheme = {
   green: '#166534',
   yellow: '#A16207',
   blue: '#1D4ED8',
-  magenta: '#7C3AED',
+  magenta: '#7B39EB',
   cyan: '#155E75',
   white: '#6B7280',
   brightBlack: '#586174',

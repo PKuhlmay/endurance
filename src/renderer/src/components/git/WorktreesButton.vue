@@ -112,6 +112,7 @@ button:hover {
 
 button[aria-pressed='true'] {
   background: var(--color-selection);
+  box-shadow: var(--mark-chosen-bar);
   color: var(--color-accent);
 }
 

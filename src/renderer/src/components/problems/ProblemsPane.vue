@@ -367,6 +367,7 @@ h3 {
 .problem--current,
 .problem--current:hover {
   background: var(--color-hover);
+  box-shadow: var(--mark-chosen-bar);
 }
 
 .problem:focus-visible {

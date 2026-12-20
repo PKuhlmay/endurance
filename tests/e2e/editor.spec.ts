@@ -193,11 +193,11 @@ test('shows a file with tab, breadcrumb, status bar and the sizes of the design'
   expect(errors).toEqual([])
 })
 
-const purple = 'rgb(124, 58, 237)'
-const green = 'rgb(21, 128, 61)'
-const gray = 'rgb(95, 107, 122)'
+const purple = 'rgb(123, 57, 235)'
+const green = 'rgb(19, 117, 56)'
+const gray = 'rgb(91, 102, 117)'
 const blue = 'rgb(29, 78, 216)'
-const amber = 'rgb(180, 83, 9)'
+const amber = 'rgb(164, 76, 8)'
 
 const samples: {
   file: string

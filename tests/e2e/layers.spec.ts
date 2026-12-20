@@ -107,3 +107,26 @@ test('exactly one entry of a menu is highlighted, and a long menu scrolls', asyn
   expect(fit).toEqual({ inside: true, scrolls: true })
   expect(errors).toEqual([])
 })
+
+test('the focused editor and the focused terminal are framed (IDE-174)', async ({ endurance }) => {
+  const { page, errors } = endurance
+  const [root = ''] = await endurance.openProjects('ide')
+  writeFileSync(join(root, 'notes.txt'), 'first line\n')
+  await tree(page).getByRole('treeitem', { name: 'notes.txt' }).dblclick()
+  const editor = page.getByTestId('area-editor').locator('.cm-editor')
+  await expect(editor).toBeVisible()
+  const frame = (locator: Locator): Promise<string> =>
+    locator.evaluate((element) => getComputedStyle(element, '::after').borderTopWidth)
+
+  await editor.locator('.cm-content').click()
+  await expect(editor).toHaveClass(/cm-focused/)
+  expect(await frame(editor)).toBe('2px')
+
+  const terminal = page.getByTestId('area-terminal').locator('.terminal-view').filter({ visible: true })
+  await expect(terminal.locator('.xterm')).toBeVisible()
+  await terminal.locator('.xterm').click()
+  await expect(terminal.locator('textarea')).toBeFocused()
+  expect(await frame(terminal)).toBe('2px')
+  await expect(editor).not.toHaveClass(/cm-focused/)
+  expect(errors).toEqual([])
+})

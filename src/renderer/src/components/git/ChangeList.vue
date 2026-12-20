@@ -486,6 +486,7 @@ const indent = (level: number): { paddingLeft: string } => ({
 
 .row:focus-within {
   background: var(--color-selection);
+  box-shadow: var(--mark-chosen-bar);
 }
 
 /* The tree item has the focus (it is not the checkbox in it any more). */

@@ -53,6 +53,15 @@ const frame = EditorView.theme({
     fontSize: 'var(--font-size-code)',
   },
   '&.cm-focused': { outline: 'none' },
+  // A frame on top of the content says which area has the keys (IDE-174).
+  '&.cm-focused::after': {
+    content: '""',
+    position: 'absolute',
+    inset: '0',
+    border: '2px solid var(--color-accent)',
+    pointerEvents: 'none',
+    zIndex: 'var(--z-raised)',
+  },
   '.cm-scroller': {
     fontFamily: 'var(--font-code)',
     lineHeight: 'var(--code-line-height)',

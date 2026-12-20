@@ -66,6 +66,16 @@ onBeforeUnmount(() => {
   background: var(--color-surface);
 }
 
+/* A frame on top of the terminal says which area has the keys (IDE-174). */
+.terminal-view:focus-within::after {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised);
+  border: 2px solid var(--color-accent);
+  content: '';
+  pointer-events: none;
+}
+
 .terminal-host {
   width: 100%;
   height: 100%;

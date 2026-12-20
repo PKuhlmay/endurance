@@ -334,6 +334,84 @@ describe('colors beside the palette (IDE-161)', () => {
     })
   })
 
+  // IDE-174: what carries a meaning on its own needs 4.5 to 1 as text and 3 to 1 as a mark.
+  describe.each([
+    ['light', false],
+    ['dark', true],
+  ] as const)('the contrasts of IDE-174 in the %s palette', (_name, isDark) => {
+    const tokens = palette(isDark)
+    const color = (name: string): string => resolve(tokens, `--color-${name}`)
+
+    it.each(['sidebar', 'surface', 'selection', 'hover'])('an ignored name is 4.5 to 1 on %s', (surface) => {
+      expect(ratio(color('git-ignored'), color(surface))).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it('keeps an ignored name quieter than the text of the sidebar', () => {
+      expect(ratio(color('git-ignored'), color('sidebar'))).toBeLessThan(ratio(color('text'), color('sidebar')))
+    })
+
+    it.each([
+      ['syntax-keyword', 'selection'],
+      ['syntax-string', 'selection'],
+      ['syntax-comment', 'selection'],
+      ['syntax-function', 'selection'],
+      ['syntax-type', 'selection'],
+      ['line-number', 'selection'],
+    ])('%s is 4.5 to 1 on %s', (foreground, surface) => {
+      expect(ratio(color(foreground), color(surface))).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it.each(['surface', 'sidebar', 'ground', 'chrome', 'rail', 'hover'])(
+      'the border of a field is 3 to 1 on %s',
+      (surface) => {
+        expect(ratio(color('field-border'), color(surface))).toBeGreaterThanOrEqual(3)
+      },
+    )
+
+    // The mark of a chosen row or a pressed button (a bar or a ring in the accent color) has to
+    // show against the surface that the chosen one has and against the plain sidebar.
+    it.each(['selection', 'selected', 'hover', 'sidebar', 'surface', 'rail'])(
+      'the mark of a chosen entry is 3 to 1 on %s',
+      (surface) => {
+        expect(ratio(color('accent'), color(surface))).toBeGreaterThanOrEqual(3)
+      },
+    )
+  })
+
+  // The places that say "chosen", "pressed" or "current" carry a mark besides the color.
+  it.each([
+    ['components/files/FileTree.vue', '.row--selected,'],
+    ['components/git/ChangeList.vue', '.row:focus-within {'],
+    ['components/git/LogList.vue', '.row--chosen {'],
+    ['components/git/WorktreeRow.vue', '.row--selected {'],
+    ['components/git/WorktreesWindow.vue', '.branch--current {'],
+    ['components/git/BranchPicker.vue', '.option--current {'],
+    ['components/search/QuickOpen.vue', '.option--current {'],
+    ['components/search/ResultList.vue', '.hit--current,'],
+    ['components/problems/ProblemsPane.vue', '.problem--current,'],
+    ['components/start/RecentList.vue', ".recent-row[aria-selected='true'] {"],
+    ['components/layout/ToolRail.vue', "button[aria-pressed='true'] {"],
+    ['components/git/WorktreesButton.vue', "button[aria-pressed='true'] {"],
+    ['components/editor/ViewSwitch.vue', "button[aria-pressed='true'] {"],
+    ['components/editor/ImageView.vue', "button[aria-pressed='true'] {"],
+  ])('%s marks the chosen one besides its color (%s)', (file, selector) => {
+    const code = readFileSync(join(rendererSource, file), 'utf8')
+    const start = code.indexOf(`\n${selector}`)
+    expect(start, `${selector} is not in ${file}`).toBeGreaterThanOrEqual(0)
+    // From the selector to the end of the rule that follows it.
+    const rule = code.slice(start, code.indexOf('}', code.indexOf('{', start)))
+    expect(rule).toMatch(/box-shadow: var\(--mark-chosen-(bar|ring)\)/)
+  })
+
+  // A frame around the editor and the terminal says which of them has the keys.
+  it.each([
+    ['editor/theme.ts', '&.cm-focused::after'],
+    ['components/terminal/TerminalView.vue', '.terminal-view:focus-within::after'],
+  ])('%s draws a frame at the focused area (%s)', (file, selector) => {
+    const code = readFileSync(join(rendererSource, file), 'utf8')
+    expect(code).toContain(selector)
+  })
+
   // The letter of a badge: in the dark palette each badge is light, with a dark letter, and shows
   // on the sidebar. (The light palette keeps the colors of the design, with a white letter.)
   it.each(fileKinds)('the dark badge %s carries its letter at 4.5 to 1 and shows on the sidebar', (kind) => {

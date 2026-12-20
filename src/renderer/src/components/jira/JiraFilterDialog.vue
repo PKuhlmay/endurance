@@ -232,7 +232,7 @@ input[type='text'] {
   min-height: var(--control-height);
   padding: 0 var(--space-2);
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--color-field-border);
   border-radius: var(--radius);
   color: var(--color-text);
   font: inherit;

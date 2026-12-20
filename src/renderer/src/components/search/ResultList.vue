@@ -273,6 +273,7 @@ h3 {
 .hit--current,
 .hit--current:hover {
   background: var(--color-hover);
+  box-shadow: var(--mark-chosen-bar);
 }
 
 .hit:focus-visible {
