@@ -26,6 +26,11 @@ describe('render', () => {
     expect(render('de', '{n} Treffer', { n: 3001 })).toBe('3.001 Treffer')
   })
 
+  it('groups the second number of a plural like its count ("3001 von 3001 Dateien", IDE-190)', () => {
+    const message = { one: '{checked} von {count} Datei', other: '{checked} von {count} Dateien' }
+    expect(render('de', message, { checked: 3001, count: 3001 })).toBe('3001 von 3001 Dateien')
+  })
+
   it('leaves an unknown placeholder visible instead of hiding it', () => {
     expect(render('de', 'Hallo {name}', {})).toBe('Hallo {name}')
   })

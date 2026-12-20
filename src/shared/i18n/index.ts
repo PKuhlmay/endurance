@@ -64,7 +64,8 @@ export function render(
     const value = values[name]
     if (value === undefined) return placeholder
     if (typeof value === 'string') return value
-    return typeof message !== 'string' && name === 'count' ? counts.format(value) : numbers.format(value)
+    // Every number of a plural text counts things ("3001 von 3001 Dateien"), so all are grouped alike.
+    return typeof message !== 'string' ? counts.format(value) : numbers.format(value)
   })
 }
 
