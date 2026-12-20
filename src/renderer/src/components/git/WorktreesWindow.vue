@@ -12,8 +12,6 @@ import {
 import type { BranchListing } from '../../../../shared/git-branches'
 import type { Worktree } from '../../../../shared/git-worktrees'
 import { keepFocus } from '../../a11y/focus'
-import { entriesOf, filterBranches, type BranchEntry } from '../../git/branch-list'
-import { nameOf } from '../../git/change-text'
 import { useBranchSwitch } from '../../git/use-branch-switch'
 import type { LocalizedText } from '../../../../shared/i18n'
 import { show, t } from '../../i18n'
@@ -41,10 +39,11 @@ import { useGitWorktreeSizesStore } from '../../stores/git-worktree-sizes'
 import { useGitWorktreesStore, type ActionNote } from '../../stores/git-worktrees'
 import { useProjectsStore } from '../../stores/projects'
 import { everyWhileVisible, refreshOnFocus } from '../../while-visible'
-import NewSessionChoice from '../claude/NewSessionChoice.vue'
 import ContextMenu from '../files/ContextMenu.vue'
 import FloatingWindow from '../layout/FloatingWindow.vue'
 import BranchQuestion from './BranchQuestion.vue'
+import WorktreeBranches from './WorktreeBranches.vue'
+import WorktreeFooter from './WorktreeFooter.vue'
 import WorktreeRow from './WorktreeRow.vue'
 import { fileManagerName } from '../../platform'
 
@@ -72,9 +71,6 @@ const project = computed(() => projects.active)
 const projectId = computed(() => projects.activeId)
 
 const body = useTemplateRef<HTMLElement>('body')
-const search = useTemplateRef<HTMLInputElement>('search')
-const created = useTemplateRef<HTMLInputElement>('created')
-const question = useTemplateRef<InstanceType<typeof BranchQuestion>>('question')
 
 // --- The worktrees --------------------------------------------------------------------------
 
@@ -246,36 +242,10 @@ function countChanges(): void {
 // --- The branches ---------------------------------------------------------------------------
 
 const listing = ref<BranchListing | null>(null)
-const query = ref('')
-const focusedBranchId = ref<string | null>(null)
 const newName = ref('')
 const creating = ref(false)
-
-const entries = computed(() => (listing.value?.ok ? entriesOf(listing.value) : []))
-const matches = computed(() => filterBranches(entries.value, query.value))
-
-const branchMessage = computed(() => {
-  if (listing.value === null) return t('git.branch.loading')
-  if (!listing.value.ok || matches.value.shown.length > 0) return null
-  return query.value.trim() === '' ? t('git.branch.none') : t('git.branch.noMatch')
-})
-const more = computed(() => {
-  const { shown: some, total } = matches.value
-  return total > some.length ? t('git.branch.more', { shown: some.length, total }) : null
-})
-
-/** Where a branch is checked out, if it is in another worktree: by the name the list uses. */
-function elsewhereText(folder: string): string {
-  const found = list.value.find((worktree) => worktree.folder === folder)
-  if (found?.isMain) return t('git.worktree.inMain')
-  return t('git.worktree.inCopy', { name: found?.name ?? nameOf(folder) })
-}
-
-function hintOf(entry: BranchEntry): string | null {
-  if (entry.current) return t('git.branch.checkedOut')
-  if (entry.elsewhere !== null) return elsewhereText(entry.elsewhere)
-  return entry.choice.kind === 'remote' ? t('git.branch.serverOnly') : null
-}
+/** Counts up when the field of the new branch is to have the focus again. */
+const nameFocusRequests = ref(0)
 
 async function loadBranches(): Promise<void> {
   if (!projectId.value) return
@@ -299,8 +269,7 @@ const { failure, busy, pending, pick, confirm, dismissQuestion, create } = useBr
     refresh: () => void refreshAll(),
     current: () => {},
     backToList: () => void nextTick(() => firstStop()?.focus()),
-    backToNewName: () => void nextTick(() => created.value?.focus()),
-    asking: () => question.value?.focusAbort(),
+    backToNewName: () => nameFocusRequests.value++,
   },
 )
 
@@ -309,12 +278,6 @@ function createBranch(): Promise<void> {
   const taken = (name: string): boolean =>
     listing.value?.ok === true && listing.value.local.some((branch) => branch.name === name)
   return create(newName.value.trim(), taken)
-}
-
-async function openCreating(): Promise<void> {
-  creating.value = true
-  await nextTick()
-  created.value?.focus()
 }
 
 function closeCreating(): void {
@@ -416,31 +379,6 @@ function onKeydown(event: KeyboardEvent): void {
     all[all.indexOf(stop) + step]?.focus()
     return
   }
-  if (event.key === 'Enter' && target.matches('[data-branch]')) {
-    event.preventDefault()
-    const entry = matches.value.shown.find(({ id }) => id === target.dataset.branch)
-    if (entry) void pick(entry)
-  }
-}
-
-/**
- * In the search field: arrows go on into the list, Enter takes the first branch it shows. Only
- * these keys are kept from the window; Escape goes on to it, to give up a new branch or to close.
- */
-function onSearchKeydown(event: KeyboardEvent): void {
-  if (event.isComposing) return
-  const all = stops()
-  const at = search.value ? all.indexOf(search.value) : -1
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    event.stopPropagation()
-    all[at + (event.key === 'ArrowDown' ? 1 : -1)]?.focus()
-  } else if (event.key === 'Enter') {
-    event.preventDefault()
-    event.stopPropagation()
-    const entry = matches.value.shown[0]
-    if (entry) void pick(entry)
-  }
 }
 
 onMounted(() => {
@@ -490,10 +428,9 @@ watch(
     @close="emit('close')"
     @resized="worktrees.setWindowSize"
   >
-    <div ref="body" class="content" @keydown="onKeydown">
+    <div ref="body" class="content" data-stops @keydown="onKeydown">
       <BranchQuestion
         v-if="pending && project"
-        ref="question"
         :entry="pending.entry"
         :warning="pending.warning"
         :root="project.root"
@@ -551,59 +488,7 @@ watch(
           @dismiss="dismissAction"
         />
 
-        <div class="branches-head">
-          <h3 id="branches-heading">{{ t('git.worktree.branches') }}</h3>
-          <label class="search field field--compact">
-            <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-              <circle cx="11" cy="11" r="6.5" />
-              <path d="m20 20-4.2-4.2" />
-            </svg>
-            <input
-              ref="search"
-              v-model="query"
-              type="text"
-              data-nav
-              :aria-label="t('git.branch.search')"
-              :placeholder="t('git.branch.search')"
-              autocomplete="off"
-              spellcheck="false"
-              @keydown="onSearchKeydown"
-            />
-          </label>
-        </div>
-        <ul
-          class="branches"
-          role="listbox"
-          aria-labelledby="branches-heading"
-          data-testid="branch-list"
-        >
-          <li
-            v-for="entry in matches.shown"
-            :key="entry.id"
-            class="branch"
-            :class="{
-              'branch--current': entry.current,
-              'branch--unavailable': entry.elsewhere !== null,
-            }"
-            role="option"
-            :tabindex="entry.id === (focusedBranchId ?? matches.shown[0]?.id) ? 0 : -1"
-            data-nav
-            :data-branch="entry.id"
-            :aria-selected="focusedBranchId === entry.id"
-            :aria-disabled="entry.elsewhere !== null ? true : undefined"
-            :aria-current="entry.current ? true : undefined"
-            :title="entry.elsewhere ?? undefined"
-            @focus="focusedBranchId = entry.id"
-            @click="pick(entry)"
-          >
-            <span class="branch-name">{{ entry.label }}</span>
-            <span class="hint">{{ hintOf(entry) }}</span>
-          </li>
-        </ul>
-        <div role="status">
-          <p v-if="branchMessage" class="note">{{ branchMessage }}</p>
-        </div>
-        <p v-if="more" class="note small">{{ more }}</p>
+        <WorktreeBranches :listing="listing" :worktrees="list" @pick="pick" />
 
         <div role="status">
           <p v-if="busy" class="note">{{ t('git.branch.working') }}</p>
@@ -628,71 +513,23 @@ watch(
     </div>
 
     <template v-if="!pending" #footer>
-      <div v-if="copying && project" class="copy-form">
-        <NewSessionChoice :project="project" @created="copyCreated" @cancel="copying = false" />
-      </div>
-      <form v-if="creating" class="create" @submit.prevent="createBranch" @keydown.esc.stop.prevent="closeCreating">
-        <input
-          ref="created"
-          v-model="newName"
-          type="text"
-          class="field field--compact"
-          :aria-label="t('git.branch.newName')"
-          :placeholder="t('git.branch.newName')"
-          :readonly="busy"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <!-- `aria-disabled`: an inactive button keeps the focus (IDE-171). -->
-        <button
-          type="submit"
-          class="button button--small"
-          :aria-disabled="busy || newName.trim() === '' ? true : undefined"
-        >
-          {{ t('git.branch.create') }}
-        </button>
-        <button type="button" class="button button--small" @click="closeCreating">
-          {{ t('git.cancel') }}
-        </button>
-      </form>
-      <div class="foot">
-        <button
-          type="button"
-          class="button button--small"
-          aria-haspopup="true"
-          :aria-expanded="creating"
-          @click="openCreating"
-        >
-          {{ t('git.worktree.newBranch') }}
-        </button>
-        <button
-          type="button"
-          class="button button--small"
-          data-testid="new-copy"
-          aria-haspopup="true"
-          :aria-expanded="copying"
-          @click="copying = !copying"
-        >
-          {{ t('git.worktree.newCopy') }}
-        </button>
-        <span class="measured">
-          <span v-if="measuredText" data-testid="sizes-age">{{ measuredText }}</span>
-          <span role="status">
-            <span v-if="snapshot?.measuring" data-testid="sizes-measuring">
-              {{ t('git.size.pending') }}
-            </span>
-          </span>
-          <button
-            type="button"
-            class="button button--small"
-            data-testid="sizes-remeasure"
-            :aria-disabled="snapshot?.measuring === true ? true : undefined"
-            @click="measureAgain"
-          >
-            {{ t('git.worktree.remeasure') }}
-          </button>
-        </span>
-      </div>
+      <WorktreeFooter
+        v-model:new-name="newName"
+        :project="project ?? null"
+        :creating="creating"
+        :copying="copying"
+        :busy="busy"
+        :measured-text="measuredText"
+        :measuring="snapshot?.measuring === true"
+        :name-focus-requests="nameFocusRequests"
+        @open-creating="creating = true"
+        @close-creating="closeCreating"
+        @create="createBranch"
+        @toggle-copy="copying = !copying"
+        @copy-created="copyCreated"
+        @cancel-copy="copying = false"
+        @measure-again="measureAgain"
+      />
     </template>
   </FloatingWindow>
 </template>
@@ -721,174 +558,9 @@ ul {
   border-top: 1px solid var(--color-line);
 }
 
-.branches-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: var(--space-3) 14px 0 0;
-}
-
-.branches-head h3 {
-  padding-top: var(--space-1);
-}
-
-/* Gives way to the heading when the window is narrow. */
-.search {
-  display: flex;
-  flex: 0 1 220px;
-  align-items: center;
-  gap: var(--space-15);
-  min-width: 120px;
-  color: var(--color-text-muted);
-}
-
-.search svg {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.search input {
-  flex: 1;
-  min-width: 0;
-  background: none;
-  border: 0;
-  color: var(--color-text);
-  font: inherit;
-}
-
-.search input::placeholder {
-  color: var(--color-text-muted);
-}
-
-.search input:focus-visible {
-  outline: none;
-}
-
-.search:focus-within {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset-inset);
-}
-
-.branches {
-  padding-bottom: var(--space-15);
-}
-
-.branch {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--row-height-roomy);
-  padding: 0 14px;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-}
-
-.branch:hover {
-  background: var(--color-hover);
-}
-
-.branch:focus-visible {
-  outline-offset: var(--focus-offset-inset);
-}
-
-.branch--current {
-  background: var(--color-selection);
-  box-shadow: var(--mark-chosen-bar);
-}
-
-.branch--unavailable {
-  color: var(--color-text-muted);
-  cursor: default;
-}
-
-.branch-name {
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--font-code);
-  font-size: var(--font-size-small);
-  text-overflow: ellipsis;
-}
-
-/* A long hint (the name of a copy) is cut short; the branch name stays readable. */
-.hint {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 50%;
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-small);
-  text-overflow: ellipsis;
-}
-
-.branch--current .hint {
-  color: var(--color-text-secondary);
-}
-
 .note {
   margin: 0;
   padding: var(--space-15) 14px var(--space-2);
   color: var(--color-text-muted);
-}
-
-.small {
-  font-size: var(--font-size-small);
-}
-
-/* git's own words: kept as they are, with their line breaks. */
-.failure {
-  color: var(--color-error);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  user-select: text;
-}
-
-.foot,
-.create {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.foot {
-  flex-wrap: wrap;
-  row-gap: var(--space-15);
-}
-
-.create {
-  margin-bottom: var(--space-2);
-}
-
-/* The form of the Claude column, here without the column's frame. */
-.copy-form {
-  margin: 0 -16px var(--space-2);
-}
-
-.copy-form :deep(.choice) {
-  max-height: none;
-  padding: 0 var(--space-4);
-  border-bottom: 0;
-}
-
-.measured {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  min-width: 0;
-  margin-left: auto;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-small);
-}
-
-.create input {
-  flex: 1;
-  min-width: 0;
 }
 </style>

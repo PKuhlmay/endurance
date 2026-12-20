@@ -33,7 +33,6 @@ const projects = useProjectsStore()
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const filter = useTemplateRef<HTMLInputElement>('filter')
 const created = useTemplateRef<HTMLInputElement>('created')
-const question = useTemplateRef<InstanceType<typeof BranchQuestion>>('question')
 const optionList = useTemplateRef<HTMLElement>('optionList')
 
 const listing = ref<BranchListing | null>(null)
@@ -85,7 +84,6 @@ const { failure, busy, pending, pick, confirm, dismissQuestion, create } = useBr
     current: close,
     backToList: focusFilter,
     backToNewName: () => void nextTick(() => created.value?.focus()),
-    asking: () => question.value?.focusAbort(),
   },
 )
 
@@ -176,7 +174,6 @@ onMounted(() => void load())
   >
     <BranchQuestion
       v-if="pending"
-      ref="question"
       :entry="pending.entry"
       :warning="pending.warning"
       :root="project.root"

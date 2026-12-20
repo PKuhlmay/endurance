@@ -26,7 +26,6 @@ const hooks = () => ({
   current: vi.fn(),
   backToList: vi.fn(),
   backToNewName: vi.fn(),
-  asking: vi.fn(),
 })
 
 describe('use branch switch (IDE-151)', () => {
@@ -49,12 +48,10 @@ describe('use branch switch (IDE-151)', () => {
 
   it('asks before a switch when it is not known whether something is uncommitted', async () => {
     store.warningFor.mockResolvedValue({ unsaved: [], uncommitted: null })
-    const asked = hooks()
-    const switching = useBranchSwitch(() => 'id-a', asked)
+    const switching = useBranchSwitch(() => 'id-a', hooks())
 
     await switching.pick(entry)
 
     expect(switching.pending.value?.warning.uncommitted).toBeNull()
-    expect(asked.asking).toHaveBeenCalled()
   })
 })

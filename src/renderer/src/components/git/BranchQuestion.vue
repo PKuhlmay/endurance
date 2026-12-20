@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { computed, onMounted, useTemplateRef } from 'vue'
 import type { BranchEntry } from '../../git/branch-list'
 import { belowRoot } from '../../git/change-text'
 import { t } from '../../i18n'
@@ -31,7 +31,8 @@ const unsavedText = computed(() => {
   return rest > 0 ? t('git.andMore', { list, count: rest }) : list
 })
 
-defineExpose({ focusAbort: () => abort.value?.focus() })
+// "Abbrechen" has the focus as soon as the question is there: the one answer that costs nothing.
+onMounted(() => abort.value?.focus())
 </script>
 
 <template>

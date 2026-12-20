@@ -4,7 +4,7 @@
  * git's answer, and what is said when it fails. The lists and the way they look are the
  * component's business; it tells here what to do when the switch is over.
  */
-import { nextTick, ref } from 'vue'
+import { ref } from 'vue'
 import { message, type LocalizedText } from '../../../shared/i18n'
 import { useGitBranchesStore, type SwitchWarning } from '../stores/git-branches'
 import { failureText, type BranchEntry } from './branch-list'
@@ -20,8 +20,6 @@ export interface BranchSwitchHooks {
   backToList(): void
   /** After a failed new branch: back to its field. */
   backToNewName(): void
-  /** The question is on screen; its "Abbrechen" is to have the focus. */
-  asking(): void
 }
 
 export function useBranchSwitch(projectId: () => string, hooks: BranchSwitchHooks) {
@@ -85,8 +83,6 @@ export function useBranchSwitch(projectId: () => string, hooks: BranchSwitchHook
     }
     busy.value = false
     pending.value = { projectId: id, entry, warning }
-    await nextTick()
-    hooks.asking()
   }
 
   /** `exists` says whether a local branch has the name already. */
