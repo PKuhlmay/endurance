@@ -3,6 +3,9 @@ import {
   createHtmlLinkProvider,
   findHtmlPaths,
   htmlLinksOnLine,
+  lastHtmlPath,
+  openLastHtmlPath,
+  registerHtmlLinkSource,
   type LinkBuffer,
 } from '../../src/renderer/src/terminal/html-links'
 
@@ -67,7 +70,7 @@ describe('finding paths to HTML files in text', () => {
  * the next row, which is marked as wrapped. A wide character takes two cells; the second one
  * has width 0.
  */
-function screen(cols: number, lines: string[]): LinkBuffer {
+function screen(cols: number, lines: string[]): LinkBuffer & { length: number } {
   interface Cell {
     chars: string
     width: number
@@ -95,6 +98,7 @@ function screen(cols: number, lines: string[]): LinkBuffer {
     rows.push({ wrapped, cells: current })
   }
   return {
+    length: rows.length,
     getLine: (y) => {
       const row = rows[y]
       if (!row) return undefined
@@ -230,5 +234,50 @@ describe('the link provider', () => {
     link.activate(click(2), '/a/b.html')
 
     expect(open).not.toHaveBeenCalled()
+  })
+})
+
+// IDE-170: the keyboard opens the last path of the output.
+describe('the last path to an HTML file in the output', () => {
+  it('is the last one on the last line that has one', () => {
+    const buffer = screen(60, ['/a/one.html and /b/two.htm', 'later /c/three.html', 'nothing here', ''])
+
+    expect(lastHtmlPath(buffer)).toBe('/c/three.html')
+    expect(lastHtmlPath(screen(60, ['/a/one.html and /b/two.htm', 'nothing']))).toBe('/b/two.htm')
+  })
+
+  it('joins a path that the terminal wrapped, and counts it once', () => {
+    const buffer = screen(10, ['see /home/someone/page.html ok', 'done'])
+
+    expect(lastHtmlPath(buffer)).toBe('/home/someone/page.html')
+  })
+
+  it('is null where the output has none', () => {
+    expect(lastHtmlPath(screen(40, ['hello', 'world']))).toBeNull()
+    expect(lastHtmlPath(screen(40, []))).toBeNull()
+  })
+
+  it('opens it from the terminal that has the focus, and says when there is none', () => {
+    const element = (focused: boolean) => ({
+      contains: () => focused,
+      getClientRects: () => [{}],
+    })
+    const open = vi.fn<(path: string) => void>()
+    const make = (lines: string[], focused: boolean) =>
+      registerHtmlLinkSource({
+        element: () => element(focused) as unknown as HTMLElement,
+        buffer: () => screen(40, lines),
+        open,
+      })
+    const stops = [make(['/x/first.html'], false), make(['/y/second.html'], true)]
+
+    expect(openLastHtmlPath({} as Element)).toBe(true)
+    expect(open.mock.calls).toEqual([['/y/second.html']])
+    stops.forEach((stop) => stop())
+
+    const empty = make(['nothing'], true)
+    expect(openLastHtmlPath({} as Element)).toBe(false)
+    expect(open).toHaveBeenCalledTimes(1)
+    empty()
   })
 })

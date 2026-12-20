@@ -199,7 +199,9 @@ and an instance with a folder of its own runs next to it.
 Keys (⌘ on a Mac, Ctrl elsewhere): ⌘P quick open, ⇧⌘F project search, ⌘S save, ⌘B go to the
 definition (also ⌘-click on a name), ⇧⌘C copy the relative path of the focused file, ⇧⌘B open the
 branch list, ⌘↩ commit (in the commit form), F2 rename a Claude session tab, ⌘W close the tab,
-⇧⌘W close the window, ⌘R and ⇧⌘R reload. The tickets named `IDE-<n>` in code comments and commit
+⇧⌘W close the window, ⌘R and ⇧⌘R reload. All keys, the way around the window without a mouse and
+notes for screen readers are in the menu "Hilfe" and on the page
+[Tastatur und Barrierefreiheit](docs/tastatur-und-barrierefreiheit.md) (in German). The tickets named `IDE-<n>` in code comments and commit
 messages are keys of the author's own issue tracker, which is not public; the comment says why a
 line is as it is.
 
