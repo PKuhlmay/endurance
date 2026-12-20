@@ -94,7 +94,7 @@ Vollbild, Beenden. Die Suche im Editor und die Cursor-Tasten sind die von CodeMi
 
 ## Das Menü
 
-Die Funktionen mit einer Taste sind auf die Menüs verteilt: Ablage, Bearbeiten, Darstellung,
+Die Funktionen mit einer Taste sind auf die Menüs verteilt: Ablage (unter Windows und Linux „Datei“), Bearbeiten, Darstellung,
 Gehe zu, Code, Git, Fenster, Hilfe. Ein Menüeintrag macht dasselbe wie die Taste, dort, wo der
 Fokus ist: „Datei in den Papierkorb legen“ wirkt auf die Datei im Dateibaum, in der der Fokus
 steht. Wo eine Funktion gerade nicht passt, sagt die App es mit einer Ansage („… geht hier gerade

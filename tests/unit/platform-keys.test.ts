@@ -1,6 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron'
 import { describe, expect, it } from 'vitest'
 import { applicationMenuTemplate } from '../../src/main/editor/menu'
+import { setMainLocale } from '../../src/main/i18n'
 import { clipboardKey, wordJump } from '../../src/renderer/src/terminal/keys'
 
 const none = { key: '', altKey: false, metaKey: false, ctrlKey: false, shiftKey: false }
@@ -90,10 +91,26 @@ describe('the application menu without a Mac', () => {
     expect(submenu.map((item) => item.accelerator).filter(Boolean)).toEqual(['F2'])
   })
 
-  it('ends "Ablage" with the way to quit, where there is no application menu', () => {
-    const file = (platform: NodeJS.Platform) => build(platform).find((item) => item.label === 'Ablage')
+  it('ends the file menu with the way to quit, where there is no application menu', () => {
+    const file = (platform: NodeJS.Platform) =>
+      build(platform).find((item) => item.label === (platform === 'darwin' ? 'Ablage' : 'Datei'))
     const entries = (platform: NodeJS.Platform) => (file(platform)?.submenu as { role?: string }[]).map((item) => item.role)
     expect(entries('linux')).toContain('quit')
+    expect(entries('win32')).toContain('quit')
     expect(entries('darwin')).not.toContain('quit')
+  })
+
+  // "Ablage" is what a Mac calls it; Windows and Linux know it as "Datei" (IDE-196).
+  it('calls the file menu "Ablage" on a Mac and "Datei" elsewhere, in either language', () => {
+    const titles = (platform: NodeJS.Platform) => build(platform).map((item) => item.label)
+    expect(titles('darwin')).toContain('Ablage')
+    expect(titles('darwin')).not.toContain('Datei')
+    for (const platform of ['linux', 'win32'] as const) {
+      expect(titles(platform), platform).toContain('Datei')
+      expect(titles(platform), platform).not.toContain('Ablage')
+    }
+    setMainLocale('en')
+    expect(titles('linux')).toContain('File')
+    setMainLocale('de')
   })
 })

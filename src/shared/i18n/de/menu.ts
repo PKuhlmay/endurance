@@ -13,6 +13,8 @@ export const menu = {
   'menu.app.unhide': 'Alle einblenden',
   'menu.app.quit': '{name} beenden',
   'menu.file.title': 'Ablage',
+  // Windows and Linux call it "Datei"; "Ablage" is what a Mac says (IDE-196).
+  'menu.file.titleOther': 'Datei',
   'menu.file.quit': 'Beenden',
   'menu.edit.title': 'Bearbeiten',
   'menu.edit.undo': 'Widerrufen',

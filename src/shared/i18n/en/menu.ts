@@ -14,6 +14,7 @@ export const menu: Translated<typeof german> = {
   'menu.app.unhide': 'Show All',
   'menu.app.quit': 'Quit {name}',
   'menu.file.title': 'File',
+  'menu.file.titleOther': 'File',
   'menu.file.quit': 'Quit',
   'menu.edit.title': 'Edit',
   'menu.edit.undo': 'Undo',

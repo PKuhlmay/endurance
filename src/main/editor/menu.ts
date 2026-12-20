@@ -56,7 +56,8 @@ const itemIds: Partial<Record<ShortcutId, string>> = {
  * terminals and the app asks first if something runs in them. "Darstellung" also holds the choice between light and
  * dark and the choice of the language. The two items for updates are in the application menu of
  * a Mac, and in "Hilfe" elsewhere, which on every platform has the keyboard overview. Only a Mac
- * has the application menu, with the name of the app; elsewhere "Ablage" ends with the entry to
+ * has the application menu, with the name of the app; elsewhere "Datei" (a Mac says "Ablage",
+ * IDE-196) ends with the entry to
  * quit it.
  */
 export function applicationMenuTemplate(
@@ -155,7 +156,7 @@ export function applicationMenuTemplate(
         ]
       : []),
     {
-      label: t('menu.file.title'),
+      label: mac ? t('menu.file.title') : t('menu.file.titleOther'),
       submenu: [
         ...itemsOf('file', ['save', 'trashFile']),
         { type: 'separator' },
