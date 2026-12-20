@@ -1,5 +1,6 @@
 import { redo, undo } from '@codemirror/commands'
 import { language } from '@codemirror/language'
+import { Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import type { MenuItemConstructorOptions } from 'electron'
 import { execFileSync } from 'node:child_process'
@@ -35,6 +36,7 @@ import { createProjectRegistry, type ProjectRegistry } from '../../src/main/proj
 import {
   createEditorState,
   documentOf,
+  maxReloadSteps,
   replaceDocument,
 } from '../../src/renderer/src/editor/document'
 import { detectIndent, languageOf } from '../../src/renderer/src/editor/languages'
@@ -1041,6 +1043,65 @@ describe('editor store with files', () => {
     expect(buffer.dirty).toBe(true)
     history(redo, buffer)
     expect(buffer.dirty).toBe(false)
+  })
+
+  it('keeps only the latest steps of reloads from outside in the history (IDE-185)', async () => {
+    box.put('a', 'start\n')
+    const buffer = await open('a')
+    const rewrites = maxReloadSteps * 2 + 5
+
+    for (let index = 1; index <= rewrites; index++) {
+      box.put('a', `version ${index}\n`)
+      await notice(buffer)
+    }
+    expect(textOf(buffer)).toBe(`version ${rewrites}\n`)
+
+    // The last one can be taken back, and so can some before it, but not all.
+    history(undo, buffer)
+    expect(textOf(buffer)).toBe(`version ${rewrites - 1}\n`)
+    let steps = 1
+    for (;;) {
+      const before = textOf(buffer)
+      history(undo, buffer)
+      if (textOf(buffer) === before) break
+      steps++
+    }
+    expect(steps).toBeGreaterThan(1)
+    expect(steps).toBeLessThanOrEqual(maxReloadSteps)
+  })
+
+  it('does not compare the whole text again at every cursor step, also after a reload (IDE-185)', async () => {
+    box.put('a', 'one\ntwo\n')
+    const buffer = await open('a')
+    box.put('a', 'one\ntwo\nthree\n')
+    await notice(buffer)
+    // Both kinds of text that the editor holds: a single piece and a tree of pieces.
+    const compared = [
+      vi.spyOn(Object.getPrototypeOf(Text.of(['a'])), 'eq'),
+      vi.spyOn(Object.getPrototypeOf(Text.of(Array.from({ length: 1000 }, () => 'x'))), 'eq'),
+    ]
+
+    placeCursor(buffer, 2)
+    placeCursor(buffer, 5)
+
+    expect(compared.map((spy) => spy.mock.calls.length)).toEqual([0, 0])
+    expect(buffer.dirty).toBe(false)
+    type(buffer, 'x', 0)
+    expect(buffer.dirty).toBe(true)
+  })
+
+  it('does not drop the history of typed text when the file is reloaded only a few times (IDE-185)', async () => {
+    box.put('a', 'abc')
+    const buffer = await open('a')
+    type(buffer, 'x', 3)
+    await store().save(id(), box.path('a'))
+    box.put('a', 'abcx and more')
+    await notice(buffer)
+
+    history(undo, buffer)
+    expect(textOf(buffer)).toBe('abcx')
+    history(undo, buffer)
+    expect(textOf(buffer)).toBe('abc')
   })
 
   it('takes over other line breaks and a byte order mark from outside', async () => {

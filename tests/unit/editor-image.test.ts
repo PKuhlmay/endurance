@@ -309,6 +309,65 @@ describe('a picture in the editor store', () => {
     await vi.waitFor(() => expect(buffer.status).toBe('image'))
   })
 
+  describe('with many pictures open (IDE-185)', () => {
+    const big = 30 * 1024 * 1024
+
+    /** Pictures that count as 30 MB each, whatever the file holds. */
+    function bigPictures(): void {
+      readImage.mockImplementation(async (_id, path) => ({
+        kind: 'image',
+        version: `v-${path}`,
+        bytes: big,
+        url: `data:image/png;base64,${path}`,
+      }))
+    }
+
+    it('lets go of the data of the pictures that were shown longest ago, not of the one in front', async () => {
+      bigPictures()
+      const buffers: FileBuffer[] = []
+      for (const name of ['a.png', 'b.png', 'c.png', 'd.png']) buffers.push(await open(name))
+      const [a, b, c, d] = buffers as [FileBuffer, FileBuffer, FileBuffer, FileBuffer]
+
+      expect([a, b, c, d].map((each) => each.image !== null)).toEqual([false, false, true, true])
+      // The tab is still a picture; it is read again when it is shown.
+      expect(a).toMatchObject({ status: 'image', image: null })
+      expect(readImage).toHaveBeenCalledTimes(4)
+    })
+
+    it('reads a picture again when its tab is shown, and lets go of the oldest instead', async () => {
+      bigPictures()
+      const store = useEditorStore()
+      const [a, , c, d] = [
+        await open('a.png'),
+        await open('b.png'),
+        await open('c.png'),
+        await open('d.png'),
+      ] as [FileBuffer, FileBuffer, FileBuffer, FileBuffer]
+
+      store.openFile(box.project.id, a.path)
+      store.ensureBuffer(box.project.id, a.path)
+      await vi.waitFor(() => expect(a.image).not.toBeNull())
+
+      expect(readImage).toHaveBeenCalledTimes(5)
+      expect([a, c, d].map((each) => each.image !== null)).toEqual([true, false, true])
+    })
+
+    it('does not read a picture that nobody sees when its file changes', async () => {
+      bigPictures()
+      const a = await open('a.png')
+      await open('b.png')
+      await open('c.png')
+      expect(a.image).toBeNull()
+      const reads = readImage.mock.calls.length
+
+      changed({ projectId: a.projectId, path: a.path })
+      await new Promise((resolve) => setTimeout(resolve, 30))
+
+      expect(readImage).toHaveBeenCalledTimes(reads)
+      expect(a.image).toBeNull()
+    })
+  })
+
   it('refuses a picture over 20 MB with the reason', async () => {
     box.put('big.png', Buffer.alloc(maxImageBytes + 1))
 

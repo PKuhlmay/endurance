@@ -32,6 +32,8 @@ import { t } from '../i18n'
 import {
   createEditorState,
   documentOf,
+  forgetHistory,
+  maxReloadSteps,
   renameDocument,
   replaceDocument,
 } from '../editor/document'
@@ -112,6 +114,8 @@ interface Content {
   scroll: StateEffect<unknown> | null
   /** From the last run, until a view shows the buffer and goes there. */
   top: ScrollPosition | null
+  /** How many reloads from outside the history holds since it was last emptied (IDE-185). */
+  reloads: number
 }
 
 export interface UnsavedPrompt {
@@ -186,8 +190,17 @@ const formatOf = ({ eol, bom }: TextFormat): TextFormat => ({ eol, bom })
 export const isUnsaved = (buffer: FileBuffer): boolean =>
   buffer.status === 'ready' && buffer.dirty
 
+/**
+ * The pictures of tabs that are not in front keep their data (a `data:` URL, a third larger
+ * than the file) only up to this many bytes of file, the ones shown last first (IDE-185). Ten
+ * large pictures held 270 MB. A picture that let go is read again when its tab is shown.
+ */
+export const pictureBudgetBytes = 64 * 1024 * 1024
+
 export const useEditorStore = defineStore('editor', () => {
   const projects = useProjectsStore()
+  /** The buffers that hold picture data, the one shown last at the end. */
+  const pictures: FileBuffer[] = []
 
   const contents = new WeakMap<FileBuffer, Content>()
   /** Reading and writing of one file happen one after the other, in this chain. */
@@ -217,7 +230,10 @@ export const useEditorStore = defineStore('editor', () => {
     }
     onScopeDispose(() => {
       const held = [...state.buffers.values()]
-      for (const buffer of held) live.delete(keyOf(buffer))
+      for (const buffer of held) {
+        live.delete(keyOf(buffer))
+        forgetPicture(buffer)
+      }
       if (held.length > 0) syncWatches()
     })
     return state
@@ -247,9 +263,10 @@ export const useEditorStore = defineStore('editor', () => {
   // --- The text of a buffer -------------------------------------------------------------
 
   /** Updates what the UI shows about a buffer after its text or cursor changed. */
-  function describe(buffer: FileBuffer, content: Content): void {
+  function describe(buffer: FileBuffer, content: Content, textChanged = true): void {
     const { state } = content
-    buffer.dirty = !state.doc.eq(content.saved)
+    // A step of the cursor leaves the text, and with it whether it is saved, as it was.
+    if (textChanged) buffer.dirty = !state.doc.eq(content.saved)
     const head = state.selection.main.head
     const line = state.doc.lineAt(head)
     buffer.line = line.number
@@ -260,9 +277,11 @@ export const useEditorStore = defineStore('editor', () => {
   function sync(buffer: FileBuffer, state: DocumentState): void {
     const content = contents.get(buffer)
     if (!content) return
-    if (!content.state.doc.eq(state.doc)) buffer.revision += 1
+    // The same text object: nothing to compare. Only a change makes a new one.
+    const textChanged = content.state.doc !== state.doc
+    if (textChanged && !content.state.doc.eq(state.doc)) buffer.revision += 1
     content.state = state
-    describe(buffer, content)
+    describe(buffer, content, textChanged)
     // Back to the text that was saved, while the file was changed outside: nothing is left to
     // choose between, and the buffer shows the file as it is now (IDE-149).
     if (!buffer.dirty && buffer.disk?.kind === 'changed') void enqueue(buffer, () => refresh(buffer))
@@ -326,7 +345,23 @@ export const useEditorStore = defineStore('editor', () => {
     buffer.disk = null
     buffer.trashed = false
     buffer.saveFailure = null
-    apply(buffer, content, replaceDocument(content.state, file))
+    const reload = replaceDocument(content.state, file)
+    if (reload.changes.length === 0) {
+      apply(buffer, content, reload)
+      // What was saved has changed, though the text has not.
+      describe(buffer, content)
+      return
+    }
+    // The steps of earlier reloads hold the text they replaced: only so many stay.
+    if (content.reloads >= maxReloadSteps) {
+      for (const empty of forgetHistory()) apply(buffer, content, empty)
+      content.reloads = 0
+    }
+    apply(buffer, content, reload)
+    content.reloads++
+    describe(buffer, content)
+    // The very text object that is shown: later comparisons with it end at once.
+    if (!buffer.dirty) content.saved = content.state.doc
   }
 
   /**
@@ -414,8 +449,38 @@ export const useEditorStore = defineStore('editor', () => {
     return true
   }
 
+  function forgetPicture(buffer: FileBuffer): void {
+    const known = pictures.indexOf(buffer)
+    if (known >= 0) pictures.splice(known, 1)
+  }
+
+  const isInFront = (buffer: FileBuffer): boolean =>
+    states.of(buffer.projectId)?.tabs.activePath === buffer.path
+
+  /** Notes that the picture of the buffer is wanted now, and lets go of what is over budget. */
+  function touchPicture(buffer: FileBuffer): void {
+    const known = pictures.indexOf(buffer)
+    if (known >= 0) pictures.splice(known, 1)
+    pictures.push(buffer)
+    let held = 0
+    // From the one shown last to the one shown longest ago: what fits stays, and what is in
+    // front always does.
+    for (let index = pictures.length - 1; index >= 0; index--) {
+      const each = pictures[index]
+      if (!each) continue
+      held += each.image?.bytes ?? 0
+      if (held > pictureBudgetBytes && !isInFront(each) && each !== buffer) {
+        held -= each.image?.bytes ?? 0
+        each.image = null
+        pictures.splice(index, 1)
+      }
+    }
+  }
+
   /** Reads a picture file again (the bytes only come over if it is not too large). */
   async function refreshPicture(buffer: FileBuffer): Promise<void> {
+    // Its data was let go and nobody looks at it: it is read when its tab is shown.
+    if (buffer.status === 'image' && buffer.image === null && !isInFront(buffer)) return
     let file: ImageFile
     try {
       file = await window.endurance.editor.readImage(buffer.projectId, buffer.path)
@@ -431,9 +496,11 @@ export const useEditorStore = defineStore('editor', () => {
       }
       buffer.refusal = null
       buffer.status = 'image'
+      touchPicture(buffer)
       return
     }
     buffer.image = null
+    forgetPicture(buffer)
     buffer.refusal =
       file.kind === 'missing' ? 'missing' : file.reason === 'not-an-image' ? 'binary' : file.reason
     buffer.status = 'refused'
@@ -468,6 +535,7 @@ export const useEditorStore = defineStore('editor', () => {
         version: file.version,
         format: formatOf(file),
         view: null,
+        reloads: 0,
         // Without a scroll position of its own, the view goes to where the cursor is.
         scroll: place?.cursor && !top ? centerCursor(state) : null,
         top,
@@ -664,7 +732,13 @@ export const useEditorStore = defineStore('editor', () => {
     const state = states.of(projectId)
     if (!state || !state.tabs.openPaths.includes(path)) return undefined
     const existing = state.buffers.get(path)
-    if (existing) return existing
+    if (existing) {
+      // The tab of a picture whose data was let go is shown: read it again.
+      if (existing.status === 'image' && existing.image === null) {
+        void enqueue(existing, () => refresh(existing))
+      }
+      return existing
+    }
     const buffer = shallowReactive<FileBuffer>({
       projectId,
       path,
@@ -712,6 +786,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (!buffer) return
     state.buffers.delete(path)
     live.delete(keyOf(buffer))
+    forgetPicture(buffer)
     syncWatches()
   }
 

@@ -625,7 +625,11 @@ says "look again"; the store reads the file and compares versions. Reads and wri
 run one after the other, which is why the editor's own saves never count as outside changes. A
 reading that fails on the way (the answer is lost, not "refused") decides nothing: the buffer
 stays as it is, so typed text stays savable, and the file is read again after 0.3, 1 and 3 s. A
-file without unsaved changes reloads (as a step that undo takes back). Otherwise, and when the
+file without unsaved changes reloads (as a step that undo takes back; the history keeps at most
+`maxReloadSteps` (10) such steps, then it starts anew, because each holds the text it replaced:
+a 1 MB file rewritten 100 times held about 190 MB, now about 40 MB). The undo history sits in a
+compartment (`forgetHistory`) for that. Cursor steps do not compare the text with the saved one
+again. Otherwise, and when the
 file was deleted, renamed or became unreadable, the user decides in a notice above the editor,
 and ⌘S does nothing until then. A file that was renamed outside of the app keeps its tab under
 the old path, shown as deleted.
@@ -680,7 +684,10 @@ A picture file (`isPicture`: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO) is an ordinar
 (`openPaths`, restored after a restart, same menu and ⌘W), whose buffer has the status `image`
 and `buffer.image` instead of text. The store reads it with `readImage` instead of `read`, and
 a change on disk (the same watcher) loads it again; the same bytes keep the same `image` object,
-so the view keeps its zoom. SVG is text and opens as text.
+so the view keeps its zoom. SVG is text and opens as text. The data of a picture tab that is not
+in front is let go (`image` becomes null, the status stays) once the pictures held together
+pass `pictureBudgetBytes` (64 MB of file, the ones shown last stay); it is read again when the
+tab is shown (`ensureBuffer`), and a change of the file does not read it while nobody sees it.
 
 **Text or rendered view.** `renderedViewOf(path)` (`editor/rendered-view.ts`) says whether the
 text of a file also has a rendered view: the header of the editor (`EditorPane.vue`) then shows

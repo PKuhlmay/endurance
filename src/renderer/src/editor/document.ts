@@ -59,6 +59,26 @@ export const renameDocument = (path: string): TransactionSpec => ({
   effects: byName.reconfigure(namedBy(path)),
 })
 
+/**
+ * How many reloads from outside (a file rewritten by another program) stay in the history of a
+ * tab as steps of their own. Each holds the text it replaced: a 1 MB file that Claude rewrites
+ * a hundred times held about 190 MB in its tab (measured, IDE-185). Undo goes back over this many
+ * rewrites, then the history starts anew: about 40 MB for such a file.
+ */
+export const maxReloadSteps = 10
+
+/** The undo history sits in a compartment, so that it can be dropped and started anew. */
+const undoHistory = new Compartment()
+
+/**
+ * What empties the history of a state, one after the other: it has to be taken away before it
+ * can be put back, or the same field would simply stay. Text, cursor and the rest stay.
+ */
+export const forgetHistory = (): TransactionSpec[] => [
+  { effects: undoHistory.reconfigure([]) },
+  { effects: undoHistory.reconfigure(history()) },
+]
+
 /** The text of a file as CodeMirror holds it. */
 export const documentOf = ({ text }: FileText): Text => Text.of(text.split('\n'))
 
@@ -71,7 +91,7 @@ export function createEditorState(path: string, file: FileText): EditorState {
       lineNumbers(),
       highlightActiveLineGutter(),
       highlightSpecialChars(),
-      history(),
+      undoHistory.of(history()),
       drawSelection(),
       dropCursor(),
       EditorState.allowMultipleSelections.of(true),
@@ -108,7 +128,10 @@ export function createEditorState(path: string, file: FileText): EditorState {
  * and the places in the history keep their spots where possible. It is one step of its own in
  * the history: undo brings the text from before back.
  */
-export function replaceDocument(state: EditorState, file: FileText): TransactionSpec {
+export function replaceDocument(
+  state: EditorState,
+  file: FileText,
+): TransactionSpec & { changes: readonly { from: number; to: number; insert: Text }[] } {
   const before = state.doc.toString()
   const changes = diff(before, file.text, { scanLimit: 1000, timeout: 200 }).map((change) => ({
     from: change.fromA,
