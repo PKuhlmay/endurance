@@ -72,10 +72,11 @@ describe('the application menu without a Mac', () => {
     expect(build('linux').some((item) => item.label === 'Endurance')).toBe(false)
   })
 
-  it('has "Hilfe" with the two update items where there is no application menu', () => {
+  it('has "Hilfe" with the keyboard overview, and with the two update items where there is no application menu', () => {
     const help = build('win32').find((item) => item.label === 'Hilfe')
-    expect(entries(help)).toEqual(['check-for-updates', 'auto-update'])
-    expect(build('darwin').some((item) => item.label === 'Hilfe')).toBe(false)
+    expect(entries(help)).toEqual(['keyboard-overview', 'separator', 'check-for-updates', 'auto-update'])
+    // A Mac has the updates in its application menu, and "Hilfe" with the overview only.
+    expect(entries(build('darwin').find((item) => item.label === 'Hilfe'))).toEqual(['keyboard-overview'])
   })
 
   // The standard window menu of Linux and Windows has "Close" on Strg+W, which belongs to the tab.
@@ -83,7 +84,10 @@ describe('the application menu without a Mac', () => {
     expect(build('darwin').some((item) => item.role === 'windowMenu')).toBe(true)
     expect(build('linux').some((item) => item.role === 'windowMenu')).toBe(false)
     const window = build('linux').find((item) => item.label === 'Fenster')
-    expect((window?.submenu as { role?: string }[]).map((item) => item.role)).toEqual(['minimize', 'zoom'])
+    const submenu = (window?.submenu ?? []) as { role?: string; accelerator?: string }[]
+    expect(submenu.filter((item) => item.role !== undefined).map((item) => item.role)).toEqual(['minimize', 'zoom'])
+    // The one function of the list in it has F2, not Strg+W.
+    expect(submenu.map((item) => item.accelerator).filter(Boolean)).toEqual(['F2'])
   })
 
   it('ends "Ablage" with the way to quit, where there is no application menu', () => {

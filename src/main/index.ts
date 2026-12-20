@@ -4,6 +4,7 @@ import { appChannels } from '../shared/app'
 import { editorChannels } from '../shared/editor'
 import { gitBlameChannels, isBlameMenuState, type BlameMenuState } from '../shared/git-blame'
 import { resolveLocale, type LanguageChoice } from '../shared/i18n/choice'
+import { menuChannels } from '../shared/menu'
 import { applicationMenuTemplate } from './editor/menu'
 import { askBeforeDiscarding } from './editor/unload'
 import { cancelUserEnvironment, getUserEnvironment } from './environment'
@@ -180,6 +181,7 @@ function buildMenu(): void {
           },
         },
         !app.isPackaged,
+        (command) => send(menuChannels.command, command),
       ),
     ),
   )
