@@ -596,6 +596,21 @@ arrow keys (`layout/window-size.ts`), and an empty file tree takes the focus its
 menu of the project folder with the menu key or ⇧F10. The editor says in `aria-description` how to
 leave it (Escape, then Tab).
 
+**The menu of text fields and of the editor (IDE-196).** Electron shows no context menu by itself.
+`main/window/text-menu.ts` listens to the `context-menu` event of the window's `webContents` and
+pops up Ausschneiden / Kopieren / Einfügen / Alles auswählen (the roles of the system, worded with
+`menu.edit.*`, each enabled as `params.editFlags` says) for a field that can be changed
+(`isEditable`: inputs, text areas and CodeMirror), and only Kopieren for selected text that
+cannot be changed (preview, diff). Chromium emits the event only if the page did not call
+`preventDefault` on `contextmenu`, so every place with a menu of its own (the file tree, tabs,
+the change list) is left alone, and `TerminalView.vue` calls it on purpose: a menu that cuts from a
+shell makes no sense. The menu key and ⇧F10 have no click to place the menu by: `use-navigation.ts`
+stops the key, `renderer/src/text-menu.ts` works out where the caret is and whether the field can be
+changed or has a selection, and the one-way `menu:text-menu` (`TextMenuRequest`) makes the main
+process pop up the same menu there (it reads the clipboard itself, which answers with a promise,
+and multiplies by the zoom factor). Where a handler of its own takes the key first (a tree, tabs)
+`defaultPrevented` keeps the menu out.
+
 ### Announcements and a lost focus (IDE-171, IDE-172)
 
 `a11y/announcer.ts` says a text to a screen reader: `announce(text, 'polite' | 'assertive')`.

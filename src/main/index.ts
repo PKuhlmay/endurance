@@ -25,6 +25,7 @@ import { applyPolicyToDevServer, registerAppScheme, serveApp } from './window/ap
 import { readLanguageChoice, saveLanguageChoice, systemLanguagesOf } from './window/language-choice'
 import { refusedSwitch } from './window/launch-switches'
 import { createMainWindow } from './window/main-window'
+import { registerTextMenu } from './window/text-menu'
 import {
   readScreenReaderChoice,
   saveScreenReaderChoice,
@@ -201,6 +202,8 @@ function buildMenu(): void {
     ),
   )
 }
+
+registerTextMenu(ipc, () => mainWindow)
 
 ipc.handle(appChannels.screenReader, [], (): boolean => screenReaderOn())
 

@@ -40,6 +40,10 @@ Control-Taste, auch auf dem Mac.
 - **Das Menü des Projektordners** in einem leeren Dateibaum: der Baum hält dann selbst den Fokus
   (F6 führt hin), und die Menütaste oder Umschalt+F10 öffnet das Menü mit „Neue Datei“, „Neuer
   Ordner“ und den anderen Einträgen.
+- **Das Menü eines Textfelds und des Editors** (Ausschneiden, Kopieren, Einfügen, Alles auswählen):
+  Rechtsklick, oder mit der Tastatur die Menütaste oder Umschalt+F10, wenn der Fokus im Feld ist. Es
+  öffnet sich an der Schreibmarke. Markierter Text, den man nicht ändern kann (Vorschau, Vergleich),
+  bietet nur „Kopieren“. Im Terminal gibt es dieses Menü nicht.
 - **Die Größe eines schwebenden Fensters** (Git-Zweige, Claude-Sitzungen, Jira): der Knopf „Größe
   ändern“ im Kopf des Fensters. Mit den Pfeiltasten bewegt man die untere rechte Ecke, mit Umschalt
   in großen Schritten; die neue Größe wird angesagt.

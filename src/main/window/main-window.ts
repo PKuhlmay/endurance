@@ -4,6 +4,7 @@ import { windowBackground } from './appearance'
 import { reloadAfterCrash } from './crash'
 import { secureWebPreferences } from './security'
 import { minimumWindowSize } from './size'
+import { attachTextMenu } from './text-menu'
 import { unseenWindow } from './test-run'
 
 export function createMainWindow(
@@ -29,6 +30,7 @@ export function createMainWindow(
   }
   const window = new BrowserWindow(unseen ? unseenWindow(options, currentPlatform()) : options)
   reloadAfterCrash(window.webContents)
+  attachTextMenu(window)
   window.loadURL(page).catch((error: unknown) => console.error(error))
   return window
 }

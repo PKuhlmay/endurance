@@ -3,6 +3,7 @@ import { announce } from '../../a11y/announcer'
 import { t } from '../../i18n'
 import { isModalOpen } from '../../modal'
 import { navigationKey, stepAround, type NavigationKey } from '../../navigation-keys'
+import { isTextMenuKey, textMenuRequest } from '../../text-menu'
 import { useProjectsStore } from '../../stores/projects'
 import { openLastHtmlPath } from '../../terminal/html-links'
 import { areaOf, focusArea, isShown, nextArea, focusTarget, type AreaId } from './area-focus'
@@ -62,6 +63,15 @@ export function useNavigation(): void {
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    // Also in a field of a dialog: the menu of a text field belongs to the field (IDE-196).
+    if (!event.isComposing && !event.defaultPrevented && isTextMenuKey(event)) {
+      const request = textMenuRequest()
+      if (request) {
+        event.preventDefault()
+        window.endurance.menu.showTextMenu(request)
+      }
+      return
+    }
     if (event.isComposing || event.defaultPrevented || isModalOpen()) return
     const key = navigationKey(event)
     if (key === null) return

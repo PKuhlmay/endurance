@@ -4,7 +4,8 @@ import type { TerminalDisplay } from '../../terminal/display'
 
 /**
  * Puts one terminal on the page and keeps its size that of this box. Fills the next positioned
- * ancestor. `shown` says whether the user can see it: only then it is fitted and uses WebGL.
+ * ancestor. `shown` says whether the user can see it: only then it is fitted and uses WebGL. A right
+ * click does nothing here: the menu of text fields (IDE-196) would cut from a shell.
  */
 const props = defineProps<{
   display: TerminalDisplay
@@ -52,7 +53,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-show="shown" class="terminal-view">
+  <div v-show="shown" class="terminal-view" @contextmenu.prevent>
     <!-- No padding here: the terminal takes its size from this box. -->
     <div ref="host" class="terminal-host" />
   </div>
