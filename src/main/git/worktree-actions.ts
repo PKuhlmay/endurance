@@ -28,13 +28,15 @@ export function registerGitWorktreeActions(
   async function listed(
     projectId: string,
     folder: string,
-  ): Promise<{ worktree: Worktree } | { problem: LocalizedText }> {
+  ): Promise<{ worktree: Worktree; verified: boolean } | { problem: LocalizedText }> {
     const found = await status.lookup(projectId)
     if (found.kind !== 'repository') return { problem: message('git.main.worktree.noRepository') }
     const read = await readWorktrees(found.repository)
     const worktree =
       read.kind === 'worktrees' ? read.worktrees.find((each) => each.folder === folder) : undefined
-    return worktree ? { worktree } : { problem: message('git.main.worktree.notListed') }
+    return worktree && read.kind === 'worktrees'
+      ? { worktree, verified: read.verified.has(folder) }
+      : { problem: message('git.main.worktree.notListed') }
   }
 
   ipc.handle(
@@ -43,7 +45,15 @@ export function registerGitWorktreeActions(
     async (projectId, folder): Promise<OpenedWorktree> => {
       const found = await listed(projectId, folder)
       if ('problem' in found) return { status: 'failed', message: found.problem }
-      const { worktree } = found
+      const { worktree, verified } = found
+      // A folder that only the git metadata names is no folder to hand to the project registry
+      // (IDE-138): it could be the home folder, or another repository.
+      if (!verified && !worktree.missing) {
+        return {
+          status: 'failed',
+          message: message('git.main.worktree.notVerified', { folder: worktree.folder }),
+        }
+      }
       if (worktree.here) {
         return { status: 'failed', message: message('git.main.worktree.alreadyOpen') }
       }

@@ -58,6 +58,13 @@ export interface StatusReading {
 export interface GitStatusService {
   /** The repository of an open project. Rejects if the project is not open. */
   lookup(projectId: string): Promise<RepositoryLookup>
+  /**
+   * The repository as seen from another working tree's folder, with that folder's own config: the
+   * filters that run there are those of its config, not those of the project's (IDE-138). Ends
+   * with the project like `lookup`. The caller has to have checked that the folder is a working
+   * tree of the project's repository.
+   */
+  lookupFolder(projectId: string, folder: string): Promise<RepositoryLookup>
   /** Reads the status afresh, and watches for what may change it. */
   read(projectId: string): Promise<StatusReading>
   /**
@@ -473,6 +480,20 @@ export function createStatusService(
     return findRepository({ projectId, uiRoot: project.root, projectRoot, env, signal })
   }
 
+  async function lookupFolder(projectId: string, folder: string): Promise<RepositoryLookup> {
+    if (!projects.list().some(({ id }) => id === projectId)) {
+      throw new Error(`Project is not open: ${projectId}`)
+    }
+    const env = await environment()
+    return findRepository({
+      projectId,
+      uiRoot: folder,
+      projectRoot: folder,
+      env,
+      signal: lifetimeOf(projectId),
+    })
+  }
+
   async function readNow(projectId: string): Promise<StatusReading> {
     // Before `lifetimeOf`, which would make a lifetime for a project that is not open.
     if (!projects.list().some(({ id }) => id === projectId)) {
@@ -551,6 +572,7 @@ export function createStatusService(
 
   return {
     lookup,
+    lookupFolder,
     read,
     refresh,
     dispose() {

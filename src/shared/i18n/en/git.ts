@@ -453,6 +453,7 @@ export const git: Translated<typeof german> = {
   'git.size.missing': 'not found',
   'git.size.timeout': 'too slow',
   'git.size.unavailable': 'du is missing',
+  'git.size.unverified': 'not checked',
   'git.size.total': '{size} used',
   'git.size.totalWithout': {
     one: '{size} used (excluding {count} copy)',
@@ -497,6 +498,8 @@ export const git: Translated<typeof german> = {
   'git.main.worktree.alreadyOpen': 'The project is already open in this copy.',
   'git.main.worktree.folderGone': 'The folder {folder} is gone.',
   'git.main.worktree.notOpened': 'The folder {folder} couldn’t be opened.',
+  'git.main.worktree.notVerified':
+    'The folder {folder} is named in the project’s Git data but doesn’t point back to this repository. Open it with “Open folder” if you mean it.',
 
   // The question before something is discarded (native dialog).
   'git.main.discard.confirm': 'Discard',

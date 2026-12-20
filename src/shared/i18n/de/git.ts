@@ -455,6 +455,7 @@ export const git = {
   'git.size.missing': 'nicht gefunden',
   'git.size.timeout': 'zu langsam',
   'git.size.unavailable': 'du fehlt',
+  'git.size.unverified': 'nicht geprüft',
   'git.size.total': '{size} belegt',
   'git.size.totalWithout': {
     one: '{size} belegt (ohne {count} Kopie)',
@@ -499,6 +500,8 @@ export const git = {
   'git.main.worktree.alreadyOpen': 'In dieser Kopie ist das Projekt schon geöffnet.',
   'git.main.worktree.folderGone': 'Der Ordner {folder} ist nicht mehr da.',
   'git.main.worktree.notOpened': 'Der Ordner {folder} ließ sich nicht öffnen.',
+  'git.main.worktree.notVerified':
+    'Der Ordner {folder} steht in den Git-Daten des Projekts, verweist aber nicht auf dieses Repository zurück. Öffne ihn über „Ordner öffnen“, wenn du ihn meinst.',
 
   // The question before something is discarded (native dialog).
   'git.main.discard.confirm': 'Verwerfen',

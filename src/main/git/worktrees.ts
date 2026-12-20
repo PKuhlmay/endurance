@@ -8,7 +8,7 @@ import { basename } from 'node:path'
 import { gitWorktreesChannels, type Worktree, type WorktreeListing } from '../../shared/git-worktrees'
 import { message, type LocalizedText } from '../../shared/i18n'
 import { isSamePath, nativePath, relativePath, tildePath } from '../../shared/paths'
-import { readCopy } from '../claude/worktree'
+import { isWorktreeOf, readCopy } from '../claude/worktree'
 import { uncommittedFiles } from './branches'
 import type { GitContext, RegisterGitPart } from './context'
 import { createLimit } from './limit'
@@ -79,7 +79,16 @@ export function displayPathOf(folder: string, projectRoot: string, home: string)
 }
 
 export type WorktreeRead =
-  | { kind: 'worktrees'; worktrees: Worktree[] }
+  | {
+      kind: 'worktrees'
+      worktrees: Worktree[]
+      /**
+       * The folders among them that point back to this repository (IDE-138). The list comes from
+       * files in the repository: a foreign one can name any folder in it. Only these are opened,
+       * measured and asked with `git status`; the others are listed, so that the user sees them.
+       */
+      verified: ReadonlySet<string>
+    }
   | { kind: 'error'; detail: LocalizedText }
 
 /** The worktrees of the repository, the main one first, with what the UI needs to show them. */
@@ -91,12 +100,22 @@ export async function readWorktrees(
   if (result.code !== 0) return { kind: 'error', detail: errorDetail(result) }
   const listed = parseWorktreeList(result.stdout)
   const main = listed[0]
+  const verified = new Set<string>()
   const worktrees = await Promise.all(
     listed
       // A bare repository has no files to look at.
       .filter((each) => !each.bare)
       .map(async (each): Promise<Worktree> => {
         const isMain = each === main
+        // The project's own folder is where the user is; for the others, the folder has to say
+        // that it belongs to this repository, as the repository says that it does.
+        if (
+          !each.prunable &&
+          (isSamePath(each.folder, repository.top) ||
+            (await isWorktreeOf(each.folder, repository.commonDir)))
+        ) {
+          verified.add(each.folder)
+        }
         // The way Endurance makes copies puts a note into the worktree's git folder; it takes
         // the main folder to be where the copy came from.
         const copy = isMain || each.prunable ? null : await readCopy(each.folder)
@@ -115,7 +134,7 @@ export async function readWorktrees(
         }
       }),
   )
-  return { kind: 'worktrees', worktrees: worktrees.sort(byKind) }
+  return { kind: 'worktrees', worktrees: worktrees.sort(byKind), verified }
 }
 
 /**
@@ -139,8 +158,8 @@ export const registerGitWorktrees: RegisterGitPart = ({ ipc, status }: GitContex
    * and each of them would list all worktrees and look at every one's notes again. For a moment
    * the answer is shared.
    */
-  const lately = new Map<string, { at: number; listing: Promise<WorktreeListing> }>()
-  function listedLately(repository: Repository): Promise<WorktreeListing> {
+  const lately = new Map<string, { at: number; listing: Promise<WorktreeRead> }>()
+  function listedLately(repository: Repository): Promise<WorktreeRead> {
     const known = lately.get(repository.commonDir)
     if (known && Date.now() - known.at < 2000) return known.listing
     const listing = readWorktrees(repository)
@@ -158,7 +177,9 @@ export const registerGitWorktrees: RegisterGitPart = ({ ipc, status }: GitContex
     if (found.kind === 'no-repository') return { kind: 'no-repository' }
     if (found.kind === 'git-missing') return { kind: 'error', detail: message('git.status.gitMissing') }
     if (found.kind === 'error') return { kind: 'error', detail: found.detail }
-    return readWorktrees(found.repository)
+    const read = await readWorktrees(found.repository)
+    // What the main process knows about each folder stays here.
+    return read.kind === 'worktrees' ? { kind: 'worktrees', worktrees: read.worktrees } : read
   })
 
   ipc.handle(
@@ -167,14 +188,20 @@ export const registerGitWorktrees: RegisterGitPart = ({ ipc, status }: GitContex
     async (projectId, folder): Promise<number | null> => {
       const found = await status.lookup(projectId)
       if (found.kind !== 'repository') return null
-      const isListed = (read: WorktreeListing): boolean =>
-        read.kind === 'worktrees' && read.worktrees.some((each) => each.folder === folder)
-      // Only a folder that git lists for this repository: the page names nothing else. One that
-      // the shared list does not have may be newer than it: then git is asked itself.
-      if (!isListed(await listedLately(found.repository))) {
-        if (!isListed(await readWorktrees(found.repository))) return null
+      const isVerified = (read: WorktreeRead): boolean =>
+        read.kind === 'worktrees' && read.verified.has(folder)
+      // Only a folder that git lists for this repository and that points back to it (IDE-138):
+      // the page names nothing else. One that the shared list does not have may be newer than
+      // it: then git is asked itself.
+      if (!isVerified(await listedLately(found.repository))) {
+        if (!isVerified(await readWorktrees(found.repository))) return null
       }
-      return limit(() => uncommittedFiles({ ...found.repository, top: folder }))
+      // The filters that run in a worktree are those of its own config: the overrides are made
+      // for its folder, not taken from the project's.
+      const own =
+        folder === found.repository.top ? found : await status.lookupFolder(projectId, folder)
+      if (own.kind !== 'repository') return null
+      return limit(() => uncommittedFiles(own.repository))
     },
   )
 }

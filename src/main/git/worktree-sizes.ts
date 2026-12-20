@@ -181,6 +181,11 @@ export function createSizeService(
           raw[worktree.folder] = 'missing'
           return
         }
+        // `du` reads whatever folder it is given: not one that only the git metadata names.
+        if (!listing.verified.has(worktree.folder)) {
+          raw[worktree.folder] = 'unverified'
+          return
+        }
         const size = await limit(() =>
           measureOne(worktree.folder, { env: repository.readEnv, signal: repository.signal }),
         )

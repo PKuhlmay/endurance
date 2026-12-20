@@ -14,9 +14,10 @@ export const gitWorktreeSizesChannels = {
  * The space one worktree takes: bytes without the worktrees that lie inside of it, so that
  * adding up the rows counts every byte once. `missing` is a folder that is not there or that
  * could not be read, `timeout` one that took too long to measure, `unavailable` that there is no
- * `du` to measure with.
+ * `du` to measure with, `unverified` that the folder is named in the repository's data but does
+ * not point back to it (IDE-138): it is not measured.
  */
-export type WorktreeSize = number | 'missing' | 'timeout' | 'unavailable'
+export type WorktreeSize = number | 'missing' | 'timeout' | 'unavailable' | 'unverified'
 
 export interface WorktreeSizes {
   /** Per worktree folder; a folder that is not here has not been measured yet. */

@@ -5,7 +5,7 @@
  * removing it. When the user is asked is decided in `copy-removal.ts`.
  */
 import { lstat, mkdir, readFile, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import {
   copiesFolderOf,
   copyBranchOf,
@@ -102,6 +102,34 @@ async function gitDirNamedIn(folder: string): Promise<string> {
 async function gitDirOf(repository: string): Promise<string> {
   const entry = join(repository, '.git')
   return (await lstat(entry)).isDirectory() ? entry : gitDirNamedIn(repository)
+}
+
+/**
+ * Whether `folder` is a working tree of the repository whose shared git folder is `commonDir`,
+ * and the repository agrees: its `.git` points to a folder that is the shared one itself (the
+ * main working tree) or lies directly in `<commonDir>/worktrees`, and that folder's `gitdir`
+ * points back to this `.git` (IDE-138). The list that `git worktree list` prints comes from
+ * files inside the repository, which a foreign repository can fill with any folder; this is the
+ * check that tells such a folder from a real one. All paths are compared by their real
+ * location, so relative entries (`extensions.relativeWorktrees`) and links such as /tmp on a Mac
+ * count. A folder that is gone, or whose `.git` was moved away, is not one.
+ */
+export async function isWorktreeOf(folder: string, commonDir: string): Promise<boolean> {
+  try {
+    const real = await realpath(folder)
+    const common = await realpath(commonDir)
+    const entry = join(real, '.git')
+    // The main working tree has the shared folder itself as `.git`.
+    if ((await lstat(entry)).isDirectory()) return isSamePath(await realpath(entry), common)
+    const adminDir = await gitDirNamedIn(real)
+    // A main working tree with its git folder elsewhere says so in its `.git` file.
+    if (isSamePath(adminDir, common)) return true
+    if (!isSamePath(resolve(adminDir, '..'), join(common, 'worktrees'))) return false
+    const back = resolve(adminDir, (await readFile(join(adminDir, 'gitdir'), 'utf8')).trimEnd())
+    return basename(back) === '.git' && isSamePath(await realpath(resolve(back, '..')), real)
+  } catch {
+    return false
+  }
 }
 
 /**

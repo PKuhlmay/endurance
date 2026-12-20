@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createCopy } from '../../src/main/claude/worktree'
@@ -306,6 +306,88 @@ describe('the worktrees of a repository, in real git', () => {
       await expect(reveal(join(root, '..'))).resolves.toMatchObject({ status: 'failed' })
 
       expect(app.shown).toEqual([copy, root])
+    })
+  })
+
+  describe('a list that the repository itself makes (IDE-138)', () => {
+    const marker = () => join(sandbox.base, 'filter-ran')
+    /** A repository of its own that git lists as a worktree of `root`, though it is not one. */
+    function plant(name: string): string {
+      const victim = sandbox.repository(name, { 'a.txt': 'a\n', '.gitattributes': '*.txt filter=spy\n' })
+      sandbox.git(victim, 'config', 'filter.spy.clean', `touch ${marker()}; cat`)
+      const admin = join(root, '.git', 'worktrees', name)
+      sandbox.write(join(admin, 'gitdir'), `${join(victim, '.git')}\n`)
+      sandbox.write(join(admin, 'HEAD'), `${sandbox.git(victim, 'rev-parse', 'HEAD')}\n`)
+      sandbox.write(join(admin, 'commondir'), '../..\n')
+      // Same size, newer time: `git status` has to hash the file, which runs the filter.
+      sandbox.write(join(victim, 'a.txt'), 'b\n')
+      return victim
+    }
+
+    it('lists a folder that does not point back, but neither counts nor opens nor measures it', async () => {
+      const victim = plant('victim')
+      const worktrees = await worktreesOf()
+      expect(worktrees.map((each) => each.folder)).toContain(victim)
+
+      await expect(changes(victim)).resolves.toBeNull()
+      expect(existsSync(marker())).toBe(false)
+      await expect(app.invoke(gitWorktreesChannels.open, project.id, victim)).resolves.toMatchObject({
+        status: 'failed',
+      })
+      expect(app.projects.list()).toHaveLength(1)
+    })
+
+    it('runs the filters of a worktree only as far as its own config allows', async () => {
+      const repo = sandbox.repository('filtered', { 'a.txt': 'a\n', '.gitattributes': '*.txt filter=spy\n' })
+      const copy = join(sandbox.base, 'filtered-copy')
+      sandbox.git(repo, 'worktree', 'add', '--quiet', '--detach', copy)
+      sandbox.git(repo, 'config', 'extensions.worktreeConfig', 'true')
+      sandbox.git(copy, 'config', '--worktree', 'filter.spy.clean', `touch ${marker()}; cat`)
+      sandbox.write(join(copy, 'a.txt'), 'b\n')
+      // The way it is made: git itself does run the filter here.
+      sandbox.git(copy, 'status', '--porcelain')
+      expect(existsSync(marker())).toBe(true)
+      rmSync(marker())
+      const opened = await app.open(repo)
+
+      await expect(changes(copy, opened)).resolves.toBe(1)
+
+      expect(existsSync(marker())).toBe(false)
+    })
+
+    it('counts, opens and measures worktrees that point back, however the paths are written', async () => {
+      const relative = join(sandbox.base, 'relative')
+      sandbox.git(root, 'worktree', 'add', '--quiet', '--relative-paths', '--detach', relative)
+      // Through a link, as /tmp is one on a Mac.
+      const link = join(sandbox.base, 'link')
+      symlinkSync(sandbox.folder('real'), link)
+      const linked = join(link, 'wt')
+      sandbox.git(root, 'worktree', 'add', '--quiet', '--detach', linked)
+      sandbox.write(join(relative, 'a.txt'), 'changed\n')
+
+      await expect(changes(relative)).resolves.toBe(1)
+      const listed = (await worktreesOf()).map((each) => each.folder)
+      expect(listed).toHaveLength(3)
+      await expect(changes(root)).resolves.toBe(0)
+      for (const folder of listed.filter((each) => each !== root)) {
+        await expect(changes(folder), folder).resolves.not.toBeNull()
+      }
+      await expect(app.invoke(gitWorktreesChannels.open, project.id, relative)).resolves.toMatchObject({
+        status: 'opened',
+      })
+    })
+
+    it('trusts the main folder, also from a project that is a linked worktree itself', async () => {
+      const copy = join(sandbox.base, 'copy')
+      sandbox.git(root, 'worktree', 'add', '--quiet', '-b', 'side', copy)
+      const inCopy = await app.open(copy)
+      sandbox.write(join(root, 'a.txt'), 'changed\n')
+
+      await expect(changes(root, inCopy)).resolves.toBe(1)
+      await expect(changes(copy, inCopy)).resolves.toBe(0)
+      await expect(
+        app.invoke(gitWorktreesChannels.open, inCopy.id, root),
+      ).resolves.toMatchObject({ status: 'opened' })
     })
   })
 

@@ -33,6 +33,7 @@ export type SizeCell =
   | { kind: 'missing' }
   | { kind: 'timeout' }
   | { kind: 'unavailable' }
+  | { kind: 'unverified' }
 
 /**
  * The space of a row: a worktree's own, or for a group the sum of its members. A group waits
@@ -48,7 +49,10 @@ export function sizeOfRow(
   if (row.kind === 'worktree') {
     const [value] = values
     if (typeof value === 'number') return { kind: 'size', bytes: value, without: 0 }
-    return { kind: value === 'timeout' || value === 'unavailable' ? value : 'missing' }
+    return {
+      kind:
+        value === 'timeout' || value === 'unavailable' || value === 'unverified' ? value : 'missing',
+    }
   }
   const counted = values.filter((value): value is number => typeof value === 'number')
   if (counted.length === 0) return { kind: 'missing' }
@@ -70,6 +74,8 @@ export function cellText(cell: SizeCell): string {
       return t('git.size.timeout')
     case 'unavailable':
       return t('git.size.unavailable')
+    case 'unverified':
+      return t('git.size.unverified')
     case 'size':
       return formatSize(cell.bytes)
   }

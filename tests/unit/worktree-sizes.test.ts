@@ -466,6 +466,33 @@ describe('the sizes of a repository, in real git', () => {
     expect(typeof done.sizes[root]).toBe('number')
   })
 
+  it('does not measure a folder that the git metadata names but that does not point back (IDE-138)', async () => {
+    app = createGitApp(sandbox)
+    const victim = sandbox.repository('victim', { 'a.txt': 'a\n' })
+    const admin = join(root, '.git', 'worktrees', 'victim')
+    sandbox.write(join(admin, 'gitdir'), `${join(victim, '.git')}\n`)
+    sandbox.write(join(admin, 'HEAD'), `${sandbox.git(victim, 'rev-parse', 'HEAD')}\n`)
+    sandbox.write(join(admin, 'commondir'), '../..\n')
+    const project = await app.open(root)
+    const asked: string[] = []
+    const service = createSizeService(
+      { send: app.send, status: app.git.status, projects: app.projects },
+      undefined,
+      async (folder) => {
+        asked.push(folder)
+        return 1024
+      },
+    )
+
+    await service.measure(project.id)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const done = await service.read(project.id)
+
+    expect(asked).toEqual([root])
+    expect(done.sizes[victim]).toBe('unverified')
+    expect(done.sizes[root]).toBe(1024)
+  })
+
   it.skipIf(onWindows)('stops measuring when the project closes, and leaves no du behind (not on Windows: a fake du script; Windows measures in-process)', async () => {
     const bin = sandbox.folder('bin')
     const pidFile = join(bin, 'pid')

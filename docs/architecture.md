@@ -2421,8 +2421,20 @@ are the same as before.
 | | |
 |---|---|
 | `listWorktrees(projectId)` | `git worktree list --porcelain -z`, read by `readGit`. Main folder first, copies of Endurance by name, strangers by folder. Per entry: folder, a display path (below the project, else with `~`), name, branch (or null), `here` (the folder this project is open in), `locked`, `missing` (git calls it prunable), and `copy` |
-| `worktreeChanges(projectId, folder)` | Changed and new files of one worktree (the counting of `uncommittedCount`, `uncommittedFiles` in `branches.ts`). Only a folder from the project's own list, else null; at most two run at once (`main/git/limit.ts`) |
+| `worktreeChanges(projectId, folder)` | Changed and new files of one worktree (the counting of `uncommittedCount`, `uncommittedFiles` in `branches.ts`). Only a folder from the project's own list **that points back** (see "Which listed folder counts" below), else null; at most two run at once (`main/git/limit.ts`). The filter overrides are made per worktree folder (`status.lookupFolder`): a `config.worktree` of that worktree cannot start a program through `git status` (IDE-138) |
 
+- **Which listed folder counts (IDE-138).** `git worktree list` is read from files inside the
+  repository (`.git/worktrees/*/gitdir`), which a foreign repository can fill with any folder
+  (`~`, another repository). Every listed folder stays in the list, so the user sees it, but is
+  only counted, measured and opened if `isWorktreeOf` (`main/claude/worktree.ts`) says it points
+  back: its `.git` is the shared git folder (the main worktree) or a folder directly in
+  `<commonDir>/worktrees`, and that folder's `gitdir` names this `.git`. Paths are compared by
+  real location, so relative entries (`extensions.relativeWorktrees`) and links (/tmp) work; a
+  moved or deleted folder fails (git lists it as `prunable`, the count is unknown). The folder of
+  the project itself always counts. `readWorktrees` returns the `verified` set next to the list;
+  it is not sent to the window. A folder that fails has no count ("Änderungen unbekannt"), no `du`
+  (size `unverified`, "nicht geprüft") and no "Als Projekt öffnen" (a message says so; there is no
+  native confirmation: the user can open the folder as a project by hand).
 - **Endurance copy or stranger.** `readCopy` of IDE-30 decides, from the file system, and the copy
   must belong to this repository. Everything else is "nicht von Endurance angelegt", what Claude
   Code makes under `.claude/worktrees` included.
@@ -2469,7 +2481,7 @@ or ⇧F10; `files/ContextMenu.vue`, whose items got an optional `title` for the 
 
 | | |
 |---|---|
-| `openWorktree(projectId, folder)` | "Als Projekt öffnen". Not for the worktree the project is open in nor a missing one. `main/git/worktree-actions.ts` takes only folders that its own list has, then `projects.allow(real)` and `openAllowed(real)`, as `openCopy` does |
+| `openWorktree(projectId, folder)` | "Als Projekt öffnen". Not for the worktree the project is open in nor a missing one. `main/git/worktree-actions.ts` takes only folders that its own list has and that point back (IDE-138), then `projects.allow(real)` and `openAllowed(real)`, as `openCopy` does |
 | `revealWorktree(projectId, folder)` | "Im Finder zeigen", for every listed folder that exists. The dependency `showInFinder`; a hidden test run hands the path to `globalThis.testShowInFinder` instead (`finderShower` in `files/system.ts`) |
 | `claude.removeCopy(projectId, name)` | "Entfernen …", see "Removing a kept copy later" in the Claude section. `git/worktree-list.ts` (`worktreeActions`) works out the greyed-out reason for the button (locked, open as a project, a session works there) so it says it before it is pressed; the main process decides |
 | "Neue Kopie …" | In the footer: `NewSessionChoice` as the Claude column has it, so name rules, hint and messages are the same (`createCopySession`). The list reads again when the session is made |
