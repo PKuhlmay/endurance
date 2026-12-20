@@ -67,6 +67,12 @@ export interface SavedBottomShown {
   gitLog: boolean
 }
 
+/** Which of the two side columns are folded away (IDE-175). Their widths stay in `panes`. */
+export interface SavedFoldedColumns {
+  left: boolean
+  right: boolean
+}
+
 export interface ProjectSession {
   projectId: string
   /** In tab order. Absolute paths, built from the project's root. */
@@ -90,6 +96,8 @@ export interface Session {
   panes: SavedPaneSizes | null
   /** Absent: nothing is saved, both are shown. */
   bottomShown?: SavedBottomShown
+  /** Absent: neither is folded. */
+  foldedColumns?: SavedFoldedColumns
 }
 
 export interface LoadedSession extends Session {

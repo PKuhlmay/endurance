@@ -9,6 +9,7 @@ import {
 } from '../../../shared/search'
 import { t } from '../i18n'
 import { prepare, type Candidate } from '../search/fuzzy'
+import { useLayoutStore } from './layout'
 import { createProjectStates } from './project-state'
 
 /** What the left column shows. */
@@ -89,6 +90,8 @@ interface Pending {
 
 /** Quick open and the project search, and which of tree and search the left column shows. */
 export const useSearchStore = defineStore('search', () => {
+  // A view is shown in the left column, which is unfolded for it (IDE-175).
+  const layout = useLayoutStore()
   const pending = new Map<SearchState, Pending>()
   const states = createProjectStates(() => {
     const state = reactive<SearchState>({
@@ -130,7 +133,9 @@ export const useSearchStore = defineStore('search', () => {
 
   function showView(projectId: string, view: LeftView): void {
     const state = states.of(projectId)
-    if (state) state.view = view
+    if (!state) return
+    state.view = view
+    layout.reveal('left')
   }
 
   /** Brings the search to the left column, with the cursor in its field. */
@@ -138,6 +143,7 @@ export const useSearchStore = defineStore('search', () => {
     const state = states.of(projectId)
     if (!state) return
     state.view = 'search'
+    layout.reveal('left')
     state.focusRequests++
   }
 

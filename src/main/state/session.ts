@@ -15,6 +15,7 @@ import {
   isRelativePath,
   parseBottomShown,
   parseCursor,
+  parseFoldedColumns,
   parsePanes,
   parseScroll,
   type SavedClaude,
@@ -125,6 +126,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
   let window = restoredWindow
   let panes = restoreOnStart ? saved.panes : null
   let bottomShown = restoreOnStart ? saved.bottomShown : undefined
+  let foldedColumns = restoreOnStart ? saved.foldedColumns : undefined
   let activeId: string | null = null
   /** By project id. */
   const tabs = new Map<string, Tabs>()
@@ -160,6 +162,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       window,
       panes,
       ...(bottomShown ? { bottomShown } : {}),
+      ...(foldedColumns ? { foldedColumns } : {}),
       activeProject: open.find((each) => each.id === activeId)?.root ?? null,
       projects: open.map(({ id, root }) => {
         const claude = claudeSessions?.savedOf(id)
@@ -333,6 +336,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
         projects: await Promise.all(open.map(sessionOf)),
         panes,
         ...(bottomShown ? { bottomShown } : {}),
+        ...(foldedColumns ? { foldedColumns } : {}),
         notices: told,
       }
     },
@@ -352,6 +356,7 @@ export function createSessionStore(file: StateFile, projects: ProjectRegistry): 
       activeId = session.activeProjectId
       panes = parsePanes(session.panes) ?? panes
       bottomShown = parseBottomShown(session.bottomShown) ?? bottomShown
+      foldedColumns = parseFoldedColumns(session.foldedColumns) ?? foldedColumns
       scheduleSave()
     },
 

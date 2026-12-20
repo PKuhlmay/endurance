@@ -12,6 +12,7 @@ import { programStatusReporting } from '../claude/program-status'
 import { message, type LocalizedText } from '../../../shared/i18n'
 import type { TerminalDisplay } from '../terminal/display'
 import { newLineKey } from '../terminal/keys'
+import { useLayoutStore } from './layout'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
 import { useTerminalStore, type TerminalConnection } from './terminal'
@@ -71,6 +72,8 @@ export const useClaudeStore = defineStore('claude', () => {
   // Also what asks before a project with running sessions closes: one question with its jobs.
   const terminals = useTerminalStore()
   const projects = useProjectsStore()
+  // A session that is chosen or started is in the right column, which is unfolded for it (IDE-175).
+  const layout = useLayoutStore()
   const bridge = window.endurance.claude
 
   /** The terminals of the sessions, by session id. */
@@ -262,6 +265,7 @@ export const useClaudeStore = defineStore('claude', () => {
     if (result.status !== 'created') return
     add(view, result.session)
     view.activeId = result.session.id
+    layout.reveal('right')
     view.focusRequests++
     void refreshCopies(projectId)
   }
@@ -330,6 +334,7 @@ export const useClaudeStore = defineStore('claude', () => {
     const view = stateOf(projectId)
     if (!view || !tabOf(projectId, id)) return
     view.activeId = id
+    layout.reveal('right')
     if (focus) view.focusRequests++
   }
 

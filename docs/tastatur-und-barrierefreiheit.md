@@ -14,6 +14,13 @@ Control-Taste, auch auf dem Mac.
   Dateien, Änderungen, Editor, Terminal, Git-Log, Claude, Statusleiste. Ein Bereich ohne Inhalt
   wird übersprungen. Die Taste geht auch aus einem Terminal heraus; das Terminal gibt sie nicht
   an sein Programm weiter.
+- **Die linke und die rechte Spalte** (Dateien und Änderungen, Claude) lassen sich einklappen: mit
+  den Tasten der Tabelle, mit den beiden Knöpfen am Fuß der Werkzeugleiste oder im Menü
+  Darstellung. Bei großem Zoom in einem kleinen Fenster schafft das Platz für den Editor. Eine
+  eingeklappte Spalte behält ihre Breite, und der Zustand bleibt nach einem Neustart. Wer etwas in
+  ihr öffnet (die Suche, „Verwendungen“, eine Claude-Sitzung), klappt sie wieder aus; auch F6
+  stoppt an einer eingeklappten Spalte und klappt sie aus. Der Fokus bleibt nie in einer
+  eingeklappten Spalte: er geht in den Editor.
 - **Strg+Tab** und **Strg+Bild ↓ / Bild ↑** wechseln den Datei-Tab und das Projekt, auch auf dem Mac
   mit der Control-Taste.
 - **Tab** geht durch die Bedienelemente eines Bereichs. In einem Terminal und in einer
@@ -71,6 +78,8 @@ tun: Umschalt+F6 ist im Editor „Symbol umbenennen“ und sonst „Voriger Bere
 | Voriger Datei-Tab | ⌃⇧Tab | Strg+Umschalt+Tab | Im ganzen Fenster |
 | Nächstes Projekt | ⌃Bild ↓ | Strg+Bild ↓ | Im ganzen Fenster |
 | Voriges Projekt | ⌃Bild ↑ | Strg+Bild ↑ | Im ganzen Fenster |
+| Linke Spalte (Dateien) ein- und ausblenden | ⇧⌘E | Strg+Umschalt+E | Im ganzen Fenster |
+| Rechte Spalte (Claude) ein- und ausblenden | ⇧⌘J | Strg+Umschalt+J | Im ganzen Fenster |
 | Zur Definition springen | ⌘B | Strg+B | Im Editor |
 | Zurück zur Stelle vor dem Sprung | ⌥⌘← | Alt+← | Im Editor |
 | Verwendungen suchen | ⌥F7 | Alt+F7 | Im Editor |

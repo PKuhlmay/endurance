@@ -111,6 +111,35 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   <JiraWindow v-if="jiraOpen" :anchor="jiraAnchor" @close="jiraOpen = false" />
   <!-- The areas of the bottom pane, at the foot of the rail. -->
   <span class="space" />
+  <!-- The side columns: pressed while the column is there (IDE-175). -->
+  <button
+    type="button"
+    :aria-label="t('layout.rail.leftColumn')"
+    :title="t('layout.rail.leftColumnTitle', { shortcut: shortcutKeys('toggleLeftColumn') })"
+    :aria-keyshortcuts="shortcutAria('toggleLeftColumn')"
+    data-testid="toggle-left-column"
+    :aria-pressed="!layout.folded.left"
+    @click="layout.toggleFold('left')"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <path d="M9.5 5v14" />
+    </svg>
+  </button>
+  <button
+    type="button"
+    :aria-label="t('layout.rail.rightColumn')"
+    :title="t('layout.rail.rightColumnTitle', { shortcut: shortcutKeys('toggleRightColumn') })"
+    :aria-keyshortcuts="shortcutAria('toggleRightColumn')"
+    data-testid="toggle-right-column"
+    :aria-pressed="!layout.folded.right"
+    @click="layout.toggleFold('right')"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <path d="M14.5 5v14" />
+    </svg>
+  </button>
   <button
     type="button"
     :aria-label="t('layout.terminal.title')"

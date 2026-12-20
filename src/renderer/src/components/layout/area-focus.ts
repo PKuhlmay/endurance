@@ -18,6 +18,16 @@ export type AreaId = (typeof areaOrder)[number]
 
 const isArea = (value: string): value is AreaId => areaOrder.some((area) => area === value)
 
+/**
+ * The side column that holds an area, and whether the area is the one that F6 stops at when the
+ * column is folded: a folded column is one stop, and the stop unfolds it (IDE-175).
+ */
+export const columnOfArea: Readonly<Partial<Record<AreaId, { column: 'left' | 'right'; first: boolean }>>> = {
+  files: { column: 'left', first: true },
+  changes: { column: 'left', first: false },
+  claude: { column: 'right', first: true },
+}
+
 /** The area that an element is in, or null for one outside every area (a separator). */
 export function areaOf(element: Element | null): AreaId | null {
   const marked = element?.closest('[data-testid^="area-"]')

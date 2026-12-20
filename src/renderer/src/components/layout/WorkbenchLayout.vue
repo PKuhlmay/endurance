@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { t } from '../../i18n'
-import { useLayoutStore } from '../../stores/layout'
+import { centerMinWidth, useLayoutStore } from '../../stores/layout'
 import EmptyPanel from './EmptyPanel.vue'
 import PaneSeparator from './PaneSeparator.vue'
+import { useColumnFold } from './use-column-fold'
 import { useNavigation } from './use-navigation'
 
 /** The window frame of the "Werkbank" design. Each area is a named slot. */
@@ -24,6 +25,8 @@ defineSlots<{
 const layout = useLayoutStore()
 // F6, Ctrl+Tab and Ctrl+PageUp/PageDown (IDE-167).
 useNavigation()
+// The keys that fold a side column away (IDE-175).
+useColumnFold()
 const columns = useTemplateRef<HTMLElement>('columns')
 let observer: ResizeObserver | undefined
 
@@ -59,7 +62,9 @@ const px = (size: number): string => `${size}px`
       </nav>
 
       <div ref="columns" class="columns">
+        <!-- A folded column is hidden, not removed: what runs in it goes on running. -->
         <aside
+          v-show="!layout.folded.left"
           id="pane-left"
           class="left"
           :aria-label="t('layout.left')"
@@ -82,9 +87,14 @@ const px = (size: number): string => `${size}px`
           </section>
         </aside>
 
-        <PaneSeparator pane="left" :label="t('layout.left.width')" controls="pane-left" />
+        <PaneSeparator
+          v-show="!layout.folded.left"
+          pane="left"
+          :label="t('layout.left.width')"
+          controls="pane-left"
+        />
 
-        <main class="center">
+        <main class="center" :style="{ minWidth: px(centerMinWidth) }">
           <section
             class="area editor"
             :aria-label="t('layout.editor.label')"
@@ -141,9 +151,15 @@ const px = (size: number): string => `${size}px`
           </div>
         </main>
 
-        <PaneSeparator pane="right" :label="t('layout.right.width')" controls="pane-right" />
+        <PaneSeparator
+          v-show="!layout.folded.right"
+          pane="right"
+          :label="t('layout.right.width')"
+          controls="pane-right"
+        />
 
         <aside
+          v-show="!layout.folded.right"
           id="pane-right"
           class="area right"
           aria-label="Claude"
@@ -231,12 +247,20 @@ const px = (size: number): string => `${size}px`
   padding: 10px 0;
   background: var(--color-rail);
   border-right: 1px solid var(--color-line);
+  /* At a large zoom the window is low: the rail scrolls, so that no button is out of reach (IDE-175). */
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
+/* Where the three columns do not fit even at their minimum (a large zoom in a small window), the
+   row scrolls sideways instead of squeezing the editor column away (IDE-175). */
 .columns {
   display: flex;
   flex: 1;
   min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 /* No content may push an area beyond its size. */

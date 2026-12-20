@@ -19,6 +19,8 @@ export const keyboard: Translated<typeof german> = {
   'keyboard.shortcut.previousFileTab': 'Previous File Tab',
   'keyboard.shortcut.nextProject': 'Next Project',
   'keyboard.shortcut.previousProject': 'Previous Project',
+  'keyboard.shortcut.toggleLeftColumn': 'Show or Hide the Left Column (Files)',
+  'keyboard.shortcut.toggleRightColumn': 'Show or Hide the Right Column (Claude)',
   'keyboard.shortcut.goToDefinition': 'Go to Definition',
   'keyboard.shortcut.goBack': 'Back to Where the Jump Started',
   'keyboard.shortcut.findUsages': 'Find Usages',
@@ -43,6 +45,7 @@ export const keyboard: Translated<typeof german> = {
 
   'keyboard.group.general': 'General',
   'keyboard.group.areas': 'Areas, Tabs and Projects',
+  'keyboard.group.view': 'View',
   'keyboard.group.code': 'Editor and Code',
   'keyboard.group.git': 'Git and Comparison',
   'keyboard.group.terminal': 'Terminal and Claude',

@@ -27,7 +27,7 @@ export type KeySequence = readonly Keys[]
 export type ShortcutScope = 'window' | 'editor' | 'diff' | 'changes' | 'files' | 'commit' | 'tabs'
 
 /** The sections of the keyboard overview. */
-export type ShortcutGroup = 'general' | 'areas' | 'code' | 'git' | 'terminal'
+export type ShortcutGroup = 'general' | 'areas' | 'view' | 'code' | 'git' | 'terminal'
 
 /** The menus that hold functions of the list, in the order of the menu bar. */
 export type ShortcutMenu = 'file' | 'edit' | 'view' | 'go' | 'code' | 'git' | 'window'
@@ -96,6 +96,24 @@ export const shortcuts = [
   },
   { id: 'nextProject', group: 'areas', scope: 'window', keys: [{ ctrl: true, key: 'PageDown' }], menu: 'go' },
   { id: 'previousProject', group: 'areas', scope: 'window', keys: [{ ctrl: true, key: 'PageUp' }], menu: 'go' },
+
+  // Fold a side column away (IDE-175). Letters, because a symbol key is another one on another
+  // layout, and no ⌥ or Ctrl+Alt, which write characters on a German keyboard (AltGr). Not
+  // ⇧⌘K, ⇧⌘L, ⇧⌘M, ⇧⌘U, which CodeMirror has for itself.
+  {
+    id: 'toggleLeftColumn',
+    group: 'view',
+    scope: 'window',
+    keys: [{ mod: true, shift: true, key: 'E' }],
+    menu: 'view',
+  },
+  {
+    id: 'toggleRightColumn',
+    group: 'view',
+    scope: 'window',
+    keys: [{ mod: true, shift: true, key: 'J' }],
+    menu: 'view',
+  },
 
   { id: 'goToDefinition', group: 'code', scope: 'editor', keys: [{ mod: true, key: 'B' }], menu: 'code' },
   {

@@ -20,6 +20,8 @@ export const keyboard = {
   'keyboard.shortcut.previousFileTab': 'Voriger Datei-Tab',
   'keyboard.shortcut.nextProject': 'Nächstes Projekt',
   'keyboard.shortcut.previousProject': 'Voriges Projekt',
+  'keyboard.shortcut.toggleLeftColumn': 'Linke Spalte (Dateien) ein- und ausblenden',
+  'keyboard.shortcut.toggleRightColumn': 'Rechte Spalte (Claude) ein- und ausblenden',
   'keyboard.shortcut.goToDefinition': 'Zur Definition springen',
   'keyboard.shortcut.goBack': 'Zurück zur Stelle vor dem Sprung',
   'keyboard.shortcut.findUsages': 'Verwendungen suchen',
@@ -44,6 +46,7 @@ export const keyboard = {
 
   'keyboard.group.general': 'Allgemein',
   'keyboard.group.areas': 'Bereiche, Tabs und Projekte',
+  'keyboard.group.view': 'Ansicht',
   'keyboard.group.code': 'Editor und Code',
   'keyboard.group.git': 'Git und Vergleich',
   'keyboard.group.terminal': 'Terminal und Claude',

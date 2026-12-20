@@ -192,3 +192,73 @@ describe('the terminal and the git log in the bottom pane', () => {
     expect(layout.sizes.bottom).toBe(400)
   })
 })
+
+describe('the folded side columns (IDE-175)', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  /** A layout with nothing folded, which is how every test starts. */
+  function unfolded(): ReturnType<typeof useLayoutStore> {
+    const layout = useLayoutStore()
+    expect(layout.folded).toEqual({ left: false, right: false })
+    return layout
+  }
+
+  it('folds neither column at first', () => {
+    unfolded()
+  })
+
+  it('folds and unfolds each column on its own, and keeps its width for later', () => {
+    const layout = unfolded()
+    layout.setArea(designArea)
+    layout.resize('left', 300)
+    layout.resize('right', 420)
+
+    layout.toggleFold('left')
+    expect(layout.folded).toEqual({ left: true, right: false })
+    layout.toggleFold('right')
+    expect(layout.folded).toEqual({ left: true, right: true })
+    expect(layout.preferred).toMatchObject({ left: 300, right: 420 })
+
+    layout.toggleFold('left')
+    layout.toggleFold('right')
+    expect(layout.folded).toEqual({ left: false, right: false })
+    expect(layout.sizes).toMatchObject({ left: 300, right: 420 })
+  })
+
+  it('unfolds only a column that is folded, and says whether it did', () => {
+    const layout = unfolded()
+
+    expect(layout.reveal('right')).toBe(false)
+    layout.toggleFold('right')
+    expect(layout.reveal('right')).toBe(true)
+    expect(layout.folded.right).toBe(false)
+    expect(layout.reveal('right')).toBe(false)
+  })
+
+  it('gives the room of a folded column and its line to the other one', () => {
+    const layout = unfolded()
+    // 800 px: both columns are at their minimum and still too wide for the 438 px they get.
+    layout.setArea({ width: 800, height: 528 })
+    expect(layout.sizes).toMatchObject({ left: 180, right: 280 })
+
+    // The left one gives its room away, and the right one has the width it wants again.
+    layout.toggleFold('left')
+    expect(layout.sizes.right).toBe(380)
+    layout.toggleFold('left')
+    layout.toggleFold('right')
+    expect(layout.sizes.left).toBe(250)
+  })
+
+  it('lets the open column grow past what the other one would have left it', () => {
+    const layout = unfolded()
+    layout.setArea(designArea)
+    layout.toggleFold('left')
+
+    // No 180 px kept for the folded left column.
+    expect(layout.ranges.right).toEqual({ min: 280, max: designArea.width - 1 - 360 })
+    layout.resize('right', 5000)
+    expect(layout.sizes.right).toBe(designArea.width - 1 - 360)
+    expect(layout.preferred.left).toBe(250)
+  })
+})
+

@@ -53,7 +53,11 @@ const isSession = (value: unknown): value is Session =>
   (value.bottomShown === undefined ||
     (isRecord(value.bottomShown) &&
       isBoolean(value.bottomShown.terminal) &&
-      isBoolean(value.bottomShown.gitLog)))
+      isBoolean(value.bottomShown.gitLog))) &&
+  (value.foldedColumns === undefined ||
+    (isRecord(value.foldedColumns) &&
+      isBoolean(value.foldedColumns.left) &&
+      isBoolean(value.foldedColumns.right)))
 
 export function registerStateHandlers(ipc: IpcRegistrar, session: SessionStore): void {
   ipc.handle(stateChannels.load, [], () => session.load())

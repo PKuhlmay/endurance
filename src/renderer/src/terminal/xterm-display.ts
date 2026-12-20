@@ -5,6 +5,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import { computed, ref, watch } from 'vue'
 import { t } from '../i18n'
+import { columnKey } from '../column-keys'
 import { navigationKey } from '../navigation-keys'
 import { currentPlatform } from '../platform'
 import { followReducedMotion } from '../reduced-motion'
@@ -52,7 +53,8 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
     if (event.isComposing) return true
     // The keys that move around the window are not the program's: without them nobody could
     // leave a terminal by keyboard (IDE-167). xterm.js leaves the event alone, the window takes it.
-    if (navigationKey(event) !== null) return false
+    // The keys that fold a column away are the window's too (IDE-175).
+    if (navigationKey(event) !== null || columnKey(event) !== null) return false
     const clipboard = clipboardKey(event)
     if (clipboard !== null) {
       // Copy writes the selection; paste is left to the browser, whose paste event xterm.js handles.

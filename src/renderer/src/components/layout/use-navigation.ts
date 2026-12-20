@@ -6,7 +6,17 @@ import { navigationKey, stepAround, type NavigationKey } from '../../navigation-
 import { isTextMenuKey, textMenuRequest } from '../../text-menu'
 import { useProjectsStore } from '../../stores/projects'
 import { openLastHtmlPath } from '../../terminal/html-links'
-import { areaOf, focusArea, isShown, nextArea, focusTarget, type AreaId } from './area-focus'
+import { useLayoutStore } from '../../stores/layout'
+import {
+  areaOf,
+  areaOrder,
+  columnOfArea,
+  focusArea,
+  isShown,
+  nextArea,
+  focusTarget,
+  type AreaId,
+} from './area-focus'
 
 /**
  * The keys of `navigation-keys.ts` for the whole window (IDE-167). A terminal lets them
@@ -14,10 +24,28 @@ import { areaOf, focusArea, isShown, nextArea, focusTarget, type AreaId } from '
  */
 export function useNavigation(): void {
   const projects = useProjectsStore()
+  const layout = useLayoutStore()
 
-  function moveToArea(direction: 1 | -1): void {
-    const area = nextArea(areaOf(document.activeElement), direction, (each) => focusTarget(each) !== null)
-    if (area !== null) focusArea(area)
+  /**
+   * A folded column is one stop on the way, at its first area, and arriving there unfolds it. If
+   * nothing in it can take the focus, the way goes on.
+   */
+  async function moveToArea(direction: 1 | -1): Promise<void> {
+    let from = areaOf(document.activeElement)
+    const stop = (area: AreaId): boolean => {
+      const place = columnOfArea[area]
+      return place !== undefined && layout.folded[place.column]
+        ? place.first
+        : focusTarget(area) !== null
+    }
+    for (let step = 0; step < areaOrder.length; step += 1) {
+      const area = nextArea(from, direction, stop)
+      if (area === null) return
+      const place = columnOfArea[area]
+      if (place !== undefined && layout.reveal(place.column)) await nextTick()
+      if (focusArea(area)) return
+      from = area
+    }
   }
 
   /** The tab of the next project, in the order the tabs are shown in, across both groups. */
@@ -51,8 +79,8 @@ export function useNavigation(): void {
   }
 
   const actions: Record<NavigationKey, () => void> = {
-    'next-area': () => moveToArea(1),
-    'previous-area': () => moveToArea(-1),
+    'next-area': () => void moveToArea(1),
+    'previous-area': () => void moveToArea(-1),
     'next-project': () => moveToProject(1),
     'previous-project': () => moveToProject(-1),
     'next-file-tab': () => moveToFileTab(1),

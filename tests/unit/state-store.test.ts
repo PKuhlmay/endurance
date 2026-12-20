@@ -254,6 +254,7 @@ describe('state store', () => {
     activeProjectId: cash.id,
     panes: { left: 300, right: 400, bottom: 200 },
     bottomShown: { terminal: false, gitLog: true },
+    foldedColumns: { left: false, right: true },
     notices: ['Erstens.', 'Zweitens.'],
     projects: [
       { projectId: weather.id, files: [file('a', 4), file('b')], activeFile: path('b') },
@@ -280,6 +281,7 @@ describe('state store', () => {
     expect(useProjectsStore().activeId).toBe(cash.id)
     expect(useLayoutStore().preferred).toEqual(saved.panes)
     expect(useLayoutStore().bottomShown).toEqual({ terminal: false, gitLog: true })
+    expect(useLayoutStore().folded).toEqual({ left: false, right: true })
     expect(useEditorStore().stateOf(weather.id)).toEqual({
       openPaths: [path('a'), path('b')],
       activePath: path('b'),
@@ -346,6 +348,7 @@ describe('state store', () => {
       activeProjectId: cash.id,
       panes: saved.panes,
       bottomShown: saved.bottomShown,
+      foldedColumns: saved.foldedColumns,
       // The tree of the project that was shown before the answer is restored (IDE-196).
       projects: saved.projects.map((each) =>
         each.projectId === weather.id ? { ...each, view: noView } : each,
@@ -410,6 +413,10 @@ describe('state store', () => {
     expect((await after(() => useLayoutStore().toggleBottom('gitLog')))?.bottomShown).toEqual({
       terminal: true,
       gitLog: false,
+    })
+    expect((await after(() => useLayoutStore().toggleFold('left')))?.foldedColumns).toEqual({
+      left: true,
+      right: false,
     })
     expect((await after(() => editor.openFile(cash.id, path('c', cash))))?.projects[1]).toEqual({
       projectId: cash.id,

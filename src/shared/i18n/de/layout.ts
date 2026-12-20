@@ -22,6 +22,10 @@ export const layout = {
   'layout.rail.usages': 'Verwendungen',
   'layout.rail.usagesTitle': 'Verwendungen (⌥F7 im Editor)',
   'layout.rail.problems': 'Probleme',
+  'layout.rail.leftColumn': 'Linke Spalte (Dateien)',
+  'layout.rail.leftColumnTitle': 'Linke Spalte ein- und ausblenden ({shortcut})',
+  'layout.rail.rightColumn': 'Rechte Spalte (Claude)',
+  'layout.rail.rightColumnTitle': 'Rechte Spalte ein- und ausblenden ({shortcut})',
   'layout.window.size': 'Größe ändern',
   'layout.window.sizeHint':
     'Mit den Pfeiltasten Breite und Höhe ändern, mit Umschalt in großen Schritten.',

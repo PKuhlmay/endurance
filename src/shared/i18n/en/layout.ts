@@ -25,6 +25,10 @@ export const layout: Translated<typeof german> = {
   'layout.rail.usages': 'Usages',
   'layout.rail.usagesTitle': 'Usages (⌥F7 in the editor)',
   'layout.rail.problems': 'Problems',
+  'layout.rail.leftColumn': 'Left column (files)',
+  'layout.rail.leftColumnTitle': 'Show or hide the left column ({shortcut})',
+  'layout.rail.rightColumn': 'Right column (Claude)',
+  'layout.rail.rightColumnTitle': 'Show or hide the right column ({shortcut})',
   'layout.window.size': 'Change size',
   'layout.window.sizeHint':
     'Change width and height with the arrow keys, in large steps with Shift.',

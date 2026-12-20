@@ -6,6 +6,7 @@ import {
   stateLimits,
   type CursorPosition,
   type SavedBottomShown,
+  type SavedFoldedColumns,
   type SavedLeftView,
   type SavedPaneSizes,
   type ScrollPosition,
@@ -80,6 +81,7 @@ export interface SavedState {
   window: SavedWindow | null
   panes: SavedPaneSizes | null
   bottomShown?: SavedBottomShown
+  foldedColumns?: SavedFoldedColumns
   /** The root of the project in front. */
   activeProject: string | null
   /** In tab order. */
@@ -280,6 +282,11 @@ export const parseBottomShown = (value: unknown): SavedBottomShown | null =>
     ? { terminal: value.terminal, gitLog: value.gitLog }
     : null
 
+export const parseFoldedColumns = (value: unknown): SavedFoldedColumns | null =>
+  isRecord(value) && typeof value.left === 'boolean' && typeof value.right === 'boolean'
+    ? { left: value.left, right: value.right }
+    : null
+
 type Parsed =
   | { kind: 'state'; state: SavedState; complete: boolean }
   | { kind: 'newer' }
@@ -301,11 +308,13 @@ function parseState(text: string): Parsed {
     complete = false
   }
   const bottomShown = optional(content.bottomShown, parseBottomShown, note)
+  const foldedColumns = optional(content.foldedColumns, parseFoldedColumns, note)
   const state: SavedState = {
     restoreOnStart: optional(content.restoreOnStart, parseBoolean, note) ?? true,
     window: optional(content.window, parseWindow, note),
     panes: optional(content.panes, parsePanes, note),
     ...(bottomShown ? { bottomShown } : {}),
+    ...(foldedColumns ? { foldedColumns } : {}),
     activeProject: optional(
       content.activeProject,
       (root) => (isFolderPath(root) ? root : null),

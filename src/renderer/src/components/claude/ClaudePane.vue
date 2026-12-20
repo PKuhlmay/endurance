@@ -8,6 +8,7 @@ import { useSaidText } from '../../a11y/say-text'
 import { closeTabEvent } from '../../close-tab'
 import { show, t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
+import { useLayoutStore } from '../../stores/layout'
 import { focusTarget } from '../layout/area-focus'
 import TerminalView from '../terminal/TerminalView.vue'
 import AppNotice from '../app/AppNotice.vue'
@@ -23,6 +24,7 @@ const props = defineProps<{
 }>()
 
 const claude = useClaudeStore()
+const layout = useLayoutStore()
 const root = useTemplateRef<HTMLElement>('root')
 const add = useTemplateRef<HTMLButtonElement>('add')
 
@@ -202,7 +204,7 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
         v-for="each in sessions"
         :key="each.terminalId"
         :display="each.display"
-        :shown="active && each.active"
+        :shown="active && each.active && !layout.folded.right"
         :data-terminal-id="each.terminalId"
       />
       <div v-if="sessions.length === 0 && !state?.notInstalled" class="empty">

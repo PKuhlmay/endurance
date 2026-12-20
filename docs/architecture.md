@@ -204,9 +204,23 @@ takes the room from the left column, down to the left one's minimum; `resize` st
 narrower left width in `preferred`.
 
 The editor column keeps at least 360 px of width and the editor 160 px of height. The minimum
-window size (960 x 600) leaves room for all of that. A change to these limits, to the rail
-width or to the heights of title and status bar has to keep it that way. Page zoom shrinks the
-room further and is not covered by this.
+window size (960 x 600) leaves room for all of that at 100 % zoom. A change to these limits, to
+the rail width or to the heights of title and status bar has to keep it that way.
+
+**Folded columns and zoom (IDE-175).** Either side column can be folded away: `layout.folded`
+(`{ left, right }`, state to keep across restarts, `foldedColumns` in `state.json`, read and
+saved like `panes`). The column is hidden with `v-show`, not removed, so a Claude session in it
+goes on running; its width stays in `preferred` and comes back with it. `sizes` and `ranges`
+leave a folded column and its line out of the room. The buttons are at the foot of the tool rail
+(`aria-pressed` while the column is shown), the keys are ⇧⌘E (left) and ⇧⌘J (right), read by
+`column-keys.ts` from the list of keys and let through by a terminal. `useColumnFold` moves the
+focus to the editor when the column that holds it is folded. Whatever opens something in a
+folded column calls `layout.reveal(column)` (`search.showView`/`showSearch`, so the search, the
+usages and the problems; `claude.activate` and a new session), and F6 stops once at a folded
+column (its first area) and unfolds it. At 200 % zoom in the smallest window (480 x 300 CSS px)
+the columns cannot all fit; the editor column keeps its 360 px as `min-width` and the row of
+columns scrolls sideways, the tool rail scrolls vertically. With both columns folded nothing
+scrolls. `tests/e2e/zoom-layout.spec.ts` measures it.
 
 `PaneSeparator.vue` is the line that resizes a pane: drag it, or focus it and use the arrow
 keys (10 px, with Shift 50 px), Home and End.
@@ -1313,6 +1327,7 @@ only one to write `state.json` in the app's data folder:
   "window": { "x": 100, "y": 80, "width": 1280, "height": 800,
               "maximized": false, "fullScreen": false },
   "panes": { "left": 250, "right": 380, "bottom": 250 },
+  "foldedColumns": { "left": false, "right": true },
   "activeProject": "/Users/someone/dev/weather",
   "projects": [
     {

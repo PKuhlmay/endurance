@@ -40,6 +40,7 @@ export const useStateStore = defineStore('state', () => {
     }),
     panes: layout.preferred,
     bottomShown: layout.bottomShown,
+    foldedColumns: layout.folded,
   })
 
   function apply(loaded: LoadedSession): void {
@@ -52,6 +53,7 @@ export const useStateStore = defineStore('state', () => {
     )
     if (loaded.panes) layout.preferred = { ...loaded.panes }
     if (loaded.bottomShown) layout.bottomShown = { ...loaded.bottomShown }
+    if (loaded.foldedColumns) layout.folded = { ...loaded.foldedColumns }
     if (loaded.activeProjectId !== null) projects.activate(loaded.activeProjectId)
     restoreOnStart.value = loaded.restoreOnStart
     notices.value = loaded.notices

@@ -12,7 +12,7 @@ import { currentPlatform, keysLabel } from '../../platform'
  */
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 
-const groups: readonly ShortcutGroup[] = ['general', 'areas', 'code', 'git', 'terminal']
+const groups: readonly ShortcutGroup[] = ['general', 'areas', 'view', 'code', 'git', 'terminal']
 
 const sections = computed(() =>
   groups.map((group) => ({

@@ -219,7 +219,10 @@ export function applicationMenuTemplate(
           click: (item) => screenReader.choose(item.checked),
         },
         { type: 'separator' },
-        ...itemsOf('view'),
+        // The side columns and the font size (IDE-175).
+        ...itemsOf('view', ['toggleLeftColumn', 'toggleRightColumn']),
+        { type: 'separator' },
+        ...itemsOf('view', ['reload', 'forceReload']),
         ...(developerTools
           ? [{ role: 'toggleDevTools' as const, label: t('menu.view.devTools') }]
           : []),

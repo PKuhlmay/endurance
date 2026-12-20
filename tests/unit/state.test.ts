@@ -82,6 +82,7 @@ const full: SavedState = {
   window: { x: 40, y: 60, width: 1100, height: 700, maximized: true, fullScreen: false },
   panes: { left: 300, right: 400, bottom: 200 },
   bottomShown: { terminal: true, gitLog: false },
+  foldedColumns: { left: true, right: false },
   activeProject: p('cash'),
   projects: [
     { root: p('weather'), files: [], activeFile: null },
@@ -230,6 +231,7 @@ describe('state file', () => {
       window: { x: 0, y: 0, width: -5, height: 700, maximized: false, fullScreen: false },
       panes: { left: 300, right: 'wide', bottom: 200 },
       bottomShown: { terminal: 'yes', gitLog: false },
+      foldedColumns: { left: 1, right: false },
       activeProject: 7,
       projects: [
         null,
@@ -1097,6 +1099,7 @@ describe('session: saving', () => {
       activeProjectId: cash.id,
       panes,
       bottomShown: { terminal: false, gitLog: true },
+      foldedColumns: { left: false, right: true },
       projects: [tabs(weather, 'a.ts'), tabs(cash)],
     }
 
@@ -1156,6 +1159,9 @@ describe('the IPC of the state', () => {
   it('takes a session of the right shape only', () => {
     expect(accepts(stateChannels.report, good)).toBe(true)
     expect(accepts(stateChannels.report, { ...good, panes: null })).toBe(true)
+    expect(
+      accepts(stateChannels.report, { ...good, foldedColumns: { left: true, right: false } }),
+    ).toBe(true)
     const [one] = good.projects
     expect(accepts(stateChannels.report, { ...good, projects: [{ ...one, parked: true }] })).toBe(
       true,
@@ -1167,6 +1173,8 @@ describe('the IPC of the state', () => {
       {},
       { ...good, activeProjectId: 1 },
       { ...good, panes: { left: 1, right: 2 } },
+      { ...good, foldedColumns: { left: true } },
+      { ...good, foldedColumns: { left: 1, right: 0 } },
       { ...good, projects: {} },
       { ...good, projects: [null] },
       { ...good, projects: [{ ...one, projectId: 1 }] },
