@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 
 
@@ -113,6 +113,27 @@ export function signalTree(pid: number, signal: NodeJS.Signals, platform = curre
       // An error means that the tree has already ended.
       execFile(taskkill, ['/pid', String(pid), '/t', '/f'], { timeout: 5000, windowsHide: true }, () => {})
     }
+  } catch {
+    // The tree has already ended.
+  }
+}
+
+/**
+ * Like `signalTree`, and waits until taskkill is done. For what runs while the app quits and
+ * goes on at once, such as removing the folder of a clone that git still holds files of.
+ */
+export function signalTreeNow(pid: number, signal: NodeJS.Signals, platform = currentPlatform()): void {
+  if (hasProcessGroups(platform)) {
+    signalTree(pid, signal, platform)
+    return
+  }
+  try {
+    const taskkill = `${process.env['SystemRoot'] ?? 'C:\\Windows'}\\System32\\taskkill.exe`
+    execFileSync(taskkill, ['/pid', String(pid), '/t', '/f'], {
+      stdio: 'ignore',
+      timeout: 5000,
+      windowsHide: true,
+    })
   } catch {
     // The tree has already ended.
   }

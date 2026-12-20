@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { message, type LocalizedText } from '../../shared/i18n'
 import type { CloneProgress, StartFailure } from '../../shared/start'
 import type { Env } from '../environment/shell-env'
-import { currentPlatform, hasProcessGroups, programFile, signalTree, type Platform } from '../platform'
+import { currentPlatform, hasProcessGroups, programFile, signalTree, signalTreeNow, type Platform } from '../platform'
 import { gitProtocols } from './checks'
 import { gitEnvironment } from './git'
 import { errorText, failure, inspectTarget, occupied } from './target'
@@ -247,7 +247,8 @@ export function startClone({
     },
     abandon() {
       stopped = true
-      signalGit('SIGKILL')
+      // Waits for the kill: git must no longer hold files when the folder is removed below.
+      if (child?.pid !== undefined) signalTreeNow(child.pid, 'SIGKILL')
       removeStagingNow()
     },
   }

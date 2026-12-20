@@ -37,12 +37,19 @@ import {
   type StartApi,
 } from '../../src/shared/start'
 import { resolve as writeOut, type LocalizedText } from '../../src/shared/i18n'
+import { signalTreeNow } from '../../src/main/platform'
 import { onWindows } from './mac-only'
 
 // Real, but watched: the removal after a cancel must not be the synchronous one (IDE-179).
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>()
   return { ...actual, rmSync: vi.fn(actual.rmSync) }
+})
+
+// Real too: whether quitting kills git in the way that waits (on Windows taskkill), IDE-179.
+vi.mock('../../src/main/platform', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/platform')>()
+  return { ...actual, signalTreeNow: vi.fn(actual.signalTreeNow) }
 })
 
 /** The sentence a text reads in German, so that the assertions keep asserting the words. */
@@ -580,8 +587,11 @@ exit 128`)
     const job = clone('/some/repository', { env })
     const helper = await helperPid(env)
 
+    vi.mocked(signalTreeNow).mockClear()
     job.abandon()
 
+    // The kill that waits: the folder is removed right after, and the app is about to be gone.
+    expect(signalTreeNow).toHaveBeenCalledExactlyOnceWith(expect.any(Number), 'SIGKILL')
     // Without waiting: the app is about to be gone.
     expect(readdirSync(parent)).toEqual(['app'])
     expect(readdirSync(target)).toEqual([])
