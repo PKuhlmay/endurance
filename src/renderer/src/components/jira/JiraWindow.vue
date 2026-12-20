@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch, type CSSProperties } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, type CSSProperties } from 'vue'
 import { allFilterId, type JiraFilter } from '../../../../shared/jira'
 import { countJiraTickets, jiraRows } from '../../../../shared/jira-tree'
 import { locale, show, t } from '../../i18n'
 import { useJiraStore } from '../../stores/jira'
 import { keepFocus } from '../../a11y/focus'
+import { announceHits } from '../../a11y/hits'
+import { useSaidText } from '../../a11y/say-text'
+import AppNotice from '../app/AppNotice.vue'
 import { useProjectsStore } from '../../stores/projects'
 import FloatingWindow from '../layout/FloatingWindow.vue'
 import JiraFilterBar from './JiraFilterBar.vue'
@@ -28,6 +31,17 @@ const site = ref('')
 const email = ref('')
 const token = ref('')
 const keyText = ref('')
+
+// The lines that come and go with a state are said through the announcer, not by a role.
+useSaidText(() =>
+  jira.status === null
+    ? t('jira.window.loading')
+    : jira.list.kind === 'loading'
+      ? t('jira.window.loadingTickets')
+      : jira.list.kind === 'ready' && jira.list.truncated
+        ? t('jira.window.truncated')
+        : null,
+)
 
 onMounted(() => {
   // The tickets of an earlier visit to this project are there at once and are fetched again.
@@ -99,6 +113,13 @@ const allFilterName = computed(
   () => jira.view.filters.find((filter) => filter.id === allFilterId)?.name ?? '',
 )
 const shown = computed(() => countJiraTickets(jira.tree))
+// How many tickets the search or the filter in use leaves, said once typing or clicking has
+// paused (IDE-172). With no search and "Alle", the count is the whole list and not news.
+watch(
+  () => [jira.search.trim(), jira.activeFilter.id, shown.value] as const,
+  ([text, id, count]) => announceHits(text === '' && id === allFilterId ? null : count),
+)
+onBeforeUnmount(() => announceHits(null))
 
 /**
  * What a filter can be made of. Statuses: all of the Jira project, then any a loaded ticket has
@@ -216,7 +237,7 @@ function refresh(): void {
     @close="emit('close')"
     @resized="(width, height) => (jira.windowSize = { width, height })"
   >
-    <p v-if="jira.status === null" role="status" class="note">{{ t('jira.window.loading') }}</p>
+    <p v-if="jira.status === null" class="note loading-line">{{ t('jira.window.loading') }}</p>
 
     <form
       v-else-if="!jira.status.signedIn || jira.signingAgain"
@@ -231,9 +252,13 @@ function refresh(): void {
         </span>
         <h3>{{ jira.signingAgain ? t('jira.signIn.againTitle') : t('jira.signIn.title') }}</h3>
         <p>{{ jira.signingAgain ? t('jira.signIn.againIntro') : t('jira.signIn.intro') }}</p>
-        <p v-if="!jira.status.signedIn && jira.status.again" role="alert" class="problem">
-          {{ t('jira.signIn.unusable') }}
-        </p>
+        <AppNotice
+          v-if="!jira.status.signedIn && jira.status.again"
+          :text="t('jira.signIn.unusable')"
+          kind="error"
+          :dismissible="false"
+          data-testid="jira-unusable"
+        />
       </div>
 
       <label>
@@ -271,9 +296,14 @@ function refresh(): void {
         />
       </label>
 
-      <p v-if="jira.signInError" id="jira-sign-in-error" role="alert" class="problem">
-        {{ show(jira.signInError) }}
-      </p>
+      <AppNotice
+        v-if="jira.signInError"
+        id="jira-sign-in-error"
+        :text="show(jira.signInError)"
+        kind="error"
+        :dismissible="false"
+        data-testid="jira-sign-in-error"
+      />
       <button type="submit" class="primary wide" :aria-disabled="jira.signingIn">
         {{ t('jira.signIn.submit') }}
       </button>
@@ -333,18 +363,20 @@ function refresh(): void {
         {{ jira.refreshing ? t('jira.window.refreshingStatus') : '' }}
       </p>
       <!-- The list below is the one of the refresh before; this says so, and since when. -->
-      <div v-if="jira.refreshError" class="stack refresh-failed" role="alert">
-        <p class="problem">
-          {{ t('jira.window.refreshFailed', { time: loadedTime }) }}
-          {{ show(jira.refreshError.message) }}
-        </p>
+      <AppNotice
+        v-if="jira.refreshError"
+        :text="`${t('jira.window.refreshFailed', { time: loadedTime })} ${show(jira.refreshError.message)}`"
+        kind="error"
+        :dismissible="false"
+        data-testid="jira-refresh-failed"
+      >
         <button v-if="jira.refreshError.needsSignIn" type="button" @click="jira.beginSignInAgain()">
           {{ t('jira.window.signInAgain') }}
         </button>
         <button v-else type="button" :aria-disabled="jira.refreshing" @click="refresh">
           {{ t('jira.window.retry') }}
         </button>
-      </div>
+      </AppNotice>
 
       <form class="key" @submit.prevent="saveKey">
         <label>
@@ -361,15 +393,25 @@ function refresh(): void {
         </label>
         <button type="submit">{{ t('jira.window.apply') }}</button>
       </form>
-      <p v-if="jira.keyError" id="jira-key-error" role="alert" class="problem">
-        {{ jira.keyError }}
-      </p>
+      <AppNotice
+        v-if="jira.keyError"
+        id="jira-key-error"
+        :text="jira.keyError"
+        kind="error"
+        :dismissible="false"
+        data-testid="jira-key-error"
+      />
 
-      <p v-if="jira.list.kind === 'loading'" role="status" class="note">
+      <p v-if="jira.list.kind === 'loading'" class="note loading-line">
         {{ t('jira.window.loadingTickets') }}
       </p>
-      <div v-else-if="jira.list.kind === 'problem'" class="stack">
-        <p role="alert" class="problem">{{ show(jira.list.message) }}</p>
+      <AppNotice
+        v-else-if="jira.list.kind === 'problem'"
+        :text="show(jira.list.message)"
+        kind="error"
+        :dismissible="false"
+        data-testid="jira-list-problem"
+      >
         <!-- A token that is not taken stays not taken: only a new sign-in helps (IDE-194). -->
         <button v-if="jira.list.needsSignIn" type="button" @click="jira.beginSignInAgain()">
           {{ t('jira.window.signInAgain') }}
@@ -377,13 +419,13 @@ function refresh(): void {
         <button v-else-if="!jira.list.needsKey" type="button" @click="retry">
           {{ t('jira.window.retry') }}
         </button>
-      </div>
+      </AppNotice>
       <p v-else-if="jira.list.kind === 'ready' && jira.list.issues.length === 0" class="note">
         {{ t('jira.window.noOpenTickets', { project: jira.projectKey ?? '' }) }}
       </p>
 
       <template v-else-if="jira.list.kind === 'ready'">
-        <p v-if="jira.list.truncated" role="status" class="note" data-testid="jira-truncated">
+        <p v-if="jira.list.truncated" class="note" data-testid="jira-truncated">
           {{ t('jira.window.truncated') }}
         </p>
         <JiraFilterBar
@@ -633,11 +675,6 @@ button[aria-disabled='true'] {
   margin: 0 0 var(--space-2);
 }
 
-.problem {
-  margin: var(--space-1) 0;
-  color: var(--color-error);
-}
-
 .confirm {
   display: flex;
   flex-direction: column;
@@ -655,14 +692,6 @@ button[aria-disabled='true'] {
 .confirm-actions {
   display: flex;
   gap: var(--space-15);
-}
-
-.refresh-failed {
-  margin: var(--space-2) 0;
-}
-
-.refresh-failed .problem {
-  margin: 0;
 }
 
 .legend {

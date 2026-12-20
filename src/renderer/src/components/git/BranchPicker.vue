@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
-import { announce } from '../../a11y/announcer'
+import { announceHits } from '../../a11y/hits'
 import { entriesOf, filterBranches } from '../../git/branch-list'
 import { nameOf } from '../../git/change-text'
 import { show, t } from '../../i18n'
@@ -10,6 +10,7 @@ import { isCloseOf, isOutside } from '../../modal'
 import { useGitBranchesStore } from '../../stores/git-branches'
 import { useProjectsStore } from '../../stores/projects'
 import type { BranchListing } from '../../../../shared/git-branches'
+import AppNotice from '../app/AppNotice.vue'
 import BranchQuestion from './BranchQuestion.vue'
 
 /**
@@ -158,17 +159,11 @@ watch(query, () => {
 })
 
 // How many branches match, said once typing has paused, not with every key (IDE-172).
-const hitDelay = 600
-let hitTimer: ReturnType<typeof setTimeout> | undefined
 watch(
-  () => [query.value, matches.value.total] as const,
-  ([text, total]) => {
-    clearTimeout(hitTimer)
-    if (text.trim() === '' || total === 0) return
-    hitTimer = setTimeout(() => announce(t('git.branch.hits', { count: total })), hitDelay)
-  },
+  () => [query.value.trim(), matches.value.total] as const,
+  ([text, total]) => announceHits(text === '' ? null : total),
 )
-onBeforeUnmount(() => clearTimeout(hitTimer))
+onBeforeUnmount(() => announceHits(null))
 // Something else brought another project to the front: this is not its list.
 watch(() => projects.activeId, (id) => {
   if (id !== props.project.id) close()
@@ -287,9 +282,13 @@ onBeforeUnmount(() => dialog.value?.close())
       <div role="status">
         <p v-if="busy" class="message">{{ t('git.branch.working') }}</p>
       </div>
-      <div role="alert">
-        <p v-if="failure" class="failure" data-testid="branch-failure">{{ show(failure) }}</p>
-      </div>
+      <AppNotice
+        v-if="failure"
+        :text="show(failure)"
+        kind="error"
+        data-testid="branch-failure"
+        @dismiss="failure = null"
+      />
     </div>
   </dialog>
 </template>
@@ -430,20 +429,6 @@ onBeforeUnmount(() => dialog.value?.close())
   padding: 0 var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
-}
-
-/* git's own words: kept as they are, with their line breaks. */
-.failure {
-  flex: 0 1 auto;
-  max-height: 140px;
-  margin: 0;
-  padding: var(--space-2) var(--space-4) var(--space-3);
-  overflow: auto;
-  border-top: 1px solid var(--color-line);
-  color: var(--color-error);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  user-select: text;
 }
 
 button {

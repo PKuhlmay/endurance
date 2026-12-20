@@ -99,7 +99,6 @@ export const git = {
   'git.branch.loading': 'Zweige werden gelesen …',
   'git.branch.none': 'Keine Zweige.',
   'git.branch.noMatch': 'Kein passender Zweig.',
-  'git.branch.hits': { one: '{count} Zweig passt.', other: '{count} Zweige passen.' },
   'git.branch.more': '{shown} von {total} Zweigen. Tippe mehr, um einzugrenzen.',
   'git.branch.checkedOut': 'ausgecheckt',
   'git.branch.checkedOutIn': 'in „{folder}“ ausgecheckt',

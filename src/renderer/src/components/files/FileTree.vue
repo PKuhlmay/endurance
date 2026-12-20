@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import type { GitChange } from '../../../../shared/git'
 import type { NewEntryKind } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
+import { useSaidText } from '../../a11y/say-text'
 import { t } from '../../i18n'
 import { useFilesStore, type FilesState, type TreeRow } from '../../stores/files'
 import { useGitIgnoreStore } from '../../stores/git-ignore'
@@ -58,6 +59,14 @@ const createLine = computed(() => {
 
 /** The rows and the field of a new entry: what the list is made of. */
 const lineCount = computed(() => props.state.rows.length + (createLine.value ? 1 : 0))
+// "Not reachable" and "empty" are said through the announcer, not by a role (IDE-172).
+useSaidText(() =>
+  props.state.status === 'unreachable'
+    ? t('files.tree.unreachable')
+    : props.state.status === 'ready' && lineCount.value === 0
+      ? t('files.tree.empty')
+      : null,
+)
 
 /** The index of a row among the lines, or -1 if it is not shown. */
 function lineOf(path: string | null): number {
@@ -372,14 +381,10 @@ defineExpose({
 <template>
   <div ref="scroller" class="scroll" @scroll.passive="onScroll">
     <p v-if="state.status === 'loading'" class="hint loading-line">{{ t('common.loading') }}</p>
-    <p v-else-if="state.status === 'unreachable'" class="hint" role="status">
+    <p v-else-if="state.status === 'unreachable'" class="hint">
       {{ t('files.tree.unreachable') }}
     </p>
-    <p
-      v-else-if="state.status === 'ready' && lineCount === 0"
-      class="hint"
-      role="status"
-    >
+    <p v-else-if="state.status === 'ready' && lineCount === 0" class="hint">
       {{ t('files.tree.empty') }}
     </p>
     <!-- One flat list of the rows in sight: the levels are `aria-level`, not nested lists. -->

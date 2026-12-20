@@ -3,6 +3,7 @@ import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { childPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
 import { maxQueryLength, type FileHits, type SearchHit } from '../../../../shared/search'
+import { useSaidText } from '../../a11y/say-text'
 import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 import { useSearchStore } from '../../stores/search'
@@ -32,6 +33,8 @@ const summary = computed(() => {
   if (total.value === 0) return t('search.pane.noHits')
   return t('search.pane.summary', { hits: total.value, count: state.files.length })
 })
+
+useSaidText(() => state?.error, 'assertive')
 
 watch(
   () => state?.focusRequests,
@@ -84,7 +87,7 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
       @keydown="onFieldKeydown"
     />
     <p class="summary" role="status">{{ summary }}</p>
-    <p v-if="state.error" class="error" role="alert">{{ state.error }}</p>
+    <p v-if="state.error" class="error" data-testid="search-error">{{ state.error }}</p>
     <ul v-if="state.notices.length > 0" class="notices" :aria-label="t('search.pane.notices')">
       <li v-for="notice in state.notices" :key="notice">{{ notice }}</li>
     </ul>

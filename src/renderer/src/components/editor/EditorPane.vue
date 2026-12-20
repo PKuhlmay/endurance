@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
+import { useSaidText } from '../../a11y/say-text'
 import { imageTypeOf } from '../../../../shared/images'
 import { baseName as nameOf, breadcrumbs } from '../../../../shared/paths'
 import { renderedViewOf } from '../../editor/rendered-view'
@@ -49,6 +50,12 @@ const switchable = computed(() =>
   buffer.value?.status === 'ready' ? renderedViewOf(buffer.value.path) : null,
 )
 const rendered = computed(() => switchable.value !== null && buffer.value?.rendered === true)
+// Why a file is not shown, said through the announcer: the line comes with its text (IDE-172).
+useSaidText(() =>
+  buffer.value?.status === 'refused' && buffer.value.refusal
+    ? refusalMessageOf(buffer.value.path, buffer.value.refusal)
+    : null,
+)
 
 function chooseView(showRendered: boolean): void {
   if (activePath.value !== null) editor.setRendered(props.project.id, activePath.value, showRendered)
@@ -130,7 +137,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           :project-root="project.root"
         />
         <SvgView v-else-if="buffer && rendered" :key="buffer.path" :buffer="buffer" />
-        <p v-else-if="buffer?.status === 'refused' && buffer.refusal" class="message" role="status">
+        <p
+          v-else-if="buffer?.status === 'refused' && buffer.refusal"
+          class="message"
+          data-testid="editor-refused"
+        >
           {{ refusalMessageOf(buffer.path, buffer.refusal) }}
         </p>
         <!-- Also a picture whose data is not there yet: no branch above takes it. -->

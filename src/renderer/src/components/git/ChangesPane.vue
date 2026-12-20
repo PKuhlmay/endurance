@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watchEffect } from 'vue'
 import { isCheckable } from '../../../../shared/git'
+import { useSaidText } from '../../a11y/say-text'
 import { keepFocusInChanges } from '../../git/changes-focus'
 import { useChangeFolders } from '../../git/use-change-folders'
 import { show, t } from '../../i18n'
@@ -19,6 +20,14 @@ const git = useGitStore()
 const project = computed(() => projects.active)
 const state = computed(() => (project.value ? git.stateOf(project.value.id) : undefined))
 const status = computed(() => state.value?.status ?? null)
+// The lines of these two states are said through the announcer, not by a role (IDE-172).
+useSaidText(() =>
+  status.value === null
+    ? t('git.status.loading')
+    : status.value.kind === 'git-missing'
+      ? t('git.status.gitMissing')
+      : null,
+)
 const repository = computed(() => (status.value?.kind === 'repository' ? status.value : null))
 const changes = computed(() => repository.value?.changes ?? [])
 
@@ -144,11 +153,11 @@ function retry(): void {
       </button>
     </div>
 
-    <p v-if="status === null" class="hint" role="status">{{ t('git.status.loading') }}</p>
+    <p v-if="status === null" class="hint">{{ t('git.status.loading') }}</p>
     <p v-else-if="status.kind === 'no-repository'" class="hint">
       {{ t('git.status.noRepository') }} {{ t('git.status.noRepositoryNext') }}
     </p>
-    <p v-else-if="status.kind === 'git-missing'" class="hint" role="status">
+    <p v-else-if="status.kind === 'git-missing'" class="hint">
       {{ t('git.status.gitMissing') }}
     </p>
     <AppNotice

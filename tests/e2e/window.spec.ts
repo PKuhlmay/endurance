@@ -120,7 +120,7 @@ test('the page cannot give itself access to a folder', async ({ endurance }) => 
         attempts.push(
           await window.endurance.projects.openPath(folder).then(
             () => 'opened',
-            (error: unknown) => (String(error).includes('not allowed') ? 'refused' : String(error)),
+            (error: unknown) => (String(error).includes('open-failed:denied') ? 'refused' : String(error)),
           ),
         )
       }

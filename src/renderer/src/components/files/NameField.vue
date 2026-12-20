@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from 'vue'
+import { useSaidText } from '../../a11y/say-text'
 
 /** The field in the tree for the name of a new or renamed entry. */
 const props = defineProps<{
@@ -15,6 +16,9 @@ const emit = defineEmits<{ submit: [name: string]; cancel: [] }>()
 const value = ref(props.initial)
 const input = useTemplateRef<HTMLInputElement>('input')
 const errorId = useId()
+// The field points at its error (`aria-describedby`), and the error is said when it comes: the
+// span is put in place together with its text, which a role would not reliably read (IDE-172).
+useSaidText(() => props.error, 'assertive')
 
 onMounted(() => {
   const field = input.value
@@ -71,7 +75,9 @@ function onKeydown(event: KeyboardEvent): void {
       @keydown.stop="onKeydown"
       @blur="onBlur"
     />
-    <span v-if="error !== null" :id="errorId" class="error" role="alert">{{ error }}</span>
+    <span v-if="error !== null" :id="errorId" class="error" data-testid="name-error">{{
+      error
+    }}</span>
   </span>
 </template>
 

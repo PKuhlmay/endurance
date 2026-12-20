@@ -49,7 +49,10 @@ test('searching for updates in an app that is not installed says so, and OK clos
 
   await expect(dialog).toBeVisible()
   await expect(dialog).toHaveAttribute('aria-modal', 'true')
-  await expect(dialog.getByRole('status')).toHaveText('Updates gibt es nur in der installierten App.')
+  // The dialog is named by its text, so the text needs no role of its own.
+  await expect(page.getByTestId('update-notice')).toHaveText(
+    'Updates gibt es nur in der installierten App.',
+  )
   // The question has the focus, so Enter answers it.
   await expect(page.getByTestId('update-ok')).toBeFocused()
 
@@ -116,7 +119,9 @@ test('the dialog of a new version shows what is new, points to the download page
   await expect.poll(() => openedUrls(app)).toEqual(['https://github.com/PKuhlmay/endurance/releases'])
 
   await show({ ...offer, phase: 'downloading', progress: 0.4 })
-  await expect(dialog.getByRole('status')).toContainText('Wird geladen… 40%')
+  await expect(page.getByTestId('update-progress')).toContainText('Wird geladen… 40%')
+  // Said once at the start, not at every percent.
+  await expect(page.getByTestId('live-polite')).toHaveText('Wird geladen…')
   await expect(page.getByRole('button', { name: 'Später' })).toBeDisabled()
   // Escape means "Später", which has to wait until the update is installed or has failed.
   await page.keyboard.press('Escape')

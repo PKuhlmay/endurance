@@ -465,7 +465,7 @@ test('the page cannot bring a folder of its own into the next start', async ({ e
       (folder) =>
         window.endurance.projects.openPath(folder).then(
           () => 'opened',
-          (error: unknown) => (String(error).includes('not allowed') ? 'refused' : String(error)),
+          (error: unknown) => (String(error).includes('open-failed:denied') ? 'refused' : String(error)),
         ),
       secret,
     ),

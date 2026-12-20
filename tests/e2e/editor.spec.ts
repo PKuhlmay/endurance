@@ -601,7 +601,7 @@ test('does not pull the focus into the editor later for a file that was refused 
     },
     [root, join(root, 'data.bin')] as const,
   )
-  await expect(editorArea(page).getByRole('status')).toContainText('Binärdatei')
+  await expect(editorArea(page).getByTestId('editor-refused')).toContainText('Binärdatei')
 
   const row = page.getByRole('tree').getByRole('treeitem', { name: 'next.ts', exact: true })
   await row.click()
@@ -628,7 +628,8 @@ test('says why it does not open a file, and why it could not save', async ({ end
   }
   for (const [name, reason] of Object.entries(reasons)) {
     await openFile(page, root, name)
-    await expect(editorArea(page).getByRole('status'), name).toContainText(reason)
+    await expect(editorArea(page).getByTestId('editor-refused'), name).toContainText(reason)
+    await expect(page.getByTestId('live-polite'), name).toContainText(reason)
     await expect(code(page, name)).toHaveCount(0)
   }
 

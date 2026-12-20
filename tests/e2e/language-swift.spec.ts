@@ -70,7 +70,7 @@ test('says the server is not available for a Swift file in a project with neithe
   await openFile(page, root, 'main.swift')
 
   await expect(code(page, 'main.swift')).toBeVisible()
-  await expect(serverNotice(page)).toHaveText('Swift-Server nicht verfügbar', { timeout: 15_000 })
+  await expect(serverNotice(page)).toContainText('Swift-Server nicht verfügbar', { timeout: 15_000 })
   expect(servers(endurance)).toHaveLength(0)
 })
 
@@ -148,7 +148,7 @@ test.describe('without a usable Xcode', () => {
     await openFile(page, root, 'Sources/Greeter/Welcome.swift')
 
     await expect(code(page, 'Welcome.swift')).toBeVisible()
-    await expect(serverNotice(page)).toHaveText('Swift-Server nicht verfügbar', { timeout: 15_000 })
+    await expect(serverNotice(page)).toContainText('Swift-Server nicht verfügbar', { timeout: 15_000 })
     expect(servers(endurance)).toHaveLength(0)
 
     // The app and the other servers go on.

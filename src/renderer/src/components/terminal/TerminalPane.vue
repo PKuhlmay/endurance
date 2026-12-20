@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { terminalTitleLimit } from '../../../../shared/terminal'
+import { useSaidText } from '../../a11y/say-text'
 import { closeTabEvent } from '../../close-tab'
 import { t } from '../../i18n'
 import { useLayoutStore } from '../../stores/layout'
@@ -47,6 +48,17 @@ const endedFront = computed(() => {
   const tab = tabs.value.find((each) => each.active)?.tab
   return tab && ending(tab) !== null ? tab : null
 })
+
+// That a program has ended, and why a terminal did not start, is said through the announcer: the
+// lines come with their text (IDE-172).
+useSaidText(() =>
+  endedFront.value
+    ? endedFront.value.status === 'failed'
+      ? t('terminal.ended.notStarted', { title: endedFront.value.title })
+      : t('terminal.ended.text', { title: endedFront.value.title })
+    : null,
+)
+useSaidText(() => state.value?.error, 'assertive')
 
 /** Starts it again; the cursor goes into the new terminal (the store asks for it). */
 const restart = (id: string): void => terminals.restart(props.project.id, id)
@@ -284,7 +296,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
       </button>
     </div>
     <!-- Over the terminal, which has nothing more to say. A start again is the user's choice. -->
-    <div v-if="endedFront" class="ended" role="status" data-testid="terminal-ended">
+    <div v-if="endedFront" class="ended" data-testid="terminal-ended">
       <span class="ended-text">
         {{
           endedFront.status === 'failed'
@@ -305,7 +317,9 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
         :data-terminal-id="each.tab.id"
       />
       <p v-if="tabs.length === 0" class="hint">{{ t('terminal.pane.empty') }}</p>
-      <p v-if="state?.error" class="hint hint--error" role="alert">{{ state.error }}</p>
+      <p v-if="state?.error" class="hint hint--error" data-testid="terminal-error">
+        {{ state.error }}
+      </p>
     </div>
     <ContextMenu
       v-if="menu && menuTab"

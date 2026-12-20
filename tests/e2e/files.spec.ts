@@ -378,7 +378,7 @@ test('shows a file, a folder and the project folder in the Finder from the conte
   await tree(page).click({ button: 'right', position: { x: 20, y: (box?.height ?? 0) - 5 } })
   await menuItem(page, showInFileManager).click()
   await expect(menu(page)).toHaveCount(0)
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.locator('[data-notice]')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -393,7 +393,10 @@ test('creates files and folders, and never replaces one', async ({ endurance }) 
   await nameField(page).fill('main.ts')
   await nameField(page).press('Enter')
 
-  await expect(page.getByRole('alert')).toHaveText('„main.ts“ gibt es schon.')
+  await expect(page.getByTestId('name-error')).toHaveText('„main.ts“ gibt es schon.')
+  // Said once, by the announcer; the span itself has no role.
+  await expect(page.getByTestId('live-assertive')).toHaveText('„main.ts“ gibt es schon.')
+  await expect(page.getByTestId('name-error')).not.toHaveAttribute('role', /./)
   expect(readFileSync(join(root, 'src/main.ts'), 'utf8')).toBe('src/main.ts')
 
   // What changes outside leaves the typed name alone.
@@ -439,7 +442,7 @@ test('creates files and folders, and never replaces one', async ({ endurance }) 
   await nameField(page).fill('../escape.ts')
   await page.getByTestId('area-editor').click()
   await expect(nameField(page)).toHaveCount(1)
-  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByTestId('name-error')).toBeVisible()
   await nameField(page).press('Escape')
   await expect(nameField(page)).toHaveCount(0)
   expect(readdirSync(join(root, 'src')).sort()).toEqual([
@@ -464,7 +467,7 @@ test('renames, also only the case, and never onto another entry', async ({ endur
   await page.keyboard.type('b')
   await expect(nameField(page)).toHaveValue('b.ts')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('alert')).toHaveText('„b.ts“ gibt es schon.')
+  await expect(page.getByTestId('name-error')).toHaveText('„b.ts“ gibt es schon.')
   expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe('a.ts')
   expect(readFileSync(join(root, 'b.ts'), 'utf8')).toBe('b.ts')
 

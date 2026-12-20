@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
+import { useSaidText } from '../../a11y/say-text'
 import { headerText, noteText } from '../../git/log-text'
 import { show, t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
@@ -22,6 +23,16 @@ const project = computed(() => projects.active)
 const status = computed(() => (project.value ? git.stateOf(project.value.id)?.status : null) ?? null)
 const state = computed(() => (project.value ? log.stateOf(project.value.id) : undefined))
 const view = computed(() => state.value?.view ?? { kind: 'loading' as const })
+// The lines of these states are said through the announcer, not by a role (IDE-172).
+useSaidText(() =>
+  !project.value
+    ? null
+    : status.value === null || (status.value.kind === 'repository' && view.value.kind === 'loading')
+      ? t('git.status.loading')
+      : status.value.kind === 'git-missing'
+        ? t('git.status.gitMissing')
+        : null,
+)
 const page = computed(() => (view.value.kind === 'commits' ? view.value : null))
 const list = useTemplateRef<InstanceType<typeof LogList>>('list')
 
@@ -62,11 +73,11 @@ function readMore(): void {
       }}</span>
     </div>
 
-    <p v-if="status === null" class="hint" role="status">{{ t('git.status.loading') }}</p>
+    <p v-if="status === null" class="hint">{{ t('git.status.loading') }}</p>
     <p v-else-if="status.kind === 'no-repository'" class="hint">
       {{ t('git.status.noRepository') }} {{ t('git.status.noRepositoryNext') }}
     </p>
-    <p v-else-if="status.kind === 'git-missing'" class="hint" role="status">
+    <p v-else-if="status.kind === 'git-missing'" class="hint">
       {{ t('git.status.gitMissing') }}
     </p>
     <AppNotice
@@ -78,7 +89,7 @@ function readMore(): void {
       data-testid="git-log-status-error"
     />
     <template v-else-if="state">
-      <p v-if="view.kind === 'loading'" class="hint" role="status">{{ t('git.status.loading') }}</p>
+      <p v-if="view.kind === 'loading'" class="hint">{{ t('git.status.loading') }}</p>
       <AppNotice
         v-else-if="view.kind === 'failed'"
         :text="t('git.log.failed')"

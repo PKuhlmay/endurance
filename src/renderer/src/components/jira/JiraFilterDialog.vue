@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, onUnmounted, ref, useTemplateRef } from 'vu
 import { jiraKinds, type JiraFilter, type JiraKind } from '../../../../shared/jira'
 import { t } from '../../i18n'
 import { isOutside } from '../../modal'
+import AppNotice from '../app/AppNotice.vue'
 
 /**
  * A small dialog to make a filter, change its criteria, or only rename it. A criterion left
@@ -22,6 +23,7 @@ const emit = defineEmits<{ save: [filter: JiraFilter]; cancel: [] }>()
 const kindName = (kind: JiraKind): string => t(`jira.kind.${kind}`)
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+const nameField = useTemplateRef<HTMLInputElement>('nameField')
 const name = ref(props.filter?.name ?? '')
 const kinds = ref<JiraKind[]>([...(props.filter?.kinds ?? [])])
 const excludeKinds = ref(props.filter?.excludeKinds ?? false)
@@ -58,6 +60,8 @@ function save(): void {
   const trimmed = name.value.trim()
   if (trimmed === '') {
     problem.value = t('jira.dialog.nameMissing')
+    // The field the error is about gets the focus back, so that typing fixes it.
+    nameField.value?.focus()
     return
   }
   emit('save', {
@@ -94,7 +98,15 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
       <h3 id="jira-filter-title">{{ title(mode) }}</h3>
       <label class="field">
         {{ t('jira.dialog.name') }}
-        <input v-model="name" type="text" autocomplete="off" autofocus />
+        <input
+          ref="nameField"
+          v-model="name"
+          type="text"
+          autocomplete="off"
+          autofocus
+          :aria-invalid="problem !== null"
+          :aria-describedby="problem === null ? undefined : 'jira-filter-problem'"
+        />
       </label>
 
       <template v-if="mode !== 'rename'">
@@ -175,7 +187,14 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
         </fieldset>
       </template>
 
-      <p v-if="problem" role="alert" class="problem">{{ problem }}</p>
+      <AppNotice
+        v-if="problem"
+        id="jira-filter-problem"
+        :text="problem"
+        kind="error"
+        :dismissible="false"
+        data-testid="jira-filter-problem"
+      />
       <div class="actions">
         <button type="button" @click="emit('cancel')">{{ t('jira.dialog.cancel') }}</button>
         <button type="submit" class="primary">{{ t('jira.dialog.save') }}</button>
@@ -275,11 +294,6 @@ legend {
   gap: var(--space-4);
   padding-bottom: var(--space-1);
   color: var(--color-text-secondary);
-}
-
-.problem {
-  margin: 0;
-  color: var(--color-error);
 }
 
 .actions {

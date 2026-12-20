@@ -196,7 +196,7 @@ onBeforeUnmount(() => dialog.value?.close())
 
         <p class="note" data-testid="usage-note">{{ memoryFootnote(usage.memoryBasis) }}</p>
       </template>
-      <p v-else class="note" role="status">{{ t('usage.popover.empty') }}</p>
+      <p v-else class="note">{{ t('usage.popover.empty') }}</p>
     </div>
   </dialog>
 </template>

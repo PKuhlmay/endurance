@@ -390,7 +390,7 @@ test.describe('without claude', () => {
     await notice.getByRole('button', { name: 'Erneut versuchen' }).click()
     // Until that attempt is over. The notice stays up during it, and it reads the profile: it
     // would find the claude that is installed next.
-    await expect(pane(page).getByRole('status')).toHaveCount(0)
+    await expect(pane(page).getByTestId('claude-creating')).toHaveCount(0)
     await expect(notice).toContainText('Claude Code ist nicht installiert')
 
     // Installed now, into a folder that only now gets into the PATH of the profile.

@@ -98,7 +98,6 @@ export const git: Translated<typeof german> = {
   'git.branch.list': 'Branches',
   'git.branch.loading': 'Reading branches …',
   'git.branch.none': 'No branches.',
-  'git.branch.hits': { one: '{count} branch matches.', other: '{count} branches match.' },
   'git.branch.noMatch':'No matching branch.',
   'git.branch.more': '{shown} of {total} branches. Type more to narrow down.',
   'git.branch.checkedOut': 'checked out',

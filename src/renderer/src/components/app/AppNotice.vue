@@ -201,7 +201,8 @@ watch(
 }
 
 .main {
-  flex: 1 1 220px;
+  /* Small, so that the × stays beside the text in a narrow column and only the actions wrap. */
+  flex: 1 1 8em;
   min-width: 0;
 }
 

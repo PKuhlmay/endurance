@@ -104,6 +104,7 @@ test('opens a file by name with ⌘P, from the keyboard alone', async ({ enduran
   await expect(nameField(page)).toHaveValue('')
   await nameField(page).fill('nothing like this')
   await expect(quickOpen(page).getByRole('status')).toHaveText('Keine passende Datei.')
+  await expect(quickOpen(page).getByTestId('quick-open-error')).toHaveCount(0)
   await page.keyboard.press('Enter')
   await expect(quickOpen(page)).toBeVisible()
 

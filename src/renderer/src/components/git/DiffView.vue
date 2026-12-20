@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { breadcrumbs } from '../../../../shared/paths'
+import { useSaidText } from '../../a11y/say-text'
 import { insteadOfSides, noteText, sideTitles } from '../../git/diff-text'
 import { t } from '../../i18n'
 import { shortcutLabel } from '../../platform'
@@ -52,6 +53,9 @@ const message = computed(() =>
 const sides = computed(() =>
   message.value === null && result.value?.kind === 'compared' ? result.value : null,
 )
+// "Loading", "binary", "too large" instead of the two sides: said through the announcer, since
+// the line is put in place together with its text (IDE-172).
+useSaidText(() => (sides.value ? null : message.value))
 const notes = computed(() => {
   const current = result.value
   return current?.kind === 'compared' || current?.kind === 'refused' ? current.notes : []
@@ -146,7 +150,7 @@ function scrolled(top: number): void {
         {{ t('git.diff.open') }}
       </button>
     </div>
-    <ul v-if="notes.length > 0 || unsaved || coarse" class="notes" role="status">
+    <ul v-if="notes.length > 0 || unsaved || coarse" class="notes">
       <li v-for="note in notes" :key="note.kind">{{ noteText(note) }}</li>
       <li v-if="unsaved">{{ t('git.diff.unsaved') }}</li>
       <li v-if="coarse">{{ t('git.diff.coarse') }}</li>
@@ -172,7 +176,7 @@ function scrolled(top: number): void {
       @collapsible="collapsible = $event"
       @announce="announce"
     />
-    <p v-else class="message" role="status">{{ message }}</p>
+    <p v-else class="message" data-testid="git-diff-message">{{ message }}</p>
     <p class="visually-hidden" role="status" aria-live="polite" data-testid="git-diff-announce">
       {{ announcement }}
     </p>

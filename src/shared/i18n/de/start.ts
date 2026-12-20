@@ -43,6 +43,8 @@ export const start = {
   'start.clone.target': 'Wird angelegt: {target}',
   'start.clone.connecting': 'Verbindung wird aufgebaut …',
   'start.clone.status': '{phase} · {percent} %',
+  'start.clone.done': 'Das Repository ist geklont.',
+  'start.clone.cancelled': 'Das Klonen wurde abgebrochen.',
   'start.clone.progress': 'Fortschritt',
   'start.clone.abort': 'Klonen abbrechen',
   'start.clone.abortQuestion': 'Das Klonen läuft noch. Wirklich abbrechen?',

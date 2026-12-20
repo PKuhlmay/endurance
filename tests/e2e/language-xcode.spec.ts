@@ -129,7 +129,7 @@ test.describe('with xcode-build-server and a build', () => {
       await openFile(page, root, `${app}/ContentView.swift`)
 
       // Without a build the flags are missing: the user is told what to do.
-      await expect(serverNotice(page)).toHaveText(noBuild, { timeout: 60_000 })
+      await expect(serverNotice(page)).toContainText(noBuild, { timeout: 60_000 })
       await expect.poll(() => servers(endurance).length).toBe(1)
       const configured = JSON.parse(readFileSync(join(ios, 'buildServer.json'), 'utf8')) as {
         kind: string
@@ -227,7 +227,7 @@ test.describe('with xcode-build-server and a build', () => {
     try {
       await openFile(page, root, `${app}/ContentView.swift`)
 
-      await expect(serverNotice(page)).toHaveText(noBuild, { timeout: 60_000 })
+      await expect(serverNotice(page)).toContainText(noBuild, { timeout: 60_000 })
       expect(readFileSync(join(ios, 'buildServer.json'), 'utf8')).toBe(before)
     } finally {
       removeBuild(ios)

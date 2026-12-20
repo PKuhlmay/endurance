@@ -4,6 +4,7 @@ import { copiesFolderOf } from '../../../../shared/claude'
 import { isAtOrBelowPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
 import { keepFocus } from '../../a11y/focus'
+import { useSaidText } from '../../a11y/say-text'
 import { closeTabEvent } from '../../close-tab'
 import { show, t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
@@ -26,6 +27,8 @@ const root = useTemplateRef<HTMLElement>('root')
 const add = useTemplateRef<HTMLButtonElement>('add')
 
 const state = computed(() => claude.stateOf(props.project.id))
+// "A session is being made": the line comes with its text, so the announcer says it (IDE-172).
+useSaidText(() => (state.value?.creating ? t('claude.pane.creating') : null))
 const sessions = computed(() =>
   (state.value?.tabs ?? []).flatMap(({ id, terminalId }) => {
     const display = claude.displayOf(id)
@@ -211,7 +214,9 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
           </button>
         </div>
       </div>
-      <p v-if="state?.creating" class="creating" role="status">{{ t('claude.pane.creating') }}</p>
+      <p v-if="state?.creating" class="creating" data-testid="claude-creating">
+        {{ t('claude.pane.creating') }}
+      </p>
     </div>
   </div>
 </template>

@@ -205,7 +205,7 @@ test('opens the Jira window over the workbench, signs in and lists the tickets',
 
   // Not signed in: a form, and a wrong token is turned down with a hint.
   await signIn(page, 'wrong')
-  await expect(jiraWindow(page).getByRole('alert')).toContainText('Anmeldung abgelehnt')
+  await expect(jiraWindow(page).getByTestId('jira-sign-in-error')).toContainText('Anmeldung abgelehnt')
   await signIn(page, goodToken)
   await expect(jiraWindow(page).getByText(`${email} · mock.atlassian.net`)).toBeVisible()
   // The token never rests on the disk as it was typed.
@@ -214,7 +214,7 @@ test('opens the Jira window over the workbench, signs in and lists the tickets',
   expect(readFileSync(kept, 'utf8')).not.toContain(goodToken)
 
   // Without a key for the project there is nothing to list, and it says why.
-  await expect(jiraWindow(page).getByRole('alert')).toContainText('noch kein Jira-Projekt')
+  await expect(jiraWindow(page).getByTestId('jira-list-problem')).toContainText('noch kein Jira-Projekt')
   await jiraWindow(page).getByLabel('Jira-Projekt dieses Projekts').fill('ide')
   await jiraWindow(page).getByRole('button', { name: 'Übernehmen' }).click()
 
@@ -269,7 +269,7 @@ test('explains an unknown project, an empty one and a missing network', async ({
 
   await key.fill('nope')
   await apply.click()
-  await expect(window.getByRole('alert')).toContainText('„NOPE“ gibt es nicht')
+  await expect(window.getByTestId('jira-list-problem')).toContainText('„NOPE“ gibt es nicht')
 
   await key.fill('empty')
   await apply.click()
@@ -277,7 +277,10 @@ test('explains an unknown project, an empty one and a missing network', async ({
 
   await key.fill('ide-5')
   await apply.click()
-  await expect(window.getByRole('alert')).toContainText('kein gültiger Jira-Projekt-Key')
+  await expect(window.getByTestId('jira-key-error')).toContainText('kein gültiger Jira-Projekt-Key')
+  // The field points at its error (IDE-172).
+  await expect(key).toHaveAttribute('aria-invalid', 'true')
+  await expect(key).toHaveAccessibleDescription(/kein gültiger Jira-Projekt-Key/)
 
   // The server goes away: offline, with a way to try again.
   await key.fill('ide')
@@ -286,7 +289,7 @@ test('explains an unknown project, an empty one and a missing network', async ({
   await new Promise<void>((done) => server.close(() => done()))
   try {
     await window.getByRole('button', { name: 'Übernehmen' }).click()
-    await expect(window.getByRole('alert')).toContainText('Keine Verbindung zu Jira')
+    await expect(window.getByTestId('jira-list-problem')).toContainText('Keine Verbindung zu Jira')
     await expect(window.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible()
   } finally {
     await new Promise<void>((done) => server.listen(port, '127.0.0.1', done))
@@ -387,7 +390,10 @@ test('saves filters, switches between them by click and keeps them across a rest
   await jiraWindow(page).getByRole('button', { name: '+ Filter anlegen' }).click()
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Speichern' }).click()
-  await expect(dialog.getByRole('alert')).toContainText('Namen')
+  await expect(dialog.getByTestId('jira-filter-problem')).toContainText('Namen')
+  // The field has the focus again and points at the error (IDE-172).
+  await expect(dialog.getByLabel('Name')).toBeFocused()
+  await expect(dialog.getByLabel('Name')).toHaveAccessibleDescription(/Namen/)
   await dialog.getByLabel('Name').fill('Nur Bugs')
   await dialog.getByLabel('Bug').check()
   await dialog.getByRole('button', { name: 'Speichern' }).click()
@@ -401,6 +407,8 @@ test('saves filters, switches between them by click and keeps them across a rest
   await filterButtons(page).first().click()
   await search.fill('DRITTES')
   await expect(rows(page)).toHaveText(['Ohne Epic', /IDE-3Drittes Ticket/])
+  // The number of hits is said once typing has paused (IDE-172).
+  await expect(page.getByTestId('live-polite')).toHaveText('1 Treffer')
   await search.fill('IDE-4')
   // The story stays as the row the subtask hangs from; the epic becomes a plain row.
   await expect(rows(page)).toHaveText(['Jira-Fenster', /IDE-1Erstes Ticket/, /IDE-4Unteraufgabe/])
@@ -1029,7 +1037,7 @@ test('keeps the list when refreshing fails, and says what the state of it is (ID
   await new Promise<void>((done) => server.close(() => done()))
   try {
     await window.getByTestId('jira-refresh').click()
-    const alert = window.getByRole('alert')
+    const alert = window.getByTestId('jira-refresh-failed')
     await expect(alert).toContainText('Aktualisieren fehlgeschlagen. Stand von ')
     await expect(alert).toContainText('Keine Verbindung zu Jira')
     // The list is still there, with its filters.
@@ -1040,7 +1048,7 @@ test('keeps the list when refreshing fails, and says what the state of it is (ID
   }
 
   await window.getByRole('button', { name: 'Erneut versuchen' }).click()
-  await expect(window.getByRole('alert')).toHaveCount(0)
+  await expect(window.locator('[data-notice]')).toHaveCount(0)
   await expect(rows(page)).toHaveCount(8)
   expect(errors.filter((message) => !message.includes('Failed to load resource'))).toEqual([])
 })
@@ -1071,7 +1079,7 @@ test('asks before signing out, and signs in again with the account filled in (ID
   // The token expires: the list stays, and trying again would not help, so the way is a new sign-in.
   expired = true
   await window.getByTestId('jira-refresh').click()
-  await expect(window.getByRole('alert')).toContainText('Aktualisieren fehlgeschlagen')
+  await expect(window.getByTestId('jira-refresh-failed')).toContainText('Aktualisieren fehlgeschlagen')
   await expect(window.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0)
   await expect(rows(page)).toHaveCount(8)
   await window.getByRole('button', { name: 'Neu anmelden' }).click()
@@ -1083,7 +1091,7 @@ test('asks before signing out, and signs in again with the account filled in (ID
   await window.getByLabel('API-Token').fill(goodToken)
   await window.getByRole('button', { name: 'Anmelden' }).click()
   await expect(rows(page)).toHaveCount(8)
-  await expect(window.getByRole('alert')).toHaveCount(0)
+  await expect(window.locator('[data-notice]')).toHaveCount(0)
   expect(errors.filter((message) => !message.includes('Failed to load resource'))).toEqual([])
 })
 
@@ -1101,7 +1109,7 @@ test('does not keep the token in the field after a sign-in that failed (IDE-142)
   await window.getByLabel('API-Token').fill(goodToken)
   await window.getByRole('button', { name: 'Anmelden' }).click()
 
-  await expect(window.getByRole('alert')).toContainText('Die Adresse ist ungültig')
+  await expect(window.getByTestId('jira-sign-in-error')).toContainText('Die Adresse ist ungültig')
   await expect(window.getByLabel('API-Token')).toHaveValue('')
   await expect(window.getByLabel('E-Mail')).toHaveValue(email)
   expect(requests).toEqual([])
@@ -1128,7 +1136,7 @@ test('says so when the saved account cannot be used, and keeps the rest of the f
   await railButton(page).click()
   const window = jiraWindow(page)
 
-  await expect(window.getByRole('alert')).toContainText('Die gespeicherte Anmeldung gilt nicht mehr')
+  await expect(window.getByTestId('jira-unusable')).toContainText('Die gespeicherte Anmeldung gilt nicht mehr')
   await expect(window.getByLabel('E-Mail')).toHaveValue('old@example.com')
   await expect(window.getByLabel('Jira-Adresse')).toHaveValue('')
   expect(requests, 'the token went nowhere').toEqual([])

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { useSaidText } from '../../a11y/say-text'
 import { show, t } from '../../i18n'
 import { useUpdateStore } from '../../stores/update'
 
@@ -27,6 +28,17 @@ const progressText = computed(() => {
     ? t('app.update.loading')
     : t('app.update.loadingPercent', { percent: percent.value })
 })
+
+// The progress is said at its start and at its end ("installing"), not at every percent: the
+// bar and its text show the percent for those who look (IDE-172).
+useSaidText(() =>
+  offer.value?.phase === 'installing'
+    ? t('app.update.installing')
+    : working.value
+      ? t('app.update.loading')
+      : null,
+)
+useSaidText(() => (offer.value?.error ? show(offer.value.error) : null), 'assertive')
 
 watch(
   () => store.dialog !== null,
@@ -69,11 +81,11 @@ function onCancel(): void {
           {{ t('app.update.openPage') }}
         </button>
       </div>
-      <p v-if="offer.error !== null" class="hint failed" role="alert" data-testid="update-error">
+      <p v-if="offer.error !== null" class="hint failed" data-testid="update-error">
         {{ show(offer.error) }}
       </p>
 
-      <div v-if="working" class="progress" role="status">
+      <div v-if="working" class="progress" data-testid="update-progress">
         <span>{{ progressText }}</span>
         <progress
           max="100"
@@ -104,7 +116,12 @@ function onCancel(): void {
     </template>
 
     <template v-else-if="notice">
-      <p id="update-notice" class="message" :class="{ failed: notice.failed }" role="status">
+      <p
+        id="update-notice"
+        class="message"
+        :class="{ failed: notice.failed }"
+        data-testid="update-notice"
+      >
         {{ show(notice.text) }}
       </p>
       <div class="actions">

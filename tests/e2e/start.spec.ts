@@ -563,8 +563,9 @@ test('shows that a clone is running, and cancels it', async ({ endurance }) => {
 
     await submitClone(page).click()
 
-    const status = cloneDialog(page).getByRole('status')
+    const status = cloneDialog(page).getByTestId('clone-status')
     await expect(status).toContainText('Verbindung wird aufgebaut …')
+    await expect(page.getByTestId('live-polite')).toHaveText('Verbindung wird aufgebaut …')
     await expect(submitClone(page)).toBeDisabled()
     await expect(chooseDestination(page)).toBeDisabled()
     await expect(field(page, 'Adresse')).not.toBeEditable()
@@ -580,10 +581,13 @@ test('shows that a clone is running, and cancels it', async ({ endurance }) => {
     )
     await expect(status).toContainText('Objekte werden empfangen · 45 %')
     await expect(cloneDialog(page).getByRole('progressbar')).toHaveAttribute('value', '45')
+    // The percent is shown but not said again.
+    await expect(page.getByTestId('live-polite')).not.toContainText('45')
 
     await cloneDialog(page).getByRole('button', { name: 'Klonen abbrechen' }).click()
 
     await expect(status).toHaveText('')
+    await expect(page.getByTestId('live-polite')).toHaveText('Das Klonen wurde abgebrochen.')
     await expect(submitClone(page)).toBeEnabled()
     await expect(cloneError(page)).toHaveCount(0)
     await expect.poll(server.connections).toBe(0)

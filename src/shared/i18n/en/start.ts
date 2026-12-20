@@ -46,6 +46,8 @@ export const start: Translated<typeof german> = {
   'start.clone.target': 'Will be created: {target}',
   'start.clone.connecting': 'Connecting …',
   'start.clone.status': '{phase} · {percent} %',
+  'start.clone.done': 'The repository is cloned.',
+  'start.clone.cancelled': 'Cloning was cancelled.',
   'start.clone.progress': 'Progress',
   'start.clone.abort': 'Cancel cloning',
   'start.clone.abortQuestion': 'Cloning is still running. Cancel it?',

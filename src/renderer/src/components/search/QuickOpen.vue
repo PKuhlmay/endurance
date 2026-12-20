@@ -4,6 +4,7 @@ import { baseName, childPath, folderPart } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import { maxQueryLength } from '../../../../shared/search'
 import { announceHits } from '../../a11y/hits'
+import { useSaidText } from '../../a11y/say-text'
 import { isCloseOf, isModalOpen, isOutside } from '../../modal'
 import { t } from '../../i18n'
 import { rankFiles } from '../../search/fuzzy'
@@ -53,6 +54,7 @@ watch(
   ([text, total, status]) => announceHits(text === '' || status === 'loading' ? null : total),
 )
 onBeforeUnmount(() => announceHits(null))
+useSaidText(() => list.value?.error, 'assertive')
 const notices = computed(() => {
   const found: string[] = []
   const { total, paths } = ranked.value
@@ -212,8 +214,13 @@ onBeforeUnmount(() => {
             <span class="folder">{{ result.folder }}</span>
           </li>
         </ul>
-        <p v-if="list?.error" class="message message--error" role="alert">{{ list.error }}</p>
-        <p v-else-if="message" class="message" role="status">{{ message }}</p>
+        <p v-if="list?.error" class="message message--error" data-testid="quick-open-error">
+          {{ list.error }}
+        </p>
+        <!-- Always there, only its text comes: the hits are said by `announceHits` (IDE-172). -->
+        <p v-else role="status" class="message" :hidden="!message" data-testid="quick-open-message">
+          {{ message }}
+        </p>
         <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
       </div>
     </dialog>

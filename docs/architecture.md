@@ -654,9 +654,15 @@ otherwise), when it appears and when the text changes, and only if it can be see
 (`checkVisibility`: the notice of a project behind the one in front stays silent). So a text is
 read once, and no region is created together with its text. Tests find a notice by its
 `data-testid` (a caller sets its own) and any notice by `[data-notice]` (its value is the kind),
-not by `alert` or `status`. A progress line that comes and goes (reading the log, the list of
-copies) stays a region that is mounted for good; a host that is hidden while empty, as the
-popover of `SyncMessage` is, passes `announced=false` to the notice and says the text itself.
+not by `alert` or `status`. A line of a view that is no notice (a loading line, "the program has
+ended", a refused file, a hint under a field) has no role either: `a11y/say-text.ts`
+(`useSaidText(() => text, urgency, element?)`) says its text through the announcer when it
+appears or changes, and not while it cannot be seen. A region that has to be there before its
+text (the hit message of the quick open, "reading copies") stays mounted for good as
+`role="status"`; an empty `role="alert"` is never there.
+A host that is hidden while empty, as the popover of `SyncMessage` is, passes `announced=false`
+to the notice and says the text itself. A progress that changes every percent (clone, update)
+is said at its start and its end; the bar and its text show the percent.
 
 A text in the dictionary that came out of a tool is split: the sentence in German and English, the
 raw text in `details`. Errors started in the tree or in the editor area appear where they were

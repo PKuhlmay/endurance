@@ -169,7 +169,10 @@ test('starts again after it ended, and says so when it keeps ending', async ({ e
     const [running] = servers(endurance, 'vtsls.js')
     process.kill(running?.pid ?? 0, 'SIGKILL')
   }
-  await expect(serverNotice(page)).toHaveText('TypeScript-Server nicht verfügbar', { timeout: 15_000 })
+  await expect(serverNotice(page)).toContainText('TypeScript-Server nicht verfügbar', { timeout: 15_000 })
+  // Said to a screen reader, and the whole text is one click from being copied (IDE-172).
+  await expect(page.getByTestId('live-assertive')).toContainText('TypeScript-Server nicht verfügbar')
+  await expect(serverNotice(page).getByRole('button', { name: 'Ganzen Text zeigen' })).toBeVisible()
   await expect.poll(() => servers(endurance, 'vtsls.js').length).toBe(0)
 
   // Another file of the project is a new try.

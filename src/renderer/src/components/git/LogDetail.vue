@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { announce } from '../../a11y/announcer'
+import { useSaidText } from '../../a11y/say-text'
 import { changeLetter, folderOf, nameOf, belowRoot } from '../../git/change-text'
 import { fileWord, shortId, timeText } from '../../git/log-text'
 import { maxCommitFiles, type CommitFile, type LogRef } from '../../../../shared/git-log'
@@ -8,6 +9,7 @@ import type { Project } from '../../../../shared/projects'
 import { show as showText, t } from '../../i18n'
 import { useGitDiffStore } from '../../stores/git-diff'
 import type { LogDetail } from '../../stores/git-log'
+import AppNotice from '../app/AppNotice.vue'
 import RefLabels from './RefLabels.vue'
 
 /**
@@ -26,6 +28,7 @@ const diffs = useGitDiffStore()
 const list = useTemplateRef<HTMLElement>('list')
 
 const result = computed(() => props.detail.result)
+useSaidText(() => (result.value === null ? t('git.status.loading') : null))
 const commit = computed(() => (result.value?.kind === 'commit' ? result.value : null))
 /** The path of the file that is in the tab order. */
 const current = ref<string | null>(null)
@@ -151,13 +154,22 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       </span>
     </div>
 
-    <p v-if="result === null" class="hint" role="status">{{ t('git.status.loading') }}</p>
-    <p v-else-if="result.kind === 'missing'" class="hint" role="alert">
-      {{ t('git.logDetail.missing') }}
-    </p>
-    <p v-else-if="result.kind === 'failed'" class="hint failure" role="alert">
-      {{ t('git.logDetail.failed') }}<br />{{ showText(result.detail) }}
-    </p>
+    <p v-if="result === null" class="hint">{{ t('git.status.loading') }}</p>
+    <AppNotice
+      v-else-if="result.kind === 'missing'"
+      :text="t('git.logDetail.missing')"
+      kind="warning"
+      :dismissible="false"
+      data-testid="git-log-detail-missing"
+    />
+    <AppNotice
+      v-else-if="result.kind === 'failed'"
+      :text="t('git.logDetail.failed')"
+      :details="showText(result.detail)"
+      kind="error"
+      :dismissible="false"
+      data-testid="git-log-detail-failed"
+    />
     <template v-else>
       <!-- The whole message, which may be long: it scrolls, and the keyboard can scroll it. -->
       <pre
@@ -296,12 +308,6 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   padding: 0 var(--space-3) var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
-}
-
-.failure {
-  color: var(--color-error);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 .files {

@@ -81,8 +81,13 @@ async function chooseDestination(): Promise<void> {
 async function submit(): Promise<void> {
   if (!canClone.value) return
   failure.value = null
+  announce(t('start.clone.connecting'))
   const result = await start.clone(address.value.trim(), folderName.value.trim())
-  if (result.status === 'opened') emit('cloned')
+  // The start and the end are said, not each percent in between (IDE-172). A failure says itself.
+  if (result.status === 'opened') {
+    announce(t('start.clone.done'))
+    emit('cloned')
+  } else if (result.status === 'cancelled') announce(t('start.clone.cancelled'))
   else if (result.status === 'failed') failure.value = result
 }
 
@@ -183,8 +188,8 @@ function onClose(): void {
       />
       <p v-if="target" class="target">{{ t('start.clone.target', { target }) }}</p>
 
-      <!-- Always there, so that screen readers hear what appears in it. -->
-      <p class="status" role="status">{{ status }}</p>
+      <!-- What git reports changes with every percent: it is shown, and not read out each time. -->
+      <p class="status" data-testid="clone-status">{{ status }}</p>
       <template v-if="start.cloning">
         <progress
           v-if="start.progress"

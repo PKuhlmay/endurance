@@ -42,7 +42,7 @@ const code = (page: Page, name: string): Locator =>
 const viewSwitch = (page: Page): Locator => page.getByRole('group', { name: 'Ansicht' })
 const switchButton = (page: Page, name: string): Locator =>
   viewSwitch(page).getByRole('button', { name, exact: true })
-const message = (page: Page): Locator => page.getByTestId('area-editor').getByRole('status')
+const message = (page: Page): Locator => page.getByTestId('area-editor').getByTestId('editor-refused')
 
 const sizeOf = (path: string): string => `${statSync(path).size} B`
 const width = async (locator: Locator): Promise<number> =>
