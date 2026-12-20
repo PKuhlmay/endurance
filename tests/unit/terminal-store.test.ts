@@ -25,6 +25,8 @@ interface FakeDisplay extends TerminalDisplay {
   /** What the terminal has not taken in yet. */
   pending: (() => void)[]
   disposed: boolean
+  /** What the input carries in its name (IDE-166). */
+  title: string
 }
 
 // xterm.js needs a real page. The end-to-end tests cover the real display.
@@ -37,6 +39,10 @@ vi.mock('../../src/renderer/src/terminal/xterm-display', () => ({
       notices: [] as string[],
       pending: [] as (() => void)[],
       disposed: false,
+      title: '',
+      setTitle(title: string) {
+        display.title = title
+      },
       receive(data: string, processed: () => void) {
         display.received.push(data)
         display.pending.push(processed)
@@ -439,6 +445,21 @@ describe('terminal store', () => {
     expect(store().displayOf(id)).toBeUndefined()
     output({ id, data: 'late' })
     expect(display(0).received).toEqual([])
+  })
+
+  // IDE-166: the input of every terminal carries the title of its tab in its name.
+  it('tells the display the title of its tab, also after the program or the user changed it', async () => {
+    store().openShell('a')
+    const id = idOf()
+    expect(display().title).toBe('Shell')
+
+    started({ title: 'zsh' })
+    await settle()
+    expect(display().title).toBe('zsh')
+
+    store().rename('a', id, 'Datenbank')
+    await settle()
+    expect(display().title).toBe('Datenbank')
   })
 
   describe('renaming a tab', () => {

@@ -21,6 +21,11 @@ import { useDataFolder } from './user-data'
 import { readAppearance, saveAppearance, windowBackground, type Appearance } from './window/appearance'
 import { readLanguageChoice, saveLanguageChoice, systemLanguagesOf } from './window/language-choice'
 import { createMainWindow } from './window/main-window'
+import {
+  readScreenReaderChoice,
+  saveScreenReaderChoice,
+  screenReaderMode,
+} from './window/screen-reader'
 import { isSamePage, pageUrl } from './window/page-url'
 import { hardenWebContents } from './window/security'
 import { isHiddenTestRun } from './window/test-run'
@@ -65,6 +70,14 @@ function applyLanguage(): void {
   setMainLocale(resolveLocale(languageChoice, systemLanguagesOf(app)))
 }
 
+// The screen reader mode of the terminals (IDE-166): what the menu chose, else whether the system
+// reports a screen reader. A test run reports none, so that the terminals look as they do.
+const screenReaderFile = join(app.getPath('userData'), 'screen-reader.json')
+let screenReaderChoice: boolean | null = readScreenReaderChoice(screenReaderFile)
+/** Whether the system reports one; known once the app is ready, and told by an event after. */
+let systemScreenReader = false
+const screenReaderOn = (): boolean => screenReaderMode(screenReaderChoice, systemScreenReader)
+
 const send = createEventSender(() => mainWindow?.webContents ?? null, page)
 
 // The folders that the user knew before there was trust count as trusted once (IDE-130): their
@@ -76,6 +89,17 @@ const projects = createProjectRegistry(
     ...rootsOfSavedProjects(join(dataFolder, 'state.json')),
   ]),
 )
+
+function screenReaderChanged(): void {
+  buildMenu()
+  send(appChannels.screenReaderChanged, screenReaderOn())
+}
+// Only a Mac and Windows tell. A choice of the menu stands over what the system reports.
+app.on('accessibility-support-changed', (_event, enabled) => {
+  systemScreenReader = enabled
+  if (screenReaderChoice === null) screenReaderChanged()
+})
+
 const session = openSession(app.getPath('userData'), projects)
 
 const ipc = createIpcRegistrar(ipcMain, (event) =>
@@ -135,10 +159,20 @@ function buildMenu(): void {
             send(appChannels.localeChanged, mainLocale())
           },
         },
+        {
+          on: screenReaderOn(),
+          choose: (on) => {
+            screenReaderChoice = on
+            saveScreenReaderChoice(screenReaderFile, on)
+            screenReaderChanged()
+          },
+        },
       ),
     ),
   )
 }
+
+ipc.handle(appChannels.screenReader, [], (): boolean => screenReaderOn())
 
 ipc.handle(
   gitBlameChannels.menu,
@@ -151,6 +185,7 @@ ipc.handle(
 )
 
 void app.whenReady().then(() => {
+  systemScreenReader = !hiddenTestRun && app.isAccessibilitySupportEnabled()
   applyLanguage()
   buildMenu()
   mainWindow = openSavedWindow(session, hiddenTestRun, (placement) =>

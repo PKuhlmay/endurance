@@ -148,6 +148,7 @@ export const useClaudeStore = defineStore('claude', () => {
       start: (terminalId, size) => bridge.start(tab.id, terminalId, size),
       extend: programStatusReporting((data) => bridge.reportProgramStatus(tab.id, data)),
       keys: newLineKey,
+      title: () => tab.title,
       onStarted() {
         if (tab.status === 'starting') tab.status = 'running'
       },

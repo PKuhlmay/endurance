@@ -18,6 +18,10 @@ export const terminal = {
   'terminal.ended.text': '„{title}“ ist beendet.',
   'terminal.ended.notStarted': '„{title}“ wurde nicht gestartet.',
   'terminal.shell': 'Shell',
+  // The input of a terminal or a Claude session, for screen readers (IDE-166, IDE-167).
+  'terminal.input.label': 'Terminal-Eingabe: {title}',
+  'terminal.input.description':
+    'Tab gehört dem Programm. Mit F6 geht es zum nächsten Bereich, mit Umschalt+F6 zum vorigen.',
   'terminal.exit.code': 'Prozess beendet (Code {code})',
   'terminal.exit.signal': 'Prozess durch Signal {signal} beendet',
   'terminal.error.notStarted': 'Das Programm konnte nicht gestartet werden.',

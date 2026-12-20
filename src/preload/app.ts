@@ -7,4 +7,6 @@ export const appBridge: AppApi = {
   getInfo: () => ipcRenderer.invoke(appChannels.getInfo),
   locale: () => ipcRenderer.invoke(appChannels.locale),
   onLocaleChanged: (listener) => subscribe(appChannels.localeChanged, listener),
+  screenReader: () => ipcRenderer.invoke(appChannels.screenReader),
+  onScreenReaderChanged: (listener) => subscribe(appChannels.screenReaderChanged, listener),
 }

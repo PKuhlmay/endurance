@@ -14,6 +14,7 @@ export const menu = {
   'menu.view.appearanceDark': 'Dunkel',
   'menu.view.blameHide': 'Blame ausblenden',
   'menu.view.blameShow': 'Blame anzeigen',
+  'menu.view.screenReader': 'Screenreader-Modus im Terminal',
   'menu.view.reload': 'Neu laden',
   'menu.view.forceReload': 'Neu laden ohne Cache',
   'menu.window.title': 'Fenster',

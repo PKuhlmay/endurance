@@ -17,6 +17,7 @@ export const menu: Translated<typeof german> = {
   'menu.view.appearanceDark': 'Dark',
   'menu.view.blameHide': 'Hide Blame',
   'menu.view.blameShow': 'Show Blame',
+  'menu.view.screenReader': 'Screen Reader Mode in the Terminal',
   'menu.view.reload': 'Reload',
   'menu.view.forceReload': 'Reload Without Cache',
   'menu.window.title': 'Window',

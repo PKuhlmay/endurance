@@ -47,6 +47,10 @@ export function applicationMenuTemplate(
     current: 'system',
     choose: () => {},
   },
+  screenReader: { on: boolean; choose: (on: boolean) => void } = {
+    on: false,
+    choose: () => {},
+  },
 ): MenuItemConstructorOptions[] {
   const mac = platform === 'darwin'
   const updateItems: MenuItemConstructorOptions[] = [
@@ -130,6 +134,13 @@ export function applicationMenuTemplate(
           // The column can always be hidden again, also where it could not be shown anew.
           enabled: blame.state.available || blame.state.shown,
           click: blame.toggle,
+        },
+        {
+          id: 'screen-reader',
+          label: t('menu.view.screenReader'),
+          type: 'checkbox',
+          checked: screenReader.on,
+          click: (item) => screenReader.choose(item.checked),
         },
         { type: 'separator' },
         {

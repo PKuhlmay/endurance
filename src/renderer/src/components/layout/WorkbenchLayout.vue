@@ -4,6 +4,7 @@ import { t } from '../../i18n'
 import { useLayoutStore } from '../../stores/layout'
 import EmptyPanel from './EmptyPanel.vue'
 import PaneSeparator from './PaneSeparator.vue'
+import { useNavigation } from './use-navigation'
 
 /** The window frame of the "Werkbank" design. Each area is a named slot. */
 defineSlots<{
@@ -21,6 +22,8 @@ defineSlots<{
 }>()
 
 const layout = useLayoutStore()
+// F6, Ctrl+Tab and Ctrl+PageUp/PageDown (IDE-167).
+useNavigation()
 const columns = useTemplateRef<HTMLElement>('columns')
 let observer: ResizeObserver | undefined
 

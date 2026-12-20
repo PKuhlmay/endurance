@@ -3,11 +3,15 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
+import { computed, ref, watch } from 'vue'
+import { t } from '../i18n'
+import { navigationKey } from '../navigation-keys'
 import { currentPlatform } from '../platform'
 import type { TerminalDisplay, TerminalDisplayOptions } from './display'
 import { loadTerminalFonts, terminalFontFamily } from './fonts'
 import { createHtmlLinkProvider } from './html-links'
 import { clipboardKey, wordJump } from './keys'
+import { screenReaderMode } from './screen-reader'
 import { darkSchemeQuery, terminalThemeFor } from './theme'
 
 export function createTerminalDisplay(options: TerminalDisplayOptions): TerminalDisplay {
@@ -39,6 +43,9 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
   terminal.attachCustomKeyEventHandler((event) => {
     // Not while an input method is composing: Enter then confirms what it offers.
     if (event.isComposing) return true
+    // The keys that move around the window are not the program's: without them nobody could
+    // leave a terminal by keyboard (IDE-167). xterm.js leaves the event alone, the window takes it.
+    if (navigationKey(event) !== null) return false
     const clipboard = clipboardKey(event)
     if (clipboard !== null) {
       // Copy writes the selection; paste is left to the browser, whose paste event xterm.js handles.
@@ -62,6 +69,26 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
     noteTheme()
   }
   scheme.addEventListener('change', followScheme)
+  // A screen reader gets a text copy of the screen, and the input says which terminal it is.
+  const screenReader = screenReaderMode()
+  const stopScreenReader = watch(
+    screenReader,
+    (on) => {
+      terminal.options.screenReaderMode = on
+    },
+    { immediate: true },
+  )
+  const title = ref(t('terminal.pane.title'))
+  /** The name and description of the input; they follow the language and the title. */
+  const names = computed(() => ({
+    label: t('terminal.input.label', { title: title.value }),
+    description: t('terminal.input.description'),
+  }))
+  function nameInput(): void {
+    terminal.textarea?.setAttribute('aria-label', names.value.label)
+    terminal.textarea?.setAttribute('aria-description', names.value.description)
+  }
+  const stopNames = watch(names, nameInput)
   // Includes what the terminal answers by itself, such as to questions about its abilities.
   terminal.onData(options.send)
   terminal.onResize(({ cols, rows }) => options.resize({ cols, rows }))
@@ -131,7 +158,7 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
       if (!terminal.element) {
         terminal.open(container)
         const input = terminal.textarea
-        input?.setAttribute('aria-label', 'Terminal-Eingabe')
+        nameInput()
         // Tab belongs to the program. So tabbing through the window must not lead into a
         // terminal, which it could not leave; a click or its tab leads there.
         if (input) input.tabIndex = -1
@@ -155,6 +182,9 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
       }
     },
     fit,
+    setTitle(next) {
+      title.value = next
+    },
     focus() {
       if (terminal.element) terminal.focus()
       else wantsFocus = true
@@ -163,6 +193,8 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
       if (disposed) return
       disposed = true
       scheme.removeEventListener('change', followScheme)
+      stopScreenReader()
+      stopNames()
       stopWebgl()
       terminal.dispose()
     },

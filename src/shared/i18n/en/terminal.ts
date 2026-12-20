@@ -20,6 +20,10 @@ export const terminal: Translated<typeof german> = {
   'terminal.ended.text': '“{title}” has ended.',
   'terminal.ended.notStarted': '“{title}” was not started.',
   'terminal.shell': 'Shell',
+  // The input of a terminal or a Claude session, for screen readers (IDE-166, IDE-167).
+  'terminal.input.label': 'Terminal input: {title}',
+  'terminal.input.description':
+    'Tab belongs to the program. F6 moves to the next area, Shift+F6 to the previous one.',
   'terminal.exit.code': 'Process ended (code {code})',
   'terminal.exit.signal': 'Process ended by signal {signal}',
   'terminal.error.notStarted': 'The program could not be started.',

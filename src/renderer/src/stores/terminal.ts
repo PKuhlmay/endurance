@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, onScopeDispose, reactive, ref } from 'vue'
+import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { baseName } from '../../../shared/paths'
 import {
   cleanTerminalTitle,
@@ -49,6 +49,8 @@ export interface ConnectOptions {
   start(id: string, size: TerminalSize): Promise<StartedTerminal>
   extend?: TerminalExtension
   keys?: TerminalKeys
+  /** The title of the tab, which the input of the terminal carries in its name (IDE-166). */
+  title?(): string
   onStarted?(started: StartedTerminal): void
   onExit?(exit: TerminalExit): void
   /** The program could not be started. */
@@ -139,6 +141,10 @@ export const useTerminalStore = defineStore('terminal', () => {
       keys: options.keys,
     })
 
+    const stopTitle = options.title
+      ? watch(options.title, (title) => display.setTitle(title), { immediate: true })
+      : undefined
+
     /** Output shows that the program runs, which may be before the start is confirmed. */
     function started(): void {
       if (state !== 'starting') return
@@ -151,6 +157,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     function dispose(): void {
       if (!links.delete(id)) return
       connections.delete(id)
+      stopTitle?.()
       display.dispose()
     }
 
@@ -252,6 +259,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     const launch = (): void => {
       const connection = connect({
         start,
+        title: () => tab.title,
         onStarted({ title }) {
           tab.automatic = titled(title, number)
           if (!tab.named) tab.title = tab.automatic

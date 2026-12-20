@@ -1,0 +1,62 @@
+import { nextTick, onBeforeUnmount, onMounted } from 'vue'
+import { t } from '../../i18n'
+import { isModalOpen } from '../../modal'
+import { navigationKey, stepAround, type NavigationKey } from '../../navigation-keys'
+import { useProjectsStore } from '../../stores/projects'
+import { areaOf, focusArea, isShown, nextArea, focusTarget, type AreaId } from './area-focus'
+
+/**
+ * The keys of `navigation-keys.ts` for the whole window (IDE-167). A terminal lets them
+ * through, so they work wherever the focus is. A dialog that lies over the window keeps them.
+ */
+export function useNavigation(): void {
+  const projects = useProjectsStore()
+
+  function moveToArea(direction: 1 | -1): void {
+    const area = nextArea(areaOf(document.activeElement), direction, (each) => focusTarget(each) !== null)
+    if (area !== null) focusArea(area)
+  }
+
+  /** The tab of the next project, in the order the tabs are shown in, across both groups. */
+  function moveToProject(direction: 1 | -1): void {
+    const next = stepAround([...projects.unparked, ...projects.parked], projects.active, direction)
+    if (next === null || next === projects.active) return
+    const area: AreaId = areaOf(document.activeElement) ?? 'project-tabs'
+    projects.activate(next.id)
+    // The view of the project that comes to the front has to be there before it gets the focus.
+    void nextTick().then(() => focusArea(area) || focusArea('project-tabs'))
+  }
+
+  /** Brings the next file tab of the project in front, as a click on it does. */
+  function moveToFileTab(direction: 1 | -1): void {
+    const strip = [
+      ...document.querySelectorAll<HTMLElement>(
+        `[data-testid="area-editor"] [role="tablist"][aria-label="${t('editor.tab.list')}"]`,
+      ),
+    ].find(isShown)
+    const tabs = [...(strip?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])]
+    const current = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') ?? null
+    const next = stepAround(tabs, current, direction)
+    if (next !== null && next !== current) next.click()
+  }
+
+  const actions: Record<NavigationKey, () => void> = {
+    'next-area': () => moveToArea(1),
+    'previous-area': () => moveToArea(-1),
+    'next-project': () => moveToProject(1),
+    'previous-project': () => moveToProject(-1),
+    'next-file-tab': () => moveToFileTab(1),
+    'previous-file-tab': () => moveToFileTab(-1),
+  }
+
+  function onKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.defaultPrevented || isModalOpen()) return
+    const key = navigationKey(event)
+    if (key === null) return
+    event.preventDefault()
+    actions[key]()
+  }
+
+  onMounted(() => window.addEventListener('keydown', onKeydown))
+  onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+}

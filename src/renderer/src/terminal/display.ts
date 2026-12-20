@@ -45,6 +45,11 @@ export interface TerminalDisplay {
   setShown(shown: boolean): void
   /** Takes the size of the container, if shown. */
   fit(): void
+  /**
+   * The title of the terminal or session, which its input carries in its name for screen readers
+   * (IDE-166): all of them would be called the same otherwise.
+   */
+  setTitle(title: string): void
   focus(): void
   dispose(): void
 }
