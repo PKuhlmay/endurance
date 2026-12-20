@@ -12,10 +12,12 @@ on:
         required: false
         default: ''
 
-# A newer push to the same branch cancels the run that is still going.
+# A newer push to the same pull request cancels the run that is still going. A push to main never
+# does: every commit there has a group of its own and gets its full result, which the release
+# asks for (release.yml, IDE-199).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

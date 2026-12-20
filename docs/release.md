@@ -27,11 +27,37 @@ itself.
 ## Making a release
 
 1. Set `version` in `package.json` and add a section `## <version> - <date>` to `CHANGELOG.md`,
-   with `### English` and `### Deutsch` underneath. Merge it into `main` once CI is green.
+   with `### English` and `### Deutsch` underneath. Merge it into `main` and **wait until the
+   run of `ci.yml` for that commit is green**: the release asks for it.
 2. Tag that commit and push the tag: `git tag v1.5.0 && git push origin v1.5.0`.
 3. The workflow stops at once if the tag and `package.json` disagree, the changelog has no section
-   for the version, or a secret is missing.
+   for the version, the commit is not on `main`, or `ci.yml` has no green run for the commit
+   (`scripts/release-gate.mts`: the newest run of the commit counts; one that is still going
+   counts as not green; a manual run with a spec filter is ignored). If you tagged too early,
+   open the failed run and press "Re-run all jobs" once CI is green; the tag stays.
 4. Open the draft under Releases, check the files and the text, and publish.
+
+On `main` a run of CI is never cancelled by a later push; only runs of a pull request are. So every
+commit on `main` ends with a result, and the release can look it up.
+
+## Protecting `main` and the tags
+
+Settings on GitHub, made by hand (a workflow cannot change them). The release does not depend on
+them for CI (the gate above checks the commit itself), but they keep a tag from being set by
+anyone else:
+
+1. **Tag ruleset.** Settings → Rules → Rulesets → New ruleset → New tag ruleset. Name
+   `release-tags`, enforcement "Active", target "Include by pattern" `v*`. Tick "Restrict
+   creations", "Restrict updates" and "Restrict deletions". Under "Bypass list" add the role
+   "Repository admin" (so that you can still tag), nobody else. Without it, anyone with write
+   access, or a leaked token with `contents: write`, can tag any commit with `v*` and start the
+   signing workflow.
+2. **Branch protection of `main`.** Settings → Branches → the rule for `main`: keep the four
+   required checks, add `Package (macos-15)`, `Package (ubuntu-22.04)` and `Package (windows-2025)`
+   (see the job names in `ci.yml`), and tick "Do not allow bypassing the above settings". Recommended:
+   then even an admin cannot push a red commit to `main`, and changes go through pull requests. If
+   you keep pushing straight to `main`, leave the box unticked; nothing red can be released either
+   way, because the gate looks at the commit.
 
 The files are named `Endurance_<version>_<system>-<arch>[-<kind>].<extension>`, with the system
 spelled `macOS`, `Linux` or `Windows` (`scripts/release-assets.mts`).
