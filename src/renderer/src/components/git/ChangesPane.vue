@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watchEffect } from 'vue'
 import { isCheckable } from '../../../../shared/git'
-import { keepFocus } from '../../a11y/focus'
+import { keepFocusInChanges } from '../../git/changes-focus'
 import { useChangeFolders } from '../../git/use-change-folders'
 import { show, t } from '../../i18n'
 import { useGitStore } from '../../stores/git'
@@ -62,22 +62,18 @@ const activityWord = computed(() => (activity.value ? activityName(activity.valu
 
 const pane = useTemplateRef<HTMLElement>('pane')
 
-function abortActivity(): void {
+async function abortActivity(): Promise<void> {
   if (!project.value || conflictState.value?.busy) return
-  void conflicts.abort(project.value.id)
-  // The button goes with what it ends: the focus goes to the list of changes.
-  keepFocus(listStop)
+  // The button goes with what it ends.
+  await conflicts.abort(project.value.id)
+  keepFocusInChanges(pane.value)
 }
 
-/** Where the focus goes when the element that had it is gone. */
-const listStop = (): HTMLElement | null =>
-  pane.value?.querySelector<HTMLElement>('[role="tree"] [tabindex="0"], .header input') ?? null
-
-/** The button goes with the message: the focus goes to the list of changes. */
+/** The button goes with the message. */
 function dismissError(): void {
   if (!project.value) return
   git.dismissError(project.value.id)
-  keepFocus(listStop)
+  keepFocusInChanges(pane.value)
 }
 
 function retry(): void {
@@ -86,7 +82,8 @@ function retry(): void {
 </script>
 
 <template>
-  <div v-if="project" ref="pane" class="changes-pane" data-testid="changes-pane">
+  <!-- `tabindex`: it takes the focus when everything in it that could is gone. -->
+  <div v-if="project" ref="pane" class="changes-pane" tabindex="-1" data-testid="changes-pane">
     <div class="header">
       <input
         v-if="changes.length > 0"
@@ -170,6 +167,11 @@ function retry(): void {
   flex-direction: column;
   min-height: 0;
   padding-bottom: 8px;
+}
+
+.changes-pane:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 .header {

@@ -52,7 +52,7 @@ const lastSyncText = computed(() => {
 
 /** The tooltip and the description of a chip: what a click does, and how current the count is. */
 function chipHint(chip: SyncChip): string {
-  const parts = [chip.action === 'pull' ? pullHint.value : pushHint.value]
+  const parts = [`${chip.action === 'pull' ? pullHint.value : pushHint.value}.`]
   if (chip.kind === 'unsure') parts.push(t('git.sync.fetchFailed'))
   parts.push(lastSyncText.value)
   if (chip.kind === 'synced' || chip.kind === 'unsure') parts.push(t('git.sync.clickPulls'))

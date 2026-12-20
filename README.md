@@ -138,6 +138,7 @@ The data folder is `Endurance IDE` in the application-data folder of your system
 - `appearance.json`, `language.json`, `screen-reader.json`: light or dark, the language and the
   screen reader mode of the terminals, as chosen in the menu
 - `trusted-folders.json`: the folders you trust to run their code
+- `commit-template-folders.json`: the folders whose commits get the template `[TYPE] TICKET - Message`
 - `update.json`: whether to check automatically, when it last did, the version you skipped
 - `recent-projects.json`: the list on the start screen
 - `jira.json`: your Jira site and e-mail address, the token (encrypted), the Jira project of each

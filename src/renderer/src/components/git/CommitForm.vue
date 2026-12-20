@@ -2,6 +2,7 @@
 import { computed, useId, useTemplateRef, watch } from 'vue'
 import { announce } from '../../a11y/announcer'
 import { keepFocus } from '../../a11y/focus'
+import { keepFocusInChanges } from '../../git/changes-focus'
 import { isCheckable } from '../../../../shared/git'
 import { commitTypes } from '../../../../shared/git-commit'
 import type { Project } from '../../../../shared/projects'
@@ -118,23 +119,17 @@ function commitOnMainKey(event: KeyboardEvent): void {
 const form = useTemplateRef<HTMLElement>('form')
 const messageField = useTemplateRef<HTMLElement>('messageField')
 
-/**
- * After a commit the form can be gone, with the button that had the focus: the focus then goes
- * to the list of changes, and not to the page (IDE-171).
- */
-function keepFocusInPane(): void {
-  const pane = form.value?.closest('[data-testid="changes-pane"]') ?? null
-  keepFocus(
-    () =>
-      pane?.querySelector<HTMLElement>('[role="tree"] [tabindex="0"], .header input') ?? null,
-  )
+/** Runs a commit. The form can be gone after it, with the button that had the focus. */
+async function runCommit(task: (projectId: string) => Promise<unknown>): Promise<void> {
+  const inside = form.value
+  await task(props.project.id)
+  keepFocusInChanges(inside)
 }
 
 function commit(): void {
   // The shortcut gets here too, with the button inactive: the store then says what is missing.
   if (syncState.value?.running) return
-  void commits.commit(props.project.id)
-  keepFocusInPane()
+  void runCommit(commits.commit)
 }
 
 /** An inactive button (`aria-disabled`) does nothing; its reason is in the text beside it. */
@@ -144,13 +139,15 @@ function onCommitClick(): void {
 
 function onCommitAndPushClick(): void {
   if (!canCommitAndPush.value) return
-  void sync.commitAndPush(props.project.id)
-  keepFocusInPane()
+  void runCommit(sync.commitAndPush)
 }
 
 function dismiss(): void {
+  const inside = form.value
   commits.dismiss(props.project.id)
   keepFocus(() => messageField.value)
+  // Without changes the form goes with the message.
+  keepFocusInChanges(inside)
 }
 
 // Said once when it starts, not with every key (IDE-172). The result is in the live region.

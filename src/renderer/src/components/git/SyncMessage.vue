@@ -34,6 +34,8 @@ function show(): void {
   if (!element) return
   if (props.failure === null && props.notice === null) {
     if (element.matches(':popover-open')) element.hidePopover()
+    // The pointer need not say that it left a message that is gone: the next one starts afresh.
+    held = false
     return
   }
   if (!element.matches(':popover-open')) element.showPopover()

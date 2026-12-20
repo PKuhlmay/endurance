@@ -13,6 +13,7 @@ import {
   test,
   write,
 } from './git-fixtures'
+import { answerQuestions } from './harness'
 
 const sample = {
   'a.txt': 'a\n',
@@ -297,6 +298,45 @@ test('says in German what to do during a merge', async ({ endurance }) => {
   await expect(message(page)).toHaveValue('Not during a merge')
   expect(git(root, 'rev-list', '--count', 'HEAD')).toBe('2')
   expect(git(root, 'status', '--porcelain')).toContain(' M sub/c.txt')
+  expect(errors).toEqual([])
+})
+
+// IDE-171: the button goes with what it did, but only when git is through.
+test('keeps the focus in the changes when a commit or the end of a merge takes the button away', async ({
+  endurance,
+}) => {
+  const { app, page, errors } = endurance
+  const root = createRepository(endurance, 'weather', sample)
+  git(root, 'switch', '--quiet', '--create', 'side')
+  write(root, 'b.txt', 'b on side\n')
+  git(root, 'commit', '--quiet', '--all', '--message=side')
+  git(root, 'switch', '--quiet', 'main')
+  write(root, 'a.txt', 'a on main\n')
+  git(root, 'commit', '--quiet', '--all', '--message=main')
+  git(root, 'merge', '--quiet', '--no-ff', '--no-commit', 'side')
+  write(root, 'sub/c.txt', 'c edited\n')
+  await openFolders(endurance, root)
+
+  // "Abbrechen" is the first button of the question.
+  await answerQuestions(app, 0)
+  const abort = changes(page).getByTestId('git-abort-activity')
+  await abort.focus()
+  await page.keyboard.press('Enter')
+  await expect(abort).toHaveCount(0)
+  await expectChanges(page, ['M c.txt sub'])
+  await expect(changes(page).getByRole('treeitem').first()).toBeFocused()
+
+  // With the last change the list is gone; the form stays for the notice, and goes with it.
+  await message(page).fill('All of it')
+  await commitButton(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(notice(page)).toContainText('erstellt')
+  await expectChanges(page, [])
+  await expect(commitButton(page)).toBeFocused()
+  await notice(page).getByRole('button').focus()
+  await page.keyboard.press('Enter')
+  await expect(commitButton(page)).toHaveCount(0)
+  await expect(page.getByTestId('changes-pane')).toBeFocused()
   expect(errors).toEqual([])
 })
 
