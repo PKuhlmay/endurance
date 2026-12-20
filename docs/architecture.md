@@ -289,6 +289,22 @@ So every project is **trusted** or **restricted**, and `Project.trusted` says wh
   shell of a project is not opened by itself (`terminal.openFirstShell`). Viewing, searching,
   reading git and everything the user starts with a click (a shell, a script, a Claude session,
   push and pull) work as before.
+- **Vue and TypeScript: what else a project can make tsserver load (IDE-133).** The Vue tooling
+  `require`s the `vueCompilerOptions.plugins` of the tsconfig (`@vue/language-core`,
+  `compilerOptions.js`: `require.resolve(name, { paths: [rootDir] })`, then `require`), in the
+  tsserver of `@vue/typescript-plugin` and in `@vue/language-server`: that is why no server
+  starts in a restricted folder. Checked for other ways in, in the installed versions
+  (`@vtsls/language-service` 0.3.0, TypeScript 6.0.3): (1) tsconfig `compilerOptions.plugins`
+  are searched in the global probe locations only; the folder of the tsconfig is added only with
+  `--allowLocalPluginLoads` (`enablePluginsWithOptions` in `typescript.js`), which neither vtsls
+  nor `servers.ts` passes. (2) `typescript.tsdk`, `typescript.tsserver.nodePath` and
+  `tsserver.pluginPaths` are read from `workspace/configuration`, which the app answers itself
+  (`vtslsSettings`); no server reads `.vscode/settings.json` (only `python.ts` does, see "The
+  Python server"). (3) A `node_modules/typescript` of the project is used only when a workspace
+  version is chosen or `vtsls.autoUseWorkspaceTsdk` is true, which the app leaves at its default
+  (false). So `vueCompilerOptions.plugins` is the one project-controlled load path, and it is
+  closed by the gate. In a *trusted* folder it still loads, as a Vue project with
+  `@vue/language-plugin-pug` needs it.
 - **The hint.** The status bar shows "Eingeschränkt" with the button "Vertrauen …"
   (`components/projects/ProjectTrust.vue`) for the project in front. The button asks for the
   native question. After a yes, the editors connect again (`language` store raises the epoch of
