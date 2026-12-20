@@ -21,7 +21,8 @@ export interface GitCommand {
   killAfterMs?: number
 }
 
-export type GitRunFailure = 'not-found' | 'cancelled' | 'timeout' | 'too-large' | 'spawn'
+/** `killed`: ended by a signal that is not ours (the system out of memory, a closed pipe). */
+export type GitRunFailure = 'not-found' | 'cancelled' | 'timeout' | 'too-large' | 'spawn' | 'killed'
 
 export interface GitRunResult {
   /** The exit code, or null if git did not run to its end. */
@@ -107,7 +108,8 @@ export function runGitCommand({
         code: failure === null ? code : null,
         stdout: failure === 'too-large' ? '' : Buffer.concat(output).toString(encoding ?? 'utf8'),
         stderr: spawnError === null ? stderr : spawnError.message,
-        failure: failure ?? (code === null ? 'spawn' : null),
+        // No code and no error of the start: a signal ended it, and nobody here sent it.
+        failure: failure ?? (code === null ? 'killed' : null),
       })
     }
 
@@ -148,5 +150,6 @@ export function errorDetail({ stderr, failure }: GitRunResult): LocalizedText {
   const said = stderr.trim()
   if (failure === 'timeout') return said || message('git.main.timeout')
   if (failure === 'too-large') return message('git.main.tooLarge')
+  if (failure === 'killed') return said || message('git.main.killed')
   return said || message('git.main.exited')
 }

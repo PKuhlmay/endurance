@@ -467,6 +467,7 @@ export const git: Translated<typeof german> = {
   'git.main.timeout': 'git didn’t respond in time.',
   'git.main.tooLarge': 'git produced more output than Endurance can process.',
   'git.main.exited': 'git exited with an error.',
+  'git.main.killed': 'git was ended from outside, for example because the system ran out of memory.',
   'git.main.folderMismatch': 'The working directory of the repository doesn’t match the project folder.',
   'git.main.projectUnreachable': 'The project folder isn’t reachable.',
   'git.main.headUnreadable': 'HEAD couldn’t be read.',

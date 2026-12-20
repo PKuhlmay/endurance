@@ -469,6 +469,7 @@ export const git = {
   'git.main.timeout': 'git hat nicht rechtzeitig geantwortet.',
   'git.main.tooLarge': 'git hat mehr ausgegeben, als Endurance verarbeitet.',
   'git.main.exited': 'git ist mit einem Fehler beendet worden.',
+  'git.main.killed': 'git wurde von außen beendet, etwa weil dem System der Speicher ausging.',
   'git.main.folderMismatch': 'Das Arbeitsverzeichnis des Repositorys passt nicht zum Projektordner.',
   'git.main.projectUnreachable': 'Der Projektordner ist nicht erreichbar.',
   'git.main.headUnreadable': 'HEAD konnte nicht gelesen werden.',
