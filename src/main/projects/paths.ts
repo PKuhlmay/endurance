@@ -1,5 +1,7 @@
 import { lstat, realpath, stat } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, join, posix, win32 } from 'node:path'
+import { hasWindowsNames, isAtOrBelowPath, isNetworkPath } from '../../shared/paths'
+import { currentPlatform, type Platform } from '../platform'
 
 /**
  * Whether a path lies inside a folder. Nothing here compares path strings: two paths mean the
@@ -27,8 +29,26 @@ export async function identify(path: string): Promise<FileIdentity> {
  * something else to the file system than to string handling, and the caller must not use one
  * path while the check looked at another.
  */
-export const isCleanPath = (path: string): boolean =>
-  isAbsolute(path) && !path.includes('\0') && resolve(path) === path
+export function isCleanPath(path: string, platform: Platform = currentPlatform()): boolean {
+  const flavor = platform === 'win32' ? win32 : posix
+  // On Windows also no device name (`CON`, `nul.txt`) and no `file:stream`: those lead to a device
+  // or into a hidden stream, not to the file the name seems to give.
+  return (
+    flavor.isAbsolute(path) &&
+    !path.includes('\0') &&
+    flavor.resolve(path) === path &&
+    hasWindowsNames(path)
+  )
+}
+
+/**
+ * Whether the file system may be asked about this path at all. A path over the network or to a
+ * device (`\\host\share`, `\\?\`, `/net/host`) makes Windows open an SMB connection and send
+ * the user's NetNTLM hash, so it only counts when it lies within the root of a project that is
+ * itself there, which the user has opened. Judged on the spelling, before any call.
+ */
+export const mayReach = (path: string, root: string): boolean =>
+  !isNetworkPath(path) || isAtOrBelowPath(path, root)
 
 const isMissing = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT'

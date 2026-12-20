@@ -43,6 +43,11 @@ export const terminal: Translated<typeof german> = {
   'terminal.main.proceed.quit': 'Quit',
   'terminal.main.proceed.reload': 'Reload',
   'terminal.main.proceed.restart': 'Restart',
+  // The page that a click on a path in the output would open lies outside of every project (IDE-139).
+  'terminal.main.question.html': 'Open a page outside of the projects?',
+  'terminal.main.htmlDetail':
+    'A program in the terminal names this page:\n{path}\n\nIt opens in the default browser. Only open it if the page can be trusted.',
+  'terminal.main.proceed.html': 'Open',
   'terminal.main.jobName': '“{job}”',
   'terminal.main.jobs': {
     one: '{names} is still running in the terminal. The process will be ended.',

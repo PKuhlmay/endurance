@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto'
 import { lstatSync, statSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { basename } from 'node:path'
+import { isNetworkPath } from '../../shared/paths'
 import type { Project } from '../../shared/projects'
 import {
   isCleanPath,
   isSameFile,
+  mayReach,
   resolveEntryInside,
   resolveInside,
   type FileIdentity,
@@ -163,6 +165,8 @@ export function createProjectRegistry(trust: ProjectTrust = createMemoryTrust())
     resolveIn: (root: FileIdentity, path: string) => Promise<string | null>,
   ): Promise<string> {
     const entry = entryOf(id)
+    // Before the file system hears of it: a path over the network would open a connection.
+    if (!mayReach(path, entry.project.root)) throw new Error(`Path is outside of the project: ${path}`)
     const location = await resolveIn(entry.identity, path)
     // The project may have been closed while the file system was answering.
     if (entries.get(id) !== entry) throw new Error(`Project is not open: ${id}`)
@@ -186,7 +190,10 @@ export function createProjectRegistry(trust: ProjectTrust = createMemoryTrust())
     },
 
     async openAllowed(path, trustedBy) {
-      const root = isCleanPath(path) ? await realpath(path).catch(() => null) : null
+      // A path over the network is looked at only as the very root that was allowed: `realpath`
+      // would open the connection, and the allowlist is not asked before it.
+      const reachable = isCleanPath(path) && (!isNetworkPath(path) || allowed.has(path))
+      const root = reachable ? await realpath(path).catch(() => null) : null
       if (root === null || !allowed.has(root)) {
         throw new Error(`Opening this folder is not allowed: ${path}`)
       }

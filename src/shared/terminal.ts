@@ -7,6 +7,9 @@
 
 import type { FileResult } from './files'
 
+/** The answer to a click on a path in the output: `cancelled` is the user's "no", not a failure. */
+export type OpenHtmlResult = FileResult | { ok: false; reason: 'cancelled' }
+
 export const terminalChannels = {
   openShell: 'terminal:open-shell',
   runScript: 'terminal:run-script',
@@ -92,10 +95,12 @@ export interface TerminalApi {
   confirmCloseProject(projectId: string): Promise<boolean>
   /**
    * Opens the HTML file at an absolute path from the output of a terminal in the default browser
-   * (IDE-95). The path may lie outside of every project. The main process opens only a file that
-   * ends in .html or .htm, as given and with links resolved; a file that is gone is "missing".
+   * (IDE-95). The main process opens only a file that ends in .html or .htm, as given and with
+   * links resolved; a file that is gone is "missing". Outside of the open projects and the
+   * folders of the terminals it asks the user first ("cancelled" if they say no), and a path over
+   * the network or to a device rejects (IDE-139).
    */
-  openHtml(path: string): Promise<FileResult>
+  openHtml(path: string): Promise<OpenHtmlResult>
   onData(listener: (event: TerminalData) => void): () => void
   onExit(listener: (event: TerminalExit) => void): () => void
 }

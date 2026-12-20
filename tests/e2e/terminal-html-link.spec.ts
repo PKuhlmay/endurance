@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fakeDoes } from './fake-claude'
@@ -11,9 +11,28 @@ import { openedUrls, stubOpenExternal } from './path-support'
  * click on the cell where the path is drawn. Nothing opens in a real browser.
  */
 
+declare global {
+  // In the main process of the app under test.
+  var pageQuestion: { answer: number; asked: Electron.MessageBoxOptions[] }
+}
+
+/**
+ * The pages lie outside of the project, so each click asks first (IDE-139). The stand-in for the
+ * native question records it and answers with button `answer` (1 opens, 0 cancels).
+ */
 test.beforeEach(async ({ claudes }) => {
   await stubOpenExternal(claudes.app)
+  await claudes.app.evaluate(({ dialog }) => {
+    globalThis.pageQuestion = { answer: 1, asked: [] }
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      globalThis.pageQuestion.asked.push(args.at(-1) as Electron.MessageBoxOptions)
+      return { response: globalThis.pageQuestion.answer, checkboxChecked: false }
+    }) as typeof dialog.showMessageBox
+  })
 })
+
+const questionsAsked = (app: ElectronApplication): Promise<Electron.MessageBoxOptions[]> =>
+  app.evaluate(() => globalThis.pageQuestion.asked)
 
 const terminalPane = (page: Page): Locator =>
   page.getByTestId('terminal-pane').filter({ visible: true })
@@ -169,7 +188,34 @@ test('opens a path in the output of a terminal tab on a click', async ({ claudes
   await clickPath(page, terminal, 'terminal', wrapped, wrapped.length - 4)
   await expect.poll(() => openedUrls(app)).toHaveLength(3)
   expect((await openedUrls(app))[2]).toBe(`file://${wrapped}`)
+  // Each of the three pages lies outside of every project: each was asked about, by its path.
+  const asked = await questionsAsked(app)
+  expect(asked.map((question) => question.message)).toEqual(Array(3).fill('Seite außerhalb der Projekte öffnen?'))
+  expect(asked[0]?.detail).toContain(odd)
 
+  expect(errors).toEqual([])
+})
+
+test('opens nothing if the question about a page outside of the projects is answered with no', async ({
+  claudes,
+}) => {
+  const { app, page, errors, createFolder } = claudes
+  await claudes.openProjects('weather')
+  const terminal = shellTerminal(page)
+  await expect(page.getByRole('tab', { name: 'zsh', exact: true })).toBeVisible()
+  await terminal.click()
+  await app.evaluate(() => {
+    globalThis.pageQuestion.answer = 0
+  })
+  const report = makePage(createFolder('re-local'), 'no.html')
+
+  await enter(page, `print -r -- 'Nein: ${report}'`)
+  await clickPath(page, terminal, 'terminal', report)
+
+  await expect.poll(async () => (await questionsAsked(app)).length).toBe(1)
+  expect(await openedUrls(app)).toEqual([])
+  // No notice either: the user said no, nothing went wrong.
+  await expect(page.getByRole('alert').filter({ hasText: 'no.html' })).toHaveCount(0)
   expect(errors).toEqual([])
 })
 

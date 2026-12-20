@@ -129,6 +129,19 @@ describe('starting a program on Windows', () => {
     })
   })
 
+  it('refuses a word that cmd would read as more than text (IDE-139)', () => {
+    for (const word of ['a"b', '100%', '%PATH%', 'a^b', 'hi!', 'a\nb', 'a\r', '& calc &"', 'a\0b']) {
+      expect(() => commandLine('C:\\npm\\claude.cmd', ['--x', word], 'win32', 'cmd.exe'), word).toThrow(
+        'Not a safe argument',
+      )
+    }
+    expect(() => commandLine('C:\\100%\\pnpm.bat', [], 'win32', 'cmd.exe')).toThrow('Not a safe argument')
+    // Characters that stay harmless inside the quotes go through.
+    expect(commandLine('C:\\npm\\pnpm.cmd', ['run', 'a & b|c<d>(e)'], 'win32', 'cmd.exe').args).toBe(
+      '/d /s /c "C:\\npm\\pnpm.cmd run "a & b|c<d>(e)""',
+    )
+  })
+
   it('leaves a real program, and everything on other systems, as it is', () => {
     expect(commandLine('C:\\bin\\claude.exe', ['--resume'], 'win32', 'cmd.exe')).toEqual({
       file: 'C:\\bin\\claude.exe',

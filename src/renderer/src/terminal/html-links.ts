@@ -17,15 +17,20 @@ export interface HtmlPathMatch {
 /**
  * An absolute path ending in .html or .htm, without spaces. It starts at the beginning, after a
  * space, a quote, a bracket, `>`, `=`, `,` or `;`: not inside a longer word, so not in a
- * relative path or an address. The name may hold any other character (umlauts, `#`, `?`,
+ * relative path or an address. Not under `/net/`, which the Mac mounts from another host on
+ * access (IDE-139). The name may hold any other character (umlauts, `#`, `?`,
  * round brackets); the shortest match wins, so a `.` or `)` after the extension is not part of it.
  * Not followed by anything that would make the extension longer or the page a folder.
  */
 const unixHtmlPath =
-  /(?<![^\s"'`([<>{=,;])\/[^\s"'`<>[\]{}|\\]*?[^\s"'`<>[\]{}|\\/]\.html?(?!\.?[\p{L}\p{N}_/-])/giu
-/** The same on Windows: from a drive or a share, with either separator (IDE-117). */
+  /(?<![^\s"'`([<>{=,;])\/(?!net\/)[^\s"'`<>[\]{}|\\]*?[^\s"'`<>[\]{}|\\/]\.html?(?!\.?[\p{L}\p{N}_/-])/giu
+/**
+ * The same on Windows: from a drive, with either separator (IDE-117). Not from a share or a
+ * device (`\\host\share`, `\\?\`): a click would make Windows connect to that host and send the
+ * user's hash (IDE-139).
+ */
 const windowsHtmlPath =
-  /(?<![^\s"'`([<>{=,;])(?:[a-z]:[\\/]|\\\\)[^\s"'`<>[\]{}|]*?[^\s"'`<>[\]{}|\\/]\.html?(?!\.?[\p{L}\p{N}_/\\-])/giu
+  /(?<![^\s"'`([<>{=,;])[a-z]:[\\/][^\s"'`<>[\]{}|]*?[^\s"'`<>[\]{}|\\/]\.html?(?!\.?[\p{L}\p{N}_/\\-])/giu
 
 /** The paths to HTML files in `text`, a line as the user sees it. */
 export function findHtmlPaths(text: string, platform = currentPlatform()): HtmlPathMatch[] {

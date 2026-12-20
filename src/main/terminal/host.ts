@@ -51,6 +51,11 @@ export interface TerminalHost {
   shutDown(): Promise<void>
   /** Whether a program still runs or is about to start. */
   isBusy(): boolean
+  /**
+   * The folders whose pages open from a click in the output without a question: the open
+   * projects, and where the programs of the terminals run (a Claude session's copy of a project).
+   */
+  folders(): string[]
 }
 
 export interface TerminalHandlerOptions {
@@ -85,7 +90,13 @@ interface Entry {
   /** The size last reported; the program starts with it, whatever came while it was starting. */
   size: TerminalSize
   /** Null until the program runs. */
-  running: { session: PtySession; output: OutputPipe; claude: Program['claudeSession'] } | null
+  running: {
+    session: PtySession
+    output: OutputPipe
+    claude: Program['claudeSession']
+    /** The folder the program started in. */
+    cwd: string
+  } | null
 }
 
 export function registerTerminalHandlers(
@@ -174,16 +185,17 @@ export function registerTerminalHandlers(
       // Also the check that the folder still is the one that was opened.
       const root = await projects.resolvePath(projectId, project.root)
       if (entries.get(id) !== entry) throw new Error('The terminal was closed before it started')
+      const cwd = program.cwd ?? root
       const session = pty.spawn({
         owner: projectId,
         file: program.file,
         args: program.args,
-        cwd: program.cwd ?? root,
+        cwd,
         env: terminalEnvironment(user.env, appVersion, program.env),
         size: entry.size,
         graceMs: program.graceMs,
       })
-      entry.running = { session, output: connect(id, session), claude: program.claudeSession }
+      entry.running = { session, output: connect(id, session), claude: program.claudeSession, cwd }
       return session
     } catch (error) {
       if (entries.get(id) === entry) entries.delete(id)
@@ -273,5 +285,9 @@ export function registerTerminalHandlers(
       return closeAll()
     },
     isBusy: () => entries.size > 0 || pty.running().length > 0,
+    folders: () => [
+      ...projects.list().map((project) => project.root),
+      ...[...entries.values()].flatMap((entry) => entry.running?.cwd ?? []),
+    ],
   }
 }

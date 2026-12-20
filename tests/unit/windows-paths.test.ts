@@ -150,6 +150,20 @@ describe('the file tree and the start screen', () => {
     expect(folderNameProblem('a\\b', 'darwin')).toBeNull()
   })
 
+  it('takes a device name, a stream and a control character for no name on Windows (IDE-139)', () => {
+    const odd = ['CON', 'nul', 'Com1', 'lpt9.txt', 'aux.tar.gz', 'a:stream', 'a\tb', 'a\nb']
+    expect(odd.map((name) => folderNameProblem(name, 'win32') !== null)).toEqual(odd.map(() => true))
+    expect(['console', 'com10', 'null.txt', 'a-con', 'con-x'].map((name) => folderNameProblem(name, 'win32'))).toEqual(
+      [null, null, null, null, null],
+    )
+    expect(folderNameProblem('nul', 'darwin')).toBeNull()
+  })
+
+  it('takes the short name of .git for ".git" on Windows (IDE-139)', () => {
+    expect(['GIT~1', 'git~2'].map((name) => folderNameProblem(name, 'win32') !== null)).toEqual([true, true])
+    expect(folderNameProblem('GIT~1', 'darwin')).toBeNull()
+  })
+
   it('clones from a folder of a drive or a share on Windows', () => {
     expect(
       ['C:\\repos\\a', 'c:/repos/a', '\\\\server\\share\\a'].map((address) =>
@@ -319,5 +333,18 @@ describe('paths in terminal output', () => {
       'c:/tmp/b.htm',
     ])
     expect(findHtmlPaths(text, 'darwin')).toEqual([])
+  })
+
+  it('makes no link of a share or a device path, which would open a connection (IDE-139)', () => {
+    const text =
+      '\\\\host\\share\\a.html //host/share/b.html \\\\?\\UNC\\host\\s\\c.html \\\\.\\pipe\\d.html (C:\\ok\\e.html)'
+
+    expect(findHtmlPaths(text, 'win32').map((match) => match.path)).toEqual(['C:\\ok\\e.html'])
+  })
+
+  it('makes no link of a path under /net/, which a Mac mounts from another host', () => {
+    expect(findHtmlPaths('see /net/host/a.html and /tmp/b.html', 'darwin').map((match) => match.path)).toEqual([
+      '/tmp/b.html',
+    ])
   })
 })

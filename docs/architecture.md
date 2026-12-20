@@ -368,8 +368,19 @@ Where another spelling comes in, it is turned around at once:
   path into the project's spelling (`inRootSpelling`), so that one file has one tab.
 
 A name for a new file or folder (tree, new project, clone) is refused on Windows if it holds
-`\ / : * ? " < > |` or ends in a dot or a space (`isWindowsName`): ":" would write a hidden
-stream into another file.
+`\ / : * ? " < > |` or a control character, ends in a dot or a space, or is a device name
+(`CON`, `NUL`, `COM1`, `LPT1`, `CONIN$`, also with an extension such as `nul.txt`)
+(`isWindowsName`): ":" would write a hidden stream into another file, a device name would
+open the device. The same rules judge the names of an existing path (`hasWindowsNames`, part of
+`isCleanPath`), so a path with a stream or a device name is no clean path (IDE-139).
+
+**Network and device paths (IDE-139).** `\\host\share`, `//host`, `\\?\`, `\\.\` and, on a Mac,
+`/net/<host>` (autofs) make the file system connect to another host: Windows sends the user's
+NetNTLM hash. `isNetworkPath` names them. The registry judges them **by spelling, before any
+file system call**: `resolvePath` and `resolveEntry` reject such a path unless it lies in the
+root of an open project (`mayReach`: a project that itself lives on a share keeps working), and
+`openAllowed` looks at one only if it is exactly a root that was allowed. The link matcher of the
+terminal does not recognize them (below), and `openHtmlFile` rejects them.
 
 ## Projects in the UI
 
@@ -1315,14 +1326,21 @@ default browser.
   `findHtmlPaths` matches an absolute path without spaces that ends in `.html` or `.htm`, after
   the start of the line, a space, a quote, a bracket, `>`, `=`, `,` or `;`: not in a relative path or
   an address, and not followed by more letters, so `.`, `)`, `,` and quotes after it are not part
-  of it. On Windows "absolute" means from a drive or a share, with either separator, and a path
-  that starts with "/" is no link. Umlauts, `#` and `?` stay in the name. Rows that the terminal wrapped
+  of it. On Windows "absolute" means from a drive, with either separator; a path that starts with
+  "/", a share or a device path (`\\host\s`, `\\?\`), and on a Mac a path under `/net/`, is no
+  link (IDE-139). Umlauts, `#` and `?` stay in the name. Rows that the terminal wrapped
   (`isWrapped`) are read as one line, with wide characters counted in cells; a line that the
   program ended itself is not joined. A click with text selected (a drag) or with another
   button than the main one does nothing. The other program links (OSC 8) stay without effect.
 - **Opening** is the channel `terminal:open-html` (`window.endurance.terminal.openHtml`), run by
   `openHtmlFile` (`main/terminal/html-link.ts`). Unlike "Open in the browser" (IDE-88) it has no
-  project and no registry: the page may lie anywhere. What keeps it from starting programs (a
+  project and no registry: the page may lie anywhere, but only a page inside an open project or
+  a folder that a terminal runs in (`TerminalHost.folders()`: a Claude session's copy of a
+  project) opens unasked. For any other page the main process asks natively first
+  (`htmlLinkQuestion`) and probes nothing until the user says yes; "no" gives `cancelled`, which
+  the UI shows no notice for. A link inside a project that leads out of it asks once more. A
+  path over the network or to a device (`isNetworkPath`) rejects before any file system call,
+  unless it lies in such a folder (IDE-139). What keeps it from starting programs (a
   `file://` address can) is that the path must be absolute, has no NUL, and ends in `.html` or
   `.htm` **as given and after `realpath`**, so a link named `x.html` that leads to another kind
   of file is refused (the call rejects); the target has to be a regular file, otherwise the
@@ -3581,7 +3599,9 @@ PowerShell, started with `-NoLogo`.
   `signalTree` ends a tree with `taskkill /t /f`, started and not waited for (IDE-179); there is
   no polite signal, so a git that is stopped there can leave a lock file behind.
 - **Scripts** (`claude.cmd`, `pnpm.cmd`) start only through cmd: `commandLine` in `platform/`
-  builds the whole command line for node-pty.
+  builds the whole command line for node-pty. cmd has no escaping that holds for `"`, `%`, `^`,
+  `!`, a line break or NUL, so a script, or an argument, with one of them is **refused** (the start
+  fails with an error) instead of quoted (IDE-139).
 - **Terminals** have no signals: the tree of the shell is ended at once. What runs in the
   foreground is the shell's first child (`terminal/windows-processes.ts`).
 - **Claude hooks** name `System32\curl.exe` with `args`, which claude starts without a shell

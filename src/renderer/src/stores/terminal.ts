@@ -111,7 +111,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     const name = baseName(path)
     try {
       const result = await bridge.openHtml(path)
-      if (result.ok) linkNotice.value = null
+      if (result.ok || result.reason === 'cancelled') linkNotice.value = null
       else if (result.reason === 'missing') linkNotice.value = t('terminal.link.missing', { name })
       else if (result.reason === 'denied') linkNotice.value = t('terminal.link.denied', { name })
       else linkNotice.value = t('terminal.link.failed', { name })

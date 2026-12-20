@@ -100,7 +100,19 @@ function describeSessions(closing: Closing, sessions: readonly ClaudeAtRisk[]): 
   }
 }
 
-export const hasOpenWork = ({ jobs, claude }: OpenWork): boolean =>
+/** The question before a page opens that lies outside of every project and terminal folder. */
+export function htmlLinkQuestion(path: string): MessageBoxOptions {
+  return {
+    type: 'question',
+    message: t('terminal.main.question.html'),
+    detail: t('terminal.main.htmlDetail', { path }),
+    buttons: [t('common.cancel'), t('terminal.main.proceed.html')],
+    defaultId: 0,
+    cancelId: 0,
+  }
+}
+
+export const hasOpenWork =({ jobs, claude }: OpenWork): boolean =>
   jobs.length > 0 || claude.length > 0
 
 export function closeQuestion(closing: Closing, { jobs, claude }: OpenWork): MessageBoxOptions {

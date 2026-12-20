@@ -17,7 +17,7 @@ import {
 } from './lifecycle'
 import { systemProcesses } from './processes'
 import { createPtyService } from './pty-service'
-import { proceedResponse } from './questions'
+import { htmlLinkQuestion, proceedResponse } from './questions'
 import { windowsProcesses } from './windows-processes'
 
 export type { TerminalHost } from './host'
@@ -59,6 +59,10 @@ export function registerTerminalIpc(
   registerHtmlLinkIpc(
     context.ipc,
     externalOpener(isHiddenTestRun(app, process.env), (url) => shell.openExternal(url)),
+    {
+      folders: () => host.folders(),
+      ask: (path) => confirm(context.window(), htmlLinkQuestion(path)),
+    },
   )
   app.on('browser-window-created', (_event, window) =>
     guardWindow(window, host, confirmNow(window), restoresOnStart, () => restartingForUpdate),

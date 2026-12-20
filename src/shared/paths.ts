@@ -29,18 +29,48 @@ function lastSeparator(path: string, from = path.length): number {
 }
 
 /**
- * Whether Windows takes this as one name as it stands: no separator, no ":" (which would write a
- * hidden stream into another file), no wildcard, and no dot or space at the end, which Windows
- * drops.
+ * A name that Windows takes for a device, whatever comes after a dot: CON, PRN, AUX, NUL,
+ * COM0-9, LPT0-9 (also with the superscript digits) and the console handles. Trailing spaces
+ * before the dot do not help either.
+ */
+const windowsDeviceName = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(?:[. ].*)?$/i
+
+/**
+ * Whether Windows takes this as one name as it stands: no separator, no control character, no
+ * ":" (which would write a hidden stream into another file), no wildcard, no device name (`CON`,
+ * `nul.txt`), and no dot or space at the end, which Windows drops.
  */
 export const isWindowsName = (name: string): boolean =>
-  !/[\\/:*?"<>|]|[. ]$/.test(name)
+  // eslint-disable-next-line no-control-regex -- control characters are what is refused
+  !/[\\/:*?"<>|\u0000-\u001f]|[. ]$/.test(name) && !windowsDeviceName.test(name)
 
-/** The name after the last separator: of a file or a folder. */
-export const baseName = (path: string): string => path.slice(lastSeparator(path) + 1)
+/**
+ * Whether a path leads over a network or to a device without a disk behind it, which the main
+ * process must not hand to the file system unasked: Windows opens an SMB connection for it, and
+ * so sends the user's NetNTLM hash to the host (`\\host\share`, `//host/share`, and the device
+ * forms `\\?\` and `\\.\`); the Mac mounts `/net/<host>` on access (autofs). A project whose own
+ * root is such a path is the exception, and judged by the caller.
+ */
+export const isNetworkPath = (path: string): boolean =>
+  /^[\\/]{2}/.test(path) || /^\/net(?:\/|$)/.test(path)
 
 /** The drive or share that a Windows path starts with, the separator behind it included. */
 const windowsRoot = /^(?:[A-Za-z]:[\\/]?|[\\/]{2}[^\\/]+[\\/]+[^\\/]+[\\/]?|~[\\/]?)/
+
+/**
+ * Whether every name below the drive or share of a Windows path is one that Windows keeps as it
+ * stands (no stream, no device name). A path of any other form passes: its names are not
+ * Windows names.
+ */
+export const hasWindowsNames = (path: string): boolean =>
+  !isWindowsPath(path) ||
+  path
+    .replace(windowsRoot, '')
+    .split(/[\\/]/)
+    .every((name) => name === '' || isWindowsName(name))
+
+/** The name after the last separator: of a file or a folder. */
+export const baseName = (path: string): string => path.slice(lastSeparator(path) + 1)
 
 /** The folder that holds the entry at `path`; a root holds itself. */
 export function parentPath(path: string): string {

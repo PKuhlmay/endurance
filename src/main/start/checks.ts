@@ -61,7 +61,10 @@ export function folderNameProblem(
   if (platform === 'win32' && !isWindowsName(name)) return message('start.main.folder.windows')
   // A repository cloned into ".git" would turn the folder around it into a repository whose
   // configuration, and so the programs git runs, comes from the cloned files.
-  if (name.toLowerCase() === '.git') return message('start.main.folder.git')
+  // Windows also knows ".git" as the short name "GIT~1" (and "GIT~2", …).
+  if (name.toLowerCase() === '.git' || (platform === 'win32' && /^git~\d+$/i.test(name))) {
+    return message('start.main.folder.git')
+  }
   if (Buffer.byteLength(name) > 255) return message('start.main.folder.long')
   return null
 }

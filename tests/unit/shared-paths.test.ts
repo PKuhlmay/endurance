@@ -6,8 +6,10 @@ import {
   childPath,
   fileUri,
   folderPart,
+  hasWindowsNames,
   inRootSpelling,
   isAtOrBelowPath,
+  isNetworkPath,
   isSamePath,
   isWindowsName,
   isWindowsPath,
@@ -63,6 +65,56 @@ describe('names and folders', () => {
       true,
     ])
     expect(['a\\b', 'a/b', 'a:b', 'a*', 'a?', 'a"', '<a', 'a>', 'a|', 'a.', 'a '].filter(isWindowsName)).toEqual([])
+  })
+
+  it('knows the names that are devices, with or without an extension (IDE-139)', () => {
+    const devices = ['CON', 'con', 'PRN', 'Aux', 'NUL', 'COM1', 'com9', 'LPT3', 'COM¹', 'CONIN$', 'CONOUT$']
+    expect(devices.filter(isWindowsName)).toEqual([])
+    expect(['nul.txt', 'COM1.tar.gz', 'con .txt', 'LPT1.'].filter(isWindowsName)).toEqual([])
+    expect(['console', 'com10', 'communal', 'a.con', 'nulls', 'con-1'].filter(isWindowsName)).toEqual([
+      'console',
+      'com10',
+      'communal',
+      'a.con',
+      'nulls',
+      'con-1',
+    ])
+  })
+
+  it('knows control characters as no part of a name on Windows (IDE-139)', () => {
+    expect(['a\u0001b', 'a\tb', 'a\nb', 'a\u001f', '\u0000'].filter(isWindowsName)).toEqual([])
+  })
+
+  it('tells a path over the network or to a device from a local one (IDE-139)', () => {
+    const network = [
+      '\\\\host\\share\\a',
+      '//host/share/a',
+      '\\\\?\\C:\\a',
+      '\\\\?\\UNC\\host\\share',
+      '\\\\.\\pipe\\x',
+      '/net/host/a',
+      '/net',
+    ]
+    expect(network.filter((path) => !isNetworkPath(path))).toEqual([])
+    expect(['C:\\a', 'C:/a', '/Users/x', '/network/a', '/netx/a', '~\\a', 'a/b', '/'].filter(isNetworkPath)).toEqual([])
+  })
+
+  it('finds a stream or a device name below the drive of a path, and only there', () => {
+    expect(
+      [
+        'C:\\a\\b.txt',
+        'C:\\',
+        '\\\\server\\share\\a\\b',
+        'C:\\console\\a.con',
+        '/home/x/nul',
+        '/a/b:c',
+      ].filter((path) => !hasWindowsNames(path)),
+    ).toEqual([])
+    expect(
+      ['C:\\a\\nul', 'C:\\a\\file.txt:stream', 'c:/x/COM1.txt/y', '\\\\server\\share\\con', 'C:\\a\\b\u0001'].filter(
+        hasWindowsNames,
+      ),
+    ).toEqual([])
   })
 
   it('takes the name after the last separator of the system', () => {

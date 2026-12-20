@@ -41,6 +41,11 @@ export const terminal = {
   'terminal.main.proceed.quit': 'Beenden',
   'terminal.main.proceed.reload': 'Neu laden',
   'terminal.main.proceed.restart': 'Neu starten',
+  // The page that a click on a path in the output would open lies outside of every project (IDE-139).
+  'terminal.main.question.html': 'Seite außerhalb der Projekte öffnen?',
+  'terminal.main.htmlDetail':
+    'Ein Programm im Terminal nennt diese Seite:\n{path}\n\nSie öffnet im Standardbrowser. Nur öffnen, wenn die Seite vertrauenswürdig ist.',
+  'terminal.main.proceed.html': 'Öffnen',
   'terminal.main.jobName': '„{job}“',
   'terminal.main.jobs': {
     one: 'Im Terminal läuft noch {names}. Der Prozess wird dabei beendet.',

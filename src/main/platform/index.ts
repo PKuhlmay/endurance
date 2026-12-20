@@ -81,6 +81,11 @@ export function programFile(
  * through cmd, whose quoting is its own: with `/s` it takes the outer pair of quotes away and
  * keeps the rest as written. So the command line is put together here, and a string is what
  * node-pty then passes on unchanged.
+ *
+ * cmd has no quoting that holds for every character: inside a pair of quotes a `"` ends the
+ * quotation (`& calc &` then runs), and `%` (a variable), `^` and `!` (delayed expansion) are
+ * read whatever the quotes say, as is a line break. Nothing here can escape them for sure, so a
+ * word with one of them is refused, as Node does since the "BatBadBut" findings (IDE-139).
  */
 export function commandLine(
   file: string,
@@ -89,6 +94,10 @@ export function commandLine(
   comspec: string,
 ): { file: string; args: string[] | string } {
   if (platform !== 'win32' || !/\.(cmd|bat)$/i.test(file)) return { file, args: [...args] }
+  const unsafe = [file, ...args].find((text) => /["%^!\r\n\0]/.test(text))
+  if (unsafe !== undefined) {
+    throw new Error(`Not a safe argument for a script run through cmd: ${JSON.stringify(unsafe)}`)
+  }
   const word = (text: string): string => (/^[\w.:\\/=-]+$/.test(text) ? text : `"${text}"`)
   return { file: comspec, args: `/d /s /c "${[file, ...args].map(word).join(' ')}"` }
 }
