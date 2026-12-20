@@ -13,6 +13,13 @@ export const usage: Translated<typeof german> = {
   'usage.group.main': 'Main process',
   'usage.group.electron': 'Windows and services',
   'usage.group.programs': 'Terminals and programs',
+  'usage.name.window': 'Window (renderer)',
+  'usage.name.graphics': 'Graphics (GPU)',
+  'usage.name.service': 'Service',
+  'usage.name.namedService': 'Service ({name})',
+  'usage.name.network': 'Network service',
+  'usage.name.claude': 'Claude session',
+  'usage.name.languageServer': 'Language server ({name})',
   'usage.tooltip.line': '{group}: {details}',
   'usage.tooltip.details': '{processes}, {usage}',
   'usage.footnote.pss':

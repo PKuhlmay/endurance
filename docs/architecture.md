@@ -1123,7 +1123,8 @@ no chart library; the item is disabled until the first sample.
 - **Names** (`main/usage/names.ts`): from the command line. The main process is "Hauptprozess";
   Electron helpers by `--type=` ("Fenster (Renderer)", "Grafik (GPU)", "Netzwerkdienst", "Dienst
   (…)"); `claude` is "Claude-Sitzung"; shells by their name (`-zsh` is "zsh"); a node program
-  (or Electron's binary without a type) as "node (script.js)", with the
+  (or Electron's binary without a type) as "node (script.js)"; a language server as
+  "Sprachserver (typescript)" (see "Language servers"), with the
   package folder for scripts that say nothing (`lib/cli.mjs` of `typescript-language-server`);
   anything else by its program. The sample lists the eight biggest by memory (`processes`) and
   adds the rest up (`others`).
@@ -1577,8 +1578,8 @@ and shows a message in the pane.
   user's `PATH`; a relative entry would let a project folder decide what runs. Aliases do not
   count. If there is none, `create` reads the profile again (`refreshUserEnvironment`) and
   looks once more, so "Erneut versuchen" also finds an installation that added a `PATH` entry.
-  Not more often than every 10 s (IDE-187): a login shell is up to two seconds, and a user who
-  tries again at once has installed nothing. What the service notes per session besides its
+  Attempts at the same time share one reading (IDE-187): a login shell is up to two seconds.
+  What the service notes per session besides its
   record (`session-tracking.ts`: the use watch, the end of the latest claude, "came up",
   "replaced") goes with the session, when it is closed or its project is.
 - Arguments: `--session-id <id>` or `--resume <id>`, and `--settings <file>` (the hooks, see
@@ -3140,11 +3141,10 @@ message port as `process.send` (`--useNodeIpc`), with `--max-old-space-size` rea
 arguments as the worker's heap limit. It also makes the `execFileSync` of tsserver's Windows
 `watchGuard.js` succeed (untested on Windows). The environment variable
 `ENDURANCE_LANGUAGE_SERVER=<script file name>` marks the process, because the command line of a
-utility process does not show the script (the E2E tests find servers by it). Visible changes: one
-process fewer per project (no separate tsserver), and the process view ("Names" under "Usage") can
-only call the servers a "Dienst (…)" of Electron, not "node (vtsls.js)", because the script is
-not in the command line; reading `ENDURANCE_LANGUAGE_SERVER` would give the names back (not done,
-`main/usage/` belongs to another ticket). The scripts
+utility process does not show the script (the E2E tests find servers by it). There is one process
+fewer per project (no separate tsserver). The memory view finds the servers among
+`app.getAppMetrics()` by the name of their utility process (`serverNamePrefix`), calls them
+"Sprachserver (typescript)" and counts them as programs. The scripts
 come from `node_modules` (`dependencies`: `@vtsls/language-server`, `@vue/language-server`,
 `typescript`, `@vue/typescript-plugin`); `resolveServerPaths` looks them up when a server starts,
 so a missing package fails that start, not the app. See "Packaging" for the packaged app.

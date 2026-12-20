@@ -41,6 +41,8 @@ let close: ReturnType<typeof vi.fn<TerminalHost['close']>>
 let userPath: string
 let refreshedPath: string
 let refreshes: number
+/** What reading the profile waits for. */
+let refreshTakes: () => Promise<void>
 /** The one-way messages that the page can send. */
 let messages: Map<string, { guards: Guard<unknown>[]; run: (...args: never[]) => unknown }>
 /** The changes of status that went to the page. */
@@ -97,6 +99,7 @@ beforeEach(async () => {
   userPath = pathOf(join(box, 'bin'), join(box, 'usr-bin'))
   refreshedPath = userPath
   refreshes = 0
+  refreshTakes = async () => {}
   started = []
   close = vi.fn<TerminalHost['close']>(async () => true)
   calls = new Map()
@@ -146,6 +149,7 @@ beforeEach(async () => {
       environment: async () => environmentWith(userPath),
       refreshEnvironment: async () => {
         refreshes++
+        await refreshTakes()
         userPath = refreshedPath
         return environmentWith(userPath)
       },
@@ -291,27 +295,22 @@ describe('a new session', () => {
     expect(refreshes).toBe(1)
   })
 
-  it('does not start a login shell for every attempt while claude is missing (IDE-187)', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    try {
-      userPath = refreshedPath = '/nowhere'
+  it('starts one login shell for attempts at the same time, and a new one for a retry at once (IDE-187)', async () => {
+    userPath = refreshedPath = '/nowhere'
+    // A login shell takes its time, long enough for all five to ask for it.
+    refreshTakes = () => new Promise((resolve) => setTimeout(resolve, 200))
 
-      for (let attempt = 0; attempt < 5; attempt++) {
-        await expect(invoke(claudeChannels.create, weather.id)).resolves.toEqual({
-          status: 'not-installed',
-        })
-      }
-      expect(refreshes).toBe(1)
-
-      // Claude may have been installed in the meantime: after a pause the profile is read again.
-      vi.setSystemTime(Date.now() + 15_000)
-      install('late')
-      refreshedPath = join(box, 'late')
-      await expect(create()).resolves.toMatchObject({ title: 'Sitzung 1' })
-      expect(refreshes).toBe(2)
-    } finally {
-      vi.useRealTimers()
+    const attempts = Array.from({ length: 5 }, () => invoke(claudeChannels.create, weather.id))
+    for (const attempt of attempts) {
+      await expect(attempt).resolves.toEqual({ status: 'not-installed' })
     }
+    expect(refreshes).toBe(1)
+
+    // Installed right after that: "Erneut versuchen" must find it, however soon it is pressed.
+    install('late')
+    refreshedPath = join(box, 'late')
+    await expect(create()).resolves.toMatchObject({ title: 'Sitzung 1' })
+    expect(refreshes).toBe(2)
   })
 
   it('finds a claude that has been installed since, in a folder new to PATH', async () => {

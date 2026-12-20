@@ -26,6 +26,8 @@ export interface TreeSamplerOptions {
   footprintEveryMs: number
   /** The same while it is closed; `footprintEveryMs` if not given (IDE-181). */
   idleFootprintEveryMs?: number
+  /** The names of the language servers that run now, by pid (`summarizeTree`). */
+  servers?: () => ReadonlyMap<number, string>
   now?: () => number
 }
 
@@ -58,7 +60,7 @@ export function createTreeSampler(
       const fresh = await sources.readFootprints(tree.map((row) => row.pid))
       if (fresh !== null) footprints = fresh
     }
-    return summarizeTree(table.rows, options.rootPid, table.readerPid, footprints)
+    return summarizeTree(table.rows, options.rootPid, table.readerPid, footprints, options.servers?.())
   }
 }
 

@@ -128,6 +128,13 @@ test('starts with the first file it takes and ends with the project tab', async 
   await openFile(page, root, 'src/a.ts')
   await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 30_000 }).toBe(1)
 
+  // The memory view calls it by its name, not a service of Electron (IDE-140).
+  await page.getByTestId('usage').click()
+  await expect(
+    page.getByTestId('usage-popover').getByTestId('usage-process').filter({ hasText: 'Sprachserver (typescript)' }),
+  ).toHaveCount(1)
+  await page.keyboard.press('Escape')
+
   await page.getByTitle('demo schließen').click()
   await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 15_000 }).toBe(0)
 })

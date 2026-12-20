@@ -2,10 +2,20 @@ import { app } from 'electron'
 import { usageChannels } from '../../shared/usage'
 import type { RegisterDomain } from '../domain'
 import { getUserEnvironment } from '../environment'
+import { serverNamePrefix } from '../language/server-process'
 import { createTreeSampler, systemSources } from './sample'
 import { createUsageService } from './service'
 
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean'
+
+/** The running language servers by pid: utility processes with the name that `UtilityServer` gave them. */
+function languageServers(): Map<number, string> {
+  const servers = new Map<number, string>()
+  for (const { pid, name } of app.getAppMetrics()) {
+    if (name?.startsWith(serverNamePrefix)) servers.set(pid, name.slice(serverNamePrefix.length))
+  }
+  return servers
+}
 
 /**
  * Memory and CPU of the whole app: its process tree, sampled while the page is visible. With the
@@ -20,6 +30,7 @@ export const registerUsageIpc: RegisterDomain = ({ ipc, send }) => {
         rootPid: process.pid,
         footprintEveryMs: 10_000,
         idleFootprintEveryMs: 60_000,
+        servers: languageServers,
       })
       return sampler(detailed)
     },

@@ -16,6 +16,9 @@ export interface ServerProcess {
   kill(signal?: NodeJS.Signals): unknown
 }
 
+/** In front of the server's label in the name of its utility process; the memory view finds it by this. */
+export const serverNamePrefix = 'Endurance '
+
 /**
  * The arguments of a script server with `--pipe=<path>` where it said `--stdio`: the library
  * under every server (vscode-languageserver) then connects to the pipe that the main process

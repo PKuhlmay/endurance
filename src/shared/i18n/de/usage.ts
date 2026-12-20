@@ -10,6 +10,13 @@ export const usage = {
   'usage.group.main': 'Hauptprozess',
   'usage.group.electron': 'Fenster und Dienste',
   'usage.group.programs': 'Terminals und Programme',
+  'usage.name.window': 'Fenster (Renderer)',
+  'usage.name.graphics': 'Grafik (GPU)',
+  'usage.name.service': 'Dienst',
+  'usage.name.namedService': 'Dienst ({name})',
+  'usage.name.network': 'Netzwerkdienst',
+  'usage.name.claude': 'Claude-Sitzung',
+  'usage.name.languageServer': 'Sprachserver ({name})',
   'usage.tooltip.line': '{group}: {details}',
   'usage.tooltip.details': '{processes}, {usage}',
   'usage.footnote.pss':

@@ -2,6 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { setMainLocale } from '../../src/main/i18n'
 import { footprintArguments, parseFootprint } from '../../src/main/usage/footprint'
 import { processName } from '../../src/main/usage/names'
 import { parseProcessTable, summarizeTree } from '../../src/main/usage/processes'
@@ -16,6 +17,35 @@ const helper = (kind: string, args: string): string =>
 describe('usage domain, process names', () => {
   it('calls the process that runs the app the main process', () => {
     expect(processName(`${app}/MacOS/Endurance IDE`, true)).toBe('Hauptprozess')
+  })
+
+  it('speaks the language of the app', () => {
+    setMainLocale('en')
+    try {
+      expect(processName(`${app}/MacOS/Endurance IDE`, true)).toBe('Main process')
+      expect(processName(helper(' (Renderer)', '--type=renderer'), false)).toBe('Window (renderer)')
+    } finally {
+      setMainLocale('de')
+    }
+  })
+
+  it('names a language server in a utility process by the server, as a program (IDE-140)', () => {
+    const utility = helper('', '--type=utility --utility-sub-type=node.mojom.NodeService')
+    const rows = parseProcessTable(
+      [
+        `  100     1 204800   2.0 ${app}/MacOS/Endurance IDE`,
+        `  101   100 102400   1.0 ${utility}`,
+        `  102   100 102400   1.0 ${utility}`,
+      ].join('\n'),
+    )
+
+    const usage = summarizeTree(rows, 100, undefined, undefined, new Map([[102, 'typescript']]))
+
+    const names = new Map(usage.processes.map(({ pid, name }) => [pid, name]))
+    expect(names.get(101)).toBe('Dienst (node)')
+    expect(names.get(102)).toBe('Sprachserver (typescript)')
+    expect(usage.electron.processes).toBe(1)
+    expect(usage.programs.processes).toBe(1)
   })
 
   it('tells Electron helpers apart by their type', () => {

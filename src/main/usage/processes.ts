@@ -1,4 +1,5 @@
 import type { AppUsage, UsagePart, UsageProcess } from '../../shared/usage'
+import { t } from '../i18n'
 import { isElectronHelper, processName } from './names'
 
 export interface ProcessRow {
@@ -84,13 +85,16 @@ export function treeOf(
  * Adds up the tree of `rootPid`. `footprints` are the physical footprints in bytes that were
  * read, by pid; a process that is not in it (it started after they were read) counts with its
  * resident size. Without the footprint of the main process there are no usable footprints at
- * all, and everything is the resident size, so that the numbers are of one kind.
+ * all, and everything is the resident size, so that the numbers are of one kind. `servers` names
+ * the language servers by pid: they run in Electron's utility processes, whose command line does
+ * not say which server it is, and they count as programs (IDE-140).
  */
 export function summarizeTree(
   rows: readonly ProcessRow[],
   rootPid: number,
   ignorePid?: number,
   footprints: ReadonlyMap<number, number> = new Map(),
+  servers: ReadonlyMap<number, string> = new Map(),
 ): AppUsage {
   const useFootprints = footprints.has(rootPid)
   const result: AppUsage = {
@@ -108,10 +112,15 @@ export function summarizeTree(
     const isMain = row.pid === rootPid
     const memoryBytes = (useFootprints ? footprints.get(row.pid) : undefined) ?? row.rssKb * 1024
     const entry = { memoryBytes, cpuPercent: row.cpuPercent }
-    const group = isMain ? result.main : isElectronHelper(row.command) ? result.electron : result.programs
-    add(group, entry)
+    const server = servers.get(row.pid)
+    const isElectron = server === undefined && isElectronHelper(row.command)
+    add(isMain ? result.main : isElectron ? result.electron : result.programs, entry)
     add(result.total, entry)
-    everything.push({ pid: row.pid, name: processName(row.command, isMain), ...entry })
+    const name =
+      server === undefined
+        ? processName(row.command, isMain)
+        : t('usage.name.languageServer', { name: server })
+    everything.push({ pid: row.pid, name, ...entry })
   }
 
   everything.sort((a, b) => b.memoryBytes - a.memoryBytes)

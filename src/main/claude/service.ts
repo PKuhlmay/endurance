@@ -129,10 +129,8 @@ export function registerClaudeHandlers(
     return record
   }
 
-  /** When the profile was last read again because claude was missing. */
-  let profileReadAt = Number.NEGATIVE_INFINITY
-  /** The shortest time between two such readings; an install takes longer than that. */
-  const profileGapMs = 10_000
+  /** The reading of the profile that goes on now because claude was missing. */
+  let refreshing: Promise<UserEnvironment> | null = null
 
   const isInstalled = async (read: () => Promise<UserEnvironment>): Promise<boolean> =>
     (await findClaude((await read()).env.PATH)) !== null
@@ -151,11 +149,12 @@ export function registerClaudeHandlers(
    */
   const isAvailable = async (): Promise<boolean> => {
     if (await isInstalled(environment)) return true
-    // The login shell takes up to a second or two: a user who tries again and again, without
-    // having installed anything, must not start one each time (IDE-187).
-    if (Date.now() - profileReadAt < profileGapMs) return false
-    profileReadAt = Date.now()
-    return isInstalled(refreshEnvironment)
+    // The login shell takes up to a second or two: sessions that ask at the same time, at the
+    // start of the app for example, share one (IDE-187). A later attempt reads again, however
+    // soon it comes: the user may just have installed claude.
+    refreshing ??= refreshEnvironment().finally(() => (refreshing = null))
+    const fresh = refreshing
+    return isInstalled(() => fresh)
   }
 
   ipc.handle(claudeChannels.create, [isString], async (projectId): Promise<CreatedClaudeSession> => {

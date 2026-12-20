@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { LaunchSpec } from './servers'
-import { pipeArguments, type ServerProcess } from './server-process'
+import { pipeArguments, serverNamePrefix, type ServerProcess } from './server-process'
 
 /** What the main process uses of Electron's `UtilityProcess`. */
 export interface UtilityHandle {
@@ -85,7 +85,7 @@ export class UtilityServer extends EventEmitter implements ServerProcess {
       handle = this.runtime.fork(
         this.runtime.host,
         [this.spec.script, ...pipeArguments(this.spec.args, pipe)],
-        { cwd: this.spec.cwd, env, serviceName: `Endurance ${this.spec.label}`, stdio: 'pipe' },
+        { cwd: this.spec.cwd, env, serviceName: `${serverNamePrefix}${this.spec.label}`, stdio: 'pipe' },
       )
     } catch (error) {
       this.fail(error instanceof Error ? error : new Error(String(error)))
