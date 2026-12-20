@@ -291,6 +291,25 @@ describe('search store: the list of files', () => {
     expect(candidates(stateOf())).toEqual(['a.ts', 'b.ts'])
   })
 
+  it('keeps the prepared list when the new one holds the same files (IDE-184)', async () => {
+    void store().loadFiles(app.id)
+    listings[0]?.answer(listed(['a.ts', 'b.ts']))
+    await settled()
+    const before = stateOf().list.candidates
+
+    void store().loadFiles(app.id)
+    listings[1]?.answer(listed(['a.ts', 'b.ts']))
+    await settled()
+
+    expect(stateOf().list.status).toBe('ready')
+    expect(stateOf().list.candidates).toBe(before)
+
+    void store().loadFiles(app.id)
+    listings[2]?.answer(listed(['a.ts', 'c.ts']))
+    await settled()
+    expect(candidates(stateOf())).toEqual(['a.ts', 'c.ts'])
+  })
+
   it('takes only the newest answer, and keeps projects apart', async () => {
     void store().loadFiles(app.id)
     void store().loadFiles(app.id)

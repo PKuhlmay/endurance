@@ -744,7 +744,15 @@ can be started as `rg` (IDE-134). Only `stores/search.ts` calls the bridge.
 - **Keys:** ⌘P opens quick open (`search/QuickOpen.vue`), ⇧⌘F goes to the project search
   (`layout/ToolRail.vue`). Matching of file names is `renderer/src/search/fuzzy.ts`.
 - **The result list** is `search/ResultList.vue` (groups by file, arrow keys, `FileHits`). The
-  list of usages (⌥F7, see "Language servers") uses it too.
+  list of usages (⌥F7, see "Language servers") uses it too. It draws only the files in sight
+  (IDE-184, like `git/ChangeList.vue`): the heading is 26 px, a hit 22 px and the "more" line
+  24 px, so the place of every file is known; the file with the hit that Tab reaches is always
+  drawn, and the keys scroll a hit into sight before they focus it. With 2,000 hits that is about
+  200 nodes in the page instead of 22,000.
+- **Quick open** keeps the top `maxShown` (50) of the matches without sorting them all, and
+  keeps the prepared list of a project when a new reading gives the same files. It still reads
+  the list at every opening (a new file must be there); that costs the IPC of 5–8 MB with
+  100,000 files.
 
 ### Jira (`jira`, IDE-66)
 
@@ -2907,6 +2915,10 @@ know as the server spelled them, so any spelling is read); paths outside the pro
 dropped. The store clears a server's reports when its process ends (`restarting`, `failed`) and
 when a new client connects, so a restart never leaves what the old process said. `filesOf`
 merges the reports of all servers per file, ordered by path and place; `countsOf` counts them.
+Both, and the filtered list, are `computed` per project: the merge runs once for the list and
+the count, and again only when a report, a tab or the filter changes (IDE-184). The pane draws
+nothing while it is not shown (it stays mounted for every project) and at most 1,000 entries,
+with a line that says so; the summary counts all of them.
 
 **Interface.** The list is grouped by file (path below the project, count per file); an entry has
 a severity icon whose shape tells the severity (circle with a cross, triangle, circle with an

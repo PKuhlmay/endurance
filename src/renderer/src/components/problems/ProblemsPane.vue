@@ -14,6 +14,8 @@ import {
 import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 import { useProblemsStore } from '../../stores/problems'
+import { useProjectsStore } from '../../stores/projects'
+import { useSearchStore } from '../../stores/search'
 
 /**
  * The errors and warnings that the language servers reported for one project, grouped by file.
@@ -22,29 +24,53 @@ import { useProblemsStore } from '../../stores/problems'
  */
 const props = defineProps<{ project: Project }>()
 
+/** No more entries than this are drawn (IDE-184); the summary counts all of them. */
+const maxDrawn = 1000
+
 const problems = useProblemsStore()
 const editor = useEditorStore()
+const projects = useProjectsStore()
+const search = useSearchStore()
 const list = useTemplateRef<HTMLElement>('list')
 const filterBar = useTemplateRef<HTMLElement>('filterBar')
 
 const files = computed(() => problems.visibleFilesOf(props.project.id))
 const filter = computed(() => problems.stateOf(props.project.id)?.filter ?? 'all')
-const summary = computed(() => summaryText(countProblems(files.value), files.value.length))
+/** The pane stays mounted for every project: nothing is drawn while it cannot be seen. */
+const shown = computed(
+  () =>
+    projects.activeId === props.project.id && search.stateOf(props.project.id)?.view === 'problems',
+)
+const summary = computed(() =>
+  shown.value ? summaryText(countProblems(files.value), files.value.length) : '',
+)
 
-const groups = computed(() => {
+const drawn = computed(() => {
   let index = 0
-  return files.value.map((file) => {
-    const path = relativePath(props.project.root, file.path)
-    return {
-      file,
-      name: baseName(path),
-      folder: folderPart(path),
-      path,
-      rows: file.problems.map((problem) => ({ problem, index: index++ })),
+  const groups = []
+  if (shown.value) {
+    for (const file of files.value) {
+      if (index >= maxDrawn) break
+      const path = relativePath(props.project.root, file.path)
+      const problemsOfFile = file.problems.slice(0, maxDrawn - index)
+      groups.push({
+        file,
+        name: baseName(path),
+        folder: folderPart(path),
+        path,
+        // How many the file has, also when not all of them are drawn.
+        count: file.problems.length,
+        rows: problemsOfFile.map((problem) => ({ problem, index: index++ })),
+      })
     }
-  })
+  }
+  return { groups, count: index }
 })
-const total = computed(() => files.value.reduce((sum, { problems: each }) => sum + each.length, 0))
+/** The entries that are drawn: what the keys move through. */
+const total = computed(() => drawn.value.count)
+const limited = computed(
+  () => shown.value && files.value.reduce((sum, each) => sum + each.problems.length, 0) > maxDrawn,
+)
 
 const filters = computed((): readonly { value: ProblemFilter; label: string }[] => [
   { value: 'all', label: t('problems.filter.all') },
@@ -136,7 +162,7 @@ const label = (problem: Problem): string => {
       {{ t('problems.empty') }}
     </p>
     <div ref="list" class="results" data-testid="problem-list">
-      <section v-for="group in groups" :key="group.file.path" :aria-label="group.path">
+      <section v-for="group in drawn.groups" :key="group.file.path" :aria-label="group.path">
         <h3 :title="group.path" data-testid="problem-file">
           <span class="name">{{ group.name }}</span>
           <span class="folder">{{ group.folder }}</span>
@@ -146,7 +172,7 @@ const label = (problem: Problem): string => {
             :title="t('problems.stale.hint')"
             >{{ t('problems.stale.label') }}</span
           >
-          <span class="count">{{ group.rows.length }}</span>
+          <span class="count">{{ group.count }}</span>
         </h3>
         <ul>
           <li v-for="{ problem, index } in group.rows" :key="`${problem.line}:${problem.column}:${index}`">
@@ -192,6 +218,9 @@ const label = (problem: Problem): string => {
         </ul>
       </section>
     </div>
+    <p v-if="limited" class="limited" data-testid="problem-limited">
+      {{ t('problems.limited', { count: maxDrawn }) }}
+    </p>
     <p class="hint">
       {{ t('problems.hint') }}
     </p>
@@ -259,6 +288,7 @@ p {
   color: var(--color-text-secondary);
 }
 
+.limited,
 .hint {
   flex-shrink: 0;
   padding: 8px 12px;

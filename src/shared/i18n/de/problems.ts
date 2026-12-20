@@ -5,6 +5,7 @@ export const problems = {
   'problems.show': 'Probleme anzeigen',
   'problems.empty': 'Keine Fehler gemeldet',
   'problems.none': 'Keine Fehler',
+  'problems.limited': 'Es werden nur die ersten {count} Probleme gezeigt. Die Zahlen oben zählen alle.',
   'problems.hint':
     'Nur Dateien, die geöffnet waren oder der Server kennt. Das Projekt wird nicht als Ganzes geprüft.',
 

@@ -128,7 +128,11 @@ export function rankFiles(
   if (words.length === 0) {
     return { paths: candidates.slice(0, limit).map(({ path }) => path), total: candidates.length }
   }
-  const matches: { path: string; score: number }[] = []
+  // The best `limit`, best first: a file only gets in if it beats the last one, so among
+  // equals the earlier file stays in front, as a stable sort would have it. Sorting every match
+  // was the cost of each key with 100,000 files (IDE-184).
+  const best: { path: string; score: number }[] = []
+  let total = 0
   next: for (const candidate of candidates) {
     // Shorter paths first among equals.
     let score = -Math.min(candidate.folded.length, 90)
@@ -137,8 +141,14 @@ export function rankFiles(
       if (found === null) continue next
       score += found
     }
-    matches.push({ path: candidate.path, score })
+    total++
+    if (limit <= 0) continue
+    if (best.length >= limit && score <= (best[best.length - 1]?.score ?? 0)) continue
+    // Behind the last one that scores at least as much.
+    let at = best.length
+    while (at > 0 && (best[at - 1]?.score ?? 0) < score) at--
+    best.splice(at, 0, { path: candidate.path, score })
+    if (best.length > limit) best.pop()
   }
-  matches.sort((a, b) => b.score - a.score)
-  return { paths: matches.slice(0, limit).map(({ path }) => path), total: matches.length }
+  return { paths: best.map(({ path }) => path), total }
 }

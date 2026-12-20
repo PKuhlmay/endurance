@@ -649,6 +649,35 @@ describe('matching file names', () => {
     expect(rankFiles(prepare(['ab', 'ac', 'x']), 'a', 1)).toEqual({ paths: ['ab'], total: 2 })
   })
 
+  it('picks the best ones without sorting everything that matches (IDE-184)', () => {
+    const paths = Array.from({ length: 5000 }, (_, index) => `src/part-${index}/file${index}.ts`)
+    const candidates = prepare(paths)
+    const sort = vi.spyOn(Array.prototype, 'sort')
+
+    const ranked = rankFiles(candidates, 'file', 50)
+
+    expect(sort).not.toHaveBeenCalled()
+    sort.mockRestore()
+    expect(ranked.total).toBe(5000)
+    expect(ranked.paths).toHaveLength(50)
+  })
+
+  it('ranks like a full sort would: by score, and the earlier file first among equals', () => {
+    // Many files that score the same, and a few that score better.
+    const paths = [
+      ...Array.from({ length: 300 }, (_, index) => `dir/x${index}/same.ts`),
+      'dir/other/a.ts',
+      'same.ts',
+      'dir/same.ts',
+    ]
+    const candidates = prepare(paths)
+
+    const top = rankFiles(candidates, 'same', 5).paths
+
+    expect(top[0]).toBe('same.ts')
+    expect(top.slice(1)).toEqual(['dir/same.ts', 'dir/x0/same.ts', 'dir/x1/same.ts', 'dir/x2/same.ts'])
+  })
+
   it('stays quick with a very large project', () => {
     const paths = Array.from(
       { length: 100_000 },

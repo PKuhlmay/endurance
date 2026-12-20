@@ -8,6 +8,7 @@ export const problems: Translated<typeof german> = {
   'problems.show': 'Show problems',
   'problems.empty': 'No errors reported',
   'problems.none': 'No errors',
+  'problems.limited': 'Only the first {count} problems are shown. The numbers above count all of them.',
   'problems.hint':
     'Only files that were open or that the server knows. The project isn’t checked as a whole.',
 

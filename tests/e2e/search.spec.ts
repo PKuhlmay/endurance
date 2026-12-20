@@ -249,3 +249,46 @@ test('keeps the search of each project apart, and says what it cut off', async (
   await expect(rail(page, 'Dateien')).toHaveAttribute('aria-pressed', 'true')
   expect(errors).toEqual([])
 })
+
+test('draws only the results in sight of a long list, and the keys still reach every hit (IDE-184)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const files: Record<string, string> = {}
+  for (let index = 0; index < 2000; index++) {
+    files[`f${String(index).padStart(4, '0')}.ts`] = `const needle${index} = 1\n`
+  }
+  await projectWith(endurance, files)
+  await rail(page, 'Suche im Projekt').click()
+  await field(page).fill('needle')
+  await expect(summary(page)).toHaveText('2.000 Treffer in 2000 Dateien')
+
+  // A page of results, not 2,000 of them.
+  const buttons = pane(page).getByRole('button')
+  expect(await buttons.count()).toBeLessThan(120)
+  await expect(hitsIn(page, 'f0000.ts')).toBeVisible()
+  await expect(hitsIn(page, 'f1999.ts')).toHaveCount(0)
+
+  // Down from the field to the first hit; End goes to the last one, which was not drawn.
+  await page.keyboard.press('ArrowDown')
+  await expect(hitsIn(page, 'f0000.ts')).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(hitsIn(page, 'f1999.ts')).toBeFocused()
+  await expect(hitsIn(page, 'f1999.ts')).toBeInViewport()
+  await expect(hitsIn(page, 'f0000.ts')).toHaveCount(0)
+  expect(await buttons.count()).toBeLessThan(120)
+
+  await page.keyboard.press('ArrowUp')
+  await expect(hitsIn(page, 'f1998.ts')).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(hitsIn(page, 'f0000.ts')).toBeFocused()
+
+  // Scrolling draws what comes into sight, and Tab still reaches the hit that was current.
+  await pane(page).locator('.results').evaluate((element) => element.scrollTo({ top: 1000 * 48 }))
+  await expect(hitsIn(page, 'f1000.ts')).toBeAttached()
+  await expect(hitsIn(page, 'f0000.ts')).toBeAttached()
+  await field(page).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(hitsIn(page, 'f0000.ts')).toBeFocused()
+  expect(errors).toEqual([])
+})

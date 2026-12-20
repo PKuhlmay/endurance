@@ -227,7 +227,12 @@ export const useSearchStore = defineStore('search', () => {
       list.error = failureText(result.reason)
     } else {
       list.status = 'ready'
-      list.candidates = markRaw(prepare(result.files))
+      // The same files as before: nothing to prepare again, and nothing for quick open to rank
+      // anew (a project of 100,000 files is read at every opening).
+      const same =
+        list.candidates.length === result.files.length &&
+        list.candidates.every((each, index) => each.path === result.files[index])
+      if (!same) list.candidates = markRaw(prepare(result.files))
       list.truncated = truncatedList(result)
       list.incomplete = result.incomplete
     }

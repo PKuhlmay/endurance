@@ -186,3 +186,54 @@ test('shows only the problems of its own project', async ({ endurance }) => {
   await expect(count(page)).toHaveText('2 Fehler')
   expect(errors).toEqual([])
 })
+
+test('draws a long list only while it is shown, and not more than 1,000 entries (IDE-184)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = await projectWith(endurance, { 'a.ts': 'export const ok = 1\n' })
+  // What a language server would publish: 3 files with 500 errors each.
+  await page.evaluate(
+    ([projectRoot]) => {
+      const host = document.querySelector('#app') as unknown as {
+        __vue_app__: { config: { globalProperties: { $pinia: { _s: StoresOfTheApp } } } }
+      }
+      const stores = host.__vue_app__.config.globalProperties.$pinia._s as unknown as {
+        get(name: 'projects'): { projects: { id: string; root: string }[] }
+        get(name: 'problems'): {
+          report(id: string, server: string, uri: string, list: unknown, isOpen: boolean): void
+        }
+      }
+      const project = stores.get('projects').projects.find((each) => each.root === projectRoot)
+      if (!project) throw new Error('not open')
+      for (const name of ['a', 'b', 'c']) {
+        const diagnostics = Array.from({ length: 500 }, (_, line) => ({
+          range: { start: { line, character: 0 }, end: { line, character: 1 } },
+          severity: 1,
+          message: `problem ${name}${line}`,
+        }))
+        stores.get('problems').report(project.id, 'typescript', `file://${projectRoot}/${name}.ts`, diagnostics, true)
+      }
+    },
+    [root] as const,
+  )
+  await expect(count(page)).toHaveText('1500 Fehler')
+
+  // Not shown: nothing is drawn for it.
+  expect(await page.getByTestId('problem').count()).toBe(0)
+
+  await count(page).click()
+  await expect(pane(page).getByTestId('problem-summary')).toHaveText('1500 Fehler in 3 Dateien')
+  await expect(entries(page)).toHaveCount(1000)
+  await expect(pane(page).getByTestId('problem-limited')).toBeVisible()
+
+  // The keys reach the last one that is drawn.
+  await entries(page).first().focus()
+  await page.keyboard.press('End')
+  await expect(entries(page).last()).toBeFocused()
+
+  // Away from the list, it is not kept drawn.
+  await page.getByTestId('area-tool-rail').getByRole('button', { name: 'Dateien', exact: true }).click()
+  await expect.poll(() => page.getByTestId('problem').count()).toBe(0)
+  expect(errors).toEqual([])
+})

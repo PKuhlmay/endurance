@@ -1,6 +1,6 @@
 /** The problems that the language servers report, per project (IDE-42). */
 import { defineStore } from 'pinia'
-import { markRaw, reactive } from 'vue'
+import { computed, markRaw, reactive, type ComputedRef } from 'vue'
 import type { LanguageServerId } from '../../../shared/language'
 import { inRootSpelling, isAtOrBelowPath } from '../../../shared/paths'
 import {
@@ -34,9 +34,35 @@ const keyOf = (server: LanguageServerId, path: string): string => `${server}\n${
 export const useProblemsStore = defineStore('problems', () => {
   const projects = useProjectsStore()
   const editor = useEditorStore()
-  const states = createProjectStates(() =>
-    reactive<ProblemsState>({ filter: 'all', reports: new Map() }),
-  )
+  /**
+   * What each project keeps: the state, and what the list and the count read out of it. These
+   * are worked out once for all who ask, and again only when the reports, the tabs or the
+   * filter change (IDE-184): merging the reports of 100 files for the list and again for the
+   * count at every message of a server was the cost of each diagnostic.
+   */
+  interface Kept {
+    state: ProblemsState
+    files: ComputedRef<FileReport[]>
+    visible: ComputedRef<FileReport[]>
+    counts: ComputedRef<Counts>
+  }
+  const states = createProjectStates((project): Kept => {
+    const state = reactive<ProblemsState>({ filter: 'all', reports: new Map() })
+    // A report that the server let go of is only shown while the file has a tab: that is the
+    // file the user is working with.
+    const files = computed(() => {
+      const tabs = new Set(editor.stateOf(project.id)?.openPaths)
+      return mergeReports(
+        [...state.reports.values()].filter(({ live, path }) => live || tabs.has(path)),
+      )
+    })
+    return {
+      state,
+      files,
+      visible: computed(() => applyFilter(files.value, state.filter)),
+      counts: computed(() => countProblems(files.value)),
+    }
+  })
 
   /**
    * Takes a `textDocument/publishDiagnostics`. `isOpen`: whether the client has the file open,
@@ -51,7 +77,7 @@ export const useProblemsStore = defineStore('problems', () => {
     diagnostics: unknown,
     isOpen: boolean,
   ): void {
-    const state = states.of(projectId)
+    const state = states.of(projectId)?.state
     const root = projects.find(projectId)?.root
     const named = pathOfUri(uri)
     if (!state || root === undefined || named === null || !isAtOrBelowPath(named, root)) return
@@ -73,7 +99,7 @@ export const useProblemsStore = defineStore('problems', () => {
 
   /** Forgets what a server said: its process ended, so none of it is true any more. */
   function clearServer(projectId: string, server: LanguageServerId): void {
-    const state = states.of(projectId)
+    const state = states.of(projectId)?.state
     if (!state) return
     const prefix = keyOf(server, '')
     for (const key of [...state.reports.keys()]) {
@@ -81,28 +107,28 @@ export const useProblemsStore = defineStore('problems', () => {
     }
   }
 
-  /**
-   * The files with problems, one entry per file. A report that the server let go of is only
-   * shown while the file has a tab: that is the file the user is working with.
-   */
-  function filesOf(projectId: string): FileReport[] {
-    const state = states.of(projectId)
-    if (!state) return []
-    const tabs = new Set(editor.stateOf(projectId)?.openPaths)
-    return mergeReports([...state.reports.values()].filter(({ live, path }) => live || tabs.has(path)))
-  }
+  /** The files with problems, one entry per file. */
+  const filesOf = (projectId: string): FileReport[] => states.of(projectId)?.files.value ?? []
 
   /** What the list shows: the files, with what the filter lets through. */
-  function visibleFilesOf(projectId: string): FileReport[] {
-    return applyFilter(filesOf(projectId), states.of(projectId)?.filter ?? 'all')
-  }
+  const visibleFilesOf = (projectId: string): FileReport[] =>
+    states.of(projectId)?.visible.value ?? []
 
-  const countsOf = (projectId: string): Counts => countProblems(filesOf(projectId))
+  const countsOf = (projectId: string): Counts =>
+    states.of(projectId)?.counts.value ?? { errors: 0, warnings: 0, infos: 0 }
 
   function setFilter(projectId: string, filter: ProblemFilter): void {
-    const state = states.of(projectId)
+    const state = states.of(projectId)?.state
     if (state) state.filter = filter
   }
 
-  return { stateOf: states.of, report, clearServer, filesOf, visibleFilesOf, countsOf, setFilter }
+  return {
+    stateOf: (projectId: string): ProblemsState | undefined => states.of(projectId)?.state,
+    report,
+    clearServer,
+    filesOf,
+    visibleFilesOf,
+    countsOf,
+    setFilter,
+  }
 })

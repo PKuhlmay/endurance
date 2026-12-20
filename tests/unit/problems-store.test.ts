@@ -61,6 +61,23 @@ describe('what the servers reported', () => {
     expect(problems.countsOf(app.id)).toEqual({ errors: 0, warnings: 0, infos: 0 })
   })
 
+  it('is merged once for the list and the count, until something changes (IDE-184)', () => {
+    const problems = useProblemsStore()
+    problems.report(app.id, 'typescript', uriOf('/p/my app @1/a.ts'), [diagnostic('a1')], true)
+
+    const files = problems.filesOf(app.id)
+    expect(problems.filesOf(app.id)).toBe(files)
+    expect(problems.visibleFilesOf(app.id)).toEqual(files)
+    expect(problems.visibleFilesOf(app.id)).toBe(problems.visibleFilesOf(app.id))
+    const counts = problems.countsOf(app.id)
+    expect(problems.countsOf(app.id)).toBe(counts)
+
+    problems.report(app.id, 'typescript', uriOf('/p/my app @1/b.ts'), [diagnostic('b1')], true)
+    expect(problems.filesOf(app.id)).not.toBe(files)
+    expect(problems.filesOf(app.id)).toHaveLength(2)
+    expect(problems.countsOf(app.id).errors).toBe(2)
+  })
+
   it('does not take hints for problems', () => {
     const problems = useProblemsStore()
 
