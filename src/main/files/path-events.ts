@@ -16,5 +16,12 @@ export function onDidChangePath(listener: PathListener): () => void {
 }
 
 export function emitPathChange(projectId: string, relative: string | null): void {
-  for (const listener of listeners) listener(projectId, relative)
+  // One listener that throws must not stop the others, nor end in the callback of `fs.watch`.
+  for (const listener of listeners) {
+    try {
+      listener(projectId, relative)
+    } catch (error) {
+      console.error(error)
+    }
+  }
 }

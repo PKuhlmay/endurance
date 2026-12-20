@@ -541,6 +541,47 @@ test('closes the tabs of what the tree moves to the Trash, and keeps typed text'
   expect(errors).toEqual([])
 })
 
+test('does not pull the focus into the editor later for a file that was refused (IDE-149)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = await projectWith(endurance, {
+    'data.bin': Buffer.from([0x89, 0x50, 0, 0]),
+    'next.ts': 'export const next = 1\n',
+  })
+
+  // What quick open does: shows the file and asks for the cursor in it.
+  await page.evaluate(
+    ([projectRoot, path]) => {
+      const host = document.querySelector('#app') as unknown as {
+        __vue_app__: {
+          config: {
+            globalProperties: {
+              $pinia: {
+                _s: Map<string, { projects?: { id: string; root: string }[]; showFile?: (id: string, path: string) => void }>
+              }
+            }
+          }
+        }
+      }
+      const stores = host.__vue_app__.config.globalProperties.$pinia._s
+      const project = stores.get('projects')?.projects?.find((each) => each.root === projectRoot)
+      if (!project) throw new Error(`Not open: ${projectRoot}`)
+      stores.get('editor')?.showFile?.(project.id, path)
+    },
+    [root, join(root, 'data.bin')] as const,
+  )
+  await expect(editorArea(page).getByRole('status')).toContainText('Binärdatei')
+
+  const row = page.getByRole('tree').getByRole('treeitem', { name: 'next.ts', exact: true })
+  await row.click()
+
+  await expect(code(page, 'next.ts')).toBeVisible()
+  await expect(row).toBeFocused()
+  await expect(code(page, 'next.ts')).not.toBeFocused()
+  expect(errors).toEqual([])
+})
+
 test('says why it does not open a file, and why it could not save', async ({ endurance }) => {
   const { page, errors } = endurance
   const root = await projectWith(endurance, {

@@ -187,6 +187,7 @@ async function chooseFromMenu(action: TabMenuAction | PathMenuAction): Promise<v
   }
   if (action === 'blame') {
     target.toggleBlame()
+    await focusSelected()
     return
   }
   await closeInOrder(tabsToClose(tabs.value, target, action))

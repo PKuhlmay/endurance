@@ -27,7 +27,10 @@ interface OnDisk {
 const errorCode = (error: unknown): string =>
   error instanceof Error && 'code' in error ? String(error.code) : ''
 
-const versionOfBytes = (bytes: Uint8Array): string =>
+/** What `link` says on a file system that cannot make hard links. */
+const noHardLinks = new Set(['EPERM', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP'])
+
+const versionOfBytes =(bytes: Uint8Array): string =>
   createHash('sha256').update(bytes).digest('hex')
 
 /** `location` is a path that the registry has checked. */
@@ -173,7 +176,15 @@ export async function writeProjectFile(
     if (late) return late
     if (expected === null) {
       // Unlike `rename`, this refuses to replace a file that has appeared meanwhile.
-      await link(temporary, location)
+      try {
+        await link(temporary, location)
+      } catch (error) {
+        if (!noHardLinks.has(errorCode(error))) throw error
+        // exFAT and some network shares have no hard links: look once more, and move it.
+        const again = objection(await readLocation(location), expected)
+        if (again) return again
+        await rename(temporary, location)
+      }
     } else {
       await rename(temporary, location)
     }

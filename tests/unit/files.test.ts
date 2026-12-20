@@ -600,6 +600,25 @@ describe('project watcher: what it reports', () => {
     expect(changes).toHaveLength(1)
   })
 
+  it('keeps reporting while a steady writer runs for a long time (IDE-149)', () => {
+    watcher()
+
+    // A log file: about 50 events a second, never 100 ms of quiet, far more than 500 in all.
+    for (let time = 0; time < 30_000; time += 20) {
+      emit('src/log.txt')
+      vi.advanceTimersByTime(20)
+    }
+
+    // Reported about every 500 ms, also after the 500th event.
+    expect(changes.length).toBeGreaterThanOrEqual(50)
+    const before = changes.length
+    for (let time = 0; time < 5000; time += 20) {
+      emit('src/log.txt')
+      vi.advanceTimersByTime(20)
+    }
+    expect(changes.length - before).toBeGreaterThanOrEqual(8)
+  })
+
   it('does not add up quiet single events to a storm', () => {
     watcher()
 
@@ -699,11 +718,16 @@ describe('file channels', () => {
   type Handler = (...args: unknown[]) => unknown
   let handlers: Map<string, { guards: Guard<unknown>[]; handler: Handler }>
   let sent: { channel: string; payload: unknown }[]
-  let watches: { root: string; emit: (filename: string) => void; closed: boolean }[]
+  let watches: {
+    root: string
+    emit: (filename: string) => void
+    fail: (error: Error) => void
+    closed: boolean
+  }[]
   let dispose: () => void
 
-  const watchTree: WatchTree = (watched, onEvent) => {
-    const entry = { root: watched, emit: onEvent, closed: false }
+  const watchTree: WatchTree = (watched, onEvent, onError) => {
+    const entry = { root: watched, emit: onEvent, fail: onError, closed: false }
     watches.push(entry)
     return {
       close: () => {
@@ -773,6 +797,36 @@ describe('file channels', () => {
     await nextFlush()
 
     expect(watches.map((watch) => watch.root)).toEqual([root])
+    expect(sent).toEqual([
+      { channel: filesChannels.changed, payload: { projectId: project.id, folders: [at('src')] } },
+    ])
+  })
+
+  it('takes the shown folders along to the new watcher after an error, and lists them again (IDE-149)', async () => {
+    folder('src')
+    folder('docs')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await call(filesChannels.list, project.id, root)
+    await call(filesChannels.list, project.id, at('src'))
+    await call(filesChannels.list, project.id, at('docs'))
+    await call(filesChannels.release, project.id, at('docs'))
+
+    watches[0]?.fail(new Error('EMFILE'))
+    expect(watches.map((watch) => watch.closed)).toEqual([true])
+    // The next listing starts the new watcher, which knows what was shown before.
+    await call(filesChannels.list, project.id, root)
+    await nextFlush()
+    expect(sent).toEqual([
+      {
+        channel: filesChannels.changed,
+        payload: { projectId: project.id, folders: [root, at('src')] },
+      },
+    ])
+    sent.length = 0
+    watches[1]?.emit('src/a.ts')
+    await nextFlush()
+
+    expect(watches.map((watch) => watch.closed)).toEqual([true, false])
     expect(sent).toEqual([
       { channel: filesChannels.changed, payload: { projectId: project.id, folders: [at('src')] } },
     ])

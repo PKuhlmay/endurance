@@ -128,7 +128,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <p v-else-if="buffer?.status === 'refused' && buffer.refusal" class="message" role="status">
           {{ refusalMessageOf(buffer.path, buffer.refusal) }}
         </p>
-        <p v-else-if="buffer?.status === 'loading' || !buffer" class="message">
+        <!-- Also a picture whose data is not there yet: no branch above takes it. -->
+        <p
+          v-else-if="!buffer || buffer.status === 'loading' || buffer.status === 'image'"
+          class="message"
+        >
           {{ t('editor.pane.loading') }}
         </p>
       </div>

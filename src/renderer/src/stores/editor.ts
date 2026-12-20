@@ -156,7 +156,7 @@ const isHeld = ({ projectId, paths }: Hold, file: WatchedFile): boolean =>
   file.projectId === projectId && paths.some((path) => isAtOrBelowPath(file.path, path))
 
 /** The line, as far as the text still has it. */
-const lineIn = (doc: Text, line: number): number => Math.min(line, doc.lines)
+const lineIn = (doc: Text, line: number): number => Math.max(Math.min(line, doc.lines), 1)
 
 const within = (doc: Text, { line, offset }: ScrollPosition): ScrollPosition => ({
   line: lineIn(doc, line),
@@ -167,7 +167,8 @@ const within = (doc: Text, { line, offset }: ScrollPosition): ScrollPosition => 
 function withCursor(state: DocumentState, cursor: CursorPosition | null): DocumentState {
   if (!cursor) return state
   const line = state.doc.line(lineIn(state.doc, cursor.line))
-  const anchor = Math.min(line.from + cursor.column - 1, line.to)
+  // state.json is the user's to edit: a column below 1 is no place in the line.
+  const anchor = Math.min(line.from + Math.max(cursor.column - 1, 0), line.to)
   return state.update({ selection: { anchor } }).state
 }
 
@@ -262,6 +263,9 @@ export const useEditorStore = defineStore('editor', () => {
     if (!content.state.doc.eq(state.doc)) buffer.revision += 1
     content.state = state
     describe(buffer, content)
+    // Back to the text that was saved, while the file was changed outside: nothing is left to
+    // choose between, and the buffer shows the file as it is now (IDE-149).
+    if (!buffer.dirty && buffer.disk?.kind === 'changed') void enqueue(buffer, () => refresh(buffer))
   }
 
   const stateOfBuffer = (buffer: FileBuffer): DocumentState | undefined =>
@@ -377,13 +381,37 @@ export const useEditorStore = defineStore('editor', () => {
     if (!buffer.dirty && buffer.disk === null) buffer.saveFailure = null
   }
 
-  async function readFile({ projectId, path }: FileBuffer): Promise<DiskFile> {
+  /**
+   * What the main process says about the file. Null if the reading itself failed (the answer
+   * got lost): that says nothing about the file, so nothing may be decided from it.
+   */
+  async function readFile({ projectId, path }: FileBuffer): Promise<DiskFile | null> {
     try {
       return await window.endurance.editor.read(projectId, path)
     } catch (cause) {
       console.error(cause)
-      return { kind: 'refused', reason: 'no-access', version: null }
+      return null
     }
+  }
+
+  /** How long to wait before the next try when reading failed on the way. */
+  const retryDelays = [300, 1000, 3000]
+  const failedReads = new WeakMap<FileBuffer, number>()
+
+  /** Reads the file again after a failed reading. False once it has tried often enough. */
+  function retryRead(buffer: FileBuffer): boolean {
+    const failures = failedReads.get(buffer) ?? 0
+    const delay = retryDelays[failures]
+    if (delay === undefined) {
+      // The next change of the file starts a new round of tries.
+      failedReads.delete(buffer)
+      return false
+    }
+    failedReads.set(buffer, failures + 1)
+    setTimeout(() => {
+      if (isLive(buffer)) void enqueue(buffer, () => refresh(buffer))
+    }, delay)
+    return true
   }
 
   /** Reads a picture file again (the bytes only come over if it is not too large). */
@@ -416,10 +444,17 @@ export const useEditorStore = defineStore('editor', () => {
     if (!isLive(buffer)) return
     // A picture has no text to keep: as long as nothing was read as text, it is shown as one.
     if (isPicture(buffer.path) && !contents.has(buffer)) return refreshPicture(buffer)
-    const file = await readFile(buffer)
+    const read = await readFile(buffer)
     if (!isLive(buffer)) return
-
     const content = contents.get(buffer)
+    if (read === null) {
+      // The reading failed on the way: what the buffer holds stays as it is, and a retry looks
+      // again. Only a file that was never read says "no access" once the tries are used up.
+      if (retryRead(buffer) || content) return
+    }
+    failedReads.delete(buffer)
+    const file: DiskFile = read ?? { kind: 'refused', reason: 'no-access', version: null }
+
     if (content) {
       reconcile(buffer, content, file)
     } else if (file.kind === 'text') {
@@ -532,7 +567,8 @@ export const useEditorStore = defineStore('editor', () => {
       if (!isLive(buffer)) return
       const file = await readFile(buffer)
       const content = contents.get(buffer)
-      if (!content || !isLive(buffer)) return
+      // A reading that failed on the way changes nothing: the user can choose again.
+      if (!file || !content || !isLive(buffer)) return
       if (file.kind === 'text') load(buffer, content, file)
       else reconcile(buffer, content, file)
     })
@@ -651,7 +687,12 @@ export const useEditorStore = defineStore('editor', () => {
     if (hold) chains.set(buffer, hold.released)
     // Watched before it is read, so that no change between the two goes unnoticed.
     syncWatches()
-    void enqueue(buffer, () => refresh(buffer))
+    enqueue(buffer, () => refresh(buffer)).catch(() => {
+      // Whatever went wrong while building the buffer, it must not stay "loading" for good.
+      if (buffer.status !== 'loading') return
+      buffer.refusal = 'no-access'
+      buffer.status = 'refused'
+    })
     return buffer
   }
 
@@ -811,6 +852,8 @@ export const useEditorStore = defineStore('editor', () => {
     syncWatches()
     const content = contents.get(buffer)
     if (content) apply(buffer, content, renameDocument(to))
+    // A picture that is a text file now has to be read as one (a.png to a.txt).
+    else if (isPicture(from) && !isPicture(to)) void enqueue(buffer, () => refresh(buffer))
   }
 
   /**

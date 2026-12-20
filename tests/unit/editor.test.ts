@@ -54,10 +54,12 @@ vi.mock('electron', () => ({ dialog: { showMessageBoxSync: electron.showMessageB
 const duringSave = vi.hoisted(() => ({
   writing: null as null | (() => void),
   committing: null as null | (() => void),
+  /** A file system without hard links (exFAT, some network shares). */
+  noHardLinks: false,
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>()
-  const interrupt = (step: keyof typeof duringSave): void => {
+  const interrupt = (step: 'writing' | 'committing'): void => {
     const run = duringSave[step]
     duringSave[step] = null
     run?.()
@@ -70,6 +72,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     },
     link: async (...args: Parameters<typeof real.link>) => {
       interrupt('committing')
+      if (duringSave.noHardLinks) throw Object.assign(new Error('not permitted'), { code: 'EPERM' })
       return real.link(...args)
     },
     rename: async (...args: Parameters<typeof real.rename>) => {
@@ -423,6 +426,31 @@ describe('files on disk', () => {
 
     expect(box.read('new').toString()).toBe('appeared at the last moment')
     expect(box.entries()).toEqual(['new'])
+  })
+
+  describe('where the file system has no hard links (IDE-149)', () => {
+    beforeEach(() => {
+      duringSave.noHardLinks = true
+    })
+    afterEach(() => {
+      duringSave.noHardLinks = false
+    })
+
+    it('still creates a file, by moving it into place', async () => {
+      expect((await write('new', lf('mine'), null)).kind).toBe('saved')
+
+      expect(box.read('new').toString()).toBe('mine')
+      expect(box.entries()).toEqual(['new'])
+    })
+
+    it('still refuses to replace a file that appeared at the last moment', async () => {
+      duringSave.committing = () => box.put('new', 'appeared at the last moment')
+
+      expect(await write('new', lf('mine'), null)).toEqual({ kind: 'conflict' })
+
+      expect(box.read('new').toString()).toBe('appeared at the last moment')
+      expect(box.entries()).toEqual(['new'])
+    })
   })
 
   it('does not bring back a deleted file unless asked for no file', async () => {
@@ -1218,6 +1246,77 @@ describe('editor store with files', () => {
     })
   })
 
+  describe('when reading fails on the way (IDE-149)', () => {
+    it('keeps typed text savable, as the file itself did not refuse anything', async () => {
+      box.put('a', 'base')
+      const buffer = await open('a')
+      type(buffer, 'mine ', 0)
+
+      vi.mocked(bridge.read).mockRejectedValueOnce(new Error('the page lost the main process'))
+      await notice(buffer)
+
+      expect(buffer.disk).toBeNull()
+      expect(await store().save(id(), box.path('a'))).toBe(true)
+      expect(box.read('a').toString()).toBe('mine base')
+    })
+
+    it('reads again soon, and then shows what the file holds', async () => {
+      box.put('a', 'base')
+      const buffer = await open('a')
+
+      vi.mocked(bridge.read).mockRejectedValueOnce(new Error('blip'))
+      box.put('a', 'changed outside')
+      await notice(buffer)
+      expect(textOf(buffer), 'nothing known yet').toBe('base')
+
+      await vi.waitFor(() => expect(textOf(buffer)).toBe('changed outside'), { timeout: 3000 })
+      expect(buffer.disk).toBeNull()
+    })
+
+    it('says no access for a file that could never be read, once it has tried', async () => {
+      box.put('a', 'base')
+      vi.mocked(bridge.read).mockRejectedValue(new Error('down'))
+
+      store().openFile(id(), box.path('a'))
+      const buffer = store().ensureBuffer(id(), box.path('a'))
+      if (!buffer) throw new Error('no buffer')
+      expect(buffer.status, 'still trying').toBe('loading')
+      await vi.waitFor(() => expect(buffer.status).toBe('refused'), { timeout: 8000 })
+
+      expect(buffer).toMatchObject({ refusal: 'no-access' })
+    }, 10_000)
+
+    it('loads what the file holds after an undo to the text that was saved, if it changed meanwhile', async () => {
+      box.put('a', 'base')
+      const buffer = await open('a')
+      type(buffer, 'x', 0)
+      box.put('a', 'theirs')
+      await notice(buffer)
+      expect(buffer.disk).toMatchObject({ kind: 'changed' })
+
+      history(undo, buffer)
+
+      expect(buffer.dirty).toBe(false)
+      await vi.waitFor(() => expect(buffer.disk).toBeNull())
+      expect(textOf(buffer)).toBe('theirs')
+    })
+  })
+
+  it('opens a file whose saved place is not a place in it (IDE-149)', async () => {
+    box.put('a', 'one\ntwo')
+    store().restoreTabs(
+      id(),
+      [{ path: box.path('a'), cursor: { line: -2, column: 0 }, scroll: { line: 0, offset: -5 } }],
+      null,
+    )
+
+    const buffer = store().ensureBuffer(id(), box.path('a'))
+    if (!buffer) throw new Error('no buffer')
+    await vi.waitFor(() => expect(buffer.status).not.toBe('loading'))
+
+    expect(buffer).toMatchObject({ status: 'ready', line: 1, column: 1 })
+  })
+
   it('notices a deletion when saving, without creating the file', async () => {
     box.put('a', 'base')
     const buffer = await open('a')
@@ -1558,6 +1657,24 @@ describe('editor store with files', () => {
     const watchedNames = (): string[] =>
       watched.map(({ path }) => path.slice(box.path('').length + 1).replaceAll('\\', '/'))
     const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
+
+    it('shows a picture as text once it is renamed to a text file (IDE-149)', async () => {
+      box.put('a.png', 'not really a picture')
+      vi.mocked(bridge.readImage).mockResolvedValue({
+        kind: 'image',
+        version: 'v1',
+        bytes: 20,
+        url: 'data:image/png;base64,AAAA',
+      })
+      const buffer = await open('a.png')
+      expect(buffer).toMatchObject({ status: 'image' })
+
+      expect(await rename('a.png', 'a.txt')).toEqual({ ok: true })
+
+      await vi.waitFor(() => expect(buffer.status).toBe('ready'))
+      expect(buffer.image).toBeNull()
+      expect(textOf(buffer)).toBe('not really a picture')
+    })
 
     it('moves the tab with unsaved text, cursor and history, and saves to the new path', async () => {
       box.put('a', 'base')

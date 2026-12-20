@@ -24,6 +24,8 @@ export const FOLDER_COLOR = '#7f93b5'
 /** Plain page: a file we have no badge for. */
 export const GENERIC_ICON: FileIcon = { label: '', color: '' }
 
+const ENV_ICON: FileIcon = { label: 'EN', color: CONFIG }
+
 /** Files that are known by their whole name. Compared in lower case. */
 const BY_NAME = new Map<string, FileIcon>([
   ['package.json', { label: 'N', color: '#cb3837' }],
@@ -96,6 +98,8 @@ export function iconForFile(name: string): FileIcon {
   const lower = name.toLowerCase()
   const known = BY_NAME.get(lower)
   if (known) return known
+  // `.env` has no extension, and `.env.local` would be taken for a file of the type "local".
+  if (lower === '.env' || lower.startsWith('.env.')) return ENV_ICON
   if (TEST_NAME.test(lower)) return { label: 'T', color: TEST }
   if (CONFIG_NAME.test(lower)) return { label: '⚙', color: CONFIG }
   const dot = lower.lastIndexOf('.')

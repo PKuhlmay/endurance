@@ -65,6 +65,12 @@ watch(
   },
 )
 
+function onError(): void {
+  failed.value = true
+  // The size of the picture before is not the size of this one.
+  size.value = null
+}
+
 function onLoad(event: Event): void {
   const { naturalWidth, naturalHeight } = event.target as HTMLImageElement
   size.value =
@@ -176,7 +182,7 @@ watch([scale, size], () => void nextTick(measure))
           :style="imageStyle"
           draggable="false"
           @load="onLoad"
-          @error="failed = true"
+          @error="onError"
         />
       </div>
     </div>

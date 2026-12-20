@@ -24,6 +24,13 @@ describe('iconForFile', () => {
     expect(iconForFile('files.test.ts').label).toBe('T')
   })
 
+  it('marks the files of the environment, with or without a suffix (IDE-149)', () => {
+    for (const name of ['.env', '.env.local', '.env.production', '.ENV', 'prod.env']) {
+      expect(iconForFile(name).label, name).toBe('EN')
+    }
+    expect(iconForFile('.environment')).toBe(GENERIC_ICON)
+  })
+
   it('gives an unknown file a plain page', () => {
     expect(iconForFile('notes')).toBe(GENERIC_ICON)
     expect(iconForFile('data.unknownext')).toBe(GENERIC_ICON)

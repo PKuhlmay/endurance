@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { baseName } from '../../../../shared/paths'
 import { useEditorStore, type FileBuffer } from '../../stores/editor'
 import { t } from '../../i18n'
@@ -32,20 +32,33 @@ const canOverwrite = computed(() => {
   return current?.kind === 'changed' || (current?.kind === 'unreadable' && current.version !== null)
 })
 
-const keepMine = (): void => void editor.keepMine(props.buffer.projectId, props.buffer.path)
-const takeDisk = (): void => void editor.takeDisk(props.buffer.projectId, props.buffer.path)
+/** While the choice is carried out, a second click would start it again. */
+const busy = ref(false)
+
+async function decide(decision: typeof editor.keepMine): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await decision(props.buffer.projectId, props.buffer.path)
+  } finally {
+    busy.value = false
+  }
+}
+const keepMine = (): Promise<void> => decide(editor.keepMine)
+const takeDisk = (): Promise<void> => decide(editor.takeDisk)
 </script>
 
 <template>
   <div v-if="message" class="notice" role="alert" data-testid="disk-notice">
     <p>{{ message }}</p>
     <div class="actions">
-      <button v-if="issue?.kind === 'deleted'" type="button" @click="keepMine">
+      <button v-if="issue?.kind === 'deleted'" type="button" :disabled="busy" @click="keepMine">
         {{ t('editor.notice.recreate') }}
       </button>
       <button
         v-if="canOverwrite"
         type="button"
+        :disabled="busy"
         :title="t('editor.notice.keepMineHint')"
         @click="keepMine"
       >
@@ -54,6 +67,7 @@ const takeDisk = (): void => void editor.takeDisk(props.buffer.projectId, props.
       <button
         v-if="issue?.kind === 'changed'"
         type="button"
+        :disabled="busy"
         :title="shortcutLabel(t('editor.notice.takeDiskHint'))"
         @click="takeDisk"
       >

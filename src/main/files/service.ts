@@ -44,13 +44,21 @@ export function registerFileHandlers(
   const watchers = new Map<string, ProjectWatcher>()
   /** The listings on the way, so that a release can stop them from watching their folder. */
   const listing = new Set<{ projectId: string; folder: string; released: boolean }>()
+  /**
+   * The folders that a failed watcher reported, until the next one takes them over. Without them
+   * the tree would only be kept up to date for the folder that is listed next (IDE-149).
+   */
+  const inherited = new Map<string, [folder: string, location: string][]>()
   let confirming = false
 
   function stop(projectId: string): void {
     watchers.get(projectId)?.close()
     watchers.delete(projectId)
   }
-  projects.onDidClose((project) => stop(project.id))
+  projects.onDidClose((project) => {
+    stop(project.id)
+    inherited.delete(project.id)
+  })
 
   /** Only call this right after the registry has answered, so the project is still open. */
   function watcherOf(projectId: string, root: string): ProjectWatcher | undefined {
@@ -65,13 +73,22 @@ export function registerFileHandlers(
         },
         (error) => {
           console.error(error)
-          // The next listing starts a new one.
+          // The next listing starts a new one, which takes over what was shown.
+          const failed = watchers.get(projectId)
+          if (failed) inherited.set(projectId, failed.folders())
           stop(projectId)
         },
         watchTree,
         (relative) => onPath?.(projectId, relative),
       )
       watchers.set(projectId, watcher)
+      const known = inherited.get(projectId) ?? []
+      inherited.delete(projectId)
+      for (const [folder, location] of known) watcher.add(folder, location)
+      // Changes between the failure and now went unnoticed: the tree lists these again.
+      if (known.length > 0) {
+        send(filesChannels.changed, { projectId, folders: known.map(([folder]) => folder) })
+      }
       return watcher
     } catch (error) {
       // The folder can still be listed; it just does not update by itself.
@@ -107,6 +124,8 @@ export function registerFileHandlers(
       }
     }
     watchers.get(projectId)?.release(folder)
+    const kept = inherited.get(projectId)?.filter(([each]) => !isAtOrBelowPath(each, folder))
+    if (kept) inherited.set(projectId, kept)
   }
 
   /** One question at a time. */

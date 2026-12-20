@@ -177,6 +177,9 @@ async function compareWithCommit(): Promise<void> {
 function show(): void {
   if (!view) return
   const next = props.buffer?.status === 'ready' ? props.buffer : null
+  // A file that is refused or a picture never takes the cursor: a request for it must not wait
+  // for the next file, which the user would then have the focus pulled into (IDE-149).
+  if (props.buffer && props.buffer.status !== 'loading' && !next) wantsFocus = false
   if (next === shown) return
   release()
   const taken = next ? editor.attach(next, view) : undefined
@@ -269,7 +272,7 @@ defineExpose({
   /** Puts the cursor into the editor, now or as soon as the file is there. */
   focus(): void {
     if (shown && shown === props.buffer) view?.focus()
-    else wantsFocus = true
+    else wantsFocus = !props.buffer || props.buffer.status === 'loading' || props.buffer.status === 'ready'
   },
 })
 </script>

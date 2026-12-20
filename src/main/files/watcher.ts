@@ -41,7 +41,8 @@ export const watchRecursively: WatchTree = (root, onEvent, onError) => {
   if (currentPlatform() === 'darwin') return open()
 
   const name = basename(root)
-  let tree: TreeWatch | null = open()
+  let tree: TreeWatch | null = null
+  // The watch above goes first: if the second one fails, nothing is left open (IDE-149).
   const above = watch(dirname(root), (event, filename) => {
     // Only a name that comes or goes; a change of the folder's attributes is none of this.
     if (event !== 'rename' || filename !== name) return
@@ -55,6 +56,12 @@ export const watchRecursively: WatchTree = (root, onEvent, onError) => {
     onEvent(name)
   })
   above.on('error', onError)
+  try {
+    tree = open()
+  } catch (error) {
+    above.close()
+    throw error
+  }
   return {
     close() {
       above.close()
@@ -68,8 +75,9 @@ const quietMs = 100
 /** ... and, while events keep coming, at least this often. */
 const maxWaitMs = 500
 /**
- * With this many events in one go, macOS may have dropped some without saying which. Once it is
- * quiet again, every shown folder is reported.
+ * With this many events within `maxWaitMs`, macOS may have dropped some without saying which.
+ * Once it is quiet again, every shown folder is reported. A steady writer (a log, a database
+ * journal) stays far below: it is no storm however long it runs (IDE-149).
  */
 const stormEvents = 500
 
@@ -81,6 +89,8 @@ export interface ProjectWatcher {
   add(folder: string, location: string): void
   /** Ends the reports for a folder of the tree and everything below it. */
   release(folder: string): void
+  /** The folders that are reported now, with the places they are at. */
+  folders(): [folder: string, location: string][]
   close(): void
 }
 
@@ -138,7 +148,10 @@ export function createProjectWatcher(
   }
 
   const changed = new Set<string>()
+  /** The events since the last report, or since the window of `maxWaitMs` began. */
   let events = 0
+  /** Some window of this burst had a storm's worth of events. */
+  let storm = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let reportedAt = 0
   let lastEventAt = 0
@@ -154,16 +167,19 @@ export function createProjectWatcher(
     const now = Date.now()
     if (now - lastEventAt < quietMs) {
       // Still busy. During a storm everything is reported at the end anyway.
-      if (now - reportedAt >= maxWaitMs && events < stormEvents) {
-        report()
+      if (now - reportedAt >= maxWaitMs) {
+        if (events >= stormEvents) storm = true
+        else report()
+        events = 0
         reportedAt = now
       }
       timer = setTimeout(onTimer, quietMs)
       return
     }
-    if (events >= stormEvents) markAll()
+    if (storm || events >= stormEvents) markAll()
     timer = undefined
     events = 0
+    storm = false
     report()
   }
 
@@ -213,6 +229,7 @@ export function createProjectWatcher(
         stale = true
       }
     },
+    folders: () => [...shown],
     close() {
       if (closed) return
       closed = true

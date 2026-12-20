@@ -32,6 +32,8 @@ onBeforeUnmount(() => clearTimeout(leaving))
  * focused in the page, and the tree gives the focus back if it only moved the row.
  */
 function onBlur(): void {
+  // Only the newest blur counts; an earlier one must not cancel during a later grace period.
+  clearTimeout(leaving)
   leaving = setTimeout(() => {
     if (document.activeElement !== input.value) emit('cancel')
   })

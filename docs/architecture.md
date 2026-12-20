@@ -513,9 +513,13 @@ Only `stores/files.ts` calls the bridge.
   collapsing folders does not touch it. The main process passes on only folders that the tree
   has listed and not released, under their tree paths (also behind links), debounced (100 ms of
   quiet, at the latest every 500 ms). Events from `node_modules` and `.git` end in the main
-  process; 50,000 of them cost about 0.1 s of CPU. After 500 or more events in one go, all
-  listed folders are reported once it is quiet, because macOS may have dropped some. During
-  such a storm nothing is reported until it ends.
+  process; 50,000 of them cost about 0.1 s of CPU. After 500 or more events within one 500 ms
+  window, all listed folders are reported once it is quiet, because macOS may have dropped some.
+  During such a storm nothing is reported until it ends; a steady writer (a log file) is none
+  and is reported every 500 ms for as long as it runs (IDE-149). Outside macOS a second watch on
+  the folder above notices the project folder coming and going; if the second watch cannot be
+  made, the first is closed again. When a watcher fails, the next one takes over the folders
+  that were shown and has them listed again.
 - **Writing:** `create` and `rename` never overwrite; a change of case works. Files are renamed
   by hard link and unlink, which cannot replace anything. For folders and links, the free name
   is checked right before `rename`. `trash` asks with a native dialog in the main process,
@@ -592,7 +596,9 @@ the bytes. `write(projectId, path, content, expected)` only replaces the file if
 temporary file `.endurance-save-<random>` beside the target and moves it into place, so a file
 tree or a watcher may see that name for a moment. The new file keeps the permission bits and is
 reached through the same links; extended attributes, ACLs and hard links are not carried over.
-A file without write permission is not replaced. `main/editor/codec.ts` keeps line breaks, byte
+A file without write permission is not replaced. A new file is made by a hard link, which
+refuses to replace one that has appeared; on a file system without hard links (exFAT, some
+shares) the file is checked once more and moved. `main/editor/codec.ts` keeps line breaks, byte
 order mark and the end of the file byte for byte; binary files, other encodings and files over
 5 MB are refused.
 
@@ -600,6 +606,8 @@ order mark and the end of the file byte for byte; binary files, other encodings 
 every 300 ms (`main/editor/watcher.ts`). Nobody has to tell it about changes. The event only
 says "look again"; the store reads the file and compares versions. Reads and writes of one file
 run one after the other, which is why the editor's own saves never count as outside changes. A
+reading that fails on the way (the answer is lost, not "refused") decides nothing: the buffer
+stays as it is, so typed text stays savable, and the file is read again after 0.3, 1 and 3 s. A
 file without unsaved changes reloads (as a step that undo takes back). Otherwise, and when the
 file was deleted, renamed or became unreadable, the user decides in a notice above the editor,
 and ⌘S does nothing until then. A file that was renamed outside of the app keeps its tab under
