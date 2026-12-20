@@ -86,7 +86,9 @@ export async function createEntry(
   if (!isEntryName(folder, name)) return failed('invalid-name')
   const path = await projects.resolveEntry(projectId, childPath(folder, name))
   try {
-    // Both fail if anything has the name, in one step. "wx" does not follow a link either.
+    // Windows follows a link that leads nowhere, also with "wx", and would write where it points.
+    if ((await lookUp(path)) !== null) return failed('exists')
+    // Both fail if anything has got the name meanwhile, in one step.
     if (kind === 'folder') await mkdir(path)
     else await writeFile(path, '', { flag: 'wx' })
     return done

@@ -217,7 +217,7 @@ describe('creating', () => {
     expect(read(at('Readme.md'))).toBe('content')
   })
 
-  it.skipIf(onWindows)('does not write through a link that leads nowhere (not on Windows: a link to nothing is made as a file link there and gets written)', async () => {
+  it('does not write through a link that leads nowhere', async () => {
     symlinkSync(join(outside, 'not-yet'), at('dangling'))
 
     await expect(create(root, 'dangling')).resolves.toEqual({ ok: false, reason: 'exists' })
