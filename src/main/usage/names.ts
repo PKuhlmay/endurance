@@ -1,4 +1,4 @@
-import { baseName, pathParts, toSlashes } from '../../shared/paths'
+import { baseName, pathParts } from '../../shared/paths'
 
 /** On a Mac, Electron's helpers run from the Frameworks folder of the app bundle and have "Helper" in the name. */
 const helperPattern = /\/Contents\/Frameworks\/.*Helper/
@@ -7,6 +7,13 @@ const chromiumTypePattern = /(?:^|\s)--type=(?:zygote|renderer|gpu-process|utili
 const typePattern = /(?:^|\s)--type=(\S+)/
 const subTypePattern = /(?:^|\s)--utility-sub-type=(\S+)/
 const appBinary = '/Contents/MacOS/'
+
+/** Only Windows quotes the program, starts it at a drive or a share, or names it with its ending. */
+const windowsCommand = /^(?:"|\\|[a-z]:[\\/]|[^\s"]+\.exe(?:\s|$))/i
+/** Without quotes a path with spaces goes up to the ending. */
+const windowsProgram = /^(?:"([^"]*)"|(.*?\.exe)(?=\s|$)|(\S+))/i
+/** The app itself, installed or in development. */
+const ownWindowsBinary = /^(?:endurance|electron)$/i
 
 /** A script called this says nothing: the folder of the package says more. */
 const emptyScriptNames = new Set(['index', 'main', 'cli', 'bin', 'run'])
@@ -25,8 +32,22 @@ function helperName(type: string, command: string): string {
   return `Dienst (${subType.split('.')[0]})`
 }
 
+/** Case does not count for the names that are compared, nor does the ending. */
+function splitWindows(command: string): { executable: string; args: string[] } {
+  const match = windowsProgram.exec(command)
+  const program = baseName((match?.[1] ?? match?.[2] ?? match?.[3] ?? '').replace(/^\\\?\?\\/, ''))
+  const name = program.replace(/\.exe$/i, '')
+  const words = command.slice(match?.[0].length ?? 0).match(/(?:"[^"]*"|[^\s"])+/g) ?? []
+  const args = words.map((word) => word.replaceAll('"', ''))
+  // Without a type, the app's binary runs a script as node does (ELECTRON_RUN_AS_NODE).
+  const runsScript = ownWindowsBinary.test(name) && /\.[cm]?js$/i.test(scriptOf(args) ?? '')
+  if (runsScript) return { executable: 'node', args }
+  return { executable: /^(?:claude|node)$/i.test(name) ? name.toLowerCase() : name, args }
+}
+
 /** The program and its arguments. Inside an app bundle the program's name may have spaces. */
 function split(command: string): { executable: string; args: string[] } {
+  if (windowsCommand.test(command)) return splitWindows(command)
   const bundled = command.lastIndexOf(appBinary)
   if (bundled >= 0) {
     const rest = command.slice(bundled + appBinary.length)
@@ -76,9 +97,10 @@ export function processName(command: string, isMain: boolean): string {
   if (executable === 'claude') return 'Claude-Sitzung'
   // Electron's own binary without a type runs a script (ELECTRON_RUN_AS_NODE), as node does.
   if (executable === 'node' || helper) {
-    const script = scriptOf(args)
+    // A relative path does not show that it is one of Windows.
+    const script = scriptOf(args)?.replaceAll('\\', '/')
     if (script === undefined) return 'node'
-    if (toSlashes(script).includes('/claude-code/')) return 'Claude-Sitzung'
+    if (script.includes('/claude-code/')) return 'Claude-Sitzung'
     return `node (${scriptLabel(script)})`
   }
   return executable === '' ? 'Prozess' : executable

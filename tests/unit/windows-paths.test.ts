@@ -41,7 +41,7 @@ describe('names by their ending', () => {
   })
 
   it('names a process by its program', () => {
-    expect(processName('C:\\tools\\rg.exe needle', false)).toBe('rg.exe')
+    expect(processName('C:\\tools\\rg.exe needle', false)).toBe('rg')
   })
 })
 

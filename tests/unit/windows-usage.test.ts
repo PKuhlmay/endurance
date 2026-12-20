@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { folderSize } from '../../src/main/git/folder-size'
+import { processName } from '../../src/main/usage/names'
 import { windowsSources } from '../../src/main/usage/windows'
 
 const listed = (cpuTime: number): string =>
@@ -19,6 +20,64 @@ const listed = (cpuTime: number): string =>
     // A process that Windows gives no command line of.
     { ProcessId: 11, ParentProcessId: 10, WorkingSetSize: 1024, KernelModeTime: 0, UserModeTime: 0, Name: 'x.exe', CommandLine: null },
   ])
+
+describe('the name of a process on Windows', () => {
+  const names = (...commands: string[]): string[] => commands.map((command) => processName(command, false))
+
+  it('is the program without its folder and ending, also with spaces and quotes', () => {
+    expect(
+      names(
+        '"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoLogo',
+        'C:\\Program Files\\Git\\cmd\\git.exe status',
+        '\\??\\C:\\Windows\\system32\\conhost.exe 0x4',
+        'C:\\WINDOWS\\System32\\CMD.EXE /d /s /c "pnpm dev"',
+        'rg.exe',
+      ),
+    ).toEqual(['pwsh', 'git', 'conhost', 'CMD', 'rg'])
+  })
+
+  it('tells a Claude session, as a program and as a script of node', () => {
+    expect(
+      names(
+        '"C:\\Users\\a b\\.local\\bin\\claude.exe" --resume 1',
+        'Claude.EXE',
+        '"C:\\Program Files\\nodejs\\node.exe" "C:\\x\\node_modules\\@anthropic-ai\\claude-code\\cli.js"',
+      ),
+    ).toEqual(['Claude-Sitzung', 'Claude-Sitzung', 'Claude-Sitzung'])
+  })
+
+  it('names a node program by its script', () => {
+    expect(
+      names(
+        '"C:\\Program Files\\nodejs\\node.exe" "C:\\x y\\server.js" --port 1',
+        'C:\\nodejs\\node.exe --inspect C:\\x\\server.js',
+        'node  node_modules\\vite\\bin\\vite.js',
+        '"node" "C:\\a\\typescript-language-server\\lib\\cli.mjs"',
+        '"C:\\nodejs\\node.exe"',
+      ),
+    ).toEqual([
+      'node (server.js)',
+      'node (server.js)',
+      'node (vite.js)',
+      'node (typescript-language-server)',
+      'node',
+    ])
+  })
+
+  it('names what the binary of the app runs: a language server, or one of its helpers', () => {
+    const binary = '"C:\\Users\\a b\\AppData\\Local\\Programs\\Endurance\\Endurance.exe"'
+
+    expect(
+      names(
+        `${binary} "C:\\a b\\vtsls.js" --stdio`,
+        `${binary} --type=renderer --lang=de`,
+        binary,
+        // Another Electron app that is being worked on.
+        'C:\\other\\electron.exe .',
+      ),
+    ).toEqual(['node (vtsls.js)', 'Fenster (Renderer)', 'Endurance', 'electron'])
+  })
+})
 
 describe('the process table on Windows', () => {
   it('gives memory, command and, from the second reading on, the share of the CPU', async () => {
