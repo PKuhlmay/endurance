@@ -161,3 +161,18 @@ export function summaryText({ errors, warnings, infos }: Counts, files: number):
 
 /** The path below the project's folder, with "/"; a path outside of it stays as it is. */
 export const relativePath = (root: string, path: string): string => below(root, path) ?? path
+
+/**
+ * A key for each problem of one file, from what the problem says and not from its place in the
+ * list: a row keeps its key when a problem is added before it, so the keyboard focus stays on it
+ * (IDE-153). Problems that say the same get a number.
+ */
+export function rowKeys(problems: readonly Problem[]): string[] {
+  const seen = new Map<string, number>()
+  return problems.map((problem) => {
+    const base = `${problem.line}:${problem.column}:${problem.source ?? ''}:${problem.code ?? ''}:${problem.message}`
+    const nth = seen.get(base) ?? 0
+    seen.set(base, nth + 1)
+    return `${base}#${nth}`
+  })
+}

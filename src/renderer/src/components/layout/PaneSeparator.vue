@@ -33,7 +33,8 @@ function startDrag(event: PointerEvent): void {
   // No text selection while dragging. This also suppresses the focus, hence the call, which
   // must not mark the line the way keyboard focus does.
   event.preventDefault()
-  const line = event.currentTarget as HTMLElement
+  const line = event.currentTarget
+  if (!(line instanceof HTMLElement)) return
   line.focus({ focusVisible: false })
   line.setPointerCapture(event.pointerId)
   drag = { pointerId: event.pointerId, position: position(event), size: layout.sizes[props.pane] }

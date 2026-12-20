@@ -65,8 +65,17 @@ async function open(roots: string[] = []): Promise<void> {
   if (failed.length < wanted.length) emit('opened')
 }
 
-/** Return in the search field: the selection, or without one the first match. */
-function openFromSearch(): void {
+function onRestoreChange(event: Event): void {
+  if (event.target instanceof HTMLInputElement) void state.setRestoreOnStart(event.target.checked)
+}
+
+/**
+ * Return in the search field: the selection, or without one the first match. The Return that
+ * confirms an input method's text is not meant for the list.
+ */
+function openFromSearch(event: KeyboardEvent): void {
+  event.preventDefault()
+  if (event.isComposing) return
   const first = shown.value[0]
   if (selection.value.length > 0) void open()
   else if (first) void open([first.root])
@@ -104,7 +113,7 @@ async function createProject(): Promise<void> {
           <input
             type="checkbox"
             :checked="state.restoreOnStart"
-            @change="state.setRestoreOnStart(($event.target as HTMLInputElement).checked)"
+            @change="onRestoreChange"
           />
           <span>{{ t('start.restore') }}</span>
         </label>
@@ -120,7 +129,7 @@ async function createProject(): Promise<void> {
           autocomplete="off"
           spellcheck="false"
           autofocus
-          @keydown.enter.prevent="openFromSearch"
+          @keydown.enter="openFromSearch"
           @keydown.down.prevent="recentList?.focusFirst()"
         />
         <p v-if="projects.error" class="error" role="alert">{{ projects.error }}</p>

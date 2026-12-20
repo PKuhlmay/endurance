@@ -6,6 +6,7 @@ import type { FileHits, SearchHit } from '../../../../shared/search'
 import { t } from '../../i18n'
 import { useCodeStore } from '../../stores/code'
 import { useEditorStore } from '../../stores/editor'
+import { focusArea } from '../layout/area-focus'
 import ResultList from '../search/ResultList.vue'
 
 /** Where a name is used (⌥F7): a list of the same kind as the project search, in the sidebar. */
@@ -46,7 +47,7 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
     <p class="summary" role="status" data-testid="usages-summary">{{ summary }}</p>
     <p v-if="usages.error" class="error" role="alert">{{ usages.error }}</p>
     <p v-if="usages.notice" class="notice">{{ usages.notice }}</p>
-    <ResultList :files="usages.files" @open="jump" />
+    <ResultList :files="usages.files" @open="jump" @leave="focusArea('editor')" />
   </div>
 </template>
 

@@ -77,8 +77,8 @@ let press: Press | null = null
 function onPointerDown(id: string, event: PointerEvent): void {
   if (event.button !== 0 || id === allFilterId) return
   // The button keeps the pointer, so that a release outside of the app window still ends the drag.
-  const button = event.currentTarget as HTMLElement
-  button.setPointerCapture(event.pointerId)
+  if (!(event.currentTarget instanceof HTMLElement)) return
+  event.currentTarget.setPointerCapture(event.pointerId)
   press = {
     id,
     from: props.filters.findIndex((each) => each.id === id),
@@ -179,7 +179,8 @@ function openMenu(id: string, x: number, y: number): void {
 function openMenuAtKey(id: string, event: KeyboardEvent): void {
   if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
   event.preventDefault()
-  const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  if (!(event.currentTarget instanceof HTMLElement)) return
+  const box = event.currentTarget.getBoundingClientRect()
   openMenu(id, box.left, box.bottom)
 }
 

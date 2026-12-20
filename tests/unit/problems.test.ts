@@ -7,6 +7,7 @@ import {
   parseDiagnostics,
   pathOfUri,
   relativePath,
+  rowKeys,
   statusText,
   summaryText,
   type FileReport,
@@ -171,5 +172,21 @@ describe('wording', () => {
   it('names a file by its place in the project', () => {
     expect(relativePath('/p/app', '/p/app/src/a.ts')).toBe('src/a.ts')
     expect(relativePath('/p/app/', '/p/app/a.ts')).toBe('a.ts')
+  })
+})
+
+describe('the keys of the rows (IDE-153)', () => {
+  const later = problem({ line: 9, message: 'later' })
+  const same = problem({ line: 3, message: 'twice' })
+
+  it('keep a row on its key when a problem is added before it', () => {
+    const before = rowKeys([later])
+    const after = rowKeys([problem({ line: 2, message: 'new' }), later])
+    expect(after[1]).toBe(before[0])
+  })
+
+  it('tell problems that say the same apart', () => {
+    const [first, second] = rowKeys([same, same])
+    expect(first).not.toBe(second)
   })
 })

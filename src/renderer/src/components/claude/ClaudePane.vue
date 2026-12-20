@@ -63,7 +63,7 @@ const choice = useTemplateRef<InstanceType<typeof NewSessionChoice>>('choice')
 let chosenFrom: HTMLElement | null = null
 
 function chooseCopy(event: MouseEvent): void {
-  chosenFrom = event.currentTarget as HTMLElement
+  chosenFrom = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   choosing.value = true
 }
 

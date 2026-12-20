@@ -6,7 +6,7 @@ import { useEditorStore } from '../../stores/editor'
 import { useFilesStore } from '../../stores/files'
 import { useGitDiffStore } from '../../stores/git-diff'
 import { useProjectsStore } from '../../stores/projects'
-import { isCopyPathShortcut } from './path-menu'
+import { isCopyPathShortcut, typingTargets } from './path-menu'
 
 /**
  * ⇧⌘C copies the relative path of the file in front, or of the row that has the focus in the
@@ -37,8 +37,8 @@ watch(
 /** The path for the place where the key was pressed; null where the key is not ours. */
 function pathFor(target: EventTarget | null, projectId: string): string | null {
   const element = target instanceof Element ? target : null
-  // The terminal and the Claude column are xterm; text fields are for typing.
-  if (element?.closest('.xterm, input, textarea')) return null
+  // The terminal and the Claude column are xterm; text fields are for typing, a check box is not.
+  if (element?.closest(typingTargets)) return null
   if (element?.closest('[data-files-tree]')) {
     return element.closest<HTMLElement>('[role="treeitem"]')?.dataset.path ?? null
   }

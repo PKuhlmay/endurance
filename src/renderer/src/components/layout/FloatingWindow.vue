@@ -74,8 +74,33 @@ function onClose(event: Event): void {
  */
 function onMouseDown(event: MouseEvent): void {
   const element = dialog.value
-  if (floating.value || event.target !== element || !element) return
-  if (isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) close()
+  if (event.target !== element || !element) return
+  if (!isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) {
+    // On the border, where the resize handle is: the size changes while the button is held.
+    holding = true
+    return
+  }
+  if (!floating.value) close()
+}
+
+// The size the user has set, told once: the browser also changes it when the window of the app
+// shrinks (the dialog is clamped to it), and that is not what the user wants to keep (IDE-153).
+let holding = false
+let told: { width: number; height: number } | null = null
+function reportSize(): void {
+  const element = dialog.value
+  if (!element || !told) return
+  const now = element.getBoundingClientRect()
+  if (Math.round(now.width) === Math.round(told.width) && Math.round(now.height) === Math.round(told.height)) {
+    return
+  }
+  told = now
+  emit('resized', Math.round(now.width), Math.round(now.height))
+}
+function onRelease(): void {
+  if (!holding) return
+  holding = false
+  reportSize()
 }
 
 /**
@@ -113,19 +138,16 @@ onMounted(() => {
   if (!element) return
   present(element)
   if (!props.resizable) return
-  // The first notification is the size it was given; only a change by the user is told.
-  let given = element.getBoundingClientRect()
+  // The size it was given is not news; only a change while the user holds the handle is told.
+  told = element.getBoundingClientRect()
   observer = new ResizeObserver(() => {
-    const now = element.getBoundingClientRect()
-    if (Math.round(now.width) === Math.round(given.width) && Math.round(now.height) === Math.round(given.height)) {
-      return
-    }
-    given = now
-    emit('resized', Math.round(now.width), Math.round(now.height))
+    if (holding) reportSize()
   })
   observer.observe(element)
+  window.addEventListener('mouseup', onRelease, true)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('mouseup', onRelease, true)
   observer?.disconnect()
   dialog.value?.close()
 })

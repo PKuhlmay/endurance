@@ -59,6 +59,9 @@ watch(
   },
 )
 
+// The list may get shorter under the same `files`: the line that Tab reaches must still exist.
+watch(total, (count) => (current.value = Math.min(current.value, Math.max(count - 1, 0))))
+
 const groupOf = (hit: number): number =>
   layout.value.findLastIndex(({ first, file }) => first <= hit && hit < first + file.hits.length)
 

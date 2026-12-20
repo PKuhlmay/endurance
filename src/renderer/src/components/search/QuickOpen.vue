@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { baseName, childPath, folderPart } from '../../../../shared/paths'
 import type { Project } from '../../../../shared/projects'
 import { maxQueryLength } from '../../../../shared/search'
-import { isCloseOf, isModalOpen } from '../../modal'
+import { isCloseOf, isModalOpen, isOutside } from '../../modal'
 import { t } from '../../i18n'
 import { rankFiles } from '../../search/fuzzy'
 import { useEditorStore } from '../../stores/editor'
@@ -75,6 +75,16 @@ function close(): void {
   dialog.value?.close()
   search.stopListing(project.id)
   searched.value = null
+}
+
+/**
+ * A press on the backdrop has the dialog as its target, and so has one on its border. Only a
+ * press outside of the dialog's rectangle is a click outside.
+ */
+function onMouseDown(event: MouseEvent): void {
+  const element = dialog.value
+  if (!element || event.target !== element) return
+  if (isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) close()
 }
 
 // Escape and ⌘P in quick succession: the event of the dialog just closed must not end the new one.
@@ -151,7 +161,7 @@ onBeforeUnmount(() => {
       :aria-label="t('search.quickOpen.label')"
       @cancel.prevent="close"
       @close="onClose"
-      @mousedown.self="close"
+      @mousedown="onMouseDown"
     >
       <div class="panel">
         <input

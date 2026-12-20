@@ -25,7 +25,8 @@ function onKeydown(event: KeyboardEvent): void {
   if (step === 0) return
   event.preventDefault()
   const all = entries()
-  const next = all[all.indexOf(document.activeElement as HTMLButtonElement) + step]
+  const active = document.activeElement
+  const next = all[all.findIndex((entry) => entry === active) + step]
   next?.focus()
 }
 

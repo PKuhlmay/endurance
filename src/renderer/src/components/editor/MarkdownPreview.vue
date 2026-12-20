@@ -113,7 +113,7 @@ function scrollToAnchor(id: string): void {
  * web address opens in the browser, a file of the project in the editor, an anchor scrolls.
  */
 function onClick(event: MouseEvent): void {
-  const link = (event.target as Element | null)?.closest('a')
+  const link = event.target instanceof Element ? event.target.closest('a') : null
   if (!link) return
   event.preventDefault()
   const target = link.dataset.target ?? ''

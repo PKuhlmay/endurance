@@ -36,12 +36,12 @@ const canClone = computed(
     !start.cloning &&
     address.value.trim() !== '' &&
     destination.value !== null &&
-    folderName.value !== '',
+    folderName.value.trim() !== '',
 )
 
 const target = computed(() => {
-  if (destination.value === null || folderName.value === '') return null
-  return childPath(destination.value, folderName.value)
+  if (destination.value === null || folderName.value.trim() === '') return null
+  return childPath(destination.value, folderName.value.trim())
 })
 
 const status = computed(() => {
@@ -68,7 +68,7 @@ async function chooseDestination(): Promise<void> {
 async function submit(): Promise<void> {
   if (!canClone.value) return
   failure.value = null
-  const result = await start.clone(address.value.trim(), folderName.value)
+  const result = await start.clone(address.value.trim(), folderName.value.trim())
   if (result.status === 'opened') emit('cloned')
   else if (result.status === 'failed') failure.value = result
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Action extends string">
 import { onBeforeUnmount, onMounted, reactive, useTemplateRef } from 'vue'
+import { stepAround } from '../../navigation-keys'
 
 /** A menu at a point of the window, operated with the mouse or the keyboard. */
 const props = defineProps<{
@@ -62,17 +63,17 @@ function follow(event: PointerEvent): void {
 
 function onKeydown(event: KeyboardEvent): void {
   const all = buttons()
-  const index = all.findIndex((button) => button === document.activeElement)
-  const targets: Partial<Record<string, number>> = {
-    ArrowDown: (index + 1) % all.length,
-    ArrowUp: (index - 1 + all.length) % all.length,
-    Home: 0,
-    End: all.length - 1,
+  const current = all.find((button) => button === document.activeElement) ?? null
+  // Without a focused item, the way up starts at the last one.
+  const targets: Partial<Record<string, HTMLElement | null>> = {
+    ArrowDown: stepAround(all, current, 1),
+    ArrowUp: stepAround(all, current, -1),
+    Home: all[0],
+    End: all.at(-1),
   }
-  const target = targets[event.key]
-  if (target !== undefined) {
+  if (Object.hasOwn(targets, event.key)) {
     event.preventDefault()
-    all[target]?.focus()
+    targets[event.key]?.focus()
   } else if (event.key === 'Escape' || event.key === 'Tab') {
     event.preventDefault()
     emit('close', true)

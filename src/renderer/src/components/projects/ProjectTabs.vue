@@ -76,16 +76,22 @@ watch(
         })
         .join(),
     () => projects.unparked.map((each) => each.id).join(),
+    () => projects.parked.map((each) => each.id).join(),
   ],
   revealActive,
   { flush: 'post' },
 )
 
+// Both groups scroll, so both are watched: a parked tab that is active stays in sight, too.
 let observer: ResizeObserver | undefined
 onMounted(() => {
-  if (strip.value === null) return
   observer = new ResizeObserver(revealActive)
-  observer.observe(strip.value)
+  if (strip.value !== null) observer.observe(strip.value)
+  if (parkedStrip.value !== null) observer.observe(parkedStrip.value)
+})
+watch(parkedStrip, (now, before) => {
+  if (before) observer?.unobserve(before)
+  if (now) observer?.observe(now)
 })
 onBeforeUnmount(() => {
   observer?.disconnect()

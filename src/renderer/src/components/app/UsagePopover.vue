@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { t } from '../../i18n'
-import { isCloseOf } from '../../modal'
+import { isCloseOf, isOutside } from '../../modal'
 import { useUsageStore } from '../../stores/usage'
 import {
   areaPaths,
@@ -97,6 +97,16 @@ function close(): void {
   emit('close')
 }
 
+/**
+ * A press on the backdrop has the dialog as its target, and so has one on its scroll bar and its
+ * border. Only a press outside of the dialog's rectangle is a click outside.
+ */
+function onMouseDown(event: MouseEvent): void {
+  const element = dialog.value
+  if (!element || event.target !== element) return
+  if (isOutside(element.getBoundingClientRect(), event.clientX, event.clientY)) close()
+}
+
 // Chromium reports a closed dialog a moment later.
 function onClose(event: Event): void {
   if (isCloseOf(event.target, dialog.value)) close()
@@ -115,7 +125,7 @@ onBeforeUnmount(() => dialog.value?.close())
     :style="{ right: `${right}px` }"
     @cancel.prevent="close"
     @close="onClose"
-    @mousedown.self="close"
+    @mousedown="onMouseDown"
   >
     <div class="content">
       <header class="head">

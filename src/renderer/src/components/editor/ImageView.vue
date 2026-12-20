@@ -72,7 +72,8 @@ function onError(): void {
 }
 
 function onLoad(event: Event): void {
-  const { naturalWidth, naturalHeight } = event.target as HTMLImageElement
+  if (!(event.target instanceof HTMLImageElement)) return
+  const { naturalWidth, naturalHeight } = event.target
   size.value =
     naturalWidth > 0 && naturalHeight > 0 ? { width: naturalWidth, height: naturalHeight } : null
 }

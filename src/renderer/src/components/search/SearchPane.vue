@@ -43,6 +43,10 @@ watch(
   },
 )
 
+function onInput(event: Event): void {
+  if (event.target instanceof HTMLInputElement) search.setQuery(props.project.id, event.target.value)
+}
+
 function onFieldKeydown(event: KeyboardEvent): void {
   if (event.isComposing) return
   if (event.key === 'Enter') {
@@ -76,7 +80,7 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
       :maxlength="maxQueryLength"
       autocomplete="off"
       spellcheck="false"
-      @input="search.setQuery(project.id, ($event.target as HTMLInputElement).value)"
+      @input="onInput"
       @keydown="onFieldKeydown"
     />
     <p class="summary" role="status">{{ summary }}</p>

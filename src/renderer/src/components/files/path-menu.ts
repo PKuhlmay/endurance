@@ -47,6 +47,13 @@ export const pathMenuItems = (target: PathTarget): PathMenuItem[] => [
     : []),
 ]
 
+/**
+ * Where ⇧⌘C is not ours: in the terminals (xterm) and in what takes typed text. A check box or a
+ * button is not one of those (IDE-153): the key works in the list of changes.
+ */
+export const typingTargets =
+  '.xterm, textarea, input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="color"], [type="file"], [type="image"])'
+
 /** ⇧⌘C, and nothing else. */
 export const isCopyPathShortcut = (
   event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'ctrlKey' | 'altKey'>,

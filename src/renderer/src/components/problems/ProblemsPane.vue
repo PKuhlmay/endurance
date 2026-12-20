@@ -5,6 +5,7 @@ import type { Project } from '../../../../shared/projects'
 import {
   countProblems,
   relativePath,
+  rowKeys,
   summaryText,
   type FileReport,
   type Problem,
@@ -53,6 +54,7 @@ const drawn = computed(() => {
       if (index >= maxDrawn) break
       const path = relativePath(props.project.root, file.path)
       const problemsOfFile = file.problems.slice(0, maxDrawn - index)
+      const keys = rowKeys(problemsOfFile)
       groups.push({
         file,
         name: baseName(path),
@@ -60,7 +62,11 @@ const drawn = computed(() => {
         path,
         // How many the file has, also when not all of them are drawn.
         count: file.problems.length,
-        rows: problemsOfFile.map((problem) => ({ problem, index: index++ })),
+        rows: problemsOfFile.map((problem, at) => ({
+          problem,
+          index: index++,
+          key: keys[at] ?? String(index),
+        })),
       })
     }
   }
@@ -175,7 +181,7 @@ const label = (problem: Problem): string => {
           <span class="count">{{ group.count }}</span>
         </h3>
         <ul>
-          <li v-for="{ problem, index } in group.rows" :key="`${problem.line}:${problem.column}:${index}`">
+          <li v-for="{ problem, index, key } in group.rows" :key="key">
             <button
               type="button"
               class="problem"
