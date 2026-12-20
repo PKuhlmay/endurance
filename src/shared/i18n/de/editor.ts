@@ -46,6 +46,7 @@ export const editor = {
     'Keine Berechtigung, oder die Datei liegt nicht (mehr) erreichbar innerhalb des Projekts.',
   'editor.saveFailure.notAFile': 'An diesem Pfad liegt keine normale Datei.',
   'editor.saveFailure.diskFull': 'Auf dem Datenträger ist kein Platz mehr.',
+  'editor.saveFailure.busy': 'Ein anderes Programm hält die Datei gerade geöffnet.',
   'editor.saveFailure.tooLarge': 'Der Text ist zu groß, um ihn sicher zu speichern.',
   'editor.saveFailure.invalidText':
     'Der Text enthält ein ungültiges Zeichen (ein halbes Zeichenpaar) und lässt sich nicht als UTF-8 speichern.',

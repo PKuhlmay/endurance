@@ -47,6 +47,8 @@ export type SaveFailure =
   | 'no-access'
   | 'not-a-file'
   | 'disk-full'
+  /** Windows: another program holds the file open, so it cannot be replaced. */
+  | 'busy'
   | 'too-large'
   | 'invalid-text'
   | 'unknown'

@@ -21,7 +21,14 @@ export interface CloneRequest {
   /** How long git gets to end after a cancel before it is killed. */
   killAfterMs?: number
   platform?: Platform
+  /** The two calls that place the clone; a test shows with them what Windows does. */
+  fileSystem?: Pick<typeof import('node:fs'), 'renameSync' | 'rmdirSync'>
+  /** How long to wait between two tries to place the clone. */
+  retryMs?: number
 }
+
+/** How often the rename of the finished clone is tried. */
+const renameTries = 5
 
 export type CloneOutcome = { status: 'cloned' } | { status: 'cancelled' } | StartFailure
 
@@ -135,6 +142,8 @@ export function startClone({
   onProgress,
   killAfterMs = 3000,
   platform = currentPlatform(),
+  fileSystem: files = { renameSync, rmdirSync },
+  retryMs = 200,
 }: CloneRequest): CloneJob {
   const staging = join(dirname(target), `.endurance-clone-${randomUUID()}`)
   let hasStaging = false
@@ -168,6 +177,26 @@ export function startClone({
       hasStaging = false
     } catch (error) {
       console.error(error)
+    }
+  }
+
+  /**
+   * Renames the finished clone to the target. A virus scanner or the indexer on Windows may hold
+   * the new files for a moment, which fails the rename with EPERM, EBUSY or EACCES; a loss of the
+   * finished clone for that would be a pity, so it is tried a few times.
+   */
+  async function placeStaging(): Promise<void> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        files.renameSync(staging, target)
+        return
+      } catch (error) {
+        const { code } = error as NodeJS.ErrnoException
+        if (attempt >= renameTries || !(code === 'EPERM' || code === 'EBUSY' || code === 'EACCES')) {
+          throw error
+        }
+        await new Promise((resolve) => setTimeout(resolve, retryMs))
+      }
     }
   }
 
@@ -213,16 +242,15 @@ export function startClone({
     }
 
     try {
-      // Windows does not replace an empty folder by renaming onto it. Taking the folder away
-      // first keeps the guarantee: one that is not empty fails here with ENOTEMPTY.
-      if (platform === 'win32') {
-        try {
-          rmdirSync(target)
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-        }
+      // Windows does not replace an empty folder by renaming onto it (EPERM). Taking the folder
+      // away first, on every system, keeps the guarantee: one that is not empty fails here with
+      // ENOTEMPTY, and nothing of the user's is lost, since only an empty folder is removed.
+      try {
+        files.rmdirSync(target)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       }
-      renameSync(staging, target)
+      await placeStaging()
       hasStaging = false
     } catch (error) {
       const { code } = error as NodeJS.ErrnoException

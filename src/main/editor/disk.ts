@@ -30,7 +30,33 @@ const errorCode = (error: unknown): string =>
 /** What `link` says on a file system that cannot make hard links. */
 const noHardLinks = new Set(['EPERM', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP'])
 
-const versionOfBytes = (bytes: Uint8Array): string =>
+/**
+ * What Windows says when it cannot replace a file at the moment, because a program holds it open
+ * (an indexer, a virus scanner, a preview). Mostly that ends within a moment.
+ */
+const heldCodes = new Set(['EPERM', 'EBUSY', 'EACCES'])
+const moveTries = 5
+const moveWaitMs = 50
+
+/**
+ * Moves the new file over the old one, trying again a few times if the file is held. The
+ * permission was checked before, so a file that stays held is reported as busy (`EBUSY`), not as
+ * a missing permission (IDE-154).
+ */
+async function moveIntoPlace(from: string, to: string): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await rename(from, to)
+      return
+    } catch (error) {
+      if (!heldCodes.has(errorCode(error))) throw error
+      if (attempt >= moveTries) throw Object.assign(new Error('The file is held open', { cause: error }), { code: 'EBUSY' })
+      await new Promise((resolve) => setTimeout(resolve, moveWaitMs))
+    }
+  }
+}
+
+const versionOfBytes =(bytes: Uint8Array): string =>
   createHash('sha256').update(bytes).digest('hex')
 
 /** `location` is a path that the registry has checked. */
@@ -94,6 +120,8 @@ function failureOf(error: unknown): SaveFailure {
     case 'ENOSPC':
     case 'EDQUOT':
       return 'disk-full'
+    case 'EBUSY':
+      return 'busy'
     case 'EROFS':
       return 'read-only'
     case 'EACCES':
@@ -183,10 +211,10 @@ export async function writeProjectFile(
         // exFAT and some network shares have no hard links: look once more, and move it.
         const again = objection(await readLocation(location), expected)
         if (again) return again
-        await rename(temporary, location)
+        await moveIntoPlace(temporary, location)
       }
     } else {
-      await rename(temporary, location)
+      await moveIntoPlace(temporary, location)
     }
     return { kind: 'saved', version: versionOfBytes(bytes) }
   } catch (error) {

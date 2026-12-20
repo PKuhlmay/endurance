@@ -9,6 +9,8 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -17,7 +19,7 @@ import {
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, normalize } from 'node:path'
+import { basename, join, normalize } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
@@ -318,6 +320,62 @@ describe('cloning', () => {
 
     expect(await clone(bareRepository()).done).toEqual({ status: 'cloned' })
     expect(existsSync(join(target, 'readme.txt'))).toBe(true)
+  })
+
+  // Windows does not rename onto a folder, not even an empty one, and fails with EPERM (IDE-154).
+  // The file system is injected so that macOS shows what Windows does; the test above runs the
+  // real thing, also on the Windows runner of the CI, where only the real rename can fail.
+  const windowsRename = (log: string[]): NonNullable<CloneRequest['fileSystem']> => ({
+    rmdirSync,
+    renameSync(from, to) {
+      log.push(`rename ${basename(from.toString()).slice(0, 17)} -> ${basename(to.toString())}`)
+      if (existsSync(to)) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+      renameSync(from, to)
+    },
+  })
+
+  it('clones into an empty folder although the rename cannot replace it, as on Windows', async () => {
+    mkdirSync(target)
+    const log: string[] = []
+
+    const outcome = await clone(bareRepository(), { fileSystem: windowsRename(log) }).done
+
+    expect(outcome).toEqual({ status: 'cloned' })
+    expect(existsSync(join(target, 'readme.txt'))).toBe(true)
+    expect(log).toEqual(['rename .endurance-clone- -> app'])
+  })
+
+  it('tries the rename again when Windows holds the files for a moment, and keeps the clone', async () => {
+    let failures = 2
+    const log: string[] = []
+    const held: NonNullable<CloneRequest['fileSystem']> = {
+      rmdirSync,
+      renameSync(from, to) {
+        log.push('rename')
+        if (failures-- > 0) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+        renameSync(from, to)
+      },
+    }
+
+    const outcome = await clone(bareRepository(), { fileSystem: held, retryMs: 1 }).done
+
+    expect(outcome).toEqual({ status: 'cloned' })
+    expect(log).toEqual(['rename', 'rename', 'rename'])
+    expect(existsSync(join(target, 'readme.txt'))).toBe(true)
+  })
+
+  it('gives up after a few tries and says that the folder could not be placed', async () => {
+    const held: NonNullable<CloneRequest['fileSystem']> = {
+      rmdirSync,
+      renameSync() {
+        throw Object.assign(new Error('EBUSY: resource busy or locked, rename'), { code: 'EBUSY' })
+      },
+    }
+
+    const outcome = await clone(bareRepository(), { fileSystem: held, retryMs: 1 }).done
+
+    expect(outcome).toMatchObject({ status: 'failed' })
+    expect(existsSync(target)).toBe(false)
   })
 
   it.each([

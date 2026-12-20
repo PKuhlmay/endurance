@@ -31,6 +31,7 @@ const saveFailures: Record<SaveFailure, () => string> = {
   'no-access': () => t('editor.saveFailure.noAccess'),
   'not-a-file': () => t('editor.saveFailure.notAFile'),
   'disk-full': () => t('editor.saveFailure.diskFull'),
+  busy: () => t('editor.saveFailure.busy'),
   'too-large': () => t('editor.saveFailure.tooLarge'),
   'invalid-text': () => t('editor.saveFailure.invalidText'),
   unknown: () => t('editor.saveFailure.unknown'),

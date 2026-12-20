@@ -41,6 +41,11 @@ export interface TerminalHost {
    */
   openWorkNow(projectId?: string): OpenWork
   /**
+   * Whether a terminal runs that is not a Claude session: only those need the process table to
+   * tell whether a job is in the foreground. Without one the work is known without reading it.
+   */
+  hasPlainTerminals(): boolean
+  /**
    * Ends a terminal, after asking the user if something would be lost. False if the user keeps
    * it. True also for a terminal that is gone already.
    */
@@ -278,6 +283,7 @@ export function registerTerminalHandlers(
     start,
     openWork,
     openWorkNow,
+    hasPlainTerminals: () => workOf(entriesOf()).plain.length > 0,
     close,
     closeAll,
     shutDown() {

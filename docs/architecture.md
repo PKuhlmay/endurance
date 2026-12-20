@@ -607,7 +607,11 @@ a single path part and not `.git`. A target must be missing or an empty folder.
   `GIT_ASKPASS`, `SSH_ASKPASS_REQUIRE=never`, `GCM_INTERACTIVE=never`. Credential helpers and
   the SSH agent still work.
 - git clones into `.endurance-clone-<uuid>` next to the target, which is renamed at the end.
-  Renaming only replaces an empty folder, and cleanup only ever removes the clone's own folder.
+  Only an empty folder is replaced, and cleanup only ever removes the clone's own folder. Windows
+  does not rename onto a folder, not even an empty one (EPERM), so on every system an empty
+  target is removed with `rmdir` first (a folder that is not empty fails there with ENOTEMPTY),
+  and the rename is tried five times if a scanner holds the new files (EPERM, EBUSY, EACCES)
+  instead of losing the finished clone (IDE-154).
   Quitting kills git and removes it (`will-quit`). A crash of the app leaves it behind.
 - Reloading the page does not stop a clone. It goes on and opens the project in the main
   process; the UI has it after the next `list()`.
@@ -735,7 +739,10 @@ tree or a watcher may see that name for a moment. The new file keeps the permiss
 reached through the same links; extended attributes, ACLs and hard links are not carried over.
 A file without write permission is not replaced. A new file is made by a hard link, which
 refuses to replace one that has appeared; on a file system without hard links (exFAT, some
-shares) the file is checked once more and moved. `main/editor/codec.ts` keeps line breaks, byte
+shares) the file is checked once more and moved. On Windows a program that holds the old file
+open (an indexer, a scanner) fails the move with EPERM, EBUSY or EACCES: it is tried five times
+within a quarter of a second, and if the file stays held the save fails as `busy` ("Ein anderes
+Programm hält die Datei gerade geöffnet"), not as `no-access` (IDE-154). `main/editor/codec.ts` keeps line breaks, byte
 order mark and the end of the file byte for byte; binary files, other encodings and files over
 5 MB are refused.
 
@@ -1224,9 +1231,17 @@ started program. It does not see work inside the program itself: a shell loop ma
 built-ins, or a **busy `claude`**, which does not hand the terminal to its subprocesses. So a
 program with `claudeSession` counts as long as it runs, by that name, and never as a job.
 `openWork(projectId?)` returns both kinds, and `closeQuestion` puts them into **one**
-question. It is asynchronous. Only the window's `close`, "Neu laden" and the update restart
-use `openWorkNow`, which waits for `ps` (on Windows PowerShell, about a second): Electron needs
-their answer in the same turn. The text about sessions says what becomes of them (IDE-191):
+question. It is asynchronous, also for "Neu laden" (`mayReload`, which asks with the dialog that
+does not block). Only the window's `close` and the update restart use `openWorkNow`, which waits
+for `ps`: Electron needs their answer in the same turn. On a Mac and Linux `ps` takes a few
+dozen milliseconds. **On Windows PowerShell takes about a second, so there the window's `close`
+does not wait** (`guardWindow` with `confirmLater`, IDE-154): if a terminal runs a program of
+its own (`hasPlainTerminals`; a Claude session alone is known without the table) the close is
+held back with `preventDefault`, `openWork` reads the table without blocking, the question is
+asked with the dialog that does not block, and after a yes the window is closed again, which
+passes once (`approved`); a second close while the question is open does not ask again. The
+update restart still waits for the table on Windows once: its caller, the update window, takes a
+boolean (open decision: make that asynchronous too). The text about sessions says what becomes of them (IDE-191):
 closing a session tab and closing a project forget it ("nicht wiederhergestellt"), quitting and
 the update restart continue it at the next start, a reload right after. Quitting and the update
 restart carry `restoresOnStart` in `Closing` (read from `SessionStore.restoresOnStart()` when the
@@ -3598,6 +3613,10 @@ PowerShell, started with `-NoLogo`.
   Every `spawn` sets `windowsHide`, and no process group (`detached` would open a console).
   `signalTree` ends a tree with `taskkill /t /f`, started and not waited for (IDE-179); there is
   no polite signal, so a git that is stopped there can leave a lock file behind.
+- **The tools that Windows brings along** (`taskkill`, `reg export`, PowerShell for the process
+  tables) get `windowsToolEnvironment()`: the system's variables (`SystemRoot`, `PATH`, `TEMP`,
+  …), not the app's whole environment (IDE-142). `getUserEnvironment` is for programs of the user,
+  is asynchronous, and is itself built with `reg`. `ps` has its own (`LC_ALL=C`).
 - **Scripts** (`claude.cmd`, `pnpm.cmd`) start only through cmd: `commandLine` in `platform/`
   builds the whole command line for node-pty. cmd has no escaping that holds for `"`, `%`, `^`,
   `!`, a line break or NUL, so a script, or an argument, with one of them is **refused** (the start

@@ -49,6 +49,7 @@ export const editor: Translated<typeof german> = {
     'No permission, or the file is no longer reachable inside the project.',
   'editor.saveFailure.notAFile': 'There is no regular file at this path.',
   'editor.saveFailure.diskFull': 'There is no space left on the disk.',
+  'editor.saveFailure.busy': 'Another program has the file open.',
   'editor.saveFailure.tooLarge': 'The text is too large to save safely.',
   'editor.saveFailure.invalidText':
     'The text contains an invalid character (half of a surrogate pair) and can’t be saved as UTF-8.',

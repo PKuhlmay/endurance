@@ -64,8 +64,18 @@ export function registerTerminalIpc(
       ask: (path) => confirm(context.window(), htmlLinkQuestion(path)),
     },
   )
+  // Windows reads the processes with PowerShell, which takes a second: the window must not stand
+  // still for it, so there the close asks later (IDE-154).
+  const later = currentPlatform() === 'win32'
   app.on('browser-window-created', (_event, window) =>
-    guardWindow(window, host, confirmNow(window), restoresOnStart, () => restartingForUpdate),
+    guardWindow(
+      window,
+      host,
+      confirmNow(window),
+      restoresOnStart,
+      () => restartingForUpdate,
+      later ? (question) => confirm(window, question) : undefined,
+    ),
   )
   endTerminalsBeforeQuit(app, host)
   return host
@@ -98,7 +108,23 @@ export function cancelRestartForUpdate(): void {
  * sessions run.
  */
 export function reloadWindow(window: BrowserWindow, host: TerminalHost, ignoreCache: boolean): void {
-  if (!mayReload(host, confirmNow(window))) return
-  if (ignoreCache) window.webContents.reloadIgnoringCache()
-  else window.webContents.reload()
+  void reload(window, host, ignoreCache).catch((error: unknown) => console.error(error))
 }
+
+async function reload(window: BrowserWindow, host: TerminalHost, ignoreCache: boolean): Promise<void> {
+  // The app goes on while the processes are read and the question is open; a second click on the
+  // menu item meanwhile does not ask again.
+  if (reloading) return
+  reloading = true
+  try {
+    if (window.isMinimized()) window.restore()
+    if (!(await mayReload(host, (question) => confirm(window, question)))) return
+    if (window.isDestroyed()) return
+    if (ignoreCache) window.webContents.reloadIgnoringCache()
+    else window.webContents.reload()
+  } finally {
+    reloading = false
+  }
+}
+
+let reloading = false

@@ -58,6 +58,9 @@ const duringSave = vi.hoisted(() => ({
   committing: null as null | (() => void),
   /** A file system without hard links (exFAT, some network shares). */
   noHardLinks: false,
+  /** Windows: moving a file over one that something holds open fails for a moment, with this code. */
+  renameFails: { times: 0, code: 'EPERM' },
+  renameCalls: 0,
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>()
@@ -79,6 +82,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     },
     rename: async (...args: Parameters<typeof real.rename>) => {
       interrupt('committing')
+      duringSave.renameCalls += 1
+      if (duringSave.renameFails.times-- > 0) {
+        throw Object.assign(new Error('operation not permitted, rename'), { code: duringSave.renameFails.code })
+      }
       return real.rename(...args)
     },
   }
@@ -452,6 +459,38 @@ describe('files on disk', () => {
 
       expect(box.read('new').toString()).toBe('appeared at the last moment')
       expect(box.entries()).toEqual(['new'])
+    })
+  })
+
+  describe('where something holds the file for a moment, as on Windows (IDE-154)', () => {
+    beforeEach(() => {
+      duringSave.renameCalls = 0
+    })
+    afterEach(() => {
+      duringSave.renameFails = { times: 0, code: 'EPERM' }
+    })
+
+    it.each(['EPERM', 'EBUSY', 'EACCES'])('saves after the move failed with %s once or twice', async (code) => {
+      box.put('a', 'first')
+      const expected = await versionOf('a')
+      duringSave.renameFails = { times: 2, code }
+
+      expect((await write('a', lf('second'), expected)).kind).toBe('saved')
+
+      expect(box.read('a').toString()).toBe('second')
+      expect(duringSave.renameCalls).toBe(3)
+      expect(box.entries()).toEqual(['a'])
+    })
+
+    it('says that the file is busy, not that there is no access, if it stays held', async () => {
+      box.put('a', 'first')
+      const expected = await versionOf('a')
+      duringSave.renameFails = { times: 100, code: 'EBUSY' }
+
+      expect(await write('a', lf('second'), expected)).toEqual({ kind: 'failed', reason: 'busy' })
+
+      expect(box.read('a').toString()).toBe('first')
+      expect(box.entries()).toEqual(['a'])
     })
   })
 

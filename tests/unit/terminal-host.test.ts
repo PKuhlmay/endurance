@@ -15,6 +15,7 @@ import {
   guardWindow,
   mayReload,
   mayRestartForUpdate,
+  type ConfirmLater,
   type ConfirmNow,
 } from '../../src/main/terminal/lifecycle'
 import type { PtyExit, PtyService, PtySession, PtySpec } from '../../src/main/terminal/pty-service'
@@ -651,6 +652,9 @@ describe('the window and the app', () => {
   function fakeHost(open: OpenWork) {
     return {
       openWorkNow: vi.fn(() => open),
+      openWork: vi.fn(async () => open),
+      // Whether a terminal runs whose job has to be looked for in the process table.
+      hasPlainTerminals: vi.fn(() => open.jobs.length > 0),
       closeAll: vi.fn(async () => {}),
     }
   }
@@ -661,6 +665,7 @@ describe('the window and the app', () => {
     restarting: () => boolean = () => false,
     restoresOnStart: () => boolean = () => true,
     asking?: ReturnType<typeof vi.fn<ConfirmNow>>,
+    confirmLater?: ReturnType<typeof vi.fn<ConfirmLater>>,
   ) {
     const listeners = new Map<string, (event: { preventDefault(): void }) => void>()
     const on = (name: string, listener: (event: { preventDefault(): void }) => void): void => {
@@ -668,16 +673,20 @@ describe('the window and the app', () => {
     }
     const guarded = fakeHost(open)
     const confirm = asking ?? vi.fn<ConfirmNow>(() => proceed)
+    const close = vi.fn()
     guardWindow(
-      { on, webContents: { on } } as unknown as Parameters<typeof guardWindow>[0],
+      { on, webContents: { on }, close, isDestroyed: () => false } as unknown as Parameters<
+        typeof guardWindow
+      >[0],
       guarded,
       confirm,
       restoresOnStart,
       restarting,
+      confirmLater,
     )
     const preventDefault = vi.fn()
     const fire = (name: string): void => listeners.get(name)?.({ preventDefault })
-    return { fire, confirm, preventDefault, host: guarded }
+    return { fire, confirm, preventDefault, host: guarded, close }
   }
 
   it('closes the window without a question while no job runs', () => {
@@ -738,17 +747,96 @@ describe('the window and the app', () => {
     },
   )
 
-  it('asks before a reload only while a job runs', () => {
-    const confirm = vi.fn<ConfirmNow>(() => false)
+  it('asks before a reload only while a job runs, and reads the processes without blocking', async () => {
+    const confirm = vi.fn<ConfirmLater>(async () => false)
 
-    expect(mayReload(fakeHost(noWork), confirm)).toBe(true)
+    await expect(mayReload(fakeHost(noWork), confirm)).resolves.toBe(true)
     expect(confirm).not.toHaveBeenCalled()
-    expect(mayReload(fakeHost(work(['vim'])), confirm)).toBe(false)
+    const busy = fakeHost(work(['vim']))
+    await expect(mayReload(busy, confirm)).resolves.toBe(false)
     expect(confirm.mock.calls[0]?.[0]).toMatchObject({ message: 'Fenster neu laden?' })
-    expect(mayReload(fakeHost(work(['vim'])), () => true)).toBe(true)
+    await expect(mayReload(fakeHost(work(['vim'])), async () => true)).resolves.toBe(true)
+    expect(busy.openWork).toHaveBeenCalledOnce()
+    expect(busy.openWorkNow).not.toHaveBeenCalled()
   })
 
-  it('asks before closing the window or reloading while only Claude sessions run', () => {
+  describe('closing the window on Windows, where reading the processes takes a second (IDE-154)', () => {
+    const later = (answer: boolean) => vi.fn<ConfirmLater>(async () => answer)
+    const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+    it('holds the close back, asks without blocking, and closes again after a yes', async () => {
+      const yes = later(true)
+      const { fire, preventDefault, host, close, confirm } = guard(
+        work(['pnpm']), true, () => false, () => true, undefined, yes,
+      )
+
+      fire('close')
+      expect(preventDefault).toHaveBeenCalledOnce()
+      expect(host.openWorkNow, 'the app does not wait for the process table').not.toHaveBeenCalled()
+      expect(close).not.toHaveBeenCalled()
+      await settle()
+
+      expect(yes.mock.calls[0]?.[0]).toMatchObject({ message: 'Endurance beenden?' })
+      expect(confirm).not.toHaveBeenCalled()
+      expect(close).toHaveBeenCalledOnce()
+      // The close that follows passes, once.
+      fire('close')
+      expect(preventDefault).toHaveBeenCalledOnce()
+    })
+
+    it('keeps the window open after a no, and asks again at the next try', async () => {
+      const no = later(false)
+      const { fire, preventDefault, close } = guard(
+        work(['pnpm']), true, () => false, () => true, undefined, no,
+      )
+
+      fire('close')
+      await settle()
+      fire('close')
+      await settle()
+
+      expect(close).not.toHaveBeenCalled()
+      expect(preventDefault).toHaveBeenCalledTimes(2)
+      expect(no).toHaveBeenCalledTimes(2)
+    })
+
+    it('asks once if the window is closed again while the question is open', async () => {
+      const yes = later(true)
+      const { fire, close } = guard(work(['pnpm']), true, () => false, () => true, undefined, yes)
+
+      fire('close')
+      fire('close')
+      await settle()
+
+      expect(yes).toHaveBeenCalledOnce()
+      expect(close).toHaveBeenCalledOnce()
+    })
+
+    it('closes without a question when the terminals run no program of their own', async () => {
+      const yes = later(true)
+      const idle = guard(noWork, true, () => false, () => true, undefined, yes)
+
+      idle.fire('close')
+      await settle()
+
+      expect(idle.preventDefault).not.toHaveBeenCalled()
+      expect(yes).not.toHaveBeenCalled()
+      expect(idle.close).not.toHaveBeenCalled()
+    })
+
+    it('does not ask while the app quits for an update', async () => {
+      const yes = later(true)
+      const { fire, preventDefault } = guard(work(['pnpm']), true, () => true, () => true, undefined, yes)
+
+      fire('close')
+      await settle()
+
+      expect(preventDefault).not.toHaveBeenCalled()
+      expect(yes).not.toHaveBeenCalled()
+    })
+  })
+
+  it('asks before closing the window or reloading while only Claude sessions run', async () => {
     const { fire, confirm, preventDefault } = guard(work([], ['Sitzung 1', 'Tests']), false)
 
     fire('close')
@@ -759,7 +847,7 @@ describe('the window and the app', () => {
       '2 Claude-Sitzungen laufen noch: „Sitzung 1“ (weather), „Tests“ (weather). ' +
         'Sie werden dabei beendet und beim nächsten Start fortgesetzt.',
     )
-    expect(mayReload(fakeHost(work([], ['Sitzung 1'])), () => false)).toBe(false)
+    await expect(mayReload(fakeHost(work([], ['Sitzung 1'])), async () => false)).resolves.toBe(false)
   })
 
   describe('what becomes of the sessions (IDE-191, IDE-194)', () => {
