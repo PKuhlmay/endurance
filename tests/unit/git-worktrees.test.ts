@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createCopy } from '../../src/main/claude/worktree'
@@ -231,6 +232,23 @@ describe('the worktrees of a repository, in real git', () => {
     // A folder that git does not list is never looked at.
     await expect(changes(sandbox.folder('stranger'))).resolves.toBeNull()
     await expect(changes(join(root, '..'))).resolves.toBeNull()
+  })
+
+  it('lists the worktrees once for the counts of all of them, not once for each (IDE-151)', async () => {
+    const folders = ['one', 'two', 'three', 'four'].map((name) => join(sandbox.base, name))
+    for (const folder of folders) sandbox.git(root, 'worktree', 'add', '--quiet', '--detach', folder)
+    const trace = join(sandbox.base, 'trace.json')
+    sandbox.env.GIT_TRACE2_EVENT = trace
+    const listings = (): number =>
+      !existsSync(trace)
+        ? 0
+        : readFileSync(trace, 'utf8')
+            .split('\n')
+            .filter((line) => line.includes('"event":"start"') && line.includes('"worktree"')).length
+
+    await Promise.all(folders.map((folder) => changes(folder)))
+
+    expect(listings()).toBe(1)
   })
 
   it('counts a nested worktree for neither: another repository is not a change', async () => {

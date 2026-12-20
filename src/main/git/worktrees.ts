@@ -134,6 +134,25 @@ export const registerGitWorktrees: RegisterGitPart = ({ ipc, status }: GitContex
   /** `git status` of a large working tree takes a while: not more than two at a time. */
   const limit = createLimit(2)
 
+  /**
+   * The list for the check of a folder: the window asks for the count of every worktree at once,
+   * and each of them would list all worktrees and look at every one's notes again. For a moment
+   * the answer is shared.
+   */
+  const lately = new Map<string, { at: number; listing: Promise<WorktreeListing> }>()
+  function listedLately(repository: Repository): Promise<WorktreeListing> {
+    const known = lately.get(repository.commonDir)
+    if (known && Date.now() - known.at < 2000) return known.listing
+    const listing = readWorktrees(repository)
+    lately.set(repository.commonDir, { at: Date.now(), listing })
+    // A failed read is not kept for the next one.
+    void listing.then(
+      (read) => read.kind === 'worktrees' || lately.delete(repository.commonDir),
+      () => lately.delete(repository.commonDir),
+    )
+    return listing
+  }
+
   ipc.handle(gitWorktreesChannels.list, [isString], async (projectId): Promise<WorktreeListing> => {
     const found = await status.lookup(projectId)
     if (found.kind === 'no-repository') return { kind: 'no-repository' }
@@ -148,10 +167,12 @@ export const registerGitWorktrees: RegisterGitPart = ({ ipc, status }: GitContex
     async (projectId, folder): Promise<number | null> => {
       const found = await status.lookup(projectId)
       if (found.kind !== 'repository') return null
-      const read = await readWorktrees(found.repository)
-      // Only a folder that git lists for this repository: the page names nothing else.
-      if (read.kind !== 'worktrees' || !read.worktrees.some((each) => each.folder === folder)) {
-        return null
+      const isListed = (read: WorktreeListing): boolean =>
+        read.kind === 'worktrees' && read.worktrees.some((each) => each.folder === folder)
+      // Only a folder that git lists for this repository: the page names nothing else. One that
+      // the shared list does not have may be newer than it: then git is asked itself.
+      if (!isListed(await listedLately(found.repository))) {
+        if (!isListed(await readWorktrees(found.repository))) return null
       }
       return limit(() => uncommittedFiles({ ...found.repository, top: folder }))
     },
