@@ -339,7 +339,7 @@ describe('state store', () => {
     stateBridge.load.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     const starting = store().start()
     useProjectsStore().show([weather])
-    useLayoutStore().preferred = { left: 200, right: 300, bottom: 150 }
+    useLayoutStore().take({ panes: { left: 200, right: 300, bottom: 150 } })
     await nextTick()
     expect(reports).toEqual([])
 
@@ -545,6 +545,42 @@ describe('state store', () => {
 
       expect(reports).toHaveLength(count + 1)
       expect(last()?.panes?.left).toBe(304)
+    })
+
+    // IDE-197: the watcher was made after an await, so no scope ever stopped it.
+    it('stops watching and listening when the store is disposed', async () => {
+      const added = new Map<string, () => void>()
+      const removed: string[] = []
+      vi.stubGlobal('window', {
+        endurance: {
+          editor: editorBridge,
+          projects: projectsBridge,
+          state: stateBridge,
+          files: filesBridge(),
+        },
+        addEventListener: (name: string, listener: () => void) => added.set(name, listener),
+        removeEventListener: (name: string, listener: () => void) => {
+          if (added.get(name) === listener) removed.push(name)
+        },
+      })
+      const starting = store().start()
+      await vi.advanceTimersByTimeAsync(1000)
+      await starting
+      const count = reports.length
+
+      store().$dispose()
+      useLayoutStore().resize('left', 307)
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(reports, 'no report of a change after the store is gone').toHaveLength(count)
+      expect(removed.sort()).toEqual(['pagehide', 'visibilitychange'])
+    })
+
+    it('loads the saved state once, however often it is started', async () => {
+      await Promise.all([store().start(), store().start()])
+      await store().start()
+
+      expect(stateBridge.load).toHaveBeenCalledOnce()
     })
 
     it('sends what is waiting when the page goes away', async () => {

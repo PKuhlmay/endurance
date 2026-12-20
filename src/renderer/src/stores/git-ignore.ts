@@ -105,8 +105,8 @@ export const useGitIgnoreStore = defineStore('git-ignore', () => {
     const state = git.stateOf(projectId)
     const project = projects.find(projectId)
     if (!state || !project) return false
-    state.error = null
-    state.note = null
+    git.setError(projectId, null)
+    git.setNote(projectId, null)
     const name = nameOf(path)
     const say = (text: string, harmless = false): void => {
       if (origin === 'tree') files.say(projectId, text, 'tree', harmless)

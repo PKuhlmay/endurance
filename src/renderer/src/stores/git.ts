@@ -179,7 +179,9 @@ export const useGitStore = defineStore('git', () => {
     return current.done
   }
 
-  const stateOf = (projectId: string): GitProjectState | undefined => states.of(projectId)
+  /** To read; the checks and the notes change through the actions. */
+  const stateOf = (projectId: string): Readonly<GitProjectState> | undefined =>
+    states.of(projectId)
 
   /** Reads the status again, for example after something that has changed the repository. */
   function refresh(projectId: string): Promise<void> {

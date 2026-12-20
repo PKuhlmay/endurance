@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import {
   openFailurePrefix,
   type OpenFailure,
@@ -154,7 +154,9 @@ export const useProjectsStore = defineStore('projects', () => {
   // --- Trust (IDE-130) --------------------------------------------------------------------
 
   const trustListeners = new Set<TrustListener>()
-  let watchingTrust = false
+  /** The way to stop listening for trust the main process grants, once `load` has started it. */
+  let stopTrust: (() => void) | null = null
+  onScopeDispose(() => stopTrust?.())
 
   /** Whether the main process keeps this project restricted. What it does not say is not. */
   const isRestricted = (id: string): boolean => find(id)?.trusted === false
@@ -212,10 +214,7 @@ export const useProjectsStore = defineStore('projects', () => {
 
   /** The projects that the main process has open, for example after a reload of the page. */
   async function load(): Promise<void> {
-    if (!watchingTrust) {
-      watchingTrust = true
-      window.endurance.projects.onTrustChanged(setTrust)
-    }
+    stopTrust ??= window.endurance.projects.onTrustChanged(setTrust)
     try {
       add(await window.endurance.projects.list())
       const first = open.value[0]

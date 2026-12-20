@@ -1,6 +1,6 @@
 /** The worktrees of the project's repository (IDE-92): the only caller of the bridge for them. */
 import { defineStore } from 'pinia'
-import { reactive, ref } from 'vue'
+import { computed, onScopeDispose, reactive, ref } from 'vue'
 import type { Worktree, WorktreeListing } from '../../../shared/git-worktrees'
 import type { LocalizedText } from '../../../shared/i18n'
 import { t } from '../i18n'
@@ -57,7 +57,8 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
     windowSize.value = { width, height }
   }
 
-  const stateOf = (projectId: string): WorktreeState | undefined => states.of(projectId)
+  const stateOf = (projectId: string): Readonly<WorktreeState> | undefined =>
+    states.of(projectId)
 
   const worktreesOf = (projectId: string): Worktree[] | null => {
     const listing = states.of(projectId)?.listing
@@ -177,9 +178,10 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
   }
 
   // The status of the project's own repository changes with every commit and branch switch.
-  window.endurance.git.onChanged(({ projectId }) => {
+  const stopChanges = window.endurance.git.onChanged(({ projectId }) => {
     if (states.of(projectId)?.listing) void refresh(projectId)
   })
+  onScopeDispose(stopChanges)
 
   return {
     stateOf,
@@ -189,8 +191,8 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
     openAsProject,
     reveal,
     removeCopy,
-    windowSize,
-    windowPinned,
+    windowSize: computed(() => windowSize.value),
+    windowPinned: computed(() => windowPinned.value),
     setWindowPinned,
     setWindowSize,
   }

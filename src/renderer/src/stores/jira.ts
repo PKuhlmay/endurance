@@ -41,7 +41,10 @@ export interface RefreshFailure {
   needsSignIn: boolean
 }
 
-/** The tickets of the Jira project of the project in front, read only. */
+/**
+ * The tickets of the Jira project of the project in front, read only. What the store holds is
+ * read through the getters below, and changed through its actions (IDE-197).
+ */
 export const useJiraStore = defineStore('jira', () => {
   /** Null until the main process has answered. */
   const status = ref<JiraStatus | null>(null)
@@ -344,10 +347,23 @@ export const useJiraStore = defineStore('jira', () => {
     return changeView(projectId, { ...view.value, collapsed: [...folded] })
   }
 
+  /** What the user typed in the search box. */
+  function setSearch(text: string): void {
+    search.value = text
+  }
+
+  function setWindowPinned(pinned: boolean): void {
+    windowPinned.value = pinned
+  }
+
+  function setWindowSize(width: number, height: number): void {
+    windowSize.value = { width, height }
+  }
+
   return {
-    view,
-    search,
-    projectStatuses,
+    view: computed(() => view.value),
+    search: computed(() => search.value),
+    projectStatuses: computed(() => projectStatuses.value),
     activeFilter,
     tree,
     useFilter,
@@ -355,18 +371,21 @@ export const useJiraStore = defineStore('jira', () => {
     deleteFilter,
     moveFilter,
     toggleFold,
-    status,
-    projectKey,
-    list,
-    signInError,
-    signingIn,
-    keyError,
-    windowSize,
-    windowPinned,
-    refreshing,
-    loadedAt,
-    refreshError,
-    signingAgain,
+    status: computed(() => status.value),
+    projectKey: computed(() => projectKey.value),
+    list: computed(() => list.value),
+    signInError: computed(() => signInError.value),
+    signingIn: computed(() => signingIn.value),
+    keyError: computed(() => keyError.value),
+    windowSize: computed(() => windowSize.value),
+    windowPinned: computed(() => windowPinned.value),
+    refreshing: computed(() => refreshing.value),
+    loadedAt: computed(() => loadedAt.value),
+    refreshError: computed(() => refreshError.value),
+    signingAgain: computed(() => signingAgain.value),
+    setSearch,
+    setWindowPinned,
+    setWindowSize,
     open,
     load,
     refresh,

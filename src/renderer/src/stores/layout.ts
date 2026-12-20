@@ -99,6 +99,11 @@ export const useLayoutStore = defineStore('layout', () => {
     bottomShown.value = { ...bottomShown.value, [area]: !bottomShown.value[area] }
   }
 
+  /** Shows an area of the bottom pane, the other one stays as it is. */
+  function showBottom(area: BottomArea): void {
+    if (!bottomShown.value[area]) toggleBottom(area)
+  }
+
   /**
    * Which side columns are folded away (IDE-175): out of the layout, but mounted, so that a
    * Claude session in the right one goes on running. State to keep across restarts. The widths
@@ -155,17 +160,30 @@ export const useLayoutStore = defineStore('layout', () => {
         : { ...preferred.value, left: value, right }
   }
 
+  /** Takes over what was kept across restarts; what the last run did not keep stays. */
+  function take(kept: {
+    panes?: PaneSizes | null
+    bottomShown?: Record<BottomArea, boolean>
+    foldedColumns?: FoldedColumns
+  }): void {
+    if (kept.panes) preferred.value = { ...kept.panes }
+    if (kept.bottomShown) bottomShown.value = { ...kept.bottomShown }
+    if (kept.foldedColumns) folded.value = { ...kept.foldedColumns }
+  }
+
   return {
-    preferred,
-    bottomShown,
+    preferred: computed(() => preferred.value),
+    bottomShown: computed(() => bottomShown.value),
     bottomVisible,
-    folded,
-    area,
+    folded: computed(() => folded.value),
+    area: computed(() => area.value),
     sizes,
     ranges,
     setArea,
+    take,
     resize,
     toggleBottom,
+    showBottom,
     toggleFold,
     reveal,
   }

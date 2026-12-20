@@ -117,7 +117,7 @@ export const useClaudeStore = defineStore('claude', () => {
     stateOf(projectId)?.tabs.find((tab) => tab.id === id)
 
   // Here and not in a view: the view of a project that has not been in front is not mounted.
-  bridge.onStatusChanged(({ sessionId, projectId, current }) => {
+  const stopStatus = bridge.onStatusChanged(({ sessionId, projectId, current }) => {
     const tab = tabOf(projectId, sessionId)
     if (!tab) return
     tab.activity = current
@@ -245,18 +245,24 @@ export const useClaudeStore = defineStore('claude', () => {
   )
 
   // About a session that is gone, so it is shown in the column of its project.
-  bridge.onCopyNotice(({ projectId, message: notice }) => {
+  const stopCopyNotice = bridge.onCopyNotice(({ projectId, message: notice }) => {
     const view = stateOf(projectId)
     if (view) view.copyNotice = notice
   })
 
   // The user has clicked a notification. A modal dialog over the workbench stays, with what it
   // asks or holds; the session is in front behind it.
-  bridge.onRevealRequested(({ projectId, sessionId }) => {
+  const stopReveal = bridge.onRevealRequested(({ projectId, sessionId }) => {
     // The tab or the project may have been closed meanwhile.
     if (!tabOf(projectId, sessionId)) return
     projects.activate(projectId)
     activate(projectId, sessionId)
+  })
+
+  onScopeDispose(() => {
+    stopStatus()
+    stopCopyNotice()
+    stopReveal()
   })
 
   /** A session that the user has just asked for comes to the front, with the cursor. */
@@ -450,8 +456,11 @@ export const useClaudeStore = defineStore('claude', () => {
     { immediate: true },
   )
 
+  /** To read from outside the store; changes go through the actions below. */
+  const viewOf: (projectId: string) => Readonly<ClaudeTabs> | undefined = stateOf
+
   return {
-    stateOf,
+    stateOf: viewOf,
     /** Takes the note about a session that is gone away from the column of the project. */
     dismissCopyNotice(projectId: string): void {
       const view = stateOf(projectId)

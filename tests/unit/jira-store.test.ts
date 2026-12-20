@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { watch } from 'vue'
 import { useJiraStore } from '../../src/renderer/src/stores/jira'
 import { message } from '../../src/shared/i18n'
 import {
@@ -7,6 +8,7 @@ import {
   type JiraIssue,
   type JiraIssuesResult,
   type JiraStatus,
+  type JiraView,
 } from '../../src/shared/jira'
 
 const signedIn: JiraStatus = { signedIn: true, site: 'mock.atlassian.net', email: 'me@example.com' }
@@ -41,6 +43,7 @@ beforeEach(() => {
         view: async () => defaultJiraView(),
         issues,
         statuses: async () => ['In Arbeit'],
+        setView: async (_projectId: string, view: JiraView) => view,
       },
     },
   })
@@ -54,7 +57,7 @@ afterEach(() => {
 /** Every kind the list has had, from the moment `watch` was called. */
 function kindsSeen(jira: ReturnType<typeof useJiraStore>): string[] {
   const seen: string[] = []
-  jira.$subscribe(() => seen.push(jira.list.kind), { flush: 'sync' })
+  watch(() => jira.list.kind, (kind) => seen.push(kind), { flush: 'sync' })
   return seen
 }
 
@@ -83,8 +86,8 @@ describe('opening the window again', () => {
   it('keeps the folded rows, the filter in use and the search', async () => {
     const jira = useJiraStore()
     await jira.open('p1')
-    jira.search = 'Ticket'
-    jira.view = { ...jira.view, collapsed: ['IDE-10'] }
+    jira.setSearch('Ticket')
+    await jira.toggleFold('p1', 'IDE-10')
     await jira.open('p1')
     expect(jira.search).toBe('Ticket')
     expect(jira.view.collapsed).toEqual(['IDE-10'])

@@ -521,6 +521,19 @@ export const useFilesStore = defineStore('files', () => {
 - Events from the main process are handled in the store, not in a component: the view of a
   project may not be mounted.
 
+### Contract of a store (IDE-197)
+
+- **Read only from outside.** What a store holds comes out as `computed(() => value.value)` (not
+  the `ref`), and what `stateOf` returns is typed `Readonly<…>`. A component or another store
+  changes it through an action (`jira.setSearch`, `layout.take`, `commits.setMessage`); an
+  assignment is refused by Vue, and the compiler finds it first. A field of a form uses a
+  writable `computed` that calls the action. Nested objects are not frozen at run time.
+- **Every `window.endurance.….on…` has its unsubscribe in `onScopeDispose`**, also when the store
+  lives as long as the app: after a hot reload and in a test the old handler would run on.
+  `tests/unit/store-subscriptions.test.ts` disposes each store and checks it.
+- **A watcher made after an `await`** has no scope. Capture `getCurrentScope()` in the setup and
+  `scope.run(...)` it (`state.report`), or stop it by hand.
+
 ### Views per project
 
 `components/projects/ProjectViews.vue` gives an area one view per project:
@@ -1011,7 +1024,8 @@ A file counts as unsaved while its text differs from the disk (`isUnsaved`: type
 only, IDE-189). A buffer without typed changes never counts, also if its file was deleted or
 changed outside: closing it, closing the project, quitting and switching branches do not ask
 about it (the notice above the editor still tells). Closing a file tab asks with the dialog
-`components/editor/UnsavedDialog.vue`, which also calls `connect()`. **Closing a project, the
+`components/editor/UnsavedDialog.vue`; `connect()` is called by `App.vue`, like the one of
+`stores/closing.ts`. **Closing a project, the
 window and quitting ask one native question** (IDE-192): the main process builds it
 (`closeQuestion`), with the unsaved files, the jobs and Claude sessions and a git operation under
 way, and with a third button "Alle speichern und schließen/beenden". For a project the page sends
@@ -2496,7 +2510,8 @@ a click on a tab) therefore puts a file back in front without knowing about comp
 CodeMirror view of the file is released while it is covered, as for any other buffer; its
 cursor, history and scroll position stay in the store. ⌘S does nothing then, and the status
 bar shows nothing of the covered file. Closing works like a file tab: ×, Delete on the tab,
-⌘W (`onCloseCovering` of the editor store calls the store of the comparisons). The right
+⌘W (`onCloseCovering` of the editor store takes any number of listeners, one per kind of tab,
+each closing only a tab it has in front; it returns the way to stop). The right
 neighbour takes over, then the left one, and after the last the file of before. Without any
 file open, the comparison is shown (the last closed file tab hands over to it). Comparisons
 are not kept across restarts.

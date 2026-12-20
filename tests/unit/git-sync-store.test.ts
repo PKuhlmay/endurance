@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { failureOf, noticeOf } from '../../src/renderer/src/git/sync-text'
 import { useGitStore } from '../../src/renderer/src/stores/git'
-import { useGitCommitStore } from '../../src/renderer/src/stores/git-commit'
+import { useGitCommitStore, type GitCommitState } from '../../src/renderer/src/stores/git-commit'
 import { useGitSyncStore } from '../../src/renderer/src/stores/git-sync'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
 import type { GitChange, GitStatus, GitStatusApi, GitUpstream } from '../../src/shared/git'
@@ -116,7 +116,8 @@ async function opened() {
   git.stateOf(app.id)
   await settled()
   const state = sync.stateOf(app.id)
-  const draft = commits.stateOf(app.id)
+  // Read only for the app; the tests set the draft up the way the form's fields do.
+  const draft: GitCommitState | undefined = commits.stateOf(app.id)
   if (!state || !draft) throw new Error('no state')
   return { git, sync, commits, state, draft }
 }

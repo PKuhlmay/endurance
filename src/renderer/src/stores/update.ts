@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { UpdateDialog } from '../../../shared/update'
 
 /**
@@ -33,7 +33,7 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   return {
-    dialog,
+    dialog: computed(() => dialog.value),
     start,
     stop,
     install: () => window.endurance.update.install(),

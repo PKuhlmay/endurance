@@ -233,9 +233,9 @@ function refresh(): void {
     resizable
     pinnable
     :pinned="jira.windowPinned"
-    @pin="(pinned) => (jira.windowPinned = pinned)"
+    @pin="jira.setWindowPinned"
     @close="emit('close')"
-    @resized="(width, height) => (jira.windowSize = { width, height })"
+    @resized="jira.setWindowSize"
   >
     <p v-if="jira.status === null" class="note loading-line">{{ t('jira.window.loading') }}</p>
 
@@ -429,7 +429,8 @@ function refresh(): void {
           {{ t('jira.window.truncated') }}
         </p>
         <JiraFilterBar
-          v-model:search="jira.search"
+          :search="jira.search"
+          @update:search="jira.setSearch"
           :filters="jira.view.filters"
           :active-id="jira.activeFilter.id"
           @use="useFilter"
@@ -442,7 +443,7 @@ function refresh(): void {
 
         <div v-if="rows.length === 0" class="stack" data-testid="jira-no-match">
           <p class="note">{{ t('jira.window.noMatch') }}</p>
-          <button type="button" @click="((jira.search = ''), useFilter(allFilterId))">
+          <button type="button" @click="(jira.setSearch(''), useFilter(allFilterId))">
             {{ t('jira.window.backToAll', { name: allFilterName }) }}
           </button>
         </div>

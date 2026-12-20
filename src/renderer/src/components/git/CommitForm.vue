@@ -25,6 +25,19 @@ const commits = useGitCommitStore()
 const sync = useGitSyncStore()
 
 const draft = computed(() => commits.stateOf(props.project.id))
+// The fields write through the store's actions: the draft is read only here (IDE-197).
+const commitType = computed({
+  get: () => draft.value?.type ?? 'FEATURE',
+  set: (value) => commits.setType(props.project.id, value),
+})
+const ticket = computed({
+  get: () => draft.value?.ticket ?? '',
+  set: (value) => commits.setTicket(props.project.id, value),
+})
+const message = computed({
+  get: () => draft.value?.message ?? '',
+  set: (value) => commits.setMessage(props.project.id, value),
+})
 const repository = computed(() => {
   const status = git.stateOf(props.project.id)?.status
   return status?.kind === 'repository' ? status : null
@@ -165,7 +178,7 @@ function toggleTemplate(event: Event): void {
 }
 
 function clearNotice(): void {
-  if (draft.value?.notice) draft.value.notice = null
+  if (draft.value?.notice) commits.setNotice(props.project.id, null)
 }
 </script>
 
@@ -194,7 +207,7 @@ function clearNotice(): void {
       <div v-if="draft.template" class="line">
         <div class="field field--type">
           <label :for="ids.type">{{ t('git.commitForm.type') }}</label>
-          <select :id="ids.type" v-model="draft.type" data-testid="commit-type">
+          <select :id="ids.type" v-model="commitType" data-testid="commit-type">
             <option v-for="type in commitTypes" :key="type" :value="type">[{{ type }}]</option>
           </select>
         </div>
@@ -202,7 +215,7 @@ function clearNotice(): void {
           <label :for="ids.ticket">{{ t('git.commitForm.ticket') }}</label>
           <input
             :id="ids.ticket"
-            v-model="draft.ticket"
+            v-model="ticket"
             autocomplete="off"
             spellcheck="false"
             data-testid="commit-ticket"
@@ -215,7 +228,7 @@ function clearNotice(): void {
         <textarea
           :id="ids.message"
           ref="messageField"
-          v-model="draft.message"
+          v-model="message"
           :placeholder="t('git.commitForm.message')"
           spellcheck="false"
           data-testid="commit-message"

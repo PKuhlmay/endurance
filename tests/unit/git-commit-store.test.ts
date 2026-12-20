@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { useGitCommitStore } from '../../src/renderer/src/stores/git-commit'
+import { useGitCommitStore, type GitCommitState } from '../../src/renderer/src/stores/git-commit'
 import { useGitStore } from '../../src/renderer/src/stores/git'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
 import type { GitChange, GitChangeKind, GitStatus, GitStatusApi } from '../../src/shared/git'
@@ -102,7 +102,8 @@ async function opened(id = app.id) {
   const commits = useGitCommitStore()
   git.stateOf(id)
   await settled()
-  const state = commits.stateOf(id)
+  // The draft is read only for the app; the tests set it up the way the form's fields do.
+  const state: GitCommitState | undefined = commits.stateOf(id)
   if (!state) throw new Error('no state')
   return { git, commits, state }
 }
@@ -250,6 +251,28 @@ describe('drafts', () => {
     expect(second?.type).toBe('FEATURE')
     useProjectsStore().activate(app.id)
     expect(commits.stateOf(app.id)).toMatchObject({ message: 'work in progress', type: 'BUGFIX' })
+  })
+
+  // IDE-197: the form and the push after a commit change the draft through the store.
+  it('are changed through the actions of the store', async () => {
+    const { commits } = await opened()
+    commits.setMessage(app.id, 'Add the form')
+    commits.setTicket(app.id, 'HO-9')
+    commits.setType(app.id, 'TASK')
+    commits.setNotice(app.id, 'Commit made.')
+    commits.setFailure(app.id, { text: 'no', detail: null })
+    expect(commits.stateOf(app.id)).toMatchObject({
+      message: 'Add the form',
+      ticket: 'HO-9',
+      type: 'TASK',
+      notice: 'Commit made.',
+      failure: { text: 'no', detail: null },
+    })
+
+    commits.setNotice(app.id, null)
+    commits.setFailure(app.id, null)
+    expect(commits.stateOf(app.id)).toMatchObject({ notice: null, failure: null })
+    expect(() => commits.setMessage('nobody', 'x')).not.toThrow()
   })
 
   it('are gone with the project', async () => {

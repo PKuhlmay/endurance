@@ -148,7 +148,7 @@ export const useGitDiffStore = defineStore('git-diff', () => {
     if (state.currentKey === null) editor.uncoverFiles(projectId)
   }
 
-  editor.onCloseCovering((projectId) => {
+  const stopCovering = editor.onCloseCovering((projectId) => {
     const tab = frontOf(projectId)
     if (tab) close(projectId, tab.key)
   })
@@ -177,6 +177,7 @@ export const useGitDiffStore = defineStore('git-diff', () => {
   window.addEventListener('focus', readSeenAfterChange)
   onScopeDispose(() => {
     stop()
+    stopCovering()
     window.removeEventListener('focus', readSeenAfterChange)
   })
 

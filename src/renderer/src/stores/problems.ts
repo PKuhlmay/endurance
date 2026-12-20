@@ -123,7 +123,8 @@ export const useProblemsStore = defineStore('problems', () => {
   }
 
   return {
-    stateOf: (projectId: string): ProblemsState | undefined => states.of(projectId)?.state,
+    stateOf: (projectId: string): Readonly<ProblemsState> | undefined =>
+      states.of(projectId)?.state,
     report,
     clearServer,
     filesOf,

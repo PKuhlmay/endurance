@@ -41,7 +41,8 @@ export const useGitSyncStore = defineStore('git-sync', () => {
     }),
   )
 
-  const stateOf = (projectId: string): GitSyncState | undefined => states.of(projectId)
+  const stateOf = (projectId: string): Readonly<GitSyncState> | undefined =>
+    states.of(projectId)
 
   /** The branch to push or pull, and whether a counterpart on the server is known. */
   function branchOf(projectId: string): { branch: string; hasUpstream: boolean } | null {
@@ -153,7 +154,10 @@ export const useGitSyncStore = defineStore('git-sync', () => {
       const result = await run(projectId, 'push', false)
       if (result === null) return
       if (result.ok) {
-        draft.notice = `${draft.notice ?? t('git.commit.createdPlain')}\n${noticeOf('push', result.changed, created)}`
+        commits.setNotice(
+          projectId,
+          `${draft.notice ?? t('git.commit.createdPlain')}\n${noticeOf('push', result.changed, created)}`,
+        )
         return
       }
       const { text, detail } = failureOf(
@@ -164,13 +168,13 @@ export const useGitSyncStore = defineStore('git-sync', () => {
       )
       const commit = git.stateOf(projectId)?.status
       const id = commit?.kind === 'repository' ? (commit.head.commit ?? '').slice(0, 7) : ''
-      draft.failure = {
+      commits.setFailure(projectId, {
         text:
           id === ''
             ? t('git.sync.pushFailedAfterCommit', { text })
             : t('git.sync.pushFailedAfterCommitId', { id, text }),
         detail,
-      }
+      })
     } finally {
       state.afterCommit = false
     }

@@ -470,7 +470,7 @@ export const useFilesStore = defineStore('files', () => {
    */
   const stale = new WeakMap<Tree, Set<string>>()
 
-  window.endurance.files.onChanged(({ projectId, folders }) => {
+  const stopChanges = window.endurance.files.onChanged(({ projectId, folders }) => {
     const tree = treeOf(projectId)
     if (!tree) return
     const shown = folders.filter((folder) => isShown(tree, folder))
@@ -492,7 +492,10 @@ export const useFilesStore = defineStore('files', () => {
   }
   watch(() => projects.activeId, catchUp)
   const stopFocus = refreshOnFocus(catchUp)
-  onScopeDispose(stopFocus)
+  onScopeDispose(() => {
+    stopChanges()
+    stopFocus()
+  })
 
   async function expandIn(tree: Tree, folder: string): Promise<void> {
     if (folder === tree.project.root || tree.expanded.has(folder)) return
@@ -820,8 +823,11 @@ export const useFilesStore = defineStore('files', () => {
     if (isAlive(tree)) tree.view.selected = path
   }
 
+  /** To read from outside the store; changes go through the actions. */
+  const stateOf: (projectId: string) => Readonly<FilesState> | undefined = states.of
+
   return {
-    stateOf: states.of,
+    stateOf,
     viewOf,
     reveal,
     expand,

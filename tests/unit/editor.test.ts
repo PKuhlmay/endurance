@@ -1868,6 +1868,23 @@ describe('editor store with files', () => {
     await vi.waitFor(() => expect(store().stateOf(id())?.openPaths).toEqual([]))
   })
 
+  // IDE-197: the second kind of tab used to take the place of the first.
+  it('tells every kind of tab in front of the files about ⌘W, until it stops listening', () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    store().onCloseCovering(first)
+    const stopSecond = store().onCloseCovering(second)
+
+    closeTabRequest()
+    expect(first).toHaveBeenCalledExactlyOnceWith(id())
+    expect(second).toHaveBeenCalledExactlyOnceWith(id())
+
+    stopSecond()
+    closeTabRequest()
+    expect(first).toHaveBeenCalledTimes(2)
+    expect(second).toHaveBeenCalledTimes(1)
+  })
+
   // IDE-192: one question for a project, asked by the main process, with the unsaved files.
   it('asks the main process before the project closes, and names the unsaved files', async () => {
     box.put('a', 'a')

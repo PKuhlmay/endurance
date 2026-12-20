@@ -150,7 +150,7 @@ describe('layout store', () => {
     const layout = useLayoutStore()
     layout.setArea(designArea)
 
-    layout.preferred = { left: 10, right: 9000, bottom: 10 }
+    layout.take({ panes: { left: 10, right: 9000, bottom: 10 } })
 
     // The right column has no upper limit of its own, only the room: 1396 - 2 - 360 - 180.
     expect(layout.sizes).toEqual({ left: 180, right: 854, bottom: 120 })

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { AppInfo } from '../../../shared/app'
 
 export const useAppStore = defineStore('app', () => {
@@ -16,5 +16,5 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  return { info, failed, load }
+  return { info: computed(() => info.value), failed: computed(() => failed.value), load }
 })

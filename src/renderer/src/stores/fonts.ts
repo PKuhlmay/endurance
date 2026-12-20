@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { fontSizeLimits, type SavedFontSizes } from '../../../shared/state'
 
 /** What a font size can be set for: the editor, and every terminal and Claude session. */
@@ -49,5 +49,5 @@ export const useFontsStore = defineStore('fonts', () => {
     { immediate: true },
   )
 
-  return { sizes, change, reset, take }
+  return { sizes: computed(() => sizes.value), change, reset, take }
 })

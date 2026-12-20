@@ -1,20 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { useTemplateRef, watch } from 'vue'
 import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 
 /**
  * Asks before a file tab or a project tab closes with unsaved text. There is one for the whole
- * window; it also connects the editor to the main process.
+ * window.
  */
 const editor = useEditorStore()
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
-
-let disconnect: (() => void) | undefined
-onMounted(() => {
-  disconnect = editor.connect()
-})
-onBeforeUnmount(() => disconnect?.())
 
 watch(
   () => editor.prompt,

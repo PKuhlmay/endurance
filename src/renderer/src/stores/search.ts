@@ -253,5 +253,8 @@ export const useSearchStore = defineStore('search', () => {
     cancel(projectId, 'files')
   }
 
-  return { stateOf: states.of, showView, showSearch, setQuery, runSearch, loadFiles, stopListing }
+  /** To read from outside the store; changes go through the actions. */
+  const stateOf: (projectId: string) => Readonly<SearchState> | undefined = states.of
+
+  return { stateOf, showView, showSearch, setQuery, runSearch, loadFiles, stopListing }
 })

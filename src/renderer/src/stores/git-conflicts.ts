@@ -81,7 +81,8 @@ export const useGitConflictsStore = defineStore('git-conflicts', () => {
     return state
   })
 
-  const stateOf = (projectId: string): GitConflictsState | undefined => states.of(projectId)
+  const stateOf = (projectId: string): Readonly<GitConflictsState> | undefined =>
+    states.of(projectId)
 
   async function read(projectId: string, state: GitConflictsState): Promise<void> {
     let activity: GitActivity | null

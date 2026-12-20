@@ -170,7 +170,36 @@ export const useGitCommitStore = defineStore('git-commit', () => {
     })
   }
 
-  const stateOf = (projectId: string): GitCommitState | undefined => states.of(projectId)
+  /** The draft of a project, to read; what the user types and what is told goes through actions. */
+  const stateOf = (projectId: string): Readonly<GitCommitState> | undefined =>
+    states.of(projectId)
+
+  function setType(projectId: string, type: CommitType): void {
+    const state = states.of(projectId)
+    if (state) state.type = type
+  }
+
+  function setTicket(projectId: string, ticket: string): void {
+    const state = states.of(projectId)
+    if (state) state.ticket = ticket
+  }
+
+  function setMessage(projectId: string, message: string): void {
+    const state = states.of(projectId)
+    if (state) state.message = message
+  }
+
+  /** What is told below the form, after a commit; for the push that follows it (git-sync). */
+  function setNotice(projectId: string, notice: string | null): void {
+    const state = states.of(projectId)
+    if (state) state.notice = notice
+  }
+
+  /** What went wrong below the form; for the push that follows a commit (git-sync). */
+  function setFailure(projectId: string, failure: CommitFailure | null): void {
+    const state = states.of(projectId)
+    if (state) state.failure = failure
+  }
 
   /** Whether the form has all that a commit needs. */
   function canCommit(projectId: string): boolean {
@@ -238,5 +267,16 @@ export const useGitCommitStore = defineStore('git-commit', () => {
     state.notice = null
   }
 
-  return { stateOf, canCommit, commit, dismiss, setTemplate }
+  return {
+    stateOf,
+    canCommit,
+    commit,
+    dismiss,
+    setTemplate,
+    setType,
+    setTicket,
+    setMessage,
+    setNotice,
+    setFailure,
+  }
 })

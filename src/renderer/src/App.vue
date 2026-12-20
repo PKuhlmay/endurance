@@ -34,6 +34,7 @@ import LinkNotice from './components/terminal/LinkNotice.vue'
 import TerminalPane from './components/terminal/TerminalPane.vue'
 import { t } from './i18n'
 import { useClosingStore } from './stores/closing'
+import { useEditorStore } from './stores/editor'
 import { useProjectsStore } from './stores/projects'
 import { useStateStore } from './stores/state'
 import { useWindowTitle } from './window-title'
@@ -43,6 +44,13 @@ useWindowTitle()
 // Opens the projects, those of the last run among them.
 const state = useStateStore()
 onMounted(() => state.start())
+
+// The editor listens to the main process and guards the page against unloading with unsaved
+// text; it is the window that connects it, not a dialog (IDE-197).
+const editor = useEditorStore()
+let stopEditor: (() => void) | undefined
+onMounted(() => (stopEditor = editor.connect()))
+onBeforeUnmount(() => stopEditor?.())
 
 // The question before a project, the window or the app closes (IDE-192).
 const closing = useClosingStore()

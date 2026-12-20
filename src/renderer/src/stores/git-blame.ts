@@ -4,7 +4,7 @@
  * The text of the column is read by `CodeView`, which also draws it.
  */
 import { defineStore } from 'pinia'
-import { computed, reactive, watch } from 'vue'
+import { computed, onScopeDispose, reactive, watch } from 'vue'
 import { t } from '../i18n'
 import { isModalOpen } from '../modal'
 import { useEditorStore, type FileBuffer } from './editor'
@@ -64,10 +64,11 @@ export const useGitBlameStore = defineStore('git-blame', () => {
 
   const bridge = window.endurance.git
   // From the first moment the store exists, which is when the first editor is made.
-  bridge.onToggleBlame(() => {
+  const stopToggle = bridge.onToggleBlame(() => {
     const buffer = frontBuffer.value
     if (buffer !== undefined && !isModalOpen()) toggle(buffer)
   })
+  onScopeDispose(stopToggle)
   watch(
     menuKey,
     (key) => {

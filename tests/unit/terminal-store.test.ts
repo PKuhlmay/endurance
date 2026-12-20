@@ -710,7 +710,7 @@ describe('terminal store', () => {
 
     it('shows the terminal pane if the user had hidden it', () => {
       const layout = useLayoutStore()
-      layout.bottomShown = { terminal: false, gitLog: true }
+      layout.toggleBottom('terminal')
 
       store().runScript('a', manifest, 'dev')
 

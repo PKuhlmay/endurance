@@ -533,5 +533,8 @@ export const useCodeStore = defineStore('code', () => {
     }
   }
 
-  return { stateOf: states.of, dismissNotice, actionsFor, applyEdits, rememberPlace, goBack }
+  /** To read from outside the store; changes go through the actions. */
+  const stateOf: (projectId: string) => Readonly<CodeState> | undefined = states.of
+
+  return { stateOf, dismissNotice, actionsFor, applyEdits, rememberPlace, goBack }
 })

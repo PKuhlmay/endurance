@@ -7,7 +7,7 @@ import {
 } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { defineStore } from 'pinia'
-import { onScopeDispose, reactive, ref, shallowReactive, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, reactive, ref, shallowReactive, shallowRef, watch } from 'vue'
 import type {
   DiskFile,
   FileText,
@@ -247,7 +247,9 @@ export const useEditorStore = defineStore('editor', () => {
     return state
   })
 
-  const stateOf = (projectId: string): EditorState | undefined => states.of(projectId)?.tabs
+  /** To read; tabs open and close through `openFile`, `closeFile` and the like. */
+  const stateOf = (projectId: string): Readonly<EditorState> | undefined =>
+    states.of(projectId)?.tabs
   const bufferOf = (projectId: string, path: string): FileBuffer | undefined =>
     states.of(projectId)?.buffers.get(path)
 
@@ -678,7 +680,7 @@ export const useEditorStore = defineStore('editor', () => {
    * open. `path` is absolute and built from the project's root, so that one file has one tab.
    */
   function openFile(projectId: string, path: string): void {
-    const state = stateOf(projectId)
+    const state = states.of(projectId)?.tabs
     if (!state) return
     if (!state.openPaths.includes(path)) state.openPaths.push(path)
     state.activePath = path
@@ -686,16 +688,20 @@ export const useEditorStore = defineStore('editor', () => {
 
   // --- Tabs of another kind -------------------------------------------------------------
 
-  /** Closes the tab that is in front of the files, for ⌘W. */
-  let closeCovering: ((projectId: string) => void) | null = null
+  /** Close the tab that is in front of the files, for ⌘W. */
+  const closeCovering = new Set<(projectId: string) => void>()
 
   /**
    * For a tab of another kind in the editor area, such as a comparison (stores/git-diff.ts):
    * while it is in front, no file is, so `activePath` is null. `openFile` brings a file back.
-   * `close` is what ⌘W then calls.
+   * `close` is what ⌘W then calls, along with the ones of every other kind; each closes a tab
+   * only if it has one in front. Returns the way to stop.
    */
-  function onCloseCovering(close: (projectId: string) => void): void {
-    closeCovering = close
+  function onCloseCovering(close: (projectId: string) => void): () => void {
+    closeCovering.add(close)
+    return () => {
+      closeCovering.delete(close)
+    }
   }
 
   function coverFiles(projectId: string): void {
@@ -1126,7 +1132,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (!project || prompt.value) return
     const path = stateOf(project.id)?.activePath
     if (path) void closeFile(project.id, path)
-    else closeCovering?.(project.id)
+    else for (const close of [...closeCovering]) close(project.id)
   }
 
   const unsavedIn = (projectId: string): FileBuffer[] =>
@@ -1225,7 +1231,7 @@ export const useEditorStore = defineStore('editor', () => {
     closeActiveFile,
     hasUnsaved,
     unsavedPathsOf,
-    prompt,
+    prompt: computed(() => prompt.value),
     ask,
     answer,
     connect,

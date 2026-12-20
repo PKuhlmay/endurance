@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import type { AppUsage } from '../../../shared/usage'
 import { appendPoint, pointOf, type HistoryPoint } from '../usage/history'
 
@@ -39,5 +39,11 @@ export const useUsageStore = defineStore('usage', () => {
     window.endurance.usage.detail(open)
   }
 
-  return { usage, history, start, stop, showDetail }
+  return {
+    usage: computed(() => usage.value),
+    history: computed(() => history.value),
+    start,
+    stop,
+    showDetail,
+  }
 })

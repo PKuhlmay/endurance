@@ -185,10 +185,15 @@ export const useLanguageStore = defineStore('language', () => {
   }
 
   // Once for the whole app; the bridge hands events of every project to every listener.
-  window.endurance.language.onMessage(({ projectId, server, generation, message }) =>
-    onMessage(projectId, server, generation, message),
+  const stopMessages = window.endurance.language.onMessage(
+    ({ projectId, server, generation, message }) =>
+      onMessage(projectId, server, generation, message),
   )
-  window.endurance.language.onStatus(onStatus)
+  const stopStatus = window.endurance.language.onStatus(onStatus)
+  onScopeDispose(() => {
+    stopMessages()
+    stopStatus()
+  })
 
   /** Ends the servers of a project that has been in the background for the whole delay. */
   async function suspend(projectId: string): Promise<void> {
@@ -323,9 +328,13 @@ export const useLanguageStore = defineStore('language', () => {
     return connection ? connection.client.plugin(fileUri(path), languageId) : null
   }
 
+  /** To read from outside the store: the store alone starts, stops and counts the servers. */
+  const readView: (projectId: string, server: LanguageServerId) => Readonly<ServerView> | undefined =
+    viewOf
+
   return {
     /** The state of a server in a project, reactive; undefined for a project that is not open. */
-    viewOf,
+    viewOf: readView,
     supportFor,
   }
 })

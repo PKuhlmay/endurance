@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, shallowRef, watch } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, shallowRef, watch } from 'vue'
 import type { LoadedSession, Session } from '../../../shared/state'
 import { message, type LocalizedText } from '../../../shared/i18n'
 import { isPageHidden } from '../while-visible'
@@ -27,6 +27,10 @@ export const useStateStore = defineStore('state', () => {
   const restoreOnStart = shallowRef(true)
   // As they came, so that `show` writes them in the language that is active when they are read.
   const notices = shallowRef<LocalizedText[]>([])
+  // What `report` makes is made after an await, outside any scope: it is run in this one, so that
+  // it ends with the store (IDE-197).
+  const scope = getCurrentScope()
+  let started = false
 
   const session = (): Session => ({
     activeProjectId: projects.activeId,
@@ -54,9 +58,7 @@ export const useStateStore = defineStore('state', () => {
     projects.restoreLayout(
       loaded.projects.map(({ projectId, parked }) => ({ projectId, parked: parked === true })),
     )
-    if (loaded.panes) layout.preferred = { ...loaded.panes }
-    if (loaded.bottomShown) layout.bottomShown = { ...loaded.bottomShown }
-    if (loaded.foldedColumns) layout.folded = { ...loaded.foldedColumns }
+    layout.take(loaded)
     if (loaded.fonts) fonts.take(loaded.fonts)
     if (loaded.activeProjectId !== null) projects.activate(loaded.activeProjectId)
     restoreOnStart.value = loaded.restoreOnStart
@@ -81,17 +83,27 @@ export const useStateStore = defineStore('state', () => {
       .catch((cause: unknown) => console.error(cause))
   }
 
+  /** Also when the window is hidden: it may be the last thing before the app is killed (IDE-183). */
+  function sendReportIfHidden(): void {
+    if (isPageHidden()) sendReport()
+  }
+
   function report(): void {
-    // The first one at once, so that quitting right after loses nothing. Later ones are
-    // gathered: the session is only turned into text when one is sent, not for every step of
-    // the cursor, and a page that goes away sends what is waiting (IDE-148).
-    watch(session, () => {
-      reportTimer ??= setTimeout(sendReport, reportDelayMs)
-    })
-    window.addEventListener('pagehide', sendReport)
-    // Also when the window is hidden: it may be the last thing before the app is killed (IDE-183).
-    window.addEventListener('visibilitychange', () => {
-      if (isPageHidden()) sendReport()
+    scope?.run(() => {
+      // The first one at once, so that quitting right after loses nothing. Later ones are
+      // gathered: the session is only turned into text when one is sent, not for every step of
+      // the cursor, and a page that goes away sends what is waiting (IDE-148).
+      watch(session, () => {
+        reportTimer ??= setTimeout(sendReport, reportDelayMs)
+      })
+      window.addEventListener('pagehide', sendReport)
+      window.addEventListener('visibilitychange', sendReportIfHidden)
+      onScopeDispose(() => {
+        clearTimeout(reportTimer)
+        reportTimer = undefined
+        window.removeEventListener('pagehide', sendReport)
+        window.removeEventListener('visibilitychange', sendReportIfHidden)
+      })
     })
     sendReport()
   }
@@ -114,6 +126,8 @@ export const useStateStore = defineStore('state', () => {
    * case; what was saved is only replaced once all of it has been taken over (IDE-148).
    */
   async function start(): Promise<void> {
+    if (started) return
+    started = true
     try {
       // First: it is what opens the projects of the last run.
       const loaded = await loadSaved()

@@ -1,6 +1,6 @@
 /** The disk space of the worktrees (IDE-93): what the main process measured, per project. */
 import { defineStore } from 'pinia'
-import { reactive } from 'vue'
+import { onScopeDispose, reactive } from 'vue'
 import {
   emptySizes,
   needsMeasuring,
@@ -46,9 +46,10 @@ export const useGitWorktreeSizesStore = defineStore('git-worktree-sizes', () => 
     if (snapshot && needsMeasuring(snapshot, now)) await measure(projectId)
   }
 
-  window.endurance.git.onWorktreeSizesChanged(({ projectId, snapshot }) =>
+  const stopChanges = window.endurance.git.onWorktreeSizesChanged(({ projectId, snapshot }) =>
     take(projectId, snapshot),
   )
+  onScopeDispose(stopChanges)
 
   return { snapshotOf, read, measure, open }
 })

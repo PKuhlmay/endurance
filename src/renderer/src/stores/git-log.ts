@@ -141,7 +141,8 @@ export const useGitLogStore = defineStore('git-log', () => {
     return state
   })
 
-  const stateOf = (projectId: string): GitLogProjectState | undefined => states.of(projectId)
+  const stateOf = (projectId: string): Readonly<GitLogProjectState> | undefined =>
+    states.of(projectId)
 
   async function fetchLog(request: LogRequest): Promise<LogResult> {
     try {

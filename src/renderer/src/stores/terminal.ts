@@ -103,8 +103,12 @@ export const useTerminalStore = defineStore('terminal', () => {
   const connections = new Map<string, TerminalConnection>()
 
   // Before any terminal exists, so that no output can be missed.
-  bridge.onData(({ id, data }) => links.get(id)?.receive(data))
-  bridge.onExit((event) => links.get(event.id)?.exit(event))
+  const stopData = bridge.onData(({ id, data }) => links.get(id)?.receive(data))
+  const stopExit = bridge.onExit((event) => links.get(event.id)?.exit(event))
+  onScopeDispose(() => {
+    stopData()
+    stopExit()
+  })
 
   /** What went wrong with the last click on a path to an HTML file, in German. */
   const linkNotice = ref<string | null>(null)
@@ -349,7 +353,7 @@ export const useTerminalStore = defineStore('terminal', () => {
    */
   function runScript(projectId: string, packageJson: string, script: string): void {
     if (!states.of(projectId)) return
-    layout.bottomShown = { ...layout.bottomShown, terminal: true }
+    layout.showBottom('terminal')
     openTab(
       projectId,
       true,
@@ -415,9 +419,12 @@ export const useTerminalStore = defineStore('terminal', () => {
 
   // What runs in the project is asked when it closes, together with unsaved text (stores/closing.ts).
 
+  /** To read from outside the store; changes go through the actions below. */
+  const viewOf: (projectId: string) => Readonly<TerminalTabs> | undefined = stateOf
+
   return {
     connect,
-    stateOf,
+    stateOf: viewOf,
     displayOf: (id: string): TerminalDisplay | undefined => connections.get(id)?.display,
     linkNotice: computed(() => linkNotice.value),
     dismissLinkNotice: (): void => {

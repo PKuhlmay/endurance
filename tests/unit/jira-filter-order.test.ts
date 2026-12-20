@@ -80,12 +80,27 @@ describe('moving a filter in the store', () => {
   const setView = vi.fn(async (_projectId: string, view: JiraView) => view)
   let jira: ReturnType<typeof useJiraStore>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     setActivePinia(createPinia())
     setView.mockClear()
-    vi.stubGlobal('window', { endurance: { jira: { setView } } })
+    vi.stubGlobal('window', {
+      endurance: {
+        jira: {
+          setView,
+          status: async () => ({ signedIn: true, site: 'mock.atlassian.net', email: 'me@example.com' }),
+          projectKey: async () => 'IDE',
+          view: async (): Promise<JiraView> => ({
+            collapsed: ['IDE-1'],
+            filters: row.map((each) => ({ ...each })),
+            activeFilter: 'b',
+          }),
+          issues: async () => ({ ok: true, issues: [], doneChildren: {}, truncated: false }),
+          statuses: async () => [],
+        },
+      },
+    })
     jira = useJiraStore()
-    jira.view = { collapsed: ['IDE-1'], filters: row.map((each) => ({ ...each })), activeFilter: 'b' }
+    await jira.load('p1')
   })
 
   it('keeps the new order through the view of the project', async () => {
