@@ -384,7 +384,7 @@ describe('colors beside the palette (IDE-161)', () => {
     ['components/git/ChangeList.vue', '.row:focus-within {'],
     ['components/git/LogList.vue', '.row--chosen {'],
     ['components/git/WorktreeRow.vue', '.row--selected {'],
-    ['components/git/WorktreesWindow.vue', '.branch--current {'],
+    ['components/git/WorktreeBranches.vue', '.branch--current {'],
     ['components/git/BranchPicker.vue', '.option--current {'],
     ['components/search/QuickOpen.vue', '.option--current {'],
     ['components/search/ResultList.vue', '.hit--current,'],
