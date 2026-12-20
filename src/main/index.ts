@@ -47,6 +47,11 @@ claimDataFolder(app, () => {
 // Only a Mac has the activation policy; elsewhere the unseen window is all there is to it.
 if (hiddenTestRun && currentPlatform() === 'darwin') app.setActivationPolicy('prohibited')
 
+// The login shell takes 0.3 to 2 seconds, and the first git status and the first terminal wait for
+// it. Asked for here, it starts the moment the app is ready, before the page is served, the menu
+// built and the window opened (IDE-187); it waits for the app itself, which knows the locale.
+void getUserEnvironment()
+
 const preload = join(__dirname, '../preload/index.js')
 const rendererFolder = join(__dirname, '../renderer')
 const devServerUrl = process.env.ELECTRON_RENDERER_URL
@@ -218,8 +223,6 @@ void app.whenReady().then(() => {
   mainWindow.on('closed', () => {
     mainWindow = null
   })
-  // Resolved early, so that the first consumer does not have to wait for the shell.
-  void getUserEnvironment()
 })
 
 app.on('window-all-closed', () => app.quit())
