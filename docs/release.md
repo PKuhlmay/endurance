@@ -93,8 +93,10 @@ anyone else:
 The six signing secrets live in the **environment `release`**, not in the repository's own
 secrets, so that only the job `sign` can read them, and only after a reviewer approved it. A
 workflow cannot create or check the settings of an environment, so this is set up by hand, once.
-**Until it is, the release fails in `sign` with "Missing secrets in the environment 'release'" and
-signs nothing.**
+**Do all four steps before the next tag.** As long as the secrets are still among the repository's
+own, the job `sign` finds them there and signs **without asking anybody**: GitHub makes a missing
+environment by itself, without a reviewer. Only when they are gone there and not yet in the
+environment does it stop, with "Missing secrets in the environment 'release'".
 
 1. Settings → Environments → New environment, name `release` (exactly).
 2. "Required reviewers": tick it and add yourself. Tick "Prevent self-review" only if somebody
