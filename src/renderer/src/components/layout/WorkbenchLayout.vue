@@ -353,7 +353,8 @@ const px = (size: number): string => `${size}px`
 }
 
 /* The left group gives way when the bar is full: its entries shorten, and what does not fit is
-   cut at the group's edge. The right group (usage, app info) always stays whole. */
+   cut at the group's edge. The right group (cursor, language, usage) always stays whole; only a
+   notice in it, which can be a whole sentence, shortens and leaves the left group its room. */
 .status-start,
 .status-end {
   display: flex;
@@ -373,6 +374,10 @@ const px = (size: number): string => `${size}px`
 
 .status-end {
   flex: none;
+}
+
+.status-end:has(.notice--compact) {
+  max-width: 60%;
 }
 
 .status-start > :slotted(*) {

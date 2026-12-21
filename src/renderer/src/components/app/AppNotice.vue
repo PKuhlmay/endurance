@@ -247,6 +247,7 @@ pre {
 
 /* In the status bar: one line, no frame; the whole text is one click away. */
 .notice--compact {
+  flex-shrink: 1;
   flex-wrap: nowrap;
   gap: var(--space-1);
   min-width: 0;

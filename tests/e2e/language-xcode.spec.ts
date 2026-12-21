@@ -94,6 +94,50 @@ test.describe('without xcode-build-server', () => {
     expect(servers(endurance)).toHaveLength(0)
     expect(existsSync(join(root, 'buildServer.json'))).toBe(false)
   })
+
+  test('shortens a long server notice in a narrow window, and nothing else beside it (IDE-157)', async ({
+    endurance,
+  }) => {
+    const { app: electron, page } = endurance
+    const [root = ''] = await endurance.openProjects('demo')
+    mkdirSync(join(root, 'App.xcodeproj'))
+    writeFileSync(join(root, 'App.xcodeproj', 'project.pbxproj'), '// !$*UTF8*$!\n')
+    writeFileSync(join(root, 'main.swift'), 'print("Hello")\n')
+    await electron.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(960, 600)
+    })
+    await openFile(page, root, 'main.swift')
+    await expect(serverNotice(page)).toContainText('brew install xcode-build-server', { timeout: 30_000 })
+
+    const bar = page.getByTestId('area-status-bar')
+    await expect.poll(async () => (await bar.boundingBox())?.width).toBe(960)
+    const measured = await bar.evaluate((element) => {
+      const box = (selector: string): { left: number; right: number; cut: boolean } => {
+        const found = element.querySelector<HTMLElement>(selector)
+        if (!found) throw new Error(`Not in the status bar: ${selector}`)
+        const { left, right } = found.getBoundingClientRect()
+        return { left, right, cut: found.scrollWidth > found.clientWidth + 1 }
+      }
+      const start = box('.status-start')
+      return {
+        edge: element.getBoundingClientRect().right,
+        startWidth: start.right - start.left,
+        notice: box('[data-testid="language-server"] .text'),
+        cursor: box('[data-testid="cursor-position"]'),
+        language: box('[data-testid="file-language"]'),
+        usage: box('[data-testid="usage"]'),
+      }
+    })
+
+    expect(measured.usage.right).toBeLessThanOrEqual(measured.edge)
+    expect(measured.notice.cut).toBe(true)
+    expect(measured.cursor.right).toBeLessThanOrEqual(measured.language.left)
+    expect(measured.language.right).toBeLessThanOrEqual(measured.usage.left)
+    // The left group (branch, changes, sync) keeps a good part of the bar.
+    expect(measured.startWidth).toBeGreaterThan(300)
+    // The whole text is one click away.
+    await expect(serverNotice(page).getByRole('button', { name: 'Ganzen Text zeigen' })).toBeInViewport({ ratio: 1 })
+  })
 })
 
 test.describe('with xcode-build-server and a build', () => {

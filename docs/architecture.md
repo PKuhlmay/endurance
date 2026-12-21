@@ -115,7 +115,8 @@ What a component in a slot has to know:
 - Status bar items are plain inline elements in a flex row with an 18 px gap. Several go into
   the same template. `status-start` and `status-end` are two groups: the left one gives way
   when the bar is full (its items shorten with "…", the rest is cut at the group's edge), the
-  right one (usage, app info) always stays whole (IDE-157). An item that holds a long name
+  right one (cursor, language, usage) always stays whole; only a compact notice in it shortens,
+  and with one the group takes 60 % of the bar at most (IDE-157). An item that holds a long name
   needs `min-width: 0`, `overflow: hidden`, `text-overflow: ellipsis` and `white-space: nowrap`.
 - **Title of the window (IDE-175).** `document.title` is "main.ts — weather — Endurance" (file and
   project in front; "weather — Endurance" without a file; "Endurance" without a project), and
