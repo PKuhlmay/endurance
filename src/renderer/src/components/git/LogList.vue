@@ -5,6 +5,7 @@ import type { Project } from '../../../../shared/projects'
 import {
   commitHint,
   commitLabel,
+  commitWhen,
   pushWord,
   relativeTimeText,
   shortId,
@@ -301,6 +302,7 @@ function dotStyle(index: number): Record<string, string> {
         :tabindex="index === currentIndex ? 0 : -1"
         :aria-selected="commit.id === chosen"
         :aria-label="commitLabel(commit, info)"
+        :aria-description="commitWhen(commit)"
         :aria-posinset="index + 1"
         :aria-setsize="hasMore ? -1 : commits.length"
         :title="commitHint(commit)"

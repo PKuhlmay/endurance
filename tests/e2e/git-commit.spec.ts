@@ -69,6 +69,9 @@ test('commits the checked files with type, ticket from the branch and message', 
   await expect(commitButton(page)).toBeDisabled()
   await expect(reason(page)).toHaveText('Schreib eine Nachricht.')
   await expect(commitButton(page)).toHaveAccessibleDescription('Schreib eine Nachricht.')
+  // The key that commits from the fields is named to assistive technology (IDE-176).
+  await expect(message(page)).toHaveAttribute('aria-keyshortcuts', /Enter/)
+  await expect(ticket(page)).toHaveAttribute('aria-keyshortcuts', /Enter/)
 
   await checkbox(page, 'b.txt').click()
   await message(page).fill('Add the commit form')

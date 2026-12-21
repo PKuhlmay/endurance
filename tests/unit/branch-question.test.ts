@@ -48,6 +48,26 @@ describe('BranchQuestion', () => {
     expect(document.activeElement).toBe(abort)
   })
 
+  // The branch list and the window of worktrees can both be open, each with its question (IDE-176).
+  it('names itself by an id that no other question has', () => {
+    const warning = { unsaved: [], uncommitted: 1 }
+    app = createApp({
+      render: () => [
+        h(BranchQuestion, { entry, warning, root: '/p/a' }),
+        h(BranchQuestion, { entry, warning, root: '/p/a' }),
+      ],
+    })
+    app.mount(host)
+
+    const questions = [...host.querySelectorAll('.question')]
+    const ids = questions.map((each) => each.getAttribute('aria-labelledby'))
+    const titles = questions.map((each) => each.querySelector('h2')?.id)
+
+    expect(ids).toHaveLength(2)
+    expect(new Set(ids).size).toBe(2)
+    expect(titles).toEqual(ids)
+  })
+
   it('answers with abort and confirm', () => {
     const onAbort = vi.fn()
     const onConfirm = vi.fn()

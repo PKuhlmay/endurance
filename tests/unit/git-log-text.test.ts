@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   commitLabel,
+  commitWhen,
   headerText,
   noteText,
   refText,
@@ -81,6 +82,12 @@ describe('how the history is written', () => {
     expect(commitLabel(commit({ subject: '' }), info({ marked: false }))).toBe(
       '(ohne Beschreibung), a3f9c21',
     )
+  })
+})
+
+describe('who and when of a commit, for the screen reader (IDE-176)', () => {
+  it('names the author and the time, which only the tooltip had', () => {
+    expect(commitWhen(commit({ author: 'Ada', time: 86_400 }))).toBe(`Ada, ${timeText(86_400)}`)
   })
 })
 

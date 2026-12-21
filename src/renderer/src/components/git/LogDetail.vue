@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { announce } from '../../a11y/announcer'
 import { useSaidText } from '../../a11y/say-text'
-import { changeLetter, folderOf, nameOf, belowRoot } from '../../git/change-text'
+import { belowRoot, changeLetter, fileLabel, folderOf, nameOf } from '../../git/change-text'
 import { fileWord, shortId, timeText } from '../../git/log-text'
 import { maxCommitFiles, type CommitFile, type LogRef } from '../../../../shared/git-log'
 import type { Project } from '../../../../shared/projects'
@@ -68,9 +68,7 @@ async function copyId(): Promise<void> {
 }
 
 const label = (file: CommitFile): string =>
-  [nameOf(file.path), folderOf(props.project.root, file.path), fileWord(file.kind)]
-    .filter(Boolean)
-    .join(', ')
+  fileLabel(props.project.root, file.path, file.originalPath, fileWord(file.kind))
 
 function hint(file: CommitFile): string {
   const path = belowRoot(props.project.root, file.path)
@@ -117,9 +115,6 @@ function onKeydown(event: KeyboardEvent, index: number): void {
     case 'End':
       void focusFile((commit.value?.files.length ?? 1) - 1)
       break
-    case 'Escape':
-      emit('close')
-      break
     default:
       return
   }
@@ -128,7 +123,13 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 </script>
 
 <template>
-  <section class="detail" :aria-label="t('git.logDetail.label')" data-testid="git-log-detail">
+  <!-- Escape closes it from every control in it: the file buttons, the message, the buttons. -->
+  <section
+    class="detail"
+    :aria-label="t('git.logDetail.label')"
+    data-testid="git-log-detail"
+    @keydown.esc.prevent="emit('close')"
+  >
     <div class="bar">
       <span class="id" data-testid="git-log-detail-id">{{ shortId(detail.commit) }}</span>
       <button
@@ -174,6 +175,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       <!-- The whole message, which may be long: it scrolls, and the keyboard can scroll it. -->
       <pre
         class="message"
+        role="region"
         tabindex="0"
         :aria-label="t('git.logDetail.message')"
         data-testid="git-log-message"
@@ -203,7 +205,13 @@ function onKeydown(event: KeyboardEvent, index: number): void {
           >
             <span class="name" data-name>{{ nameOf(file.path) }}</span>
             <span class="folder" data-folder>{{ folderOf(project.root, file.path) }}</span>
-            <span class="letter" :class="`letter--${file.kind}`" aria-hidden="true" data-letter>{{
+            <span
+              class="letter"
+              :class="`letter--${file.kind}`"
+              :title="fileWord(file.kind)"
+              aria-hidden="true"
+              data-letter
+              >{{
               changeLetter(file.kind)
             }}</span>
           </button>

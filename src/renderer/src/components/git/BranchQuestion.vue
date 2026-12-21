@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, useTemplateRef } from 'vue'
+import { computed, onMounted, useId, useTemplateRef } from 'vue'
 import type { BranchEntry } from '../../git/branch-list'
 import { belowRoot } from '../../git/change-text'
 import { t } from '../../i18n'
@@ -20,6 +20,8 @@ const emit = defineEmits<{ abort: []; confirm: [] }>()
 
 const maxNamedFiles = 5
 const abort = useTemplateRef<HTMLButtonElement>('abort')
+/** Not a fixed id: the branch list and the window of worktrees can each have a question. */
+const titleId = useId()
 
 /** The files of the question, as the project's folder sees them. */
 const unsavedText = computed(() => {
@@ -36,8 +38,8 @@ onMounted(() => abort.value?.focus())
 </script>
 
 <template>
-  <div class="question" role="group" aria-labelledby="branch-question-title">
-    <h2 id="branch-question-title">{{ t('git.branchQuestion.title', { branch: entry.label }) }}</h2>
+  <div class="question" role="group" :aria-labelledby="titleId">
+    <h2 :id="titleId">{{ t('git.branchQuestion.title', { branch: entry.label }) }}</h2>
     <p v-if="warning.unsaved.length > 0" data-testid="branch-warning-unsaved">
       <strong>{{ t('git.branchQuestion.unsavedLead') }}</strong>
       {{ t('git.branchQuestion.unsaved', { files: unsavedText }) }}

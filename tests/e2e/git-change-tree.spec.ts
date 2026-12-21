@@ -287,6 +287,14 @@ test('a renamed file is under its new folder, and the tooltip says from where', 
     'title',
     'docs/guide.md → manual/guide.md (umbenannt)',
   )
+  // The old path is not only in the tooltip: the name of the row has it, and the letter is explained.
+  await expect(changeRow(page, 'manual/guide.md')).toHaveAccessibleName(
+    'guide.md, manual, umbenannt, vorher docs/guide.md',
+  )
+  await expect(changeRow(page, 'manual/guide.md').locator('[data-letter]')).toHaveAttribute(
+    'title',
+    'umbenannt',
+  )
   await expect(folderRows(page)).toHaveCount(1)
   expect(errors).toEqual([])
 })

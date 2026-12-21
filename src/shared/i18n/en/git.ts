@@ -34,6 +34,7 @@ export const git: Translated<typeof german> = {
   'git.change.letter.deleted': 'D',
   'git.change.letter.renamed': 'R',
   'git.change.letter.conflicted': 'C',
+  'git.change.renamedFrom': 'was {path}',
 
   // --- The list of changes ------------------------------------------------------------------
   'git.changes.title': 'Changes',

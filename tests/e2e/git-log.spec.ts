@@ -357,6 +357,8 @@ test('shows the files of a commit, and a click on one opens the comparison', asy
   await openFolders(endurance, root)
   await expect(rows(page)).toHaveCount(2)
 
+  // Who and when are in the description of the row, not only in its tooltip (IDE-176).
+  await expect(row(page, 'Change things')).toHaveAttribute('aria-description', /^.+, \d/)
   await row(page, 'Change things').click()
 
   await expect(row(page, 'Change things')).toHaveAttribute('aria-selected', 'true')

@@ -2686,7 +2686,10 @@ from the list, so a new tag appears while it is open).
 message in a scrollable block, notes (first commit, merge, files outside the project, cut off
 list), and the files as buttons (arrows move, Enter or a click calls
 `useGitDiffStore().openDiff({ kind: 'commit', projectId, commit, path, originalPath })`).
-Close with × or Escape.
+Close with × or Escape, from any control in it. What only a tooltip said is also in a name: the
+row of a commit has who and when as its `aria-description` (`commitWhen`), a file's button (and
+the row of the change list) names the old path after a rename (`fileLabel` in `change-text.ts`),
+and the status letters, which are hidden from assistive technology, explain themselves in a `title`.
 
 **Tests.** `tests/unit/git-log.test.ts` runs the real git (marks, ahead against status, paging,
 merges, root, renames, subfolder projects, shallow clone, guards, no program of the

@@ -31,6 +31,7 @@ export const git = {
   'git.change.letter.deleted': 'D',
   'git.change.letter.renamed': 'R',
   'git.change.letter.conflicted': 'K',
+  'git.change.renamedFrom': 'vorher {path}',
 
   // --- The list of changes ------------------------------------------------------------------
   'git.changes.title': 'Änderungen',

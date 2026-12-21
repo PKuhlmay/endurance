@@ -54,9 +54,13 @@ export function commitLabel(commit: LogCommit, info: LogInfo): string {
     .join(', ')
 }
 
+/** Who made a commit and when, for the description of its row: the row's name holds the rest. */
+export const commitWhen = (commit: LogCommit): string =>
+  `${commit.author}, ${timeText(commit.time)}`
+
 /** What the mouse shows for a commit: the whole subject, who and when, and the id. */
 export const commitHint = (commit: LogCommit): string =>
-  `${subjectOf(commit)}\n${commit.author}, ${timeText(commit.time)}\n${commit.id}`
+  `${subjectOf(commit)}\n${commitWhen(commit)}\n${commit.id}`
 
 /** The right side of the header: the branch and where it stands towards the server. */
 export function headerText(info: LogInfo): string {

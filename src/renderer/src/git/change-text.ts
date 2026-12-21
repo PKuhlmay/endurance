@@ -48,3 +48,18 @@ export const nameOf = baseName
 
 /** The folder of a file below the project's folder; empty for a file right in it. */
 export const folderOf = (root: string, path: string): string => folderPart(belowRoot(root, path))
+
+/**
+ * The name of a changed file for assistive technology: its name, its folder, what happened to it
+ * (`word`) and, after a rename, where it was: the tooltip is not read to the keyboard.
+ */
+export function fileLabel(
+  root: string,
+  path: string,
+  originalPath: string | null,
+  word: string,
+): string {
+  const from =
+    originalPath === null ? '' : t('git.change.renamedFrom', { path: belowRoot(root, originalPath) })
+  return [nameOf(path), folderOf(root, path), word, from].filter(Boolean).join(', ')
+}

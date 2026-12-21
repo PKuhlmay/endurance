@@ -203,7 +203,9 @@ function dismiss(): void {
   gap: var(--space-1);
 }
 
+/* A button, not a label: 24 px high to hit (WCAG 2.5.8); the status bar is 26 px. */
 .chip {
+  min-height: var(--control-height-s);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

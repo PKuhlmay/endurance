@@ -308,6 +308,7 @@ code,
 
 .link,
 .actions button {
+  min-height: var(--control-height-s);
   color: var(--color-accent);
   font-size: var(--font-size-small);
   font-weight: 500;

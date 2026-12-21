@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { childPath } from '../../../../shared/files'
 import { isCheckable, isDiscardable, type GitChange } from '../../../../shared/git'
 import type { Project } from '../../../../shared/projects'
-import { belowRoot, changeLetter, changeWord, folderOf, nameOf } from '../../git/change-text'
+import { belowRoot, changeLetter, changeWord, fileLabel, nameOf } from '../../git/change-text'
 import {
   changeTreeOf,
   folderCheckState,
@@ -108,9 +108,7 @@ watch(
 )
 
 const label = (change: GitChange): string =>
-  [nameOf(change.path), folderOf(props.project.root, change.path), changeWord(change)]
-    .filter(Boolean)
-    .join(', ')
+  fileLabel(props.project.root, change.path, change.originalPath, changeWord(change))
 
 const folderLabel = (row: FolderRow): string =>
   t('git.changes.folderLabel', { name: row.name, count: row.changes.length })
@@ -423,6 +421,7 @@ function onKeydown(event: KeyboardEvent, index: number, row: ChangeRow): void {
           <span
             v-if="row.kind === 'file'"
             class="letter"
+            :title="changeWord(row.change)"
             aria-hidden="true"
             data-letter
             >{{ changeLetter(row.change.kind) }}</span

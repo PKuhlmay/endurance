@@ -8,7 +8,7 @@ import { commitTypes } from '../../../../shared/git-commit'
 import type { Project } from '../../../../shared/projects'
 import { nameOf } from '../../git/change-text'
 import { t } from '../../i18n'
-import { mainKey } from '../../platform'
+import { mainKey, shortcutAria } from '../../platform'
 import { useGitStore } from '../../stores/git'
 import { useGitCommitStore } from '../../stores/git-commit'
 import { useGitSyncStore } from '../../stores/git-sync'
@@ -57,7 +57,7 @@ const isDetached = computed(
 const syncState = computed(() => sync.stateOf(props.project.id))
 /** Not while a push or pull runs: it may be parking the very changes that would be committed. */
 const canCommit = computed(
-  () => commits.canCommit(props.project.id) && syncState.value?.running == null,
+  () => commits.canCommit(props.project.id) && !syncState.value?.running,
 )
 const canCommitAndPush = computed(() => sync.canCommitAndPush(props.project.id))
 const ids = { type: useId(), ticket: useId(), message: useId(), reason: useId() }
@@ -121,6 +121,9 @@ const partlyStagedHint = computed(() => {
     count: partlyStaged.value.length,
   })
 })
+
+/** The key that commits from a field, as `aria-keyshortcuts` says it. */
+const commitKeys = shortcutAria('commit')
 
 /** ⌘↩ on a Mac, Strg+Eingabe elsewhere. */
 function commitOnMainKey(event: KeyboardEvent): void {
@@ -219,6 +222,7 @@ function clearNotice(): void {
             class="field"
             autocomplete="off"
             spellcheck="false"
+            :aria-keyshortcuts="commitKeys"
             data-testid="commit-ticket"
             @keydown.enter="commitOnMainKey"
           />
@@ -233,6 +237,7 @@ function clearNotice(): void {
           class="field"
           :placeholder="t('git.commitForm.message')"
           spellcheck="false"
+          :aria-keyshortcuts="commitKeys"
           data-testid="commit-message"
           @input="clearNotice"
           @keydown.enter="commitOnMainKey"
