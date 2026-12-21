@@ -14,6 +14,7 @@ import {
 } from '../../problems/problems'
 import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
+import { useLanguageStore } from '../../stores/language'
 import { useProblemsStore } from '../../stores/problems'
 import { useProjectsStore } from '../../stores/projects'
 import { useSearchStore } from '../../stores/search'
@@ -29,6 +30,7 @@ const props = defineProps<{ project: Project }>()
 const maxDrawn = 1000
 
 const problems = useProblemsStore()
+const language = useLanguageStore()
 const editor = useEditorStore()
 const projects = useProjectsStore()
 const search = useSearchStore()
@@ -143,7 +145,7 @@ const label = (problem: Problem): string => {
 </script>
 
 <template>
-  <div class="panel-header">{{ t('problems.title') }}</div>
+  <div class="panel-header" role="heading" aria-level="2">{{ t('problems.title') }}</div>
   <div class="problems" role="region" :aria-label="t('problems.region')">
     <div
       ref="filterBar"
@@ -165,8 +167,9 @@ const label = (problem: Problem): string => {
       </button>
     </div>
     <p class="summary" role="status" data-testid="problem-summary">{{ summary }}</p>
+    <!-- "No errors" only where a server has looked: without one, nothing was checked. -->
     <p v-if="files.length === 0" class="empty" data-testid="problem-empty">
-      {{ t('problems.empty') }}
+      {{ language.isRunning(project.id) ? t('problems.empty') : t('problems.emptyNoServer') }}
     </p>
     <div ref="list" class="results" data-testid="problem-list">
       <section v-for="group in drawn.groups" :key="group.file.path" :aria-label="group.path">

@@ -332,9 +332,18 @@ export const useLanguageStore = defineStore('language', () => {
   const readView: (projectId: string, server: LanguageServerId) => Readonly<ServerView> | undefined =
     viewOf
 
+  /**
+   * Whether a language server runs for the project now. Without one, "no problems" says nothing:
+   * nothing has looked (IDE-198).
+   */
+  function isRunning(projectId: string): boolean {
+    return languageServerIds.some((server) => viewOf(projectId, server)?.state === 'running')
+  }
+
   return {
     /** The state of a server in a project, reactive; undefined for a project that is not open. */
     viewOf: readView,
+    isRunning,
     supportFor,
   }
 })

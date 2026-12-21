@@ -140,6 +140,18 @@ describe('the server of a project', () => {
     expect(language.viewOf(app.id, 'typescript')).toMatchObject({ state: 'running', epoch: 1 })
   })
 
+  it('is not running until a server has started, and not any more after it failed (IDE-198)', async () => {
+    const language = useLanguageStore()
+    expect(language.isRunning(app.id)).toBe(false)
+
+    await language.supportFor(app.id, '/p/my app @1/a.ts')
+    expect(language.isRunning(app.id)).toBe(true)
+
+    report(status('failed', 1))
+    expect(language.isRunning(app.id)).toBe(false)
+    expect(language.isRunning('id-other')).toBe(false)
+  })
+
   it('starts the SCSS server with the first stylesheet, apart from the TypeScript server', async () => {
     const language = useLanguageStore()
     await language.supportFor(app.id, '/p/my app @1/a.ts')

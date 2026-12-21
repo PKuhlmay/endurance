@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { languageServerIds } from '../../../../shared/language'
 import { t } from '../../i18n'
 import { statusText } from '../../problems/problems'
 import { useLanguageStore } from '../../stores/language'
@@ -24,10 +23,7 @@ const shown = computed(() => {
   const project = projects.active
   if (!project || !counts.value) return false
   const { errors, warnings, infos } = counts.value
-  return (
-    errors + warnings + infos > 0 ||
-    languageServerIds.some((server) => language.viewOf(project.id, server)?.state === 'running')
-  )
+  return errors + warnings + infos > 0 || language.isRunning(project.id)
 })
 
 const text = computed(() => (counts.value ? statusText(counts.value) : ''))

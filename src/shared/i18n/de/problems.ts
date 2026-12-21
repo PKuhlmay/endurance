@@ -4,6 +4,8 @@ export const problems = {
   'problems.region': 'Probleme im Projekt',
   'problems.show': 'Probleme anzeigen',
   'problems.empty': 'Keine Fehler gemeldet.',
+  // It does not say when one starts: in a folder that is not trusted, none does.
+  'problems.emptyNoServer': 'Noch nicht geprüft: Es läuft gerade kein Sprachserver.',
   'problems.none': 'Keine Fehler',
   'problems.limited': 'Es werden nur die ersten {count} Probleme gezeigt. Die Zahlen oben zählen alle.',
   'problems.hint':

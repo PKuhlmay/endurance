@@ -106,6 +106,22 @@ test('lists an error with its place, jumps to it, and counts it until it is fixe
   expect(errors).toEqual([])
 })
 
+test('does not say "no errors" before a language server has looked (IDE-198)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = await projectWith(endurance, { 'src/ok.ts': 'export const ok = 1\n' })
+
+  await rail(page).click()
+  await expect(pane(page).getByTestId('problem-empty')).toHaveText(
+    'Noch nicht geprüft: Es läuft gerade kein Sprachserver.',
+  )
+
+  await openFile(page, root, 'src/ok.ts')
+  await expect(pane(page).getByTestId('problem-empty')).toHaveText('Keine Fehler gemeldet.', slow)
+  expect(errors).toEqual([])
+})
+
 test('lists the files that were open, moves by keyboard, and forgets a file with its tab', async ({
   endurance,
 }) => {
