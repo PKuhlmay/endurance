@@ -142,18 +142,31 @@ describe('document mirror', () => {
       text: 'let  ',
     }))
 
-    // The best of a few runs: on a busy computer a single one waits for the processor.
-    let took = Infinity
-    for (let run = 0; run < 5 && took >= 500; run++) {
-      const mirror = new DocumentMirror()
-      mirror.didOpen('file:///big.ts', lines.join('\n'))
+    const text = lines.join('\n')
+    const timed = (work: () => void): number => {
       const started = performance.now()
-      mirror.didChange('file:///big.ts', changes)
-      took = Math.min(took, performance.now() - started)
+      work()
+      return performance.now() - started
     }
 
-    // Measured before the change: about 1600 ms for this message; a pass over the text per change.
-    expect(took).toBeLessThan(500)
+    // Compared with what a pass over the text per change costs on the same computer, since a CI
+    // runner is several times slower than a Mac. The best of three runs each: a busy computer
+    // makes a single one wait.
+    const applied = (some: typeof changes): number => {
+      const mirror = new DocumentMirror()
+      mirror.didOpen('file:///big.ts', text)
+      return timed(() => mirror.didChange('file:///big.ts', some))
+    }
+    let took = Infinity
+    let onePass = Infinity
+    for (let run = 0; run < 3; run++) {
+      took = Math.min(took, applied(changes))
+      // The first change of a document finds its lines: one pass over the text.
+      for (const change of changes.slice(0, 20)) onePass = Math.min(onePass, applied([change]))
+    }
+
+    // On a Mac about 140 ms; with a pass for each of the thousand it was about 1600.
+    expect(took).toBeLessThan((onePass * 1000) / 2)
   }, 30_000)
 
   it('drops the changes of a document that was never opened', () => {
