@@ -2,6 +2,8 @@
 // The cursor of the editor does not blink under "reduce motion" (IDE-176). The terminal's cursor
 // follows the setting already (IDE-164); the editor's is switched by an option of CodeMirror, which
 // a style cannot reach.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { EditorView } from '@codemirror/view'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createEditorState } from '../../src/renderer/src/editor/document'
@@ -35,5 +37,13 @@ describe('the cursor of the editor', () => {
 
   it('stays steady under "reduce motion"', () => {
     expect(cursorLayerDuration(true)).toBe('0ms')
+  })
+
+  it('follows the setting in the comparison too', () => {
+    const source = readFileSync(
+      join(import.meta.dirname, '../../src/renderer/src/components/git/DiffEditors.vue'),
+      'utf8',
+    )
+    expect(source).toContain('drawSelection({ cursorBlinkRate:')
   })
 })

@@ -22,6 +22,7 @@ import { germanPhrases } from '../../editor/german'
 import { t } from '../../i18n'
 import { isSyntaxLoaded, loadSyntax, syntaxOf } from '../../editor/languages'
 import { werkbankTheme } from '../../editor/theme'
+import { cursorBlinkRate, prefersReducedMotion } from '../../reduced-motion'
 
 /** The two versions of a file side by side, only for reading. */
 const props = defineProps<{
@@ -63,7 +64,7 @@ let shownChange = -1
 const extensionsFor = (path: string, label: string): Extension => [
   lineNumbers(),
   highlightSpecialChars(),
-  drawSelection(),
+  drawSelection({ cursorBlinkRate: cursorBlinkRate(prefersReducedMotion()) }),
   EditorState.readOnly.of(true),
   EditorView.editable.of(false),
   // Not editable, but reachable with the keyboard, which can then scroll and copy.
