@@ -63,6 +63,12 @@ test('keeps every control within reach at 200 % zoom in the smallest window', as
   const { app, page, errors } = endurance
   await endurance.openProjects('alpha', 'beta')
   await expect(page.getByRole('tree').first()).toBeVisible()
+  // A name longer than that of the shell on a Mac, as "PowerShell" is on Windows.
+  const terminals = page.getByRole('tablist', { name: 'Terminals' }).filter({ visible: true })
+  await terminals.getByRole('tab').press('F2')
+  await terminals.getByRole('textbox').fill('A terminal with a long name')
+  await terminals.getByRole('textbox').press('Enter')
+  await expect(terminals.getByRole('tab')).toHaveText('A terminal with a long name')
   await setView(app, page, 2)
 
   // Both columns open: what does not fit is reached by scrolling.

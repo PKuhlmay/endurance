@@ -309,6 +309,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
 }
 
 .header {
+  container-type: inline-size;
   gap: var(--space-1);
   padding: 0 10px;
 }
@@ -317,9 +318,10 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
   margin-right: var(--space-2);
 }
 
+/* In a narrow pane shorter, so that a whole tab fits beside the title and the "+" (IDE-175). */
 .name {
   display: inline-block;
-  max-width: 180px;
+  max-width: clamp(40px, 100cqw - 110px, 180px);
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;
