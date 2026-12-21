@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { projectIndicatorDescription, type ProjectStatus } from '../../claude/status-summary'
 import { t } from '../../i18n'
-import { projectTabId } from './tab-order'
+import { projectTabId, projectViewIds } from './tab-order'
 
 /** One tab of a project in the title bar: its name, what its Claude sessions do, and the ×. */
 const props = defineProps<{
@@ -29,6 +29,7 @@ const emit = defineEmits<{
 const nameId = computed(() => `project-tab-name-${props.project.id}`)
 const indicatorId = computed(() => `project-tab-indicator-${props.project.id}`)
 const unsavedId = computed(() => `project-tab-unsaved-${props.project.id}`)
+const rootId = computed(() => `project-tab-root-${props.project.id}`)
 const description = computed(() => (props.status ? projectIndicatorDescription(props.status) : ''))
 /** More than one waiting session: the pill says how many. */
 const count = computed(() =>
@@ -40,6 +41,7 @@ const describedBy = computed(() =>
     props.status ? indicatorId.value : null,
     props.parked ? 'project-tabs-parked' : null,
     'project-tabs-keys',
+    rootId.value,
   ]
     .filter((id) => id !== null)
     .join(' '),
@@ -65,6 +67,7 @@ const describedBy = computed(() =>
       class="select"
       role="tab"
       :aria-selected="active"
+      :aria-controls="active ? projectViewIds(project.id) : undefined"
       :aria-labelledby="nameId"
       :aria-describedby="describedBy"
       :tabindex="active ? 0 : -1"
@@ -77,7 +80,7 @@ const describedBy = computed(() =>
       <!-- IDE-192: text that is not saved, also in a project that is not in front. A dot, and
            words for screen readers (the tab's description) and for the mouse (the tooltip). -->
       <span v-if="unsaved" class="unsaved" :title="t('projects.tab.unsaved')">
-        <span :id="unsavedId" class="words">{{ t('projects.tab.unsaved') }}</span>
+        <span :id="unsavedId" class="visually-hidden">{{ t('projects.tab.unsaved') }}</span>
       </span>
       <!-- IDE-127: an icon instead of the words. The words are the tooltip, and they are what a
            screen reader gets, through aria-describedby on the tab. -->
@@ -138,9 +141,12 @@ const describedBy = computed(() =>
           <circle cx="8" cy="12.8" r="1.4" fill="currentColor" />
         </svg>
         <span v-if="count !== null" class="count" aria-hidden="true">{{ count }}</span>
-        <span class="words">{{ description }}</span>
+        <span class="visually-hidden">{{ description }}</span>
       </span>
     </button>
+    <!-- The folder is the tooltip for the mouse, and the end of the description for the rest.
+         Outside of the tab, so that it is not part of the tab's text. -->
+    <span :id="rootId" class="visually-hidden">{{ project.root }}</span>
     <!-- For the mouse. The keyboard and screen readers close with Delete on the tab, because
          a tab list may only contain tabs. -->
     <button
@@ -158,9 +164,6 @@ const describedBy = computed(() =>
 </template>
 
 <style scoped>
-button {
-}
-
 /* Tabs shrink to their minimum first, then the strip scrolls. */
 .tab {
   display: flex;
@@ -168,11 +171,13 @@ button {
   align-items: center;
   min-width: 112px;
   max-width: 220px;
-  min-height: 36px;
+  min-height: var(--project-tab-height);
   border: 1px solid transparent;
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
   color: var(--color-text-secondary);
+  /* Holds the hidden text of the folder, so that it cannot widen the page. */
+  position: relative;
 }
 
 .tab--active {
@@ -271,16 +276,6 @@ button {
   background: var(--color-accent);
 }
 
-/* Only for screen readers; the tooltip says it to the mouse. */
-.words {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .spin {
   transform-origin: 50% 50%;
   animation: spin 1s linear infinite;
@@ -300,8 +295,8 @@ button {
 
 .close {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: var(--control-height-s);
+  height: var(--control-height-s);
   margin-right: var(--space-15);
   border-radius: var(--radius);
   color: var(--color-text-muted);

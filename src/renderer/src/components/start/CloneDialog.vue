@@ -151,23 +151,27 @@ function onClose(): void {
         autocomplete="off"
         spellcheck="false"
         :readonly="start.cloning"
+        aria-required="true"
         :aria-invalid="failure !== null"
         :aria-describedby="failure ? 'clone-failure' : undefined"
         autofocus
       />
 
-      <span class="label" aria-hidden="true">{{ t('start.clone.destination') }}</span>
-      <div class="destination">
+      <span id="clone-destination-label" class="label">{{ t('start.clone.destination') }}</span>
+      <div class="destination" role="group" aria-labelledby="clone-destination-label">
         <span
+          id="clone-destination"
           class="chosen"
           :class="{ 'chosen--none': destination === null }"
           data-testid="clone-destination"
         >
           {{ destination ?? t('start.clone.destinationNone') }}
         </span>
+        <!-- The folder that is chosen is read with the button, as its description. -->
         <button
           type="button"
           class="button button--large"
+          aria-describedby="clone-destination"
           :aria-label="t('start.clone.chooseLabel')"
           :aria-disabled="start.cloning"
           @click="chooseDestination"
@@ -184,6 +188,7 @@ function onClose(): void {
         autocomplete="off"
         spellcheck="false"
         :readonly="start.cloning"
+        aria-required="true"
         @input="isNameTyped = true"
       />
       <p v-if="target" class="target">{{ t('start.clone.target', { target }) }}</p>

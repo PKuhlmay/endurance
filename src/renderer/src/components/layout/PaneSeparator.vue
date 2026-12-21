@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '../../i18n'
 import { useLayoutStore, type PaneId } from '../../stores/layout'
 
 /** The line beside a resizable pane. It is dragged, or moved with the arrow keys. */
@@ -80,6 +81,7 @@ function onKeydown(event: KeyboardEvent): void {
     :aria-orientation="orientation"
     :aria-controls="controls"
     :aria-valuenow="layout.sizes[pane]"
+    :aria-valuetext="t('layout.separator.size', { size: layout.sizes[pane] })"
     :aria-valuemin="layout.ranges[pane].min"
     :aria-valuemax="layout.ranges[pane].max"
     @pointerdown="startDrag"

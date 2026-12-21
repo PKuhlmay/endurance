@@ -2,13 +2,17 @@
 import { computed, shallowRef, watch } from 'vue'
 import type { Project } from '../../../../shared/projects'
 import { useProjectsStore } from '../../stores/projects'
+import { projectTabId, projectViewId, type ProjectViewArea } from './tab-order'
 
 /**
  * Gives an area of the window one view per project: the default slot, once for each. Switching
  * tabs only changes which one is visible, so a view keeps its DOM, its scroll positions and
  * whatever runs in it. A view is mounted when its project first comes to the front, and
- * unmounted when the project closes.
+ * unmounted when the project closes. Each view is a panel of the project's tab (`aria-controls` on
+ * the tab, `aria-labelledby` here), so that a screen reader says whose files, editor, terminal and
+ * Claude it is in (IDE-176).
  */
+const props = defineProps<{ area: ProjectViewArea }>()
 defineSlots<{ default(props: { project: Project; active: boolean }): unknown }>()
 
 const projects = useProjectsStore()
@@ -35,7 +39,10 @@ const mounted = computed(() => shown.value.filter((project) => projects.projects
     <div
       v-for="project in mounted"
       :key="project.id"
+      :id="projectViewId(props.area, project.id)"
       class="project-view"
+      role="tabpanel"
+      :aria-labelledby="projectTabId(project.id)"
       :class="{ 'project-view--hidden': project.id !== projects.activeId }"
       :inert="project.id !== projects.activeId"
       :data-project-id="project.id"

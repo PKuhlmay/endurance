@@ -46,16 +46,19 @@ async function expectPill(
     done: 'Claude ist fertig',
     error: 'Claude meldet einen Fehler',
   }
-  const keys = 'Rückschritt- oder Entfernen-Taste schließt das Projekt.'
+  // The key, then the folder of the project, which ends the description.
+  const keys = '(?:Entf|⌦) schließt das Projekt\\. .*'
   if (indicator === null) {
     await expect(pill(page, project)).toHaveCount(0)
-    await expect(projectTab(page, project)).toHaveAccessibleDescription(keys)
+    await expect(projectTab(page, project)).toHaveAccessibleDescription(new RegExp(`^${keys}$`))
     return
   }
   await expect(pill(page, project)).toBeVisible()
   await expect(pill(page, project)).toHaveText(text[indicator])
   await expect(pill(page, project)).toHaveAttribute('data-indicator', indicator)
-  await expect(projectTab(page, project)).toHaveAccessibleDescription(`${text[indicator]} ${keys}`)
+  await expect(projectTab(page, project)).toHaveAccessibleDescription(
+    new RegExp(`^${text[indicator]} ${keys}$`),
+  )
 }
 
 /** Whether the whole word and name of a project tab can be read, inside of the tab. */

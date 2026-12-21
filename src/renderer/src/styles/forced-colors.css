@@ -5,8 +5,10 @@
  * The focus of a menu entry and of a pane separator is in their own components.
  */
 @media (forced-colors: active) {
-  /* Pressed buttons (tool rail, filters, pin, view switches), chosen options, rows and tabs. */
+  /* Pressed buttons (tool rail, pin, view switches), the current one of a set (views of the rail,
+     filters), chosen options, rows and tabs. */
   [aria-pressed='true'],
+  [aria-current='true'],
   [aria-selected='true'],
   .tab--active,
   .row--selected,

@@ -41,4 +41,5 @@ export const usage: Translated<typeof german> = {
   'usage.popover.biggest': 'Largest processes',
   'usage.popover.process': 'Process',
   'usage.popover.empty': 'No measurement yet.',
+  'usage.popover.pid': 'PID {pid}',
 }

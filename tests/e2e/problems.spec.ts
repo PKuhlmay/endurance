@@ -69,14 +69,14 @@ test('lists an error with its place, jumps to it, and counts it until it is fixe
   const { page, errors } = endurance
   const root = await projectWith(endurance, { 'src/a.ts': `export const ok = 1\n${wrongNumber}` })
   await expect(count(page)).toHaveCount(0)
-  await expect(rail(page)).toHaveAttribute('aria-pressed', 'false')
+  await expect(rail(page)).not.toHaveAttribute('aria-current', 'true')
 
   await openFile(page, root, 'src/a.ts')
   await expect(count(page)).toHaveText('1 Fehler', slow)
 
   // The count opens the list.
   await count(page).click()
-  await expect(rail(page)).toHaveAttribute('aria-pressed', 'true')
+  await expect(rail(page)).toHaveAttribute('aria-current', 'true')
   await expect(pane(page)).toBeVisible()
   await expect(files(page)).toHaveCount(1)
   await expect(files(page)).toContainText('a.ts')

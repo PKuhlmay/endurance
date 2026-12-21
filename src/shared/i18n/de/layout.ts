@@ -33,4 +33,5 @@ export const layout = {
   'layout.window.pin': 'Anheften',
   'layout.window.pinTitle': 'Anheften – das Fenster bleibt offen, während du arbeitest',
   'layout.window.unpinTitle': 'Lösen – das Fenster schließt wieder mit einem Klick daneben',
+  'layout.separator.size': '{size} Pixel',
 } as const

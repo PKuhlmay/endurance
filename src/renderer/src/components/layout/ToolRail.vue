@@ -24,6 +24,10 @@ const view = computed(() =>
   projects.active ? search.stateOf(projects.active.id)?.view : undefined,
 )
 
+/** The four views exclude each other: the one that is shown is current, none of them is "pressed". */
+const current = (name: 'files' | 'search' | 'usages' | 'problems'): 'true' | undefined =>
+  view.value === name ? 'true' : undefined
+
 function showFiles(): void {
   if (projects.active) search.showView(projects.active.id, 'files')
 }
@@ -52,7 +56,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
     type="button"
     :aria-label="t('layout.files.title')"
     :title="t('layout.files.title')"
-    :aria-pressed="view === 'files'"
+    :aria-current="current('files')"
     @click="showFiles"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -64,7 +68,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
     :aria-label="t('layout.rail.search')"
     :title="t('layout.rail.searchTitle', { shortcut: shortcutKeys('search') })"
     :aria-keyshortcuts="shortcutAria('search')"
-    :aria-pressed="view === 'search'"
+    :aria-current="current('search')"
     @click="showSearch"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -76,7 +80,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
     type="button"
     :aria-label="t('layout.rail.usages')"
     :title="t('layout.rail.usagesTitle', { shortcut: shortcutKeys('findUsages') })"
-    :aria-pressed="view === 'usages'"
+    :aria-current="current('usages')"
     @click="showUsages"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -88,7 +92,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
     type="button"
     :aria-label="t('layout.rail.problems')"
     :title="t('layout.rail.problems')"
-    :aria-pressed="view === 'problems'"
+    :aria-current="current('problems')"
     @click="showProblems"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -111,11 +115,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
     </svg>
   </button>
   <JiraWindow v-if="jiraOpen" :anchor="jiraAnchor" @close="jiraOpen = false" />
-  <!-- The areas of the bottom pane, at the foot of the rail. -->
-  <span class="space" />
-  <!-- The side columns: pressed while the column is there (IDE-175). -->
+  <!-- The side columns: pressed while the column is there (IDE-175). The first of them pushes
+       itself and what follows to the foot of the rail. -->
   <button
     type="button"
+    class="foot"
     :aria-label="t('layout.rail.leftColumn')"
     :title="t('layout.rail.leftColumnTitle', { shortcut: shortcutKeys('toggleLeftColumn') })"
     :aria-keyshortcuts="shortcutAria('toggleLeftColumn')"
@@ -175,8 +179,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
 
 <style scoped>
 /* Pushes what follows to the bottom of the rail. */
-.space {
-  flex: 1;
+.foot {
+  margin-top: auto;
 }
 
 button {
@@ -194,7 +198,8 @@ button:hover {
   background: var(--color-chrome);
 }
 
-button[aria-pressed='true'] {
+button[aria-pressed='true'],
+button[aria-current='true'] {
   background: var(--color-selection);
   box-shadow: var(--mark-chosen-bar);
   color: var(--color-accent);

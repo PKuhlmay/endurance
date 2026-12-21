@@ -124,7 +124,7 @@ test('unfolds the left column for the search and for the usages, with the cursor
   await expect(area(page, 'files')).toBeHidden()
   await page.getByRole('button', { name: 'Verwendungen' }).click()
   await expect(area(page, 'files')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Verwendungen' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Verwendungen' })).toHaveAttribute('aria-current', 'true')
 })
 
 test('stops at a folded column with F6, and unfolds it there', async ({ endurance }) => {

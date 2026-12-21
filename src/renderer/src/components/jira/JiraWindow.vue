@@ -147,7 +147,7 @@ const editing = ref<{ mode: 'create' | 'edit' | 'rename'; filter: JiraFilter | n
 watch(editing, (now) => {
   if (now === null) {
     keepFocus(() =>
-      document.querySelector<HTMLElement>('[data-testid="jira-window"] [data-testid="jira-filter"][aria-pressed="true"]'),
+      document.querySelector<HTMLElement>('[data-testid="jira-window"] [data-testid="jira-filter"][aria-current="true"]'),
     )
   }
 })
@@ -164,6 +164,16 @@ function saveFilter(filter: JiraFilter): void {
 
 function useFilter(id: string): void {
   if (projectId.value) void jira.useFilter(projectId.value, id)
+}
+
+/** "Back to all" after a search or a filter has left nothing: no search, and the filter "Alle". */
+function showAll(): void {
+  jira.setSearch('')
+  useFilter(allFilterId)
+}
+
+function openIssue(key: string): void {
+  if (projectId.value) void jira.openIssue(projectId.value, key)
 }
 
 function removeFilter(id: string): void {
@@ -470,16 +480,11 @@ function refresh(): void {
 
         <div v-if="rows.length === 0" class="stack" data-testid="jira-no-match">
           <p class="note">{{ t('jira.window.noMatch') }}</p>
-          <button type="button" @click="(jira.setSearch(''), useFilter(allFilterId))">
+          <button type="button" class="button" @click="showAll">
             {{ t('jira.window.backToAll', { name: allFilterName }) }}
           </button>
         </div>
-        <JiraTree
-          v-else
-          :rows="rows"
-          @fold="fold"
-          @open="(key) => projectId && jira.openIssue(projectId, key)"
-        />
+        <JiraTree v-else :rows="rows" @fold="fold" @open="openIssue" />
 
         <JiraFilterDialog
           v-if="editing"
@@ -588,19 +593,6 @@ function refresh(): void {
   align-items: flex-start;
 }
 
-.form label,
-.key label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--font-size-small);
-  color: var(--color-text-secondary);
-}
-
-.form label {
-  align-self: stretch;
-}
-
 .key {
   display: flex;
   gap: var(--space-2);
@@ -609,8 +601,13 @@ function refresh(): void {
 }
 
 .key label {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
   min-width: 0;
+  font-size: var(--font-size-small);
+  color: var(--color-text-secondary);
 }
 
 .account {

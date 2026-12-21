@@ -265,10 +265,10 @@ test('shortens a long copy name in the status bar and keeps its right group whol
       cut: node.scrollWidth > node.clientWidth + 1,
     }))
   })
-  const appInfo = entries.find((entry) => entry.id === 'app-info')
-  expect(appInfo, 'app-info is shown').toBeDefined()
-  expect(appInfo?.over).toBeLessThanOrEqual(0)
-  expect(appInfo?.cut).toBe(false)
+  const usage = entries.find((entry) => entry.id === 'usage')
+  expect(usage, 'the usage item is shown').toBeDefined()
+  expect(usage?.over).toBeLessThanOrEqual(0)
+  expect(usage?.cut).toBe(false)
   expect(errors).toEqual([])
 })
 

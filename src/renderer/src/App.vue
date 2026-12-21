@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { keepFocus } from './a11y/focus'
+import FocusTip from './a11y/FocusTip.vue'
 import LiveRegions from './a11y/LiveRegions.vue'
 import { focusTarget } from './components/layout/area-focus'
-import AppInfo from './components/app/AppInfo.vue'
 import KeyboardOverview from './components/app/KeyboardOverview.vue'
 import UpdateDialog from './components/app/UpdateDialog.vue'
 import UsageIndicator from './components/app/UsageIndicator.vue'
@@ -83,24 +83,24 @@ watch(
       <template #title-search><QuickOpen /></template>
       <template #tool-rail><ToolRail /></template>
       <template #files>
-        <ProjectViews v-slot="{ project, active }">
+        <ProjectViews area="files" v-slot="{ project, active }">
           <LeftColumn :project="project" :active="active" />
         </ProjectViews>
       </template>
       <template #changes><ChangesPane /></template>
       <template #editor>
-        <ProjectViews v-slot="{ project, active }">
+        <ProjectViews area="editor" v-slot="{ project, active }">
           <EditorPane :project="project" :active="active" />
         </ProjectViews>
       </template>
       <template #terminal>
-        <ProjectViews v-slot="{ project, active }">
+        <ProjectViews area="terminal" v-slot="{ project, active }">
           <TerminalPane :project="project" :active="active" />
         </ProjectViews>
       </template>
       <template #git-log><GitLogPane /></template>
       <template #claude>
-        <ProjectViews v-slot="{ project, active }">
+        <ProjectViews area="claude" v-slot="{ project, active }">
           <ClaudePane :project="project" :active="active" />
         </ProjectViews>
       </template>
@@ -109,7 +109,7 @@ watch(
         <StatusSummary />
       </template>
       <template #status-end>
-        <ProblemCount /><EditorStatus /><AppInfo /><UsageIndicator />
+        <ProblemCount /><EditorStatus /><UsageIndicator />
       </template>
     </WorkbenchLayout>
   </template>
@@ -119,6 +119,8 @@ watch(
   <PathCopy />
   <!-- Mounted for good: a region that appears together with its text is often not read out. -->
   <LiveRegions />
+  <!-- The title of a button or a path, shown where the keyboard has the focus (IDE-176). -->
+  <FocusTip />
 </template>
 
 <style scoped>

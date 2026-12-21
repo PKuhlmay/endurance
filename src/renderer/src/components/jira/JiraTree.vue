@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import type { JiraIssue, JiraKind } from '../../../../shared/jira'
 import type { JiraRow } from '../../../../shared/jira-tree'
 import { t } from '../../i18n'
+import { rowPositions } from './tree-position'
 
 /**
  * The tickets as a tree: epic, then story, task or bug, then subtask. Arrow keys walk it, right
@@ -16,6 +17,9 @@ const tree = useTemplateRef<HTMLElement>('tree')
 const current = ref<string | null>(null)
 /** Tickets whose description is open; not kept. */
 const described = ref(new Set<string>())
+
+/** A flat tree: every row says its own place among its siblings. */
+const positions = computed(() => rowPositions(props.rows))
 
 const tabbable = computed(() =>
   props.rows.some(({ id }) => id === current.value) ? current.value : (props.rows[0]?.id ?? null),
@@ -96,6 +100,8 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       data-testid="jira-row"
       :data-row-id="row.id"
       :aria-level="row.level"
+      :aria-setsize="positions[index]?.size"
+      :aria-posinset="positions[index]?.position"
       :aria-expanded="row.expandable ? row.expanded : undefined"
       :tabindex="row.id === tabbable ? 0 : -1"
       @keydown="onKeydown($event, index)"
@@ -351,15 +357,6 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 .status.review {
   background: var(--color-waiting-surface);
   color: var(--color-waiting);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .detail {

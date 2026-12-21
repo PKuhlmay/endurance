@@ -57,9 +57,15 @@ const px = (size: number): string => `${size}px`
     </header>
 
     <div class="workspace">
-      <nav class="tool-rail" :aria-label="t('layout.tools')" data-testid="area-tool-rail">
+      <!-- Tools, not links: a group of buttons, and no navigation landmark (IDE-176). -->
+      <div
+        class="tool-rail"
+        role="group"
+        :aria-label="t('layout.tools')"
+        data-testid="area-tool-rail"
+      >
         <slot name="tool-rail" />
-      </nav>
+      </div>
 
       <div ref="columns" class="columns">
         <!-- A folded column is hidden, not removed: what runs in it goes on running. -->
@@ -184,7 +190,7 @@ const px = (size: number): string => `${size}px`
 .workbench {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100%;
   overflow: hidden;
 }
 

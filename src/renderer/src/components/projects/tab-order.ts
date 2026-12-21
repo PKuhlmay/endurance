@@ -4,6 +4,18 @@ import { t } from '../../i18n'
 /** The id of the tab element of a project. */
 export const projectTabId = (projectId: string): string => `project-tab-${projectId}`
 
+/** The areas of the window that show one view per project (`ProjectViews`). */
+export const projectViewAreas = ['files', 'editor', 'terminal', 'claude'] as const
+export type ProjectViewArea = (typeof projectViewAreas)[number]
+
+/** The id of the view that an area shows for a project: a panel of the tab of that project. */
+export const projectViewId = (area: ProjectViewArea, projectId: string): string =>
+  `project-view-${area}-${projectId}`
+
+/** What the tab of a project controls: the views of all the areas, as ids for `aria-controls`. */
+export const projectViewIds = (projectId: string): string =>
+  projectViewAreas.map((area) => projectViewId(area, projectId)).join(' ')
+
 /** How far the pointer has to move, at least, before a press on a tab is a drag. */
 export const dragThreshold = 4
 

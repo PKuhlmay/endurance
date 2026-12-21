@@ -564,11 +564,16 @@ export const useFilesStore = defineStore('files', () => {
 
 ```vue
 <template #files>
-  <ProjectViews v-slot="{ project, active }">
+  <ProjectViews area="files" v-slot="{ project, active }">
     <FilesPane :project="project" :active="active" />
   </ProjectViews>
 </template>
 ```
+
+- Each view is a `role="tabpanel"` of the tab of its project (`aria-labelledby` the tab, and the
+  active tab has `aria-controls` with the ids of its four views, `projectViewIds` in
+  `projects/tab-order.ts`). A screen reader says whose files, editor, terminal and Claude it is in.
+  The hidden views are `inert`, so only the panels of the project in front are in the tree.
 
 - Switching only changes which view is visible. DOM, component state, scroll positions and what
   runs inside stay.
@@ -695,6 +700,14 @@ open modal dialog (`liveHost`). `a11y/hits.ts` (`announceHits`) says how many hi
 once typing has paused (start list, quick open). `a11y/focus.ts` (`keepFocus(target)`) puts the
 focus on a fallback after the element that had it has gone (a removed notice, a closed tab); a
 button that is busy is `aria-disabled`, not `disabled`, which would drop its focus to the page.
+`a11y/FocusTip.vue` (mounted once in `App.vue`) shows the `title` of an element as a tooltip when
+the keyboard moves the focus there (`:focus-visible`; names of symbol buttons, full paths): the
+browser shows a title to the mouse only. It sits in the top layer (`popover`), is `aria-hidden`
+(a screen reader has the title as name or description already) and goes with the focus, a click or
+Escape. A row or button whose full text is the title shows no tip unless it is cut off.
+Controls that exclude each other (the four views of the tool rail, the filters of the Jira window)
+are `aria-current="true"` on the one in use, not `aria-pressed`; `aria-pressed` stays for a button
+that switches something on and off. The tool rail is a `role="group"`, not a `nav` landmark.
 Not verified with VoiceOver, NVDA or JAWS.
 
 ### Notices (IDE-195, IDE-172)
@@ -1279,7 +1292,10 @@ click outside and "Schließen" close it, and the focus goes back to the item. It
 of the last ten minutes as a stacked chart in the three groups with a legend, the CPU as a line,
 and the eight biggest processes of the tree with name, memory and CPU (the rest as one line),
 and a footnote that says what the memory is. The charts are inline SVG (`app/UsageChart.vue`),
-no chart library; the item is disabled until the first sample.
+no chart library; the item is disabled until the first sample. The three bands of the memory
+differ by a texture as well as a colour (solid, hatch, dots; the legend has the same), so that
+the chart does not rely on colour alone (IDE-176). The last line is the name and version of the
+app (`app/AppInfo.vue`): it is not in the status bar all the time (IDE-198).
 
 `window.endurance.usage` (`shared/usage.ts`): `watch(active)` and the event `onChanged`. Only
 `stores/usage.ts` calls the bridge.

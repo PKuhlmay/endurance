@@ -107,7 +107,7 @@ test('shows the areas of the Werkbank window at the sizes of the design', async 
   expect(claude).toMatchObject({ y: 46, height: 728 })
   expect(claude.x + claude.width).toBe(1280)
 
-  await expect(area(page, 'status-bar').getByTestId('app-info')).toBeVisible()
+  await expect(area(page, 'status-bar').getByTestId('usage')).toBeVisible()
   expect(errors).toEqual([])
 })
 

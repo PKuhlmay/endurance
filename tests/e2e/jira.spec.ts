@@ -368,12 +368,14 @@ test('saves filters, switches between them by click and keeps them across a rest
 
   // Two filters come with it, "Alles offen" in use.
   await expect(filterButtons(page)).toHaveText(['Alles offen', 'Ohne Epics'])
-  await expect(filterButtons(page).first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(filterButtons(page).first()).toHaveAttribute('aria-current', 'true')
+  await expect(filterButtons(page).first()).not.toHaveAttribute('aria-pressed', /.*/)
 
   // Without epics, their children stand under a plain row with the name of the epic: no badge,
   // no progress.
   await filterButtons(page).nth(1).click()
-  await expect(filterButtons(page).nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(filterButtons(page).nth(1)).toHaveAttribute('aria-current', 'true')
+  await expect(filterButtons(page).first()).not.toHaveAttribute('aria-current', 'true')
   await expect(rows(page)).toHaveText([
     'Jira-Fenster',
     /IDE-1Erstes Ticket/,
@@ -459,14 +461,14 @@ test('saves filters, switches between them by click and keeps them across a rest
   try {
     await railButton(again).click()
     await expect(filterButtons(again)).toHaveText(['Alles offen', 'Ohne Epics', 'Fehler'])
-    await expect(filterButtons(again).nth(2)).toHaveAttribute('aria-pressed', 'true')
+    await expect(filterButtons(again).nth(2)).toHaveAttribute('aria-current', 'true')
     await expect(jiraWindow(again).getByTestId('jira-legend')).toContainText('5 Tickets')
 
     // Deleting the one in use goes back to "Alles offen".
     await filterButtons(again).nth(2).click({ button: 'right' })
     await again.getByRole('menuitem', { name: 'Löschen' }).click()
     await expect(filterButtons(again)).toHaveText(['Alles offen', 'Ohne Epics'])
-    await expect(filterButtons(again).first()).toHaveAttribute('aria-pressed', 'true')
+    await expect(filterButtons(again).first()).toHaveAttribute('aria-current', 'true')
     await expect(rows(again)).toHaveCount(8)
   } finally {
     await app.close()
@@ -706,7 +708,7 @@ test('refreshes the list without losing the view', async ({ endurance }) => {
     await expect(refresh).toBeEnabled()
     await expect(refresh).toHaveText('Aktualisieren')
     await expect(search).toHaveValue('Ticket')
-    await expect(filterButtons(page).nth(1)).toHaveAttribute('aria-pressed', 'true')
+    await expect(filterButtons(page).nth(1)).toHaveAttribute('aria-current', 'true')
     await expect(rows(page).first()).toHaveAttribute('aria-expanded', 'false')
   } finally {
     delayMs = 0
@@ -758,7 +760,7 @@ test('reorders the filter tabs by dragging and from the context menu, and keeps 
   }
   await tab('Ohne Epics').click()
   await expect(filterButtons(page)).toHaveText(['Alles offen', 'Ohne Epics', 'Nur Bugs', 'Nur Storys'])
-  await expect(tab('Ohne Epics')).toHaveAttribute('aria-pressed', 'true')
+  await expect(tab('Ohne Epics')).toHaveAttribute('aria-current', 'true')
 
   // Dragging: the marker shows where it lands, the filter in use stays in use, and nothing is
   // chosen by the click that ends the drag.
@@ -769,8 +771,8 @@ test('reorders the filter tabs by dragging and from the context menu, and keeps 
   await page.mouse.up()
   await expect(marker).toHaveCount(0)
   await expect(filterButtons(page)).toHaveText(['Alles offen', 'Nur Storys', 'Ohne Epics', 'Nur Bugs'])
-  await expect(tab('Ohne Epics')).toHaveAttribute('aria-pressed', 'true')
-  await expect(tab('Nur Storys')).toHaveAttribute('aria-pressed', 'false')
+  await expect(tab('Ohne Epics')).toHaveAttribute('aria-current', 'true')
+  await expect(tab('Nur Storys')).not.toHaveAttribute('aria-current', 'true')
 
   // "Alle" cannot be dragged, and nothing can be dropped in front of it.
   await dragFilter(page, tab('Alles offen'), tab('Nur Bugs'), 'after')
@@ -789,7 +791,7 @@ test('reorders the filter tabs by dragging and from the context menu, and keeps 
   await page.mouse.up()
   await expect(jiraWindow(page)).toBeVisible()
   await expect(filterButtons(page)).toHaveText(['Alles offen', 'Nur Bugs', 'Nur Storys', 'Ohne Epics'])
-  await expect(tab('Nur Bugs')).toHaveAttribute('aria-pressed', 'false')
+  await expect(tab('Nur Bugs')).not.toHaveAttribute('aria-current', 'true')
 
   // A press that hardly moves is still a click.
   const storys = await tab('Nur Storys').boundingBox()
@@ -798,7 +800,7 @@ test('reorders the filter tabs by dragging and from the context menu, and keeps 
   await page.mouse.down()
   await page.mouse.move(storys.x + 22, storys.y + 10)
   await page.mouse.up()
-  await expect(tab('Nur Storys')).toHaveAttribute('aria-pressed', 'true')
+  await expect(tab('Nur Storys')).toHaveAttribute('aria-current', 'true')
   await expect(filterButtons(page)).toHaveText(['Alles offen', 'Nur Bugs', 'Nur Storys', 'Ohne Epics'])
 
   // The context menu: "Nach links" and "Nach rechts", grey at the edges, and "Alle" has neither.
@@ -811,7 +813,7 @@ test('reorders the filter tabs by dragging and from the context menu, and keeps 
   await page.getByRole('menuitem', { name: 'Nach rechts' }).click()
   await expect(filterButtons(page)).toHaveText(['Alles offen', 'Nur Storys', 'Nur Bugs', 'Ohne Epics'])
   await expect(tab('Nur Bugs')).toBeFocused()
-  await expect(tab('Nur Storys')).toHaveAttribute('aria-pressed', 'true')
+  await expect(tab('Nur Storys')).toHaveAttribute('aria-current', 'true')
   await tab('Ohne Epics').click({ button: 'right' })
   await expect(page.getByRole('menuitem', { name: 'Nach rechts' })).toBeDisabled()
   await page.getByRole('menuitem', { name: 'Nach links' }).click()
@@ -830,7 +832,7 @@ test('reorders the filter tabs by dragging and from the context menu, and keeps 
   try {
     await railButton(again).click()
     await expect(filterButtons(again)).toHaveText(['Alles offen', 'Nur Storys', 'Ohne Epics', 'Nur Bugs'])
-    await expect(filterButtons(again).nth(1)).toHaveAttribute('aria-pressed', 'true')
+    await expect(filterButtons(again).nth(1)).toHaveAttribute('aria-current', 'true')
   } finally {
     await app.close()
   }

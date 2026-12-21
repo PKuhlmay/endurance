@@ -36,4 +36,5 @@ export const layout: Translated<typeof german> = {
   'layout.window.pin': 'Pin',
   'layout.window.pinTitle': 'Pin – the window stays open while you work',
   'layout.window.unpinTitle': 'Unpin – the window closes again with a click outside it',
+  'layout.separator.size': '{size} pixels',
 }

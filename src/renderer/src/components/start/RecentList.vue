@@ -98,6 +98,7 @@ defineExpose({ focusFirst: () => focusAt(0) })
       role="option"
       :aria-selected="selected.has(project.root)"
       :tabindex="project.root === tabStop ? 0 : -1"
+      :title="project.root"
       @click="onClick($event, project.root)"
       @dblclick="onDoubleClick($event, project.root)"
       @focus="focusedRoot = project.root"
@@ -112,9 +113,9 @@ defineExpose({ focusFirst: () => focusAt(0) })
       </span>
       <span class="what">
         <span class="name" data-testid="recent-name">{{ project.name }}</span>
-        <span class="path" :title="project.root">{{ project.displayPath }}</span>
+        <span class="path">{{ project.displayPath }}</span>
       </span>
-      <span class="meta" data-testid="recent-meta">{{ meta(project) }}</span>
+      <span class="meta" data-testid="recent-meta" :title="meta(project)">{{ meta(project) }}</span>
     </div>
   </div>
 </template>

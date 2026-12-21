@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { allFilterId, type JiraFilter } from '../../../../shared/jira'
 import { usePointerDrag } from '../../composables/use-pointer-drag'
 import { placeAfterDrop, slotAt } from '../../jira/filter-order'
@@ -24,7 +24,7 @@ const search = defineModel<string>('search', { required: true })
 
 type Action = 'edit' | 'rename' | 'left' | 'right' | 'remove'
 const menu = ref<{ id: string; x: number; y: number } | null>(null)
-const bar = ref<HTMLElement | null>(null)
+const bar = useTemplateRef<HTMLElement>('bar')
 
 /** The first place of the row that a filter may take: "Alle" keeps the one before it. */
 const firstPlace = computed(() => (props.filters[0]?.id === allFilterId ? 1 : 0))
@@ -198,7 +198,7 @@ function closeMenu(back: boolean): void {
           class="filter"
           data-testid="jira-filter"
           :data-filter-id="filter.id"
-          :aria-pressed="filter.id === activeId"
+          :aria-current="filter.id === activeId ? 'true' : undefined"
           :title="filter.name"
           @click="emit('use', filter.id)"
           @pointerdown="onPointerDown(filter.id, $event)"
@@ -285,8 +285,8 @@ function closeMenu(back: boolean): void {
 /* Where the dragged filter lands: a line in the gap in front of the filter it goes before. */
 .drop-marker {
   position: absolute;
-  width: 3px;
-  margin-left: -1.5px;
+  width: 2px;
+  margin-left: -1px;
   background: var(--color-accent);
   border-radius: 2px;
   pointer-events: none;
@@ -311,7 +311,8 @@ function closeMenu(back: boolean): void {
   background: var(--color-hover);
 }
 
-.filter[aria-pressed='true'] {
+/* The filters exclude each other: the one in use is current, none of them is "pressed". */
+.filter[aria-current='true'] {
   background: var(--color-selection);
   border-color: var(--color-accent);
   font-weight: 600;

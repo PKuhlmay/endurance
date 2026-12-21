@@ -39,4 +39,5 @@ export const usage = {
   'usage.popover.biggest': 'Größte Prozesse',
   'usage.popover.process': 'Prozess',
   'usage.popover.empty': 'Noch keine Messung.',
+  'usage.popover.pid': 'PID {pid}',
 } as const

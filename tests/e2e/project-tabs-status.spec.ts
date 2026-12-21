@@ -69,8 +69,9 @@ test('counts waiting sessions, keeps the pill color when parked, stops the arc o
   // Two sessions wait: the number is on the pill, the words are the tooltip and the description.
   await expect(pill(page, 'kassenbuch').locator('.count')).toHaveText('2')
   await expect(pill(page, 'kassenbuch')).toHaveAttribute('title', '2 Sitzungen warten auf dich')
+  // The folder of the project ends the description.
   await expect(tabOf(page, 'kassenbuch')).toHaveAccessibleDescription(
-    '2 Sitzungen warten auf dich Rückschritt- oder Entfernen-Taste schließt das Projekt.',
+    /^2 Sitzungen warten auf dich (Entf|⌦) schließt das Projekt\. .*kassenbuch$/,
   )
   await expect(pill(page, 'wetterstation').locator('.count')).toHaveCount(0)
   await expect(pill(page, 'wetterstation')).toHaveAttribute('title', 'Claude arbeitet')
@@ -84,7 +85,7 @@ test('counts waiting sessions, keeps the pill color when parked, stops the arc o
   await expect(pill(page, 'kassenbuch')).toHaveCSS('color', 'rgb(146, 64, 14)')
   await expect(pill(page, 'kassenbuch')).toHaveCSS('opacity', '1')
   await expect(tabOf(page, 'kassenbuch')).toHaveAccessibleDescription(
-    '2 Sitzungen warten auf dich geparkt Rückschritt- oder Entfernen-Taste schließt das Projekt.',
+    /^2 Sitzungen warten auf dich geparkt (Entf|⌦) schließt das Projekt\. .*kassenbuch$/,
   )
 
   // The arc turns, unless the user asked for less motion.

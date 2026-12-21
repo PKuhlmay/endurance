@@ -13,6 +13,7 @@ import {
 } from '../../usage/chart'
 import { formatCpu, formatMemory, memoryFootnote } from '../../usage/format'
 import { historyGapMs, historyWindowMs, type HistoryPoint } from '../../usage/history'
+import AppInfo from './AppInfo.vue'
 import UsageChart from './UsageChart.vue'
 
 /**
@@ -165,7 +166,10 @@ const modal = useModalDialog(dialog, { close })
             </thead>
             <tbody>
               <tr v-for="entry in usage.processes" :key="entry.pid" data-testid="usage-process">
-                <td class="name" :title="`PID ${entry.pid}`">{{ entry.name }}</td>
+                <td class="name" :title="t('usage.popover.pid', { pid: entry.pid })">
+                  {{ entry.name }}
+                  <span class="visually-hidden">{{ t('usage.popover.pid', { pid: entry.pid }) }}</span>
+                </td>
                 <td class="number">{{ formatMemory(entry.memoryBytes) }}</td>
                 <td class="number">{{ formatCpu(entry.cpuPercent) }}</td>
               </tr>
@@ -181,6 +185,8 @@ const modal = useModalDialog(dialog, { close })
         <p class="note" data-testid="usage-note">{{ memoryFootnote(usage.memoryBasis) }}</p>
       </template>
       <p v-else class="note">{{ t('usage.popover.empty') }}</p>
+      <!-- The version is here, one click from the status bar, and not in it all the time (IDE-198). -->
+      <AppInfo class="note" />
     </div>
   </dialog>
 </template>
@@ -192,7 +198,6 @@ const modal = useModalDialog(dialog, { close })
   top: auto;
   bottom: calc(var(--statusbar-height) + 6px);
   left: auto;
-  box-sizing: border-box;
   width: 440px;
   max-width: calc(100vw - var(--dialog-inset-x));
   max-height: calc(100vh - var(--dialog-inset-y));
@@ -274,21 +279,28 @@ h3 {
 
 .swatch {
   flex: none;
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   border-radius: 2px;
 }
 
+/* The textures of the bands in the chart (UsageChart.vue): solid, hatched, dotted. */
 .swatch.main {
   background: var(--color-chart-1);
 }
 
 .swatch.electron {
-  background: var(--color-chart-2);
+  background: repeating-linear-gradient(
+    45deg,
+    var(--color-chart-2) 0 2px,
+    var(--color-surface) 2px 4px
+  );
 }
 
 .swatch.programs {
-  background: var(--color-chart-3);
+  background:
+    radial-gradient(circle, var(--color-surface) 0 1.1px, transparent 1.4px) 0 0 / 5px 5px,
+    var(--color-chart-3);
 }
 
 .name {
@@ -339,7 +351,6 @@ h3 {
 }
 
 .processes td.name {
-  display: table-cell;
   max-width: 0;
 }
 
