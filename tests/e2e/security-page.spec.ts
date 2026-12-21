@@ -215,7 +215,7 @@ test('the page is granted no permission but the one to copy', async ({ endurance
   expect(outcome).toEqual({
     notification: 'denied',
     // A computer without a camera (a CI runner) says that before anybody is asked.
-    camera: expect.stringMatching(/^(NotAllowedError|NotFoundError)$/) as string,
+    camera: expect.stringMatching(/^(NotAllowedError|NotFoundError)$/),
     location: 1,
     clipboardRead: 'NotAllowedError',
     copy: 'granted',

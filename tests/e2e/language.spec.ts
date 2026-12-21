@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test, type Endurance } from './harness'
 import { documentEnd, documentStart } from './platform'
-import { processTable } from './process-table'
+import { crashServer, serverCount, serverPids } from './language-servers'
 
 interface StoresOfTheApp {
   get(name: 'projects'): { projects: { id: string; root: string }[] }
@@ -50,34 +50,6 @@ const errorsUnderlined = (page: Page, name: string): Locator =>
   code(page, name).locator('.cm-lintRange-error')
 const serverNotice = (page: Page): Locator => page.getByTestId('language-server')
 
-interface Process {
-  pid: number
-  command: string
-}
-
-/** What the app has started and not ended: its children, and theirs. */
-function descendants(rootPid: number): Process[] {
-  const table = processTable()
-  const found: Process[] = []
-  const queue = [rootPid]
-  for (let parent = queue.shift(); parent !== undefined; parent = queue.shift()) {
-    for (const child of table.filter(({ ppid }) => ppid === parent)) {
-      found.push({ pid: child.pid, command: child.command })
-      queue.push(child.pid)
-    }
-  }
-  return found
-}
-
-const pidOf = (endurance: Endurance): number => endurance.app.process().pid ?? 0
-const servers = (
-  endurance: Endurance,
-  program: 'vtsls.js' | 'some-sass-language-server',
-): Process[] =>
-  // tsserver is a thread of vtsls now, no process of its own. A server is found by the variable
-  // that the main process puts into its environment (`process-table.ts`).
-  descendants(pidOf(endurance)).filter(({ command }) => command.includes(`ENDURANCE_LANGUAGE_SERVER=${program}`))
-
 test('shows a type error as an underline, and takes it away once it is fixed', async ({
   endurance,
 }) => {
@@ -115,7 +87,7 @@ test('shows a type error as an underline, and takes it away once it is fixed', a
 test('starts with the first file it takes and ends with the project tab', async ({
   endurance,
 }) => {
-  const { page } = endurance
+  const { app, page } = endurance
   const root = await projectWith(endurance, {
     'notes.md': '# Notes\n',
     'src/a.ts': 'export const a = 1\n',
@@ -123,10 +95,10 @@ test('starts with the first file it takes and ends with the project tab', async 
 
   await openFile(page, root, 'notes.md')
   await expect(code(page, 'notes.md')).toBeVisible()
-  expect(servers(endurance, 'vtsls.js')).toHaveLength(0)
+  expect(await serverCount(app, 'typescript')).toBe(0)
 
   await openFile(page, root, 'src/a.ts')
-  await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 30_000 }).toBe(1)
+  await expect.poll(() => serverCount(app, 'typescript'), { timeout: 30_000 }).toBe(1)
 
   // The memory view calls it by its name, not a service of Electron (IDE-140).
   await page.getByTestId('usage').click()
@@ -136,11 +108,11 @@ test('starts with the first file it takes and ends with the project tab', async 
   await page.keyboard.press('Escape')
 
   await page.getByTitle('demo schließen').click()
-  await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 15_000 }).toBe(0)
+  await expect.poll(() => serverCount(app, 'typescript'), { timeout: 15_000 }).toBe(0)
 })
 
 test('starts again after it ended, and says so when it keeps ending', async ({ endurance }) => {
-  const { page } = endurance
+  const { app, page } = endurance
   const root = await projectWith(endurance, {
     'src/a.ts': "export const x: number = 'a'\n",
     'src/b.ts': 'export const b = 1\n',
@@ -151,12 +123,9 @@ test('starts again after it ended, and says so when it keeps ending', async ({ e
 
   // One crash: a new process, and a client that starts over with it. Only that client brings
   // the answer for what is typed now.
-  const [first] = servers(endurance, 'vtsls.js')
-  process.kill(first?.pid ?? 0, 'SIGKILL')
-  await expect
-    .poll(() => servers(endurance, 'vtsls.js').map(({ pid }) => pid), { timeout: 15_000 })
-    .not.toContain(first?.pid)
-  await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 15_000 }).toBe(1)
+  const first = await crashServer(app, 'typescript')
+  await expect.poll(() => serverPids(app, 'typescript'), { timeout: 15_000 }).not.toContain(first)
+  await expect.poll(() => serverCount(app, 'typescript'), { timeout: 15_000 }).toBe(1)
   await code(page, 'a.ts').focus()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('export const y: string = 5\n')
@@ -165,19 +134,19 @@ test('starts again after it ended, and says so when it keeps ending', async ({ e
 
   // Three more within a minute: it is not started again.
   for (let crash = 0; crash < 3; crash++) {
-    await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 15_000 }).toBe(1)
-    const [running] = servers(endurance, 'vtsls.js')
-    process.kill(running?.pid ?? 0, 'SIGKILL')
+    await expect.poll(() => serverCount(app, 'typescript'), { timeout: 15_000 }).toBe(1)
+    const crashed = await crashServer(app, 'typescript')
+    await expect.poll(() => serverPids(app, 'typescript')).not.toContain(crashed)
   }
   await expect(serverNotice(page)).toContainText('TypeScript-Server nicht verfügbar', { timeout: 15_000 })
   // Said to a screen reader, and the whole text is one click from being copied (IDE-172).
   await expect(page.getByTestId('live-assertive')).toContainText('TypeScript-Server nicht verfügbar')
   await expect(serverNotice(page).getByRole('button', { name: 'Ganzen Text zeigen' })).toBeVisible()
-  await expect.poll(() => servers(endurance, 'vtsls.js').length).toBe(0)
+  await expect.poll(() => serverCount(app, 'typescript')).toBe(0)
 
   // Another file of the project is a new try.
   await openFile(page, root, 'src/b.ts')
-  await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 30_000 }).toBe(1)
+  await expect.poll(() => serverCount(app, 'typescript'), { timeout: 30_000 }).toBe(1)
   await expect(serverNotice(page)).toHaveCount(0)
 })
 
@@ -198,28 +167,27 @@ const cursorPosition = (page: Page): Locator => page.getByTestId('cursor-positio
 test('the SCSS server shows an unknown property, starts with the first stylesheet and ends with the project', async ({
   endurance,
 }) => {
-  const { page, errors } = endurance
+  const { app, page, errors } = endurance
   const root = await styleProject(endurance, {
     'notes.md': '# Notes\n',
     'app/assets/main.scss': '.a {\n  colr: red;\n}\n',
   })
-  const sass = () => servers(endurance, 'some-sass-language-server')
 
   await openFile(page, root, 'notes.md')
   await expect(code(page, 'notes.md')).toBeVisible()
-  expect(sass()).toHaveLength(0)
+  expect(await serverCount(app, 'scss')).toBe(0)
 
   await openFile(page, root, 'app/assets/main.scss')
 
-  await expect.poll(() => sass().length, { timeout: 30_000 }).toBe(1)
+  await expect.poll(() => serverCount(app, 'scss'), { timeout: 30_000 }).toBe(1)
   await expect(warningsUnderlined(page, 'main.scss')).toHaveText('colr', { timeout: 30_000 })
   await warningsUnderlined(page, 'main.scss').hover()
   await expect(page.locator('.cm-tooltip-lint')).toContainText("Unknown property: 'colr'")
   // It is the SCSS server alone: a stylesheet does not start vtsls.
-  expect(servers(endurance, 'vtsls.js')).toHaveLength(0)
+  expect(await serverCount(app, 'typescript')).toBe(0)
 
   await page.getByTitle('demo schließen').click()
-  await expect.poll(() => sass().length, { timeout: 15_000 }).toBe(0)
+  await expect.poll(() => serverCount(app, 'scss'), { timeout: 15_000 }).toBe(0)
   expect(errors).toEqual([])
 })
 
@@ -234,9 +202,7 @@ test('the SCSS server completes through a namespace and jumps to a variable of a
   })
   await openFile(page, root, 'app/main.scss')
   await expect(code(page, 'main.scss')).toBeVisible()
-  await expect
-    .poll(() => servers(endurance, 'some-sass-language-server').length, { timeout: 30_000 })
-    .toBe(1)
+  await expect.poll(() => serverCount(endurance.app, 'scss'), { timeout: 30_000 }).toBe(1)
 
   // Typing `v.` brings the variables of the file behind the namespace, which came by `@forward`
   // and a `~/` path. The server answers once it has read the project: the first try may be empty.

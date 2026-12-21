@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { greeterPy, mainPy, writePythonProject } from '../python-project'
 import { expect, test, type Endurance } from './harness'
-import { processTable } from './process-table'
+import { serverCount } from './language-servers'
 
 interface StoresOfTheApp {
   get(name: 'projects'): { projects: { id: string; root: string }[] }
@@ -79,30 +79,6 @@ const errorsUnderlined = (page: Page, name: string): Locator =>
   code(page, name).locator('.cm-lintRange-error')
 const notice = (page: Page): Locator => page.getByTestId('code-notice')
 
-interface Process {
-  pid: number
-  command: string
-}
-
-/** What the app has started and not ended: its children, and theirs. */
-function descendants(rootPid: number): Process[] {
-  const table = processTable()
-  const found: Process[] = []
-  const queue = [rootPid]
-  for (let parent = queue.shift(); parent !== undefined; parent = queue.shift()) {
-    for (const child of table.filter(({ ppid }) => ppid === parent)) {
-      found.push({ pid: child.pid, command: child.command })
-      queue.push(child.pid)
-    }
-  }
-  return found
-}
-
-const pyrights = (endurance: Endurance): Process[] =>
-  descendants(endurance.app.process().pid ?? 0).filter(({ command }) =>
-    command.includes('ENDURANCE_LANGUAGE_SERVER=langserver.index.js'),
-  )
-
 async function projectWith(endurance: Endurance, withEnvironment = true): Promise<string> {
   const [root = ''] = await endurance.openProjects('demo')
   writePythonProject(root, withEnvironment)
@@ -165,7 +141,7 @@ test('starts with the first Python file, knows the packages of .venv, and ends w
   await openFile(page, root, 'app/__init__.py')
   await expect(code(page, '__init__.py')).toBeVisible()
 
-  await expect.poll(() => pyrights(endurance).length, { timeout: 30_000 }).toBe(1)
+  await expect.poll(() => serverCount(endurance.app, 'python'), { timeout: 30_000 }).toBe(1)
   await openMain(page, root)
 
   // `from fakelib import shout` is not underlined: the package is in the project's environment.
@@ -175,10 +151,10 @@ test('starts with the first Python file, knows the packages of .venv, and ends w
   await errorsUnderlined(page, 'main.py').nth(1).hover()
   await expect(page.locator('.cm-tooltip-lint')).toContainText('"undefined_name" is not defined')
   // It is the Python server alone: a Python file does not start vtsls.
-  expect(descendants(endurance.app.process().pid ?? 0).filter(({ command }) => command.includes('vtsls.js'))).toHaveLength(0)
+  expect(await serverCount(endurance.app, 'typescript')).toBe(0)
 
   await page.getByTitle('demo schließen').click()
-  await expect.poll(() => pyrights(endurance).length, { timeout: 15_000 }).toBe(0)
+  await expect.poll(() => serverCount(endurance.app, 'python'), { timeout: 15_000 }).toBe(0)
   expect(errors).toEqual([])
 })
 

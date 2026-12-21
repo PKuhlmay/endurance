@@ -3374,12 +3374,11 @@ archive): it takes the server script as its first argument and requires it. Beca
 starts runs as a worker thread of the same utility process**, connected through the worker's
 message port as `process.send` (`--useNodeIpc`), with `--max-old-space-size` read from the
 arguments as the worker's heap limit. It also makes the `execFileSync` of tsserver's Windows
-`watchGuard.js` succeed (untested on Windows). The environment variable
-`ENDURANCE_LANGUAGE_SERVER=<script file name>` marks the process, because the command line of a
-utility process does not show the script (the E2E tests find servers by it). There is one process
-fewer per project (no separate tsserver). The memory view finds the servers among
-`app.getAppMetrics()` by the name of their utility process (`serverNamePrefix`), calls them
-"Sprachserver (typescript)" and counts them as programs. The scripts
+`watchGuard.js` succeed (untested on Windows). There is one process
+fewer per project (no separate tsserver). The command line of a utility process does not show the
+script, so the memory view finds the servers among `app.getAppMetrics()` by the name of their
+utility process (`serverNamePrefix`), calls them "Sprachserver (typescript)" and counts them as
+programs; the E2E tests find them the same way (`tests/e2e/language-servers.ts`). The scripts
 come from `node_modules` (`dependencies`: `@vtsls/language-server`, `@vue/language-server`,
 `typescript`, `@vue/typescript-plugin`); `resolveServerPaths` looks them up when a server starts,
 so a missing package fails that start, not the app. See "Packaging" for the packaged app.
@@ -3966,6 +3965,11 @@ cost: a hand-written `buildServer.json` for another build server is not used; th
 it or points `argv` at xcode-build-server. Not checked against the real tool here (not
 installed on the development machine): that `xcode-build-server config` writes `argv` as its own
 absolute path, as its documentation says.
+
+One gap remains, in a trusted folder only: the server reads the project folder a moment after the
+check of `prepareSwift`, longer on a slow computer. A foreign `buildServer.json` that appears in
+just that time is taken (seen on a CI runner, where a test wrote the file as soon as the process
+was there); the next file that is opened ends the server.
 
 **buildServer.json.** It is looked for in the folder with the `.xcodeproj` (not in the project
 folder: sourcekit-lsp finds it from there, measured with the project one level below the opened

@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { LaunchSpec } from './servers'
 import { pipeArguments, serverNamePrefix, type ServerProcess } from './server-process'
@@ -77,9 +77,6 @@ export class UtilityServer extends EventEmitter implements ServerProcess {
     if (this.finished) return
     const env: Record<string, string> = {}
     for (const [key, value] of Object.entries(this.env)) if (value !== undefined) env[key] = value
-    // The command line of a utility process does not show which script it runs; `ps` with the
-    // environment does (the E2E tests look for it).
-    env['ENDURANCE_LANGUAGE_SERVER'] = basename(this.spec.script)
     let handle: UtilityHandle
     try {
       handle = this.runtime.fork(

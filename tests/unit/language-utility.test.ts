@@ -88,7 +88,6 @@ describe('UtilityServer', () => {
     expect(args).not.toContain('--stdio')
     expect(stderr()).toContain('arguments=["/servers/vtsls.js","--tsdk=/ts"]')
     expect(options).toMatchObject({ cwd: spec.cwd, stdio: 'pipe', serviceName: 'Endurance typescript' })
-    expect((options['env'] as Record<string, string>)['ENDURANCE_LANGUAGE_SERVER']).toBe('vtsls.js')
     server.kill()
   })
 

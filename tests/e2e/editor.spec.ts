@@ -45,6 +45,12 @@ async function stubMessageBox(app: ElectronApplication): Promise<void> {
     const harnessStub = dialog.showMessageBox as (...args: unknown[]) => Promise<unknown>
     dialog.showMessageBox = (async (...args: unknown[]) => {
       const question = args.at(-1) as Electron.MessageBoxOptions
+      // On Windows the question before the window closes does not block either (IDE-154): the
+      // same question and the same answer as in `showMessageBoxSync` above.
+      if (question.message === 'Endurance beenden?') {
+        globalThis.messageBoxStub.asked.push(question)
+        return { response: globalThis.messageBoxStub.answer, checkboxChecked: false }
+      }
       // The other questions (trusting a folder) stay with the harness.
       if (!question.message?.endsWith('schließen?')) return harnessStub(...args)
       globalThis.messageBoxStub.askedLater.push(question)
@@ -563,7 +569,7 @@ test('closes the tabs of what the tree moves to the Trash, and keeps typed text'
 
   await expect(fileTab(page, 'b.ts')).toHaveCount(0)
   await expect(unsavedTab(page, 'c.ts')).toBeVisible()
-  expect((await questions())[1]?.detail).toContain('Offen mit ungespeichertem Text: dir/c.ts.')
+  expect((await questions())[1]?.detail).toContain(`Offen mit ungespeichertem Text: ${join('dir', 'c.ts')}.`)
   await expect(notice(page)).toContainText('liegt im Papierkorb')
   await expect(lines(page, 'c.ts').first()).toHaveText('typed three')
   await expect(fileTab(page, 'keep.ts')).toBeVisible()

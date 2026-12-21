@@ -1,11 +1,10 @@
-// What the specs of the Vue server share: a Vue project in a project tab, files opened and
-// moved to through the stores of the page, and the processes of the app found through `ps`.
+// What the specs of the Vue server share: a Vue project in a project tab, and files opened and
+// moved to through the stores of the page.
 import type { Locator, Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeVueProject } from '../vue-project'
 import { expect, type Endurance } from './harness'
-import { processTable } from './process-table'
 
 interface StoresOfTheApp {
   get(name: 'projects'): { projects: { id: string; root: string }[] }
@@ -90,30 +89,3 @@ export const code = (page: Page, name: string): Locator =>
   page.getByRole('textbox', { name, exact: true })
 export const errorsUnderlined = (page: Page, name: string): Locator =>
   code(page, name).locator('.cm-lintRange-error')
-
-export interface Process {
-  pid: number
-  command: string
-}
-
-/** What the app has started and not ended: its children, and theirs. */
-export function descendants(rootPid: number): Process[] {
-  const table = processTable()
-  const found: Process[] = []
-  const queue = [rootPid]
-  for (let parent = queue.shift(); parent !== undefined; parent = queue.shift()) {
-    for (const child of table.filter(({ ppid }) => ppid === parent)) {
-      found.push({ pid: child.pid, command: child.command })
-      queue.push(child.pid)
-    }
-  }
-  return found
-}
-
-export type Program = 'vtsls.js' | 'vue-language-server.js'
-
-/** The servers of a program: found by the variable of their environment (`process-table.ts`). */
-export const servers = (endurance: Endurance, program: Program): Process[] =>
-  descendants(endurance.app.process().pid ?? 0).filter(({ command }) =>
-    command.includes(`ENDURANCE_LANGUAGE_SERVER=${program}`),
-  )

@@ -9,10 +9,10 @@ import {
   code,
   errorsUnderlined,
   openFile,
-  servers,
   vueProject,
   writeOnDisk,
 } from './vue-support'
+import { crashServer, serverCount, serverPids } from './language-servers'
 
 // Two servers start in these, and tsserver loads the Vue plugin: a cold start takes a while.
 test.describe.configure({ timeout: 180_000 })
@@ -78,43 +78,37 @@ test('shows type errors of the script and of the template, and a compiler error 
 test('runs the Vue server only for .vue files, starts both again when one ends, and ends both with the project', async ({
   endurance,
 }) => {
-  const { page } = endurance
+  const { app, page } = endurance
   const root = await vueProject(endurance, { 'src/App.vue': withScriptError(appVue) })
 
   await openFile(page, root, 'src/composables/useCounter.ts')
-  await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 60_000 }).toBe(1)
+  await expect.poll(() => serverCount(app, 'typescript'), { timeout: 60_000 }).toBe(1)
   // Long enough for a Vue server that was started too early to be there: it waits for tsserver.
   await page.waitForTimeout(4000)
-  expect(servers(endurance, 'vue-language-server.js')).toHaveLength(0)
+  expect(await serverCount(app, 'vue')).toBe(0)
 
   await openFile(page, root, 'src/App.vue')
   await expect(errorsUnderlined(page, 'App.vue')).toHaveText(['wrong'], { timeout: 60_000 })
-  expect(servers(endurance, 'vue-language-server.js')).toHaveLength(1)
-  const [vtsls] = servers(endurance, 'vtsls.js')
-  const [vue] = servers(endurance, 'vue-language-server.js')
+  expect(await serverCount(app, 'vue')).toBe(1)
+  const [vtsls] = await serverPids(app, 'typescript')
+  expect(vtsls).toBeDefined()
 
   // The Vue server ends: vtsls goes with it, both start again, and the file shows its errors again.
-  process.kill(vue?.pid ?? 0, 'SIGKILL')
-  await expect
-    .poll(() => servers(endurance, 'vtsls.js').map(({ pid }) => pid), { timeout: 30_000 })
-    .not.toContain(vtsls?.pid)
-  await expect
-    .poll(() => servers(endurance, 'vue-language-server.js').map(({ pid }) => pid), { timeout: 60_000 })
-    .not.toContain(vue?.pid)
-  await expect.poll(() => servers(endurance, 'vue-language-server.js').length).toBe(1)
+  const vue = await crashServer(app, 'vue')
+  await expect.poll(() => serverPids(app, 'typescript'), { timeout: 30_000 }).not.toContain(vtsls)
+  await expect.poll(() => serverPids(app, 'vue'), { timeout: 60_000 }).not.toContain(vue)
+  await expect.poll(() => serverCount(app, 'vue')).toBe(1)
   await expect(errorsUnderlined(page, 'App.vue')).toHaveText(['wrong'], { timeout: 60_000 })
 
   // vtsls ends: the Vue server goes with it.
-  const [second] = servers(endurance, 'vue-language-server.js')
-  const [vtslsAgain] = servers(endurance, 'vtsls.js')
-  process.kill(vtslsAgain?.pid ?? 0, 'SIGKILL')
-  await expect
-    .poll(() => servers(endurance, 'vue-language-server.js').map(({ pid }) => pid), { timeout: 30_000 })
-    .not.toContain(second?.pid)
-  await expect.poll(() => servers(endurance, 'vue-language-server.js').length, { timeout: 60_000 }).toBe(1)
+  const [second] = await serverPids(app, 'vue')
+  expect(second).toBeDefined()
+  await crashServer(app, 'typescript')
+  await expect.poll(() => serverPids(app, 'vue'), { timeout: 30_000 }).not.toContain(second)
+  await expect.poll(() => serverCount(app, 'vue'), { timeout: 60_000 }).toBe(1)
   await expect(errorsUnderlined(page, 'App.vue')).toHaveText(['wrong'], { timeout: 60_000 })
 
   await page.getByTitle('demo schließen').click()
-  await expect.poll(() => servers(endurance, 'vtsls.js').length, { timeout: 15_000 }).toBe(0)
-  await expect.poll(() => servers(endurance, 'vue-language-server.js').length, { timeout: 15_000 }).toBe(0)
+  await expect.poll(() => serverCount(app, 'typescript'), { timeout: 15_000 }).toBe(0)
+  await expect.poll(() => serverCount(app, 'vue'), { timeout: 15_000 }).toBe(0)
 })

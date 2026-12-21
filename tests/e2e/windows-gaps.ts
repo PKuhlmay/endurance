@@ -10,6 +10,7 @@ export const ignoredOnWindows: Record<string, string> = {
   'claude-resume': 'the fake claude is a shebang script',
   'claude-status': 'the fake claude is a shebang script',
   'claude-worktree': 'the fake claude is a shebang script',
+  'column-fold-claude': 'the fake claude is a shebang script',
   'project-tabs-status': 'the fake claude is a shebang script',
   terminal: 'the specs are written for zsh; the shell here is PowerShell',
   'terminal-html-link': 'the specs write into a zsh terminal',

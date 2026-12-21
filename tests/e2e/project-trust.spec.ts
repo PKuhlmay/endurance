@@ -11,19 +11,13 @@ import { dirname, join, resolve } from 'node:path'
 import { writeVueProject } from '../vue-project'
 import { expect, launchApp, test, type Endurance } from './harness'
 import { code, serverNotice, servers, xcodeInstalled } from './swift-support'
-import { descendants, openFile } from './vue-support'
+import { runningServers } from './language-servers'
+import { openFile } from './vue-support'
 
 test.skip(process.platform === 'win32', 'the markers are shell scripts')
 
 // Two servers start in the second half, and a cold tsserver with the Vue plugin takes a while.
 test.describe.configure({ timeout: 180_000 })
-
-const serverPrograms = ['langserver.index.js', 'vtsls.js', 'vue-language-server.js']
-
-const startedServers = (endurance: Endurance): string[] =>
-  descendants(endurance.app.process().pid ?? 0)
-    .filter(({ command }) => serverPrograms.some((program) => command.includes(program)))
-    .map(({ command }) => command)
 
 /** What the prepared folder would run, and where it leaves the proof that it did. */
 interface Markers {
@@ -89,7 +83,7 @@ test('a folder that is not trusted starts no server and runs nothing it names, u
   await page.waitForTimeout(5000)
   expect(existsSync(markers.python), 'the interpreter of the folder ran').toBe(false)
   expect(existsSync(markers.vuePlugin), 'the plugin of the folder ran').toBe(false)
-  expect(startedServers(endurance)).toEqual([])
+  expect(await runningServers(endurance.app)).toEqual([])
   // The user was asked once, and the question named the folder.
   expect(await endurance.trustQuestions()).toEqual([expect.stringContaining(root)])
   await expect(restricted(page)).toBeVisible()
@@ -138,11 +132,7 @@ test('a folder that the user refused is restored restricted at the next start, w
   await second.page.waitForTimeout(5000)
   expect(await second.app.evaluate(() => globalThis.trustStub.asked), 'a question at the start').toEqual([])
   expect(existsSync(markers.python), 'the interpreter of the folder ran').toBe(false)
-  expect(
-    descendants(second.app.process().pid ?? 0).filter(({ command }) =>
-      serverPrograms.some((program) => command.includes(program)),
-    ),
-  ).toEqual([])
+  expect(await runningServers(second.app)).toEqual([])
 })
 
 test.describe('a copy that the app opens', () => {

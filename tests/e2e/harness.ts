@@ -81,6 +81,9 @@ async function stubDialog(app: ElectronApplication): Promise<void> {
       const options = args.at(-1) as Electron.MessageBoxOptions
       const trust = globalThis.trustStub.answer(options)
       if (trust !== undefined) return { response: trust, checkboxChecked: false }
+      // On Windows the question before the window closes comes this way (IDE-154): go ahead, or
+      // the app would never end after a test that leaves unsaved text.
+      if (options.message === 'Endurance beenden?') return { response: 1, checkboxChecked: false }
       const { cancelId = 0 } = options
       return { response: cancelId, checkboxChecked: false }
     }) as typeof dialog.showMessageBox
@@ -168,6 +171,8 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
     if (ownHome) mkdirSync(home)
 
     let app: ElectronApplication | undefined
+    /** What the main process prints: with it a failure on a CI runner tells its reason. */
+    const printed: string[] = []
     try {
       const launched = await launchApp(userData, zdotdir, {
         ...launchVariables,
@@ -175,6 +180,9 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
       })
       app = launched.app
       const { page } = launched
+      for (const stream of [app.process().stdout, app.process().stderr]) {
+        stream?.on('data', (chunk: Buffer) => printed.push(chunk.toString()))
+      }
       // In CI a failed test is run once more, and that run is traced (the report keeps the trace).
       if (testInfo.retry > 0) {
         await app.context().tracing.start({ screenshots: true, snapshots: true })
@@ -225,6 +233,9 @@ export const test = base.extend<LaunchOptions & { endurance: Endurance }>({
         openProjects,
       })
     } finally {
+      if (testInfo.status !== testInfo.expectedStatus && printed.length > 0) {
+        await testInfo.attach('main process', { body: printed.join(''), contentType: 'text/plain' })
+      }
       if (app && testInfo.retry > 0) {
         const failed = testInfo.status !== testInfo.expectedStatus
         await app

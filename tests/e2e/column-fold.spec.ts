@@ -63,7 +63,11 @@ test('folds each column by its button and by its key, and gives its width back w
   await expect(separator(page, 'Breite der linken Spalte')).toBeHidden()
   await expect(leftButton(page)).toHaveAttribute('aria-pressed', 'false')
   await expect(area(page, 'claude')).toBeVisible()
-  expect(await widthOf(area(page, 'editor'))).toBe(editorWidth + filesWidth + 1)
+  // Both take the room: on a small screen (1024 px on a Windows runner) the right column had been
+  // narrowed, and gets its own width back first.
+  expect((await widthOf(area(page, 'editor'))) + (await widthOf(area(page, 'claude')))).toBe(
+    editorWidth + claudeWidth + filesWidth + 1,
+  )
 
   await page.keyboard.press('ControlOrMeta+Shift+E')
   await expect(area(page, 'files')).toBeVisible()
