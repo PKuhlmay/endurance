@@ -334,8 +334,12 @@ test.describe('a build server that the project names', () => {
   }) => {
     const { page } = endurance
     const { root, marker, program, buildServer } = await prepared(endurance)
-    await openFile(page, root, 'Sources/Greeter/Welcome.swift')
-    await expect.poll(() => servers(endurance).length, { timeout: 30_000 }).toBe(1)
+    writeFileSync(join(root, 'Sources', 'Greeter', 'Wrong.swift'), 'let wrong: Int = "text"\n')
+    await openFile(page, root, 'Sources/Greeter/Wrong.swift')
+    // An answer, not only a process: the server reads the root while it starts, which takes a
+    // while on a slow computer, and a file that comes before that is not one that came after.
+    await expect(code(page, 'Wrong.swift').locator('.cm-lintRange-error')).toHaveCount(1, { timeout: 60_000 })
+    expect(servers(endurance)).toHaveLength(1)
 
     buildServer('buildServer.json', [program('tools/bsp')])
     await openFile(page, root, 'Sources/Greeter/Greeter.swift')

@@ -53,10 +53,13 @@ test('makes the editor font larger, smaller and the default again, and keeps the
 }) => {
   const { page, app, errors } = endurance
   expect(await metrics(page)).toMatchObject({ font: 13, line: 21 })
-  await page.locator('.cm-scroller').evaluate((scroller) => {
-    scroller.scrollTop = 21 * 150
-  })
-  await expect.poll(() => topLine(page)).toBeGreaterThanOrEqual(149)
+  // Again until it holds: on a slow computer the editor is still being laid out, too low to scroll.
+  await expect(async () => {
+    await page.locator('.cm-scroller').evaluate((scroller) => {
+      scroller.scrollTop = 21 * 150
+    })
+    await expect.poll(() => topLine(page), { timeout: 1000 }).toBeGreaterThanOrEqual(149)
+  }).toPass({ timeout: 15_000 })
   const start = await topLine(page)
   await page.locator('.cm-content').click()
 
