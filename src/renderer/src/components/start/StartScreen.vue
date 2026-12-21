@@ -122,18 +122,19 @@ async function createProject(): Promise<void> {
         <button type="button" class="button button--large" @click="createProject">
           {{ t('start.open.create') }}
         </button>
-        <div class="actions-space" />
-        <button v-if="closable" type="button" class="button button--large" @click="emit('close')">
-          {{ t('start.open.back') }}
-        </button>
-        <label class="restore">
-          <input
-            type="checkbox"
-            :checked="state.restoreOnStart"
-            @change="onRestoreChange"
-          />
-          <span>{{ t('start.restore') }}</span>
-        </label>
+        <div class="actions-foot">
+          <button v-if="closable" type="button" class="button button--large" @click="emit('close')">
+            {{ t('start.open.back') }}
+          </button>
+          <label class="restore">
+            <input
+              type="checkbox"
+              :checked="state.restoreOnStart"
+              @change="onRestoreChange"
+            />
+            <span>{{ t('start.restore') }}</span>
+          </label>
+        </div>
       </div>
       <main class="recent">
         <input
@@ -214,7 +215,7 @@ async function createProject(): Promise<void> {
 .start {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100%;
   overflow: hidden;
   background: var(--color-surface);
   font-size: var(--font-size-medium);
@@ -264,15 +265,18 @@ h1 {
   font-weight: 600;
 }
 
-.actions-space {
-  flex: 1;
+/* At the foot of the column: the way back, and the choice of what the next start does. */
+.actions-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: auto;
 }
 
 .restore {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  margin-top: var(--space-2);
   color: var(--color-text-secondary);
   font-size: var(--font-size-ui);
 }
@@ -326,7 +330,7 @@ footer {
   justify-content: space-between;
   gap: var(--space-4);
   padding: 14px var(--space-1);
-  border-top: 1px solid var(--color-chrome);
+  border-top: 1px solid var(--color-line);
   color: var(--color-text-secondary);
 }
 </style>

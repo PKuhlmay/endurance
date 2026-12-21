@@ -19,6 +19,13 @@
   box-sizing: border-box;
 }
 
+/* The page is as high as the window, so that its screens take `height: 100%` and not `100vh`. */
+html,
+body,
+#app {
+  height: 100%;
+}
+
 body {
   margin: 0;
   overflow: hidden;
@@ -57,20 +64,42 @@ button {
   }
 }
 
-/* The header strip at the top of a panel. Compact for the panes at the bottom. */
+/*
+ * The header strip at the top of a panel. A bar has a background, compact is for the panes at the
+ * bottom. A title that is too long for it is cut off at the strip, not run out of it; one that is
+ * wrapped in `.panel-header__title` ends with "…".
+ */
 .panel-header {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   height: var(--panel-header-height);
+  min-width: 0;
   padding: 0 var(--space-3);
   font-weight: 600;
+  white-space: nowrap;
   user-select: none;
+}
+
+/* A strip with nothing but its text is cut at the edge. One with buttons is not: it may hold a
+   menu or a focus ring that reaches out of it. */
+.panel-header:not(:has(*)) {
+  overflow: hidden;
+}
+
+.panel-header__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .panel-header--bar {
   background: var(--color-ground);
   border-bottom: 1px solid var(--color-line);
+}
+
+.panel-header--compact {
+  height: var(--panel-header-height-compact);
 }
 
 /*
@@ -93,11 +122,10 @@ button {
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
+  padding: 0;
   overflow: hidden;
+  border: 0;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.panel-header--compact {
-  height: var(--panel-header-height-compact);
 }

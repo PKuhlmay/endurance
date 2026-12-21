@@ -4,7 +4,7 @@ import { t } from '../../i18n'
 
 /** Recent projects whose folder is gone. It may come back, so only the user removes them. */
 defineProps<{ projects: readonly RecentProject[] }>()
-defineEmits<{ remove: [root: string] }>()
+const emit = defineEmits<{ remove: [root: string] }>()
 </script>
 
 <template>
@@ -20,7 +20,7 @@ defineEmits<{ remove: [root: string] }>()
           type="button"
           class="button"
           :aria-label="t('start.missing.removeLabel', { name: project.name })"
-          @click="$emit('remove', project.root)"
+          @click="emit('remove', project.root)"
         >
           {{ t('start.missing.remove') }}
         </button>

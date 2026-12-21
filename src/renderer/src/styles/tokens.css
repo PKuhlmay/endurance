@@ -144,7 +144,9 @@
 
   /* Type */
   --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
-  --font-code: 'IBM Plex Mono', ui-monospace, monospace;
+  /* The bundled font first, then the monospace faces of the three systems. Keep the list
+     of the terminal (terminal/fonts.ts) the same, so that editor and terminal never differ. */
+  --font-code: 'IBM Plex Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
   --font-size-ui: 13px;
   --font-size-code: 13px;
   /* The editor's own size; the font sizes store sets it on the page (IDE-175). */
@@ -208,6 +210,7 @@
   --titlebar-height: 46px;
   --traffic-lights-space: 12px; /* elsewhere the window has the title bar of the system */
   --rail-width: 44px;
+  --project-tab-height: 36px; /* a tab in the title bar, its copy while dragged, the drop place */
   --panel-header-height: 36px;
   --panel-header-height-compact: 32px; /* terminal and git log */
   --statusbar-height: 26px;

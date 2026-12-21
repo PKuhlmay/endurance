@@ -5,7 +5,7 @@ import AppNotice from '../app/AppNotice.vue'
 
 /** Why a clone or a new project failed, with what git said under "Details". */
 defineProps<{ failure: StartFailure; dismissible?: boolean }>()
-defineEmits<{ dismiss: [] }>()
+const emit = defineEmits<{ dismiss: [] }>()
 </script>
 
 <template>
@@ -15,6 +15,6 @@ defineEmits<{ dismiss: [] }>()
     :details="failure.detail"
     :dismissible="dismissible ?? false"
     data-testid="start-failure"
-    @dismiss="$emit('dismiss')"
+    @dismiss="emit('dismiss')"
   />
 </template>

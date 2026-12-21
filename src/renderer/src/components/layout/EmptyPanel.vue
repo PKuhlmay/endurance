@@ -18,7 +18,7 @@ defineProps<{
       'panel-header--compact': header === 'compact-bar',
     }"
   >
-    {{ title }}
+    <span class="panel-header__title">{{ title }}</span>
   </div>
   <p class="hint">{{ hint }}</p>
   <slot />

@@ -206,7 +206,6 @@ onBeforeUnmount(() => {
   position: fixed;
   /* Over the areas of the workbench while the window is pinned; a modal one is in the top layer. */
   z-index: var(--z-floating);
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   max-width: calc(100vw - var(--dialog-inset-x));

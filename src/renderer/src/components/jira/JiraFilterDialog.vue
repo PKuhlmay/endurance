@@ -203,7 +203,6 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
 
 <style scoped>
 .filter-dialog {
-  box-sizing: border-box;
   width: min(420px, calc(100vw - var(--dialog-inset-x)));
   max-height: calc(100vh - var(--dialog-inset-y));
   padding: var(--space-4);
@@ -211,10 +210,6 @@ const title = (mode: 'create' | 'edit' | 'rename'): string =>
   overflow: auto;
   font-size: var(--font-size-ui);
   white-space: normal;
-}
-
-.filter-dialog:not([open]) {
-  display: none;
 }
 
 form {
