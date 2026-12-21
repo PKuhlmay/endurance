@@ -357,12 +357,16 @@ describe('a server in the main process', () => {
     it('refuses a file when the check itself fails', async () => {
       harness = makeHarness(quick, {}, () => Promise.reject(new Error('disk gone')))
       await harness.manager.start('p1', 'typescript')
+      const [pid] = harness.pids
 
       harness.ui(open('file:///p/any.ts'))
 
       await vi.waitFor(() => expect(harness.statuses.at(-1)?.state).toBe('failed'), wait)
       expect(harness.statuses.at(-1)?.reason).toContain('disk gone')
       expect(harness.received('textDocument/didOpen')).toEqual([])
+      // The server ends with the refusal. Wait for it: Windows does not remove the folder that a
+      // running process has as its working folder, and the test removes it right after.
+      await vi.waitFor(() => expect(isAlive(pid ?? 0)).toBe(false), wait)
     })
   })
 

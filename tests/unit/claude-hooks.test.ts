@@ -385,7 +385,14 @@ describe('the hooks of a session', () => {
   })
 
   // IDE-134: claude runs the hook in the project, where a relative PATH entry finds a "curl".
-  it('name the curl that was found in the PATH by its place', async () => {
+  it('on Windows never name a curl of the PATH: the one in System32 is started directly', () => {
+    const command = buildHookSettings('C:\\data\\a.curl', 'win32', 'C:\\Windows', 'C:\\tools\\curl.exe').hooks
+      .Stop?.[0]?.hooks[0]?.command
+
+    expect(command).toBe('C:\\Windows\\System32\\curl.exe')
+  })
+
+  it.skipIf(onWindows)('name the curl that was found in the PATH by its place (not on Windows: there the hook starts curl.exe of System32 and needs no PATH, see above)', async () => {
     const hooks = createHookService(join(box, 'claude-hooks'), receiver, async () => '/opt/my tools/curl')
 
     const { settingsFile } = await hooks.open(() => {})

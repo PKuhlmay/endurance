@@ -85,8 +85,12 @@ describe('the environment of the tools that Windows brings along (IDE-142)', () 
     expect(calls.environments).toHaveLength(2)
     for (const env of calls.environments) {
       expect(env).toBeDefined()
-      expect(env?.['SystemRoot']).toBe('C:\\Win')
-      expect(env).not.toHaveProperty('NODE_OPTIONS')
+      // On Windows `process.env` keeps the spelling of the name that the system has (`SYSTEMROOT`),
+      // and the name counts there in either case: look it up the way Windows does.
+      const names = Object.keys(env ?? {}).map((name) => name.toLowerCase())
+      const systemRoot = Object.entries(env ?? {}).find(([name]) => name.toLowerCase() === 'systemroot')
+      expect(systemRoot?.[1]).toBe('C:\\Win')
+      expect(names).not.toContain('node_options')
     }
   })
 })
