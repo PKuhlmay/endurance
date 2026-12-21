@@ -241,7 +241,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
       <button
         ref="add"
         type="button"
-        class="add"
+        class="icon-button"
         :aria-label="t('terminal.pane.new')"
         :title="t('terminal.pane.new')"
         @click="terminals.openShell(project.id)"
@@ -313,6 +313,16 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
   vertical-align: bottom;
 }
 
+/* The weight stays, so that the chosen tab is no wider than before and its neighbours stay put. */
+.tab--active {
+  font-weight: 400;
+}
+
+/* A terminal whose program has ended: its name is quiet, the words after it say why. */
+.tab--ended .name {
+  color: var(--color-text-muted);
+}
+
 .ending {
   color: var(--color-text-muted);
 }
@@ -320,23 +330,6 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
 .rename {
   width: 140px;
   margin: 0 var(--space-05);
-}
-
-.add {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius);
-  color: var(--color-text-secondary);
-  font-weight: 400;
-}
-
-.add:hover {
-  background: var(--color-hover);
-}
-
-.add:focus-visible {
-  outline-offset: var(--focus-offset-inset);
 }
 
 .body {

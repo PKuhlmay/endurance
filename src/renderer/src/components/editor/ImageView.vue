@@ -262,7 +262,6 @@ watch([scale, size], () => void nextTick(measure))
 /* At least as large as the area, so that a small image stays in its middle. */
 .stage {
   display: grid;
-  box-sizing: border-box;
   min-width: 100%;
   min-height: 100%;
   width: max-content;

@@ -127,7 +127,6 @@ label {
 
 input {
   display: block;
-  box-sizing: border-box;
   width: 100%;
   margin-top: var(--space-1);
 }

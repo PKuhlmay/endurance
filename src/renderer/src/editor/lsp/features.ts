@@ -34,7 +34,7 @@ const tooltipTheme = EditorView.theme({
     backgroundColor: 'var(--color-surface)',
     color: 'var(--color-text)',
     border: '1px solid var(--color-line-strong)',
-    borderRadius: '6px',
+    borderRadius: 'var(--radius)',
     boxShadow: 'var(--shadow-tooltip)',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': {
@@ -60,10 +60,10 @@ const tooltipTheme = EditorView.theme({
   '.cm-rename-box': { padding: '4px' },
   '.cm-rename-box input': {
     width: '16em',
-    height: '26px',
-    padding: '0 8px',
+    minHeight: 'var(--control-height)',
+    padding: '0 var(--space-2)',
     border: '1px solid var(--color-line-strong)',
-    borderRadius: '4px',
+    borderRadius: 'var(--radius-small)',
     fontFamily: 'var(--font-code)',
     fontSize: 'var(--font-size-editor)',
     color: 'inherit',

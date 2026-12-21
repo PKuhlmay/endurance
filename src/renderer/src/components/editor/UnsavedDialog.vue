@@ -75,6 +75,9 @@ function onClose(): void {
 .unsaved {
   width: 420px;
   max-width: calc(100vw - var(--dialog-inset-x));
+  /* A long message or a low window: the dialog scrolls instead of running off the window. */
+  max-height: calc(100vh - var(--dialog-inset-y));
+  overflow: auto;
 }
 
 h2 {

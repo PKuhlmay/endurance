@@ -45,6 +45,10 @@ button + button {
   border-left: 1px solid var(--color-line-strong);
 }
 
+button:hover:not([aria-pressed='true']) {
+  background: var(--color-hover);
+}
+
 button[aria-pressed='true'] {
   background: var(--color-selection);
   box-shadow: var(--mark-chosen-ring);

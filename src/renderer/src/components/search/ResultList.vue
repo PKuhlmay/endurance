@@ -221,7 +221,6 @@ section {
 h3 {
   display: flex;
   align-items: baseline;
-  box-sizing: border-box;
   gap: var(--space-15);
   height: 26px;
   margin: 0;
@@ -300,7 +299,6 @@ mark {
 }
 
 .more {
-  box-sizing: border-box;
   height: var(--row-height);
   padding: var(--space-05) var(--space-3) var(--space-15);
   color: var(--color-waiting);

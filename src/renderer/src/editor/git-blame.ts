@@ -174,7 +174,7 @@ const look = EditorView.theme({
     display: 'block',
     // Also the entries without text cover their line: tooltip and click work there.
     minHeight: 'var(--code-line-height)',
-    padding: '0 8px',
+    padding: '0 var(--space-2)',
     overflow: 'hidden',
     color: 'var(--color-text-muted)',
     fontFamily: 'var(--font-ui)',

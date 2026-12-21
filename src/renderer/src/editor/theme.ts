@@ -85,9 +85,10 @@ const frame = EditorView.theme({
   '.cm-selectionMatch': { backgroundColor: 'var(--color-selection-match)' },
   '.cm-searchMatch': { backgroundColor: 'var(--color-waiting-surface)' },
   '.cm-searchMatch-selected': { outline: '1px solid var(--color-waiting)' },
+  // A frame as well as the fill: a bracket and a selection must not look the same.
   '&.cm-focused .cm-matchingBracket': {
     backgroundColor: 'var(--color-selection)',
-    outline: 'none',
+    outline: '1px solid var(--color-line-strong)',
   },
   '.cm-panels': {
     backgroundColor: 'var(--color-ground)',

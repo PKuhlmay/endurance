@@ -377,6 +377,11 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
   max-width: 260px;
 }
 
+/* The weight stays, so that the chosen tab is no wider than before and its neighbours stay put. */
+.tab--active {
+  font-weight: 400;
+}
+
 .select {
   min-width: 0;
   overflow: hidden;

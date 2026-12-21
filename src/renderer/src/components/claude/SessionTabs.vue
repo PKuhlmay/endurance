@@ -191,6 +191,16 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
   background: var(--color-text-muted);
 }
 
+/* The weight stays, so that the chosen tab is no wider than before and its neighbours stay put. */
+.tab--active {
+  font-weight: 400;
+}
+
+/* A session that has ended: its name is quiet, the words after it say why. */
+.tab--ended .name {
+  color: var(--color-text-muted);
+}
+
 .ending {
   color: var(--color-text-muted);
   font-weight: 400;

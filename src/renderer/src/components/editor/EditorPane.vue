@@ -118,7 +118,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <FileTabs :project="project" @chosen="focusEditor" />
     <template v-if="activePath !== null">
       <div class="header">
-        <div class="breadcrumb" data-testid="breadcrumb" :title="activePath">{{ breadcrumb }}</div>
+        <div class="breadcrumb" data-testid="breadcrumb" :title="activePath">
+          <span class="breadcrumb-path">{{ breadcrumb }}</span>
+        </div>
         <ViewSwitch
           v-if="switchable && buffer"
           :label="switchable.label"
@@ -208,14 +210,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .breadcrumb {
+  display: flex;
   flex: 1;
+  align-items: center;
   min-width: 0;
   height: var(--breadcrumb-height);
   padding: 0 var(--space-4);
-  overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
-  line-height: var(--breadcrumb-height);
+}
+
+/* A flex container cannot cut its text off with an ellipsis, so the text is a box of its own. */
+.breadcrumb-path {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

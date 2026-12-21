@@ -146,7 +146,6 @@ function onClick(event: MouseEvent): void {
   overflow: auto;
   background: var(--color-surface);
   color: var(--color-text);
-  font-family: var(--font-ui);
   font-size: var(--font-size-heading);
   line-height: 1.65;
   user-select: text;
@@ -158,7 +157,6 @@ function onClick(event: MouseEvent): void {
 
 /* A limited line length, in the middle. */
 .markdown {
-  box-sizing: border-box;
   max-width: 820px;
   margin: 0 auto;
   padding: var(--space-6) var(--space-8) 64px;
@@ -169,6 +167,11 @@ function onClick(event: MouseEvent): void {
 /* What the document brings is not made by this component, so the rules reach into it. */
 .markdown > :deep(:first-child) {
   margin-top: 0;
+}
+
+/* The padding of the page is the room below, not the margin of the last block as well. */
+.markdown > :deep(:last-child) {
+  margin-bottom: 0;
 }
 
 .markdown :deep([data-align='left']) {
@@ -194,15 +197,16 @@ function onClick(event: MouseEvent): void {
   line-height: 1.3;
 }
 
-.markdown :deep(h1) {
+.markdown :deep(:is(h1, h2)) {
   padding-bottom: 0.3em;
   border-bottom: 1px solid var(--color-line);
+}
+
+.markdown :deep(h1) {
   font-size: 2em;
 }
 
 .markdown :deep(h2) {
-  padding-bottom: 0.3em;
-  border-bottom: 1px solid var(--color-line);
   font-size: 1.5em;
 }
 
