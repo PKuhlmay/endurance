@@ -83,12 +83,3 @@ die Zeile. Eine Legende käme nur dazu, wenn Nutzer danach fragen.
 - Das Aussehen und die Reihenfolge von Menüs: `docs/tastatur-und-barrierefreiheit.md`.
 - Wie ein Text in den Code kommt (Schlüssel, Plural, Platzhalter): `docs/architecture.md`,
   Abschnitt „Texts".
-
-## Offen für die Komponenten
-
-Diese Texte hängen an Komponenten, die andere Helfer umbauen, und sind hier nur festgehalten:
-
-- „Keine Fehler gemeldet." sagt nicht, dass noch kein Sprachserver läuft (`ProblemsPane.vue`).
-- Der Hinweis „Rückschritt- oder Entfernen-Taste schließt das Projekt." (`projects.tabs.keys`)
-  und die Tasten in `FileTree.vue`, `ChangeList.vue`, `DiffView.vue` und `path-menu.ts`, die als
-  Zeichen (`⌘⌫`, `⇧F7`, `⇧⌘C`) im Code stehen, sollen über `shortcutKeys(...)` laufen.

@@ -217,7 +217,10 @@ test('warns about unsaved text and uncommitted changes, and cancels by default',
   await openFile(page, 'a.txt')
   await expect(diskNotice(page)).toContainText('wurde außerhalb von Endurance geändert')
   await expect(code(page, 'a.txt').locator('.cm-line').first()).toHaveText('mine a: main')
-  await expect(unsavedTab(page, 'a.txt')).toBeVisible()
+  // The tab says both: the text is not saved, and there is a notice to answer (IDE-176).
+  await expect(
+    page.getByRole('tab', { name: 'a.txt (nicht gespeichert) (Hinweis)', exact: true }),
+  ).toBeVisible()
   expect(errors).toEqual([])
 })
 

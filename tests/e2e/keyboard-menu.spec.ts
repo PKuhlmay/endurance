@@ -78,7 +78,7 @@ test('runs the script of the line of the cursor, from the menu and from the key'
   const editor = page.getByRole('textbox', { name: 'package.json', exact: true })
   await expect(editor).toBeVisible()
   // The editor tells how to leave it, which Tab would not.
-  await expect(editor).toHaveAttribute('aria-description', /Escape drücken, dann Tab/)
+  await expect(editor).toHaveAttribute('aria-description', /drücke Escape, dann Tab/)
 
   await editor.locator('.cm-line', { hasText: '"hello"' }).click()
   await clickMenu(app, 'shortcut-runScript')

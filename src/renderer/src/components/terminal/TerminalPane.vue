@@ -325,11 +325,6 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
   vertical-align: bottom;
 }
 
-/* The weight stays, so that the chosen tab is no wider than before and its neighbours stay put. */
-.tab--active {
-  font-weight: 400;
-}
-
 /* A terminal whose program has ended: its name is quiet, the words after it say why. */
 .tab--ended .name {
   color: var(--color-text-muted);

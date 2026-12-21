@@ -8,7 +8,7 @@ import { useInlineRename } from '../../composables/use-inline-rename'
 import { useTabStrip } from '../../composables/use-tab-strip'
 import { t } from '../../i18n'
 import { useClaudeStore, type ClaudeTab } from '../../stores/claude'
-import ContextMenu from '../files/ContextMenu.vue'
+import ContextMenu from '../app/ContextMenu.vue'
 
 /** The tabs of the Claude sessions of one project: choose, rename and close. */
 const props = defineProps<{ projectId: string }>()
@@ -235,11 +235,6 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
 .mark[data-mark='ended'] {
   height: 2px;
   background: var(--color-text-muted);
-}
-
-/* The weight stays, so that the chosen tab is no wider than before and its neighbours stay put. */
-.tab--active {
-  font-weight: 400;
 }
 
 /* A session that has ended: its name is quiet, the words after it say why. */

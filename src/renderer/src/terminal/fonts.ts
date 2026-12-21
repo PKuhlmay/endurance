@@ -4,8 +4,12 @@
  * font that is still loading, so they are loaded before a terminal opens.
  */
 
-/** Per character: icons that the text font lacks come from the symbol font. */
-export const terminalFontFamily = "'IBM Plex Mono', 'Symbols Nerd Font Mono', Menlo, monospace"
+/**
+ * Per character: icons that the text font lacks come from the symbol font. The rest is the list of
+ * `--font-code` (styles/tokens.css), so that editor and terminal never differ.
+ */
+export const terminalFontFamily =
+  "'IBM Plex Mono', 'Symbols Nerd Font Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace"
 
 const bundled = ['IBM Plex Mono', 'Symbols Nerd Font Mono']
 
