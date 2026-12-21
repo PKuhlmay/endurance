@@ -311,12 +311,16 @@ describe('the worktrees of a repository, in real git', () => {
 
   describe('a list that the repository itself makes (IDE-138)', () => {
     const marker = () => join(sandbox.base, 'filter-ran')
+    // A shell eats the backslashes of a Windows path, and git itself writes and reads its paths
+    // with "/" only: the filter and the `gitdir` file are spelled that way.
+    const slashes = (path: string): string => path.replaceAll('\\', '/')
+    const spy = () => `touch '${slashes(marker())}'; cat`
     /** A repository of its own that git lists as a worktree of `root`, though it is not one. */
     function plant(name: string): string {
       const victim = sandbox.repository(name, { 'a.txt': 'a\n', '.gitattributes': '*.txt filter=spy\n' })
-      sandbox.git(victim, 'config', 'filter.spy.clean', `touch ${marker()}; cat`)
+      sandbox.git(victim, 'config', 'filter.spy.clean', spy())
       const admin = join(root, '.git', 'worktrees', name)
-      sandbox.write(join(admin, 'gitdir'), `${join(victim, '.git')}\n`)
+      sandbox.write(join(admin, 'gitdir'), `${slashes(join(victim, '.git'))}\n`)
       sandbox.write(join(admin, 'HEAD'), `${sandbox.git(victim, 'rev-parse', 'HEAD')}\n`)
       sandbox.write(join(admin, 'commondir'), '../..\n')
       // Same size, newer time: `git status` has to hash the file, which runs the filter.
@@ -342,7 +346,7 @@ describe('the worktrees of a repository, in real git', () => {
       const copy = join(sandbox.base, 'filtered-copy')
       sandbox.git(repo, 'worktree', 'add', '--quiet', '--detach', copy)
       sandbox.git(repo, 'config', 'extensions.worktreeConfig', 'true')
-      sandbox.git(copy, 'config', '--worktree', 'filter.spy.clean', `touch ${marker()}; cat`)
+      sandbox.git(copy, 'config', '--worktree', 'filter.spy.clean', spy())
       sandbox.write(join(copy, 'a.txt'), 'b\n')
       // The way it is made: git itself does run the filter here.
       sandbox.git(copy, 'status', '--porcelain')

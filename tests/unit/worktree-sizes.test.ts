@@ -470,7 +470,8 @@ describe('the sizes of a repository, in real git', () => {
     app = createGitApp(sandbox)
     const victim = sandbox.repository('victim', { 'a.txt': 'a\n' })
     const admin = join(root, '.git', 'worktrees', 'victim')
-    sandbox.write(join(admin, 'gitdir'), `${join(victim, '.git')}\n`)
+    // Git writes and reads these paths with "/" only, also on Windows.
+    sandbox.write(join(admin, 'gitdir'), `${join(victim, '.git').replaceAll('\\', '/')}\n`)
     sandbox.write(join(admin, 'HEAD'), `${sandbox.git(victim, 'rev-parse', 'HEAD')}\n`)
     sandbox.write(join(admin, 'commondir'), '../..\n')
     const project = await app.open(root)

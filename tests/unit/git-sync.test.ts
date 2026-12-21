@@ -495,7 +495,7 @@ describe('stopping a push or pull (IDE-193)', () => {
     expect(git('status', '--porcelain')).toBe(' M a.txt')
   })
 
-  it('says nothing was left when the pull was stopped while it fetched', async () => {
+  it.skipIf(onWindows)('says nothing was left when the pull was stopped while it fetched (not on Windows: a shebang script as program; the stop of a running hook is tested above)', async () => {
     const started = sandbox.folder('started')
     // `git pull` runs `git fetch` first, and the server's upload-pack is where it waits.
     const slow = script('slow-upload-pack', `touch '${started}/fetching'; sleep 30`)
