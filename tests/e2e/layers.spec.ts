@@ -95,16 +95,22 @@ test('exactly one entry of a menu is highlighted, and a long menu scrolls', asyn
     window?.setContentSize(1000, 230)
   })
   await expect.poll(() => page.evaluate(() => window.innerHeight)).toBeLessThan(260)
-  await openMenuAt(page, row, 60, 60)
-  const fit = await menu(page).evaluate((element) => {
-    const at = element.getBoundingClientRect()
-    return {
-      inside: at.top >= 0 && at.bottom <= window.innerHeight,
-      scrolls: element.scrollHeight > element.clientHeight,
-    }
-  })
-  expect(errors).toEqual([])
-  expect(fit).toEqual({ inside: true, scrolls: true })
+  // Again if need be: a window manager can resize in steps, and a menu closes with each of them.
+  await expect(async () => {
+    await openMenuAt(page, row, 60, 60)
+    const fit = await menu(page).evaluate(
+      (element) => {
+        const at = element.getBoundingClientRect()
+        return {
+          inside: at.top >= 0 && at.bottom <= window.innerHeight,
+          scrolls: element.scrollHeight > element.clientHeight,
+        }
+      },
+      undefined,
+      { timeout: 2000 },
+    )
+    expect(fit).toEqual({ inside: true, scrolls: true })
+  }).toPass({ timeout: 20_000 })
   expect(errors).toEqual([])
 })
 

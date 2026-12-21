@@ -3,6 +3,7 @@ import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, launchApp, test, type Endurance } from './harness'
+import { onMac } from './platform'
 
 const activeGroup = (page: Page): Locator => page.getByRole('tablist', { name: 'Offene Projekte' })
 const parkedGroup = (page: Page): Locator =>
@@ -178,7 +179,9 @@ test('parks a tab by dragging it to the right, and takes it back by dragging it 
   await openProjects('alpha', 'beta', 'gamma')
   await tab(page, 'alpha').click()
   const titleBar = page.getByTestId('area-title-bar')
-  await expect(titleBar).toHaveCSS('-webkit-app-region', 'drag')
+  // Only on a Mac does the page draw the title bar that moves the window (IDE-164).
+  const handle = onMac ? 'drag' : 'none'
+  await expect(titleBar).toHaveCSS('-webkit-app-region', handle)
 
   await lift(page, 'beta')
   // While a tab is held, the title bar must not move the window: it would take the pointer.
@@ -188,7 +191,7 @@ test('parks a tab by dragging it to the right, and takes it back by dragging it 
   await expect(page.getByTestId('parked-projects')).toHaveClass(/parked--target/)
   await expect(marker(page)).toBeVisible()
   await page.mouse.up()
-  await expect(titleBar).toHaveCSS('-webkit-app-region', 'drag')
+  await expect(titleBar).toHaveCSS('-webkit-app-region', handle)
 
   await expectGroups(page, ['alpha', 'gamma'], ['beta'])
   // Parking is display only: the active project stays, and so does everything open.

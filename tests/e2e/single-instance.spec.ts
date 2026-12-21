@@ -18,16 +18,23 @@ declare global {
 test('a second start on the same data folder ends, and the first instance hears of it', async ({
   endurance,
 }) => {
-  const { app, userData, tempDir } = endurance
+  const { app, page, userData, tempDir } = endurance
   await app.evaluate(({ app: electronApp }) => {
     globalThis.secondStarts = 0
     electronApp.on('second-instance', () => {
       globalThis.secondStarts++
     })
   })
-  const before = readdirSync(userData).sort()
+  // The app's own files: Chromium makes its caches in the folder whenever it first needs them.
+  const ownFiles = (): string[] => readdirSync(userData).filter((name) => name.includes('.json')).sort()
+  // The first instance has written what it writes at its start.
+  await page.waitForTimeout(2000)
+  const before = ownFiles()
 
-  const second = spawn(agentElectron(), [resolve(__dirname, '../..')], {
+  // Playwright starts the first one without Chromium's sandbox on Linux, which a CI runner does
+  // not allow; a start of our own has to say so itself.
+  const flags = process.platform === 'linux' ? ['--no-sandbox'] : []
+  const second = spawn(agentElectron(), [...flags, resolve(__dirname, '../..')], {
     env: {
       ...process.env,
       ENDURANCE_USER_DATA: userData,
@@ -38,18 +45,19 @@ test('a second start on the same data folder ends, and the first instance hears 
   })
   try {
     const outcome = await Promise.race([
-      new Promise<string>((done) => second.once('exit', (code) => done(`exit ${code}`))),
+      new Promise<string>((done) => second.once('exit', (code, signal) => done(`exit ${code ?? signal}`))),
       new Promise<string>((done) => setTimeout(() => done('still running'), 20_000)),
     ])
     expect(outcome).toBe('exit 0')
   } finally {
-    if (second.exitCode === null && second.pid !== undefined) process.kill(second.pid, 'SIGKILL')
+    // Does nothing if it has ended.
+    second.kill('SIGKILL')
   }
 
   await expect.poll(() => app.evaluate(() => globalThis.secondStarts)).toBe(1)
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
   // The second start wrote nothing into the folder of the first.
-  expect(readdirSync(userData).sort().filter((name) => !before.includes(name))).toEqual([])
+  expect(ownFiles()).toEqual(before)
 })
 
 test('an instance with a data folder of its own runs beside the first', async ({ endurance }) => {
