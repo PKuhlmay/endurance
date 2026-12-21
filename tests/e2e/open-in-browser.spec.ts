@@ -58,6 +58,7 @@ test('opens an HTML file from the tree menu, and offers it for nothing else', as
 
   await row(page, 'report.html').click({ button: 'right' })
   await expect(menu(page).getByRole('menuitem')).toHaveText([
+    'Öffnen',
     /Neue Datei/,
     /Neuer Ordner/,
     new RegExp(showInFileManager),
@@ -65,8 +66,8 @@ test('opens an HTML file from the tree menu, and offers it for nothing else', as
     /Absoluten Pfad kopieren/,
     'Im Browser öffnen',
     /Umbenennen/,
-    /In den Papierkorb legen/,
     /Zu \.gitignore hinzufügen/,
+    /In den Papierkorb legen/,
   ])
   await menuItem(page, 'Im Browser öffnen').click()
   await expect.poll(() => openedUrls(app)).toEqual([`file://${root}/docs/report.html`])

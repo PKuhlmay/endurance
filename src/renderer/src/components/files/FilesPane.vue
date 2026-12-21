@@ -35,7 +35,7 @@ const activeFile = computed((): string | null => {
 
 <template>
   <div class="panel-header">
-    <span class="title">{{ t('files.pane.title') }}</span>
+    <span class="title" role="heading" aria-level="2">{{ t('files.pane.title') }}</span>
     <button
       type="button"
       class="icon-button"

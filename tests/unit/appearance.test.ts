@@ -404,6 +404,16 @@ describe('colors beside the palette (IDE-161)', () => {
     expect(rule).toMatch(/box-shadow: var\(--mark-chosen-(bar|ring)\)/)
   })
 
+  // IDE-176: the part of a hit that matched is not told by its background alone.
+  it('marks the match in a search hit by more than its color', () => {
+    const code = readFileSync(join(rendererSource, 'components/search/ResultList.vue'), 'utf8')
+    const start = code.indexOf('\nmark {')
+    expect(start, 'no rule for mark in ResultList.vue').toBeGreaterThanOrEqual(0)
+    const rule = code.slice(start, code.indexOf('}', start))
+    expect(rule).toMatch(/text-decoration: underline/)
+    expect(rule).toMatch(/font-weight: (600|700)/)
+  })
+
   // A frame around the editor and the terminal says which of them has the keys.
   it.each([
     ['editor/theme.ts', '&.cm-focused::after'],

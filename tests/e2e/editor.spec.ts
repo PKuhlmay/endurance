@@ -123,12 +123,16 @@ async function projectWith(
 }
 
 const editorArea = (page: Page): Locator => page.getByTestId('area-editor')
+/** What a tab says in words about a file that changed or is gone (IDE-176), after its name. */
+const noticed = '( \\((gelöscht|Hinweis)\\))?'
 const fileTab = (page: Page, name: string): Locator =>
   page.getByRole('tablist', { name: 'Offene Dateien' }).getByRole('tab', {
-    name: new RegExp(`^${name.replace(/\./g, '\\.')}( \\(nicht gespeichert\\))?$`),
+    name: new RegExp(`^${name.replace(/\./g, '\\.')}( \\(nicht gespeichert\\))?${noticed}$`),
   })
 const unsavedTab = (page: Page, name: string): Locator =>
-  page.getByRole('tab', { name: `${name} (nicht gespeichert)`, exact: true })
+  page.getByRole('tab', {
+    name: new RegExp(`^${name.replace(/\./g, '\\.')} \\(nicht gespeichert\\)${noticed}$`),
+  })
 const code = (page: Page, name: string): Locator =>
   page.getByRole('textbox', { name, exact: true })
 const lines = (page: Page, name: string): Locator => code(page, name).locator('.cm-line')
@@ -750,6 +754,8 @@ test('closes one, the others or all tabs from a context menu, also from the keyb
     /^Pfad kopieren/,
     'Absoluten Pfad kopieren',
   ])
+  // Closing, blame and path are told apart by lines (IDE-176).
+  await expect(tabMenu(page).getByRole('separator')).toHaveCount(2)
   await expect(tabMenuItem(page, 'Schließen')).toBeFocused()
   await tabMenuItem(page, 'Schließen').click()
   await expect(tabMenu(page)).toHaveCount(0)
@@ -778,6 +784,32 @@ test('closes one, the others or all tabs from a context menu, also from the keyb
   await expect(tabMenuItem(page, 'Alle schließen'), 'disabled items are skipped').toBeFocused()
   await page.keyboard.press('Enter')
   await expect(editorArea(page)).toContainText('Keine Datei geöffnet.')
+  expect(errors).toEqual([])
+})
+
+test('ties the tabs to their panel, closes only on Delete, and says in words what a tab shows by colour (IDE-176)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  const root = await projectWith(endurance, { 'a.ts': 'a\n', 'b.ts': 'b\n' })
+  await open(page, root, 'a.ts')
+  await open(page, root, 'b.ts')
+
+  const panel = page.getByRole('tabpanel', { name: 'b.ts' })
+  await expect(panel).toBeVisible()
+  const id = await panel.getAttribute('id')
+  await expect(fileTab(page, 'b.ts')).toHaveAttribute('aria-controls', id ?? 'no id')
+  await expect(fileTab(page, 'a.ts')).toHaveAttribute('aria-controls', id ?? 'no id')
+
+  await fileTab(page, 'b.ts').focus()
+  await page.keyboard.press('Backspace')
+  await expect(openTabs(page)).toHaveCount(2)
+  await page.keyboard.press('Delete')
+  await expect(openTabs(page)).toHaveText(['a.ts'])
+
+  // A file that is gone from the disk keeps its tab and says so in the name.
+  rmSync(join(root, 'a.ts'))
+  await expect(fileTab(page, 'a.ts')).toHaveAccessibleName('a.ts (gelöscht)')
   expect(errors).toEqual([])
 })
 

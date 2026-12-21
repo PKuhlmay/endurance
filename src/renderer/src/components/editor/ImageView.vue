@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { announce } from '../../a11y/announcer'
 import { imageName, infoLine } from '../../editor/image-info'
 import { t } from '../../i18n'
 import {
   clampScale,
   fitScale,
+  maxScale,
+  minScale,
   percentOf,
   scaleByWheel,
   zoomIn,
@@ -100,6 +103,19 @@ const fit = (): void => {
   manual.value = null
 }
 
+const atMinimum = computed(() => scale.value <= minScale)
+const atMaximum = computed(() => scale.value >= maxScale)
+
+/**
+ * A zoom button. The level is no live region (it would be read on every step of the wheel);
+ * what a button does is said once, after it.
+ */
+async function zoomByButton(next: number | null): Promise<void> {
+  if (next === null) fit()
+  else await zoomTo(next)
+  announce(percentOf(scale.value))
+}
+
 /** ⌘ and the wheel, and the pinch of a trackpad (which arrives as a wheel with ctrl). */
 function onWheel(event: WheelEvent): void {
   if (!event.metaKey && !event.ctrlKey) return
@@ -165,6 +181,8 @@ watch([scale, size], () => void nextTick(measure))
       class="scroller"
       :class="{ 'scroller--pannable': overflows, 'scroller--panning': panning }"
       tabindex="0"
+      role="region"
+      :aria-label="name"
       @wheel="onWheel"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
@@ -195,17 +213,19 @@ watch([scale, size], () => void nextTick(measure))
           class="button button--small"
           :title="t('editor.image.zoomOut')"
           :aria-label="t('editor.image.zoomOut')"
-          @click="zoomTo(zoomOut(scale))"
+          :aria-disabled="atMinimum || undefined"
+          @click="atMinimum || zoomByButton(zoomOut(scale))"
         >
           −
         </button>
-        <span class="level" data-testid="image-zoom" aria-live="polite">{{ percentOf(scale) }}</span>
+        <span class="level" data-testid="image-zoom">{{ percentOf(scale) }}</span>
         <button
           type="button"
           class="button button--small"
           :title="t('editor.image.zoomIn')"
           :aria-label="t('editor.image.zoomIn')"
-          @click="zoomTo(zoomIn(scale))"
+          :aria-disabled="atMaximum || undefined"
+          @click="atMaximum || zoomByButton(zoomIn(scale))"
         >
           +
         </button>
@@ -214,7 +234,7 @@ watch([scale, size], () => void nextTick(measure))
           class="button button--small"
           :title="t('editor.image.fitHint')"
           :aria-pressed="manual === null"
-          @click="fit"
+          @click="zoomByButton(null)"
         >
           {{ t('editor.image.fit') }}
         </button>
@@ -223,7 +243,7 @@ watch([scale, size], () => void nextTick(measure))
           class="button button--small"
           :title="t('editor.image.originalHint')"
           :aria-pressed="manual === 1"
-          @click="zoomTo(1)"
+          @click="zoomByButton(1)"
         >
           {{ percentOf(1) }}
         </button>

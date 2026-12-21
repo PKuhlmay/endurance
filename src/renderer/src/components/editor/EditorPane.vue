@@ -28,6 +28,7 @@ import CodeView from './CodeView.vue'
 import FilesNotice from '../files/FilesNotice.vue'
 import FileNotice from './FileNotice.vue'
 import FileTabs from './FileTabs.vue'
+import { editorPanelId } from './tab-names'
 import ImageView from './ImageView.vue'
 import { refusalMessageOf } from './messages'
 import SvgView from './SvgView.vue'
@@ -132,7 +133,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <FileNotice v-if="buffer" :buffer="buffer" />
       <FilesNotice :project="project" origin="editor" />
       <CodeNotice :project="project" />
-      <div class="content">
+      <div
+        :id="editorPanelId(project.id)"
+        class="content"
+        role="tabpanel"
+        :aria-label="nameOf(activePath)"
+      >
         <CodeView ref="codeView" :buffer="buffer" :active="active" :covered="rendered" />
         <ImageView
           v-if="buffer?.status === 'image' && buffer.image"
@@ -165,7 +171,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </p>
       </div>
     </template>
-    <DiffView :project="project" />
+    <!-- A comparison is shown in the same place as a file: the panel of the tabs. -->
+    <DiffView :id="editorPanelId(project.id)" role="tabpanel" :project="project" />
   </template>
   <EmptyPanel v-else header="bar" :hint="t('editor.pane.noFile')">
     <!-- The way to a file, with the keys of this platform from the list of shortcuts (IDE-196). -->

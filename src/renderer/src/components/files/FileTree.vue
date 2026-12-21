@@ -12,8 +12,8 @@ import GitMarker from '../git/GitMarker.vue'
 import ContextMenu from './ContextMenu.vue'
 import FileIcon from './FileIcon.vue'
 import NameField from './NameField.vue'
-import { pathKinds, pathMenuItems, pathTargetOf, type PathMenuAction } from './path-menu'
-import { shortcutLabel } from '../../platform'
+import { pathKinds } from './path-menu'
+import { isTrashKey, treeMenuItems, type TreeMenuAction } from './tree-menu'
 import { fileManagerName } from '../../platform'
 import { treeKey } from '../../composables/use-tree-keyboard'
 import { rowHeights } from '../../row-heights'
@@ -215,41 +215,15 @@ async function trash(row: TreeRow): Promise<void> {
   if (focused === document.body || tree.value?.contains(focused)) focusRow(props.state.current)
 }
 
-type MenuAction =
-  | 'new-file'
-  | 'new-folder'
-  | 'rename'
-  | 'trash'
-  | 'reveal'
-  | 'ignore'
-  | PathMenuAction
-
 /** The open context menu. `row` is null for the project folder itself. */
 const menu = ref<{ x: number; y: number; row: TreeRow | null } | null>(null)
 
-const menuItems = computed(() => {
-  const items: { action: MenuAction; label: string; key?: string; disabled?: boolean }[] = [
-    { action: 'new-file', label: t('files.tree.menu.newFile') },
-    { action: 'new-folder', label: t('files.tree.menu.newFolder') },
-    { action: 'reveal', label: t('files.tree.menu.reveal', { manager: fileManagerName() }) },
-    ...pathMenuItems(
-      menu.value?.row ? pathTargetOf(menu.value.row.kind === 'file', menu.value.row.name) : 'project',
-    ),
-  ]
-  if (menu.value?.row) {
-    items.push(
-      { action: 'rename', label: t('files.tree.menu.rename'), key: 'F2' },
-      { action: 'trash', label: t('files.tree.menu.trash'), key: shortcutLabel('⌘⌫') },
-    )
-    // IDE-85: for what git neither tracks nor ignores; greyed out for the rest.
-    items.push({
-      action: 'ignore',
-      label: t('files.tree.menu.ignore'),
-      disabled: !gitIgnore.canIgnore(props.project.id, menu.value.row.path),
-    })
-  }
-  return items
-})
+const menuItems = computed(() =>
+  treeMenuItems(menu.value?.row ?? null, {
+    manager: fileManagerName(),
+    canIgnore: menu.value?.row ? gitIgnore.canIgnore(props.project.id, menu.value.row.path) : false,
+  }),
+)
 
 function openMenu(row: TreeRow | null, x: number, y: number): void {
   if (props.state.status !== 'ready') return
@@ -297,10 +271,12 @@ function startCreate(row: TreeRow | null, kind: NewEntryKind): void {
   files.startCreate(props.project.id, folderFor(row), kind)
 }
 
-function choose(action: MenuAction): void {
+function choose(action: TreeMenuAction): void {
   const row = menu.value?.row ?? null
   menu.value = null
-  if (action === 'new-file') startCreate(row, 'file')
+  if (row && action === 'open') activate(row)
+  else if (row && action === 'toggle') toggle(row)
+  else if (action === 'new-file') startCreate(row, 'file')
   else if (action === 'new-folder') startCreate(row, 'folder')
   else if (action === 'reveal') {
     void files.showInFinder(props.project.id, row?.path ?? props.project.root)
@@ -330,6 +306,8 @@ function choose(action: MenuAction): void {
 function onKeydown(event: KeyboardEvent, row: TreeRow): void {
   const action = treeKey(event)
   if (action === null) return
+  // The bare Backspace is not a way to the Trash (IDE-176); ⌘⌫ and Delete are.
+  if (action === 'delete' && !isTrashKey(event)) return
 
   const { rows } = props.state
   const index = rows.findIndex((each) => each.path === row.path)

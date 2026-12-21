@@ -136,6 +136,15 @@ watch(
   },
 )
 
+/** The ids that tie the tabs to the place of the terminals (IDE-176). */
+const panelId = computed(() => `terminal-panel-${props.project.id}`)
+const tabId = (index: number): string => `terminal-tab-${props.project.id}-${index}`
+/** The tab of the terminal in front: it names the panel. */
+const activeTabId = computed(() => {
+  const index = tabs.value.findIndex(({ active: chosen }) => chosen)
+  return index < 0 ? undefined : tabId(index)
+})
+
 function closeMenu(back: boolean): void {
   const id = menu.value?.id
   menu.value = null
@@ -169,7 +178,8 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
     return
   }
   const { id } = tab
-  if (event.key === 'Delete' || event.key === 'Backspace') {
+  // Only Delete closes: the bare Backspace closes nothing (IDE-176).
+  if (event.key === 'Delete') {
     event.preventDefault()
     void close(id)
     return
@@ -184,7 +194,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
 <template>
   <div ref="root" class="terminal-pane" data-testid="terminal-pane">
     <div class="panel-header panel-header--bar panel-header--compact header">
-      <span class="title">{{ t('terminal.pane.title') }}</span>
+      <span class="title" role="heading" aria-level="2">{{ t('terminal.pane.title') }}</span>
       <div ref="strip" class="tab-strip tab-strip--compact" role="tablist" :aria-label="t('terminal.tabs.label')">
         <div
           v-for="({ tab, active: chosen }, index) in tabs"
@@ -211,6 +221,8 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
               type="button"
               class="tab__select"
               role="tab"
+              :id="tabId(index)"
+              :aria-controls="panelId"
               :aria-selected="chosen"
               :tabindex="chosen ? 0 : -1"
               :title="t('terminal.tab.renameHint')"
@@ -262,7 +274,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: TerminalTab): void 
         {{ restartLabel(endedFront) }}
       </button>
     </div>
-    <div class="body">
+    <div :id="panelId" class="body" role="tabpanel" :aria-labelledby="activeTabId">
       <TerminalView
         v-for="each in tabs"
         :key="each.tab.id"

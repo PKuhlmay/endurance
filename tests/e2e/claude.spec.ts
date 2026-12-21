@@ -210,6 +210,48 @@ test('renames a session by double click and by keyboard', async ({ claudes }) =>
   expect(errors).toEqual([])
 })
 
+test('has a menu on the session tabs, a panel for them, and a word on the copy button (IDE-176)', async ({
+  claudes,
+}) => {
+  const { app, page, errors } = claudes
+  await openSession(claudes)
+  await anotherSession(claudes, 2)
+
+  // Every tab is tied to the one panel, which the session in front names.
+  const panel = pane(page).getByRole('tabpanel')
+  await expect(panel).toBeVisible()
+  const id = await panel.getAttribute('id')
+  await expect(tab(page, 'Sitzung 1')).toHaveAttribute('aria-controls', id ?? 'no id')
+  await expect(panel).toHaveAccessibleName('Sitzung 2')
+
+  // The fork sign has its word.
+  const copy = pane(page).getByRole('button', { name: 'Neue Sitzung in eigener Kopie' })
+  await expect(copy).toHaveText('⑂ Kopie')
+
+  // The context menu: with the mouse, and with the key of the menu on a tab.
+  await tab(page, 'Sitzung 1').click({ button: 'right' })
+  const menu = page.getByRole('menu', { name: 'Aktionen für Sitzung 1' })
+  await expect(menu.getByRole('menuitem')).toHaveText(['UmbenennenF2', 'Schließen'])
+  await menu.getByRole('menuitem', { name: 'Umbenennen' }).click()
+  await expect(nameField(page)).toBeFocused()
+  await nameField(page).fill('Diagramme')
+  await nameField(page).press('Enter')
+  await expect(tabs(page)).toHaveText(['Diagramme', 'Sitzung 2'])
+  await expect(tab(page, 'Diagramme')).toBeFocused()
+  await page.keyboard.press('Shift+F10')
+  await expect(page.getByRole('menu', { name: 'Aktionen für Diagramme' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(tab(page, 'Diagramme')).toBeFocused()
+
+  // The bare Backspace closes nothing and asks nothing.
+  await answerQuestions(app, keep)
+  await page.keyboard.press('Backspace')
+  await page.waitForTimeout(500)
+  expect(await questions(app)).toEqual([])
+  await expect(tabs(page)).toHaveCount(2)
+  expect(errors).toEqual([])
+})
+
 test('asks before closing a session, and gives claude the time to save', async ({ claudes }) => {
   const { app, page, errors, tempDir } = claudes
   const [weather, { pid }] = await openSession(claudes)

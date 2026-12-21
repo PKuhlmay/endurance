@@ -394,6 +394,14 @@ test('renames a terminal tab by double click, F2 and the context menu', async ({
   await field.press('Enter')
   await expect(tabs(page)).toHaveText(['zsh', 'Dev-Server'])
 
+  // The tabs are tied to the panel of the terminals, which the tab in front names (IDE-176);
+  // the bare Backspace closes nothing, Delete does.
+  const panel = pane(page).getByRole('tabpanel')
+  await expect(panel).toHaveAccessibleName('zsh')
+  await expect(tab(page, 'Dev-Server')).toHaveAttribute('aria-controls', (await panel.getAttribute('id')) ?? 'no id')
+  await tab(page, 'Dev-Server').press('Backspace')
+  await expect(tabs(page)).toHaveCount(2)
+
   // The context menu has "Umbenennen" and "Schließen".
   await tab(page, 'Dev-Server').click({ button: 'right' })
   const menu = page.getByRole('menu', { name: 'Aktionen für Dev-Server' })

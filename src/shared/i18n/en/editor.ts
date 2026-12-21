@@ -7,6 +7,8 @@ export const editor: Translated<typeof german> = {
   'editor.tab.list': 'Open files',
   'editor.tab.close': 'Close {name}',
   'editor.tab.unsaved': '(unsaved)',
+  'editor.tab.deleted': '(deleted)',
+  'editor.tab.attention': '(notice)',
   'editor.tab.actions': 'Actions for {name}',
   'editor.tab.comparison': 'Diff',
   'editor.tab.comparisonOf': 'Diff of {path}',
@@ -26,6 +28,7 @@ export const editor: Translated<typeof german> = {
   'editor.view.image': 'Image',
   'editor.view.preview': 'Preview',
   'editor.markdown.preview': 'Preview of {name}',
+  'editor.markdown.imageAlt': 'Image: {alt}',
   'editor.language.plainText': 'Text',
 
   // Status bar

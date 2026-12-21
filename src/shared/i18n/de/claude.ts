@@ -6,6 +6,7 @@ export const claude = {
   'claude.pane.newSessionHere': 'Neue Claude-Sitzung im Projektordner',
   'claude.pane.newCopySession': 'Neue Sitzung in eigener Kopie',
   'claude.pane.newCopySessionHere': 'Neue Claude-Sitzung in eigener Kopie, auf eigenem Zweig',
+  'claude.pane.newCopyShort': 'Kopie',
   'claude.pane.notInstalled':
     'Claude Code ist nicht installiert: Im Suchpfad deiner Shell gibt es kein Programm „claude“.',
   'claude.pane.retry': 'Erneut versuchen',
@@ -37,6 +38,9 @@ export const claude = {
   'claude.tab.nameField': 'Name der Sitzung',
   'claude.tab.close': '{title} schließen',
   'claude.tab.renameHint': 'Umbenennen mit Doppelklick oder F2',
+  'claude.tab.menuLabel': 'Aktionen für {title}',
+  'claude.tab.menuRename': 'Umbenennen',
+  'claude.tab.menuClose': 'Schließen',
   'claude.tab.hover': '{status}. {hint}',
   'claude.tab.notStarted': 'nicht gestartet',
   'claude.tab.ended': 'beendet',

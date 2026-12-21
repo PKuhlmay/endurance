@@ -4,6 +4,8 @@ export const editor = {
   'editor.tab.list': 'Offene Dateien',
   'editor.tab.close': '{name} schließen',
   'editor.tab.unsaved': '(nicht gespeichert)',
+  'editor.tab.deleted': '(gelöscht)',
+  'editor.tab.attention': '(Hinweis)',
   'editor.tab.actions': 'Aktionen für {name}',
   'editor.tab.comparison': 'Vergleich',
   'editor.tab.comparisonOf': 'Vergleich von {path}',
@@ -23,6 +25,7 @@ export const editor = {
   'editor.view.image': 'Bild',
   'editor.view.preview': 'Vorschau',
   'editor.markdown.preview': 'Vorschau von {name}',
+  'editor.markdown.imageAlt': 'Bild: {alt}',
   'editor.language.plainText': 'Text',
 
   // Status bar

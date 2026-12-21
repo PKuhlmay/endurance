@@ -952,6 +952,12 @@ Only `stores/files.ts` calls the bridge.
   42 ms from an arrow key to the next frame; now 33 rows, 381 nodes, 7 MB more, 2.3 ms.
   The create line is added only if its folder is a row or the project folder. The error text of
   a name field floats below the field (`NameField.vue`), as a row has a fixed height.
+- **Menu and delete keys (IDE-176).** The menu of a row is built by `files/tree-menu.ts`
+  (`treeMenuItems`, a function of the row and two flags, so it is unit-tested): "Öffnen" (or
+  "Aufklappen"/"Zuklappen" for a folder), then new, then where the entry is and its path, then
+  rename and `.gitignore`, then the Trash, with a line between the groups (`separatorBefore`).
+  Delete and the main key with Backspace move to the Trash (`isTrashKey`); the bare Backspace
+  does nothing, here and on the tabs of the editor, Claude and terminal, where only Delete closes.
 
 ### Editor
 
@@ -1141,6 +1147,15 @@ the network are not loaded, their alt text stands in their place; small `data:` 
 Scroll position survives a render because the preview renders into the same container; it is
 also kept while the user looks at the text. Chromium logs a CSP error to the console for an
 event attribute of raw HTML while DOMPurify parses it; the handler never runs.
+
+**For a screen reader (IDE-176).** A task checkbox is named by the text of its item (without
+nested lists), the text that stands for a network image is a `role="img"` with "Bild: …", and an
+anchor link moves the focus to its target as well as scrolling (`showAnchor`). The image view's
+scroll area is a named region; the zoom level is not a live region, a zoom button says the new
+level once through the announcer, and a button at its limit is `aria-disabled`. The tabs of the
+editor, the Claude sessions and the terminals are tied to one `role="tabpanel"` per project
+(`aria-controls`; ids by index, `editor/tab-names.ts`, `claude/tab-ids.ts`); a tab of a file that
+changed or is gone says so in words besides the colour.
 
 ### Search
 

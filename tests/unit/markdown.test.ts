@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  anchorPrefix,
   classifyImage,
   classifyLink,
   renderMarkdown,
+  showAnchor,
   slugOf,
   type MarkdownContext,
 } from '../../src/renderer/src/editor/markdown'
@@ -362,5 +364,38 @@ describe('what raw HTML may make the preview load (IDE-137)', () => {
     expect(box.querySelector('p')?.className).toBe('language-x task-list-item')
     expect(box.querySelector('code')?.className).toBe('language-ts')
     expect(box.querySelector('li')?.className).toBe('task-list-item')
+  })
+})
+
+describe('what a screen reader gets from the preview (IDE-176)', () => {
+  it('names a task checkbox by the text of its item, without the nested list', () => {
+    const box = render('- [ ] open **task**\n- [x] done\n  - [ ] nested\n')
+
+    const names = [...box.querySelectorAll('input')].map((input) => input.getAttribute('aria-label'))
+    expect(names).toEqual(['open task', 'done', 'nested'])
+  })
+
+  it('names the text that stands in place of an image from the network', () => {
+    const image = render('![A chart of the year](https://example.com/chart.png)').querySelector(
+      'span.image-alt',
+    )
+
+    expect(image?.getAttribute('role')).toBe('img')
+    expect(image?.getAttribute('aria-label')).toContain('A chart of the year')
+    expect(image?.textContent).toBe('A chart of the year')
+  })
+
+  it('moves the focus to the target of an anchor, and scrolls to it', () => {
+    const box = render('# Top\n\n[down](#end)\n\n## End\n')
+    document.body.append(box)
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+
+    expect(showAnchor(box, 'end')).toBe(true)
+
+    expect(document.activeElement?.id).toBe(`${anchorPrefix}end`)
+    expect(scrolled).toHaveBeenCalledOnce()
+    expect(showAnchor(box, 'missing')).toBe(false)
+    box.remove()
   })
 })

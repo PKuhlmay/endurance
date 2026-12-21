@@ -9,6 +9,7 @@ export const claude: Translated<typeof german> = {
   'claude.pane.newSessionHere': 'New Claude session in the project folder',
   'claude.pane.newCopySession': 'New session in its own copy',
   'claude.pane.newCopySessionHere': 'New Claude session in its own copy, on its own branch',
+  'claude.pane.newCopyShort': 'Copy',
   'claude.pane.notInstalled':
     'Claude Code is not installed: there is no “claude” program on your shell’s PATH.',
   'claude.pane.retry': 'Try again',
@@ -40,6 +41,9 @@ export const claude: Translated<typeof german> = {
   'claude.tab.nameField': 'Session name',
   'claude.tab.close': 'Close {title}',
   'claude.tab.renameHint': 'Rename with double-click or F2',
+  'claude.tab.menuLabel': 'Actions for {title}',
+  'claude.tab.menuRename': 'Rename',
+  'claude.tab.menuClose': 'Close',
   'claude.tab.hover': '{status}. {hint}',
   'claude.tab.notStarted': 'not started',
   'claude.tab.ended': 'ended',

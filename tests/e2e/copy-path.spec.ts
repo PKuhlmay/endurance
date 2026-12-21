@@ -43,14 +43,15 @@ test('copies the path of a file, a folder and the project folder from the tree m
 
   await row(page, 'log.ts').click({ button: 'right' })
   await expect(menu(page).getByRole('menuitem')).toHaveText([
+    /Öffnen/,
     /Neue Datei/,
     /Neuer Ordner/,
     new RegExp(showInFileManager),
     new RegExp(`Pfad kopieren\\s*${literally(shortcut('⇧⌘C'))}`),
     /Absoluten Pfad kopieren/,
     /Umbenennen/,
-    /In den Papierkorb legen/,
     /Zu \.gitignore hinzufügen/,
+    /In den Papierkorb legen/,
   ])
   await menuItem(page, 'Pfad kopieren').click()
   await expect.poll(() => copiedTexts(app)).toEqual(['src/main/git/log.ts'])

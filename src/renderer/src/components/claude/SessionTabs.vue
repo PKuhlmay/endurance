@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { sessionTitleLimit } from '../../../../shared/claude'
 import { sessionMark } from '../../claude/status-summary'
 import { claudeStatusText } from '../../claude/status-text'
+import { sessionPanelId, sessionTabId } from '../../claude/tab-ids'
 import { useInlineRename } from '../../composables/use-inline-rename'
 import { useTabStrip } from '../../composables/use-tab-strip'
 import { t } from '../../i18n'
 import { useClaudeStore, type ClaudeTab } from '../../stores/claude'
+import ContextMenu from '../files/ContextMenu.vue'
 
 /** The tabs of the Claude sessions of one project: choose, rename and close. */
 const props = defineProps<{ projectId: string }>()
@@ -44,15 +46,47 @@ const rename = useInlineRename({ strip, focusTab: tabStrip.focusTab }, (id, name
 
 watch(() => state.value?.activeId, tabStrip.scrollActiveIntoView, { flush: 'post' })
 
+type MenuAction = 'rename' | 'close'
+
+/** The open context menu, for the tab with this id (IDE-176, like the terminal tabs). */
+const menu = ref<{ x: number; y: number; id: string } | null>(null)
+const menuTab = computed(() => tabs.value.find((tab) => tab.id === menu.value?.id))
+const menuItems = computed<{ action: MenuAction; label: string; key?: string }[]>(() => [
+  { action: 'rename', label: t('claude.tab.menuRename'), key: 'F2' },
+  { action: 'close', label: t('claude.tab.menuClose') },
+])
+
+function closeMenu(back: boolean): void {
+  const id = menu.value?.id
+  menu.value = null
+  if (!back) return
+  const index = tabs.value.findIndex((tab) => tab.id === id)
+  void nextTick(() => tabStrip.focusTab(index))
+}
+
+function chooseFromMenu(action: MenuAction): void {
+  const target = menuTab.value
+  menu.value = null
+  if (!target) return
+  if (action === 'rename') void rename.begin(target.id, target.title)
+  else emit('close', target.id)
+}
+
 /** The keys of a tab list: arrows, Home and End choose, Delete closes, F2 renames. */
 function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
+  if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+    event.preventDefault()
+    menu.value = { ...tabStrip.anchorOf(index), id: tab.id }
+    return
+  }
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
   if (event.key === 'F2') {
     event.preventDefault()
     void rename.begin(tab.id, tab.title)
     return
   }
-  if (event.key === 'Delete' || event.key === 'Backspace') {
+  // Only Delete closes: the bare Backspace closes nothing (IDE-176).
+  if (event.key === 'Delete') {
     event.preventDefault()
     emit('close', tab.id)
     return
@@ -72,6 +106,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
       class="tab"
       :class="{ 'tab--active': tab.id === state?.activeId, 'tab--ended': ending(tab) !== null }"
       role="presentation"
+      @contextmenu.prevent="menu = { x: $event.clientX, y: $event.clientY, id: tab.id }"
     >
       <input
         v-if="rename.renaming.value === tab.id"
@@ -90,6 +125,8 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
           type="button"
           class="tab__select select"
           role="tab"
+          :id="sessionTabId(projectId, index)"
+          :aria-controls="sessionPanelId(projectId)"
           :aria-selected="tab.id === state?.activeId"
           :aria-description="activityText(tab)"
           :data-phase="tab.activity.phase"
@@ -124,6 +161,15 @@ function onKeydown(event: KeyboardEvent, index: number, tab: ClaudeTab): void {
         </button>
       </template>
     </div>
+    <ContextMenu
+      v-if="menu && menuTab"
+      :label="t('claude.tab.menuLabel', { title: menuTab.title })"
+      :x="menu.x"
+      :y="menu.y"
+      :items="menuItems"
+      @choose="chooseFromMenu"
+      @close="closeMenu"
+    />
   </div>
 </template>
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   closeInOrder,
+  fileTabMenuItems,
   tabMenuItems,
   tabsToClose,
   type ClosableTab,
@@ -24,6 +25,31 @@ describe('tabMenuItems', () => {
         .map((item) => item.action)
     expect(disabled(1)).toEqual(['close-others'])
     expect(disabled(2)).toEqual([])
+  })
+})
+
+describe('fileTabMenuItems (IDE-176)', () => {
+  /** The labels, with a line "—" where a separator is. */
+  const outline = (items: { label: string; separatorBefore?: boolean }[]): string[] =>
+    items.flatMap((item) => (item.separatorBefore ? ['—', item.label] : [item.label]))
+
+  it('tells the closing, the blame and the path apart by lines', () => {
+    expect(
+      outline(fileTabMenuItems(3, { label: 'Blame anzeigen', disabled: false }, 'entry')),
+    ).toEqual([
+      'Schließen',
+      'Andere schließen',
+      'Alle schließen',
+      '—',
+      'Blame anzeigen',
+      '—',
+      'Pfad kopieren',
+      'Absoluten Pfad kopieren',
+    ])
+  })
+
+  it('has no line above the path where there is no blame item', () => {
+    expect(outline(fileTabMenuItems(1, null, 'html-file')).filter((label) => label === '—')).toHaveLength(1)
   })
 })
 

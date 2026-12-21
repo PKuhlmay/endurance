@@ -5,6 +5,7 @@ import { isAtOrBelowPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
 import { keepFocus } from '../../a11y/focus'
 import { useSaidText } from '../../a11y/say-text'
+import { sessionPanelId, sessionTabId } from '../../claude/tab-ids'
 import { closeTabEvent } from '../../close-tab'
 import { show, t } from '../../i18n'
 import { useClaudeStore } from '../../stores/claude'
@@ -29,6 +30,11 @@ const root = useTemplateRef<HTMLElement>('root')
 const add = useTemplateRef<HTMLButtonElement>('add')
 
 const state = computed(() => claude.stateOf(props.project.id))
+/** The tab of the session in front: it names the panel. Without a session there is none. */
+const activeTabId = computed(() => {
+  const index = state.value?.tabs.findIndex((tab) => tab.id === state.value?.activeId) ?? -1
+  return index < 0 ? undefined : sessionTabId(props.project.id, index)
+})
 // "A session is being made": the line comes with its text, so the announcer says it (IDE-172).
 useSaidText(() => (state.value?.creating ? t('claude.pane.creating') : null))
 const sessions = computed(() =>
@@ -127,7 +133,7 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
 <template>
   <div ref="root" class="claude-pane" data-testid="claude-pane">
     <div class="panel-header panel-header--bar header">
-      <span class="title">{{ t('claude.pane.title') }}</span>
+      <span class="title" role="heading" aria-level="2">{{ t('claude.pane.title') }}</span>
       <SessionTabs :project-id="project.id" @close="close" />
       <!-- Never disabled: a disabled button loses the cursor, and ⌘W would then close a file. -->
       <button
@@ -142,12 +148,12 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
       </button>
       <button
         type="button"
-        class="add"
+        class="add add--word"
         :aria-label="t('claude.pane.newCopySession')"
         :title="t('claude.pane.newCopySessionHere')"
         @click="chooseCopy"
       >
-        ⑂
+        <span aria-hidden="true">⑂</span> {{ t('claude.pane.newCopyShort') }}
       </button>
     </div>
 
@@ -199,7 +205,12 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
       @close="close(stuck.id)"
     />
 
-    <div class="body">
+    <div
+      :id="sessionPanelId(project.id)"
+      class="body"
+      role="tabpanel"
+      :aria-labelledby="activeTabId"
+    >
       <TerminalView
         v-for="each in sessions"
         :key="each.terminalId"
@@ -250,6 +261,14 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
   color: var(--color-text-secondary);
   font-size: var(--font-size-title);
   font-weight: 400;
+}
+
+/* The fork sign needs its word: a sign alone says nothing to most (IDE-176). */
+.add--word {
+  width: auto;
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-ui);
+  white-space: nowrap;
 }
 
 .add:hover {

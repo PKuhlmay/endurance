@@ -71,7 +71,7 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
 </script>
 
 <template>
-  <div class="panel-header">{{ t('search.pane.header') }}</div>
+  <div class="panel-header" role="heading" aria-level="2">{{ t('search.pane.header') }}</div>
   <div v-if="state" class="search" role="search" :aria-label="t('search.pane.label')">
     <input
       ref="field"

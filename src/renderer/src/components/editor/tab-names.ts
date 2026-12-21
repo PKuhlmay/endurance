@@ -10,6 +10,14 @@ export interface NamedTab {
   detail: string | null
 }
 
+/**
+ * The ids that tie the tabs of the editor area to what they show (IDE-176). All tabs of a
+ * project show in one place, so there is one panel for them; a tab is named by its index
+ * because a path may hold characters that an id cannot.
+ */
+export const editorPanelId = (projectId: string): string => `editor-panel-${projectId}`
+export const editorTabId = (projectId: string, index: number): string => `editor-tab-${projectId}-${index}`
+
 /** The folder of the file below the project folder, as its names. Empty for a file in the folder itself. */
 const foldersOf = (root: string, path: string): string[] =>
   pathParts(folderPart(relativePath(root, path) ?? path)).filter((part) => part !== '')

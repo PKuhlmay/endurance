@@ -11,11 +11,11 @@ import { useGitBlameStore } from '../../stores/git-blame'
 import { useGitDiffStore, type DiffTab } from '../../stores/git-diff'
 import { useProjectsStore } from '../../stores/projects'
 import ContextMenu from '../files/ContextMenu.vue'
-import { pathKinds, pathMenuItems, pathTargetOf, type PathMenuAction } from '../files/path-menu'
-import { folderHints, overflowOf, type Overflow } from './tab-names'
+import { pathKinds, pathTargetOf, type PathMenuAction } from '../files/path-menu'
+import { editorPanelId, editorTabId, folderHints, overflowOf, type Overflow } from './tab-names'
 import {
   closeInOrder,
-  tabMenuItems,
+  fileTabMenuItems,
   tabsToClose,
   type BlameItem,
   type TabMenuAction,
@@ -179,6 +179,15 @@ async function closeWithKeyboard(tab: Tab): Promise<void> {
 /** The open context menu, for the tab with this id. */
 const menu = ref<{ x: number; y: number; id: string } | null>(null)
 const menuTab = computed(() => tabs.value.find((tab) => tab.id === menu.value?.id))
+const menuItems = computed(() =>
+  menuTab.value
+    ? fileTabMenuItems(
+        tabs.value.length,
+        menuTab.value.blameItem(),
+        pathTargetOf(menuTab.value.detail === null, menuTab.value.name),
+      )
+    : [],
+)
 
 function closeMenu(back: boolean): void {
   const id = menu.value?.id
@@ -228,7 +237,8 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
     return
   }
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-  if (event.key === 'Delete' || event.key === 'Backspace') {
+  // Only Delete closes: the bare Backspace closes nothing (IDE-176).
+  if (event.key === 'Delete') {
     event.preventDefault()
     void closeWithKeyboard(tab)
     return
@@ -264,6 +274,8 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
           type="button"
           class="tab__select select"
           role="tab"
+          :id="editorTabId(project.id, index)"
+          :aria-controls="editorPanelId(project.id)"
           :aria-selected="tab.active"
           :tabindex="tab.active ? 0 : -1"
           :title="tab.title"
@@ -278,6 +290,9 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
             {{ ' ' }}<span class="detail">{{ tab.detail }}</span>
           </template>
           <span v-if="tab.unsaved" class="visually-hidden">{{ t('editor.tab.unsaved') }}</span>
+          <!-- What the colour of the name says, in words (IDE-176). -->
+          <span v-if="tab.deleted" class="visually-hidden">{{ t('editor.tab.deleted') }}</span>
+          <span v-else-if="tab.attention" class="visually-hidden">{{ t('editor.tab.attention') }}</span>
         </button>
         <!-- For the mouse. The keyboard and screen readers close with Delete on the tab,
              because a tab list may only contain tabs. -->
@@ -314,10 +329,7 @@ function onKeydown(event: KeyboardEvent, index: number, tab: Tab): void {
       :label="t('editor.tab.actions', { name: menuTab.name })"
       :x="menu.x"
       :y="menu.y"
-      :items="[
-        ...tabMenuItems(tabs.length, menuTab.blameItem()),
-        ...pathMenuItems(pathTargetOf(menuTab.detail === null, menuTab.name)),
-      ]"
+      :items="menuItems"
       @choose="chooseFromMenu"
       @close="closeMenu"
     />

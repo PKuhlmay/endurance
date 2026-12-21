@@ -1,6 +1,7 @@
 import DOMPurify, { type Config } from 'dompurify'
 import MarkdownIt, { type StateCore } from 'markdown-it'
 import { imageTypeOf } from '../../../shared/images'
+import { t } from '../i18n'
 import {
   childPath,
   inRootSpelling,
@@ -266,8 +267,11 @@ function finish(fragment: DocumentFragment, context: MarkdownContext): void {
     }
   }
   for (const input of fragment.querySelectorAll('input')) {
-    if (input.type === 'checkbox') input.disabled = true
-    else input.remove()
+    if (input.type === 'checkbox') {
+      input.disabled = true
+      const name = itemText(input)
+      if (name !== '' && !input.hasAttribute('aria-label')) input.setAttribute('aria-label', name)
+    } else input.remove()
   }
   for (const link of fragment.querySelectorAll('a')) {
     const target = classifyLink(link.getAttribute('href') ?? '', context)
@@ -290,12 +294,45 @@ function finish(fragment: DocumentFragment, context: MarkdownContext): void {
       continue
     }
     // The network is not loaded. What stands there instead is the text of the image.
-    const alt = image.getAttribute('alt') ?? ''
-    const text = image.ownerDocument.createElement('span')
-    text.className = 'image-alt'
-    text.textContent = alt
-    image.replaceWith(text)
+    image.replaceWith(imageText(image.ownerDocument, image.getAttribute('alt') ?? ''))
   }
+}
+
+/** What stands in place of an image that is not shown: its text, named as an image. */
+export function imageText(owner: Document, alt: string): HTMLSpanElement {
+  const text = owner.createElement('span')
+  text.className = 'image-alt'
+  text.textContent = alt
+  if (alt !== '') {
+    text.setAttribute('role', 'img')
+    text.setAttribute('aria-label', t('editor.markdown.imageAlt', { alt }))
+  }
+  return text
+}
+
+/** The text of a list item without its nested lists: what a task checkbox is for. */
+function itemText(box: HTMLInputElement): string {
+  const item = box.closest('li')
+  if (!item) return ''
+  const copy = item.cloneNode(true) as HTMLElement
+  for (const part of copy.querySelectorAll('ul, ol, input')) part.remove()
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Brings the target of an anchor into view and gives it the focus, so that the next Tab key
+ * goes on from there and a screen reader reads it. False if the document has no such id.
+ */
+export function showAnchor(root: ParentNode, id: string): boolean {
+  const wanted = `${anchorPrefix}${id}`
+  for (const element of root.querySelectorAll<HTMLElement>('[id]')) {
+    if (element.id !== wanted) continue
+    if (!element.hasAttribute('tabindex')) element.tabIndex = -1
+    element.focus({ preventScroll: true })
+    element.scrollIntoView({ block: 'start' })
+    return true
+  }
+  return false
 }
 
 export function renderMarkdown(source: string, context: MarkdownContext): DocumentFragment {

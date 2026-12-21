@@ -323,18 +323,21 @@ test('offers the actions in a context menu, also from the keyboard', async ({ en
 
   await expect(menu(page)).toHaveAccessibleName('Aktionen für package.json')
   await expect(menu(page).getByRole('menuitem')).toHaveText([
+    'Öffnen',
     /Neue Datei/,
     /Neuer Ordner/,
     new RegExp(showInFileManager),
     /Pfad kopieren/,
     /Absoluten Pfad kopieren/,
     /Umbenennen/,
-    /In den Papierkorb legen/,
     /Zu \.gitignore hinzufügen/,
+    /In den Papierkorb legen/,
   ])
-  await expect(menuItem(page, 'Neue Datei')).toBeFocused()
+  // The groups are told apart by lines: open, new, where it is, what changes it, the Trash.
+  await expect(menu(page).getByRole('separator')).toHaveCount(4)
+  await expect(menuItem(page, 'Öffnen')).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await expect(menuItem(page, 'Neuer Ordner')).toBeFocused()
+  await expect(menuItem(page, 'Neue Datei')).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
   await expect(menuItem(page, 'In den Papierkorb legen')).toBeFocused()
@@ -521,6 +524,30 @@ test('moves to the Trash only after the question is confirmed', async ({ enduran
   await expectRows(page, ['b.ts'])
   expect((await questions(app))[2]?.detail).toContain('mit seinem gesamten Inhalt')
   expect(await trashed(app)).toEqual([join(root, 'a.ts'), join(root, 'src')])
+  expect(errors).toEqual([])
+})
+
+test('asks nothing on the bare Backspace, and opens a file or a folder from its menu (IDE-176)', async ({
+  endurance,
+}) => {
+  const { app, page, tempDir, errors } = endurance
+  await stubTrash(app, join(tempDir, 'bin'))
+  const root = await openWith(endurance, 'weather', ['src/main.ts', 'a.ts'])
+  await row(page, 'a.ts').click()
+
+  await page.keyboard.press('Backspace')
+
+  // Not "nothing yet": the question would arrive within this time, and it must not.
+  await page.waitForTimeout(500)
+  expect(await questions(app)).toEqual([])
+  expect(existsSync(join(root, 'a.ts'))).toBe(true)
+
+  await row(page, 'src').click({ button: 'right' })
+  await menuItem(page, 'Aufklappen').click()
+  await expectRows(page, ['src', '  main.ts', 'a.ts'])
+  await row(page, 'main.ts').click({ button: 'right' })
+  await menuItem(page, 'Öffnen').click()
+  await expect.poll(async () => (await editorState(page)).activePath).toBe(join(root, 'src/main.ts'))
   expect(errors).toEqual([])
 })
 

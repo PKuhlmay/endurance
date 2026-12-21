@@ -32,6 +32,9 @@ export const files: Translated<typeof german> = {
   'files.tree.menu.rename': 'Rename',
   'files.tree.menu.trash': 'Move to Trash',
   'files.tree.menu.ignore': 'Add to .gitignore',
+  'files.tree.menu.open': 'Open',
+  'files.tree.menu.expand': 'Expand',
+  'files.tree.menu.collapse': 'Collapse',
 
   // Entries for a path, in the menus of the tree and of the editor tabs
   'files.pathMenu.copyPath': 'Copy path',

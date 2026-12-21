@@ -29,6 +29,9 @@ export const files = {
   'files.tree.menu.rename': 'Umbenennen',
   'files.tree.menu.trash': 'In den Papierkorb legen',
   'files.tree.menu.ignore': 'Zu .gitignore hinzufügen',
+  'files.tree.menu.open': 'Öffnen',
+  'files.tree.menu.expand': 'Aufklappen',
+  'files.tree.menu.collapse': 'Zuklappen',
 
   // Entries for a path, in the menus of the tree and of the editor tabs
   'files.pathMenu.copyPath': 'Pfad kopieren',

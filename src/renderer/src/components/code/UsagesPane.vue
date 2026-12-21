@@ -43,7 +43,7 @@ function jump(file: FileHits, { line, column, length }: SearchHit): void {
 </script>
 
 <template>
-  <div class="panel-header">{{ t('code.usages.title') }}</div>
+  <div class="panel-header" role="heading" aria-level="2">{{ t('code.usages.title') }}</div>
   <div v-if="usages" class="usages" role="region" :aria-label="t('code.usages.title')">
     <p class="summary" role="status" data-testid="usages-summary">{{ summary }}</p>
     <p v-if="usages.error" class="error" role="alert">{{ usages.error }}</p>

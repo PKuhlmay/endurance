@@ -293,9 +293,13 @@ h3 {
   white-space: pre;
 }
 
+/* Bold and underlined besides the background: the match must not depend on a color alone. */
 mark {
   background: var(--color-waiting-surface);
   color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .more {

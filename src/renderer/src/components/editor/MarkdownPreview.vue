@@ -8,7 +8,7 @@ const scrolledTo = new WeakMap<FileBuffer, number>()
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { baseName } from '../../../../shared/paths'
-import { anchorPrefix, renderMarkdown } from '../../editor/markdown'
+import { imageText, renderMarkdown, showAnchor } from '../../editor/markdown'
 import { t } from '../../i18n'
 import { useEditorStore } from '../../stores/editor'
 
@@ -37,10 +37,7 @@ function place(image: HTMLImageElement, url: string | null): void {
     if (image.getAttribute('src') !== url) image.src = url
     return
   }
-  const text = document.createElement('span')
-  text.className = 'image-alt'
-  text.textContent = image.alt
-  image.replaceWith(text)
+  image.replaceWith(imageText(document, image.alt))
 }
 
 /** The images of the project, which only the main process can read. */
@@ -85,7 +82,7 @@ function renderSoon(): void {
   clearTimeout(timer)
   timer = setTimeout(render, 80)
 }
-watch(() => [props.buffer.revision, props.buffer.path], renderSoon)
+watch([() => props.buffer.revision, () => props.buffer.path], renderSoon)
 
 onMounted(() => {
   render()
@@ -95,17 +92,6 @@ onBeforeUnmount(() => clearTimeout(timer))
 
 function onScroll(): void {
   if (area.value) scrolledTo.set(props.buffer, area.value.scrollTop)
-}
-
-/** An anchor of the document: the ids that it brought carry a prefix (see markdown.ts). */
-function scrollToAnchor(id: string): void {
-  const wanted = `${anchorPrefix}${id}`
-  for (const element of content.value?.querySelectorAll('[id]') ?? []) {
-    if (element.id === wanted) {
-      element.scrollIntoView({ block: 'start' })
-      return
-    }
-  }
 }
 
 /**
@@ -119,7 +105,7 @@ function onClick(event: MouseEvent): void {
   const target = link.dataset.target ?? ''
   if (link.dataset.link === 'external') void editor.openExternal(target)
   else if (link.dataset.link === 'file') editor.showFile(props.buffer.projectId, target)
-  else if (link.dataset.link === 'anchor') scrollToAnchor(target)
+  else if (link.dataset.link === 'anchor' && content.value) showAnchor(content.value, target)
 }
 </script>
 

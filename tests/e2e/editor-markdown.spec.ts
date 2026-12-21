@@ -331,6 +331,8 @@ test('opens web links in the browser, files of the project in Endurance, and jum
   await links.filter({ hasText: 'Springen' }).click()
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(500)
   await expect(article(page).locator('h2')).toBeInViewport()
+  // The target has the focus, so that the next Tab goes on from there (IDE-176).
+  await expect(article(page).locator('h2')).toBeFocused()
   await expect(preview(page)).toBeVisible()
 
   // A file of the project opens in its own tab, in the editor.
