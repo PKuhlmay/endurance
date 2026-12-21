@@ -244,7 +244,7 @@ test('opens the Jira window over the workbench, signs in and lists the tickets',
 
   // A ticket opens to its description and can be opened in the browser.
   const first = rows(page).filter({ hasText: 'Erstes Ticket' })
-  await first.locator('.row').click()
+  await first.click()
   await expect(jiraWindow(page)).toContainText('Beschreibung des ersten Tickets')
   await expect(jiraWindow(page).getByRole('button', { name: 'Im Browser öffnen' })).toBeVisible()
 
@@ -311,6 +311,28 @@ async function openTree(endurance: Endurance): Promise<void> {
 }
 
 const filterButtons = (page: Page): Locator => jiraWindow(page).getByTestId('jira-filter')
+
+test('names a ticket row and keeps its description outside the row, and says when it opens (IDE-173)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  await openTree(endurance)
+
+  const story = jiraWindow(page).getByRole('treeitem', { name: /IDE-1.*Erstes Ticket.*In Arbeit/ })
+  await expect(story).toHaveCount(1)
+  await story.focus()
+  await page.keyboard.press('Enter')
+  const detail = jiraWindow(page).getByRole('group', { name: 'Beschreibung zu IDE-1' })
+  await expect(detail).toContainText('Beschreibung des ersten Tickets')
+  await expect(detail.getByRole('button', { name: 'Im Browser öffnen' })).toBeVisible()
+  await expect(story.getByRole('button', { name: 'Im Browser öffnen' })).toHaveCount(0)
+  await expect(page.getByTestId('live-polite')).toHaveText('Beschreibung zu IDE-1 geöffnet')
+
+  await page.keyboard.press('Enter')
+  await expect(detail).toHaveCount(0)
+  await expect(page.getByTestId('live-polite')).toHaveText('Beschreibung zu IDE-1 geschlossen')
+  expect(errors).toEqual([])
+})
 
 test('folds and unfolds epics and tickets, with the mouse and the arrow keys, and keeps it', async ({
   endurance,

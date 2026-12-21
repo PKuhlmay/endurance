@@ -90,6 +90,30 @@ test('shows every worktree and branch in a window from the rail, and follows the
   expect(errors).toEqual([])
 })
 
+test('lists the worktrees as a named grid whose rows have a name and say which one is chosen (IDE-173)', async ({
+  endurance,
+}) => {
+  const { page, errors, tempDir } = endurance
+  const root = createRepository(endurance, 'weather', base)
+  git(root, 'worktree', 'add', '--quiet', join(tempDir, 'copies', 'fix-login'), '-b', 'claude/fix-login')
+  await openFolders(endurance, root)
+  await railButton(page).click()
+  await expect(rows(page)).toHaveCount(2)
+
+  const grid = windowOf(page).getByRole('grid', { name: 'Kopien (Worktrees)' })
+  await expect(grid).toBeVisible()
+  const fix = grid.getByRole('row', { name: 'fix-login claude/fix-login' })
+  await expect(fix).toHaveAttribute('aria-selected', 'false')
+  await expect(fix).not.toHaveAttribute('aria-current', /.*/)
+  // Exactly one stop in the tab order, and the buttons of a row lie in its cells.
+  await expect(grid.locator('[role="row"][tabindex="0"]')).toHaveCount(1)
+  await fix.click()
+  await expect(fix).toHaveAttribute('aria-selected', 'true')
+  await expect(rows(page).first()).toHaveAttribute('aria-selected', 'false')
+  await expect(fix.getByRole('gridcell').getByRole('button', { name: 'Als Projekt öffnen' })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('asks before a switch that can cost something, with the same answers as the branch list', async ({
   endurance,
 }) => {

@@ -39,6 +39,8 @@ const emit = defineEmits<{
 }>()
 
 const reasonId = useId()
+const nameId = useId()
+const branchId = useId()
 const removeBlocked = computed(() =>
   props.actions?.remove.kind === 'blocked' ? props.actions.remove.reason : null,
 )
@@ -105,12 +107,15 @@ const subline = computed(() => {
 </script>
 
 <template>
-  <li
+  <!-- A row of a grid, not an option of a listbox: it holds buttons, and an option may not (IDE-173). -->
+  <div
+    role="row"
     class="row"
     :class="{ 'row--selected': selected, 'row--nested': row.kind === 'worktree' && row.nested }"
     :data-testid="row.kind === 'group' ? 'worktree-group' : 'worktree-row'"
     :data-folder="worktree?.folder"
-    :aria-current="selected ? 'true' : undefined"
+    :aria-selected="selected"
+    :aria-labelledby="worktree ? `${nameId} ${branchId}` : nameId"
     :tabindex="tabStop ? 0 : -1"
     data-nav
     @focus="emit('select')"
@@ -118,11 +123,11 @@ const subline = computed(() => {
     @contextmenu="onContextMenu"
     @keydown="onKeydown"
   >
-    <div class="main">
+    <div class="main" role="gridcell">
       <div class="line">
-        <span class="name">{{ name }}</span>
+        <span :id="nameId" class="name">{{ name }}</span>
         <template v-if="worktree">
-          <code class="branch">{{ worktree.branch ?? t('git.worktree.noBranch') }}</code>
+          <code :id="branchId" class="branch">{{ worktree.branch ?? t('git.worktree.noBranch') }}</code>
           <span v-if="worktree.here" class="chip chip--chosen">{{ t('git.worktree.here') }}</span>
           <span v-if="indicator" class="chip" :class="`chip--${indicator}`">
             {{ projectIndicatorText[indicator] }}
@@ -174,7 +179,7 @@ const subline = computed(() => {
         {{ removeBlocked }}
       </p>
     </div>
-    <div class="space">
+    <div class="space" role="gridcell">
       <span class="amount" :class="{ 'amount--none': size.kind !== 'size' }" data-testid="worktree-size">
         {{ cellText(size)
         }}<span v-if="size.kind === 'size' && size.without > 0" class="visually-hidden">
@@ -189,7 +194,7 @@ const subline = computed(() => {
         />
       </span>
     </div>
-  </li>
+  </div>
 </template>
 
 <style scoped>

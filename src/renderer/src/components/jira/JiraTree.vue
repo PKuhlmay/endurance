@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import type { JiraIssue, JiraKind } from '../../../../shared/jira'
 import type { JiraRow } from '../../../../shared/jira-tree'
+import { announce } from '../../a11y/announcer'
 import { t } from '../../i18n'
 import { rowPositions } from './tree-position'
 
@@ -37,17 +38,31 @@ function statusClass(issue: JiraIssue): string {
 const percent = (progress: { done: number; total: number }): number =>
   progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100)
 
-function toggleDescription(key: string): void {
+/** The name of a row: what it shows, in one piece (the arrow and the bar are not part of it). */
+function rowName(row: JiraRow): string {
+  if (row.node === null) return t('jira.withoutEpic')
+  const { issue, progress, plain } = row.node
+  if (plain) return issue.summary
+  const parts = [`${t('jira.tree.kindPrefix', { kind: kindName(issue.kind) })}${issue.key} ${issue.summary}`]
+  if (progress) parts.push(t('jira.tree.progress', { done: progress.done, total: progress.total }))
+  parts.push(issue.status)
+  return parts.join(', ')
+}
+
+function toggleDescription(id: string, key: string): void {
   const next = new Set(described.value)
-  if (!next.delete(key)) next.add(key)
+  const closed = next.delete(id)
+  if (!closed) next.add(id)
   described.value = next
+  // The description lies beside the row, not in it: the user is told that it came or went.
+  announce(t(closed ? 'jira.tree.detailClosed' : 'jira.tree.detailOpened', { key }))
 }
 
 /** A group row, or an epic: what a click does with it. */
 function activate(row: JiraRow): void {
   current.value = row.id
   if (row.node === null || row.node.plain) emit('fold', row.id)
-  else toggleDescription(row.id)
+  else toggleDescription(row.id, row.node.issue.key)
 }
 
 function focusRow(id: string | undefined): void {
@@ -92,29 +107,27 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 
 <template>
   <ul ref="tree" role="tree" :aria-label="t('jira.tree.label')" class="tree">
-    <li
-      v-for="(row, index) in rows"
-      :key="row.id"
-      role="treeitem"
-      class="item"
-      data-testid="jira-row"
-      :data-row-id="row.id"
-      :aria-level="row.level"
-      :aria-setsize="positions[index]?.size"
-      :aria-posinset="positions[index]?.position"
-      :aria-expanded="row.expandable ? row.expanded : undefined"
-      :tabindex="row.id === tabbable ? 0 : -1"
-      @keydown="onKeydown($event, index)"
-      @focus.self="current = row.id"
-    >
+    <!-- The shell has no role of its own, so that the description can lie beside its treeitem (IDE-173). -->
+    <li v-for="(row, index) in rows" :key="row.id" role="none" class="item">
       <div
+        role="treeitem"
         class="row"
         :class="{
           group: row.node === null || row.node.plain,
           epic: row.node?.issue.kind === 'epic' && !row.node.plain,
           nested: row.level > 1,
         }"
+        data-testid="jira-row"
+        :data-row-id="row.id"
+        :aria-label="rowName(row)"
+        :aria-level="row.level"
+        :aria-setsize="positions[index]?.size"
+        :aria-posinset="positions[index]?.position"
+        :aria-expanded="row.expandable ? row.expanded : undefined"
+        :tabindex="row.id === tabbable ? 0 : -1"
         :style="{ marginLeft: `${(row.level - 1) * 16}px` }"
+        @keydown="onKeydown($event, index)"
+        @focus.self="current = row.id"
         @click="activate(row)"
       >
         <button
@@ -172,9 +185,12 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         </template>
       </div>
 
+      <!-- Beside the row, not in it: a treeitem holds no buttons. A group is the one child a tree allows besides items. -->
       <div
         v-if="row.node && !row.node.plain && described.has(row.id)"
+        role="group"
         class="detail"
+        :aria-label="t('jira.tree.detail', { key: row.node.issue.key })"
         :style="{ marginLeft: `${(row.level - 1) * 16 + 28}px` }"
       >
         <p class="description">
@@ -196,7 +212,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   list-style: none;
 }
 
-.item:focus-visible {
+.row:focus-visible {
   outline-offset: var(--focus-offset-inset);
   border-radius: var(--radius);
 }

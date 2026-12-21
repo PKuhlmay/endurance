@@ -73,6 +73,9 @@ export const jira = {
   'jira.tree.progress': '{done} von {total} erledigt',
   'jira.tree.noDescription': 'Keine Beschreibung.',
   'jira.tree.openInBrowser': 'Im Browser öffnen',
+  'jira.tree.detail': 'Beschreibung zu {key}',
+  'jira.tree.detailOpened': 'Beschreibung zu {key} geöffnet',
+  'jira.tree.detailClosed': 'Beschreibung zu {key} geschlossen',
 
   // The row of filters.
   'jira.filterBar.label': 'Filter',

@@ -476,8 +476,9 @@ watch(
           :dismissible="false"
           data-testid="worktrees-list-failed"
         />
-        <ul
+        <div
           v-if="state?.listing && state.listing.kind !== 'error'"
+          role="grid"
           class="rows"
           aria-labelledby="worktrees-heading"
           data-testid="worktree-list"
@@ -500,7 +501,7 @@ watch(
             @remove="actOn('remove', row)"
             @menu="(x, y) => menuOn(row, x, y)"
           />
-        </ul>
+        </div>
         <!-- What an action did is said either way; it is red only if it did not work. -->
         <AppNotice
           v-if="actionMessage"

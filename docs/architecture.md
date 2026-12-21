@@ -2907,6 +2907,10 @@ are the same as before.
 - **Rows** (`git/worktree-list.ts`): more than two strangers in one folder are one row with
   "Einzeln zeigen". The state chip comes from the Claude sessions of the project whose copy is
   that folder (`copies.sessions`): waiting wins over working.
+- **Rows as a grid (IDE-173).** The list is an ARIA grid (`role="grid"`, rows named by their name and
+  branch, `aria-selected` on the chosen row, one row in the tab order) and not a listbox like the
+  branch list, because a row holds buttons ("Einzeln zeigen", the actions), which an `option` may
+  not contain; they sit in the cells of the row. A group of strangers is a single row.
 - **Switching** is the flow of the branch list, shared as `git/use-branch-switch.ts` and
   `BranchQuestion.vue`, with the same question and messages. A branch that another worktree has
   checked out names that worktree and cannot be picked. The window stays open after a switch.

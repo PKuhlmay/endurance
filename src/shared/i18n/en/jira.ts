@@ -74,6 +74,9 @@ export const jira: Translated<typeof german> = {
   'jira.tree.progress': '{done} of {total} done',
   'jira.tree.noDescription': 'No description.',
   'jira.tree.openInBrowser': 'Open in browser',
+  'jira.tree.detail': 'Description of {key}',
+  'jira.tree.detailOpened': 'Description of {key} opened',
+  'jira.tree.detailClosed': 'Description of {key} closed',
 
   // The row of filters.
   'jira.filterBar.label': 'Filters',
