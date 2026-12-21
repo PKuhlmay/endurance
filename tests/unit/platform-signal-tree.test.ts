@@ -62,9 +62,11 @@ describe('the environment of the tools that Windows brings along (IDE-142)', () 
         ELECTRON_RUN_AS_NODE: '1',
         GITHUB_TOKEN: 'secret',
         'ProgramFiles(x86)': 'C:\\PF86',
+        PSModuleAnalysisCachePath: 'C:\\Cache',
         UNSET: undefined,
       }),
     ).toEqual({
+      PSModuleAnalysisCachePath: 'C:\\Cache',
       SystemRoot: 'C:\\Win',
       Path: 'C:\\Win\\System32',
       TEMP: 'C:\\Temp',

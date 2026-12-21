@@ -110,6 +110,9 @@ const windowsToolVariables = new Set(
     'ProgramW6432', 'CommonProgramFiles', 'CommonProgramFiles(x86)', 'CommonProgramW6432',
     'PSModulePath', 'USERNAME', 'USERDOMAIN', 'COMPUTERNAME', 'OS', 'NUMBER_OF_PROCESSORS',
     'PROCESSOR_ARCHITECTURE',
+    // Where PowerShell keeps what it knows of its modules, if the system has set another place.
+    // Without it PowerShell reads all modules again, longer than the callers here wait.
+    'PSModuleAnalysisCachePath',
   ].map((name) => name.toLowerCase()),
 )
 

@@ -21,6 +21,17 @@ const listed = (cpuTime: number): string =>
     { ProcessId: 11, ParentProcessId: 10, WorkingSetSize: 1024, KernelModeTime: 0, UserModeTime: 0, Name: 'x.exe', CommandLine: null },
   ])
 
+// The PowerShell of the system, with the few variables that it is given (IDE-142).
+describe.runIf(process.platform === 'win32')('the process table of a real Windows', () => {
+  it('has this process in it, with its command line and its memory', { timeout: 30_000 }, async () => {
+    const table = await windowsSources().readTable()
+
+    const own = table?.rows.find(({ pid }) => pid === process.pid)
+    expect(own?.command).toContain('node')
+    expect(own?.rssKb).toBeGreaterThan(1000)
+  })
+})
+
 describe('the name of a process on Windows', () => {
   const names = (...commands: string[]): string[] => commands.map((command) => processName(command, false))
 
