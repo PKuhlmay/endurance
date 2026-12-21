@@ -1275,6 +1275,9 @@ project. Read only.
   Only a press outside of its rectangle cancels (`isOutside`, as in `FloatingWindow`): a press on
   its padding has the dialog as target too. It scrolls as a whole, not in each group, and the
   focus goes back to what opened it.
+- **Long lists** (IDE-184): the search reaches the tree once typing has paused
+  (`jiraSearchDelayMs`; an emptied box at once), and `JiraTree.vue` renders only the rows whose
+  values changed (`v-memo` with `shownOf`: what the template reads for a row has to be in there).
 - **Long names** (IDE-157): the account, a filter and a status are cut with "…" on one line
   (`min-width: 0`, `nowrap`, `title` with the full text); the buttons beside them keep their size.
 - **Not here:** OAuth, changing a ticket's status, creating tickets. The window's size, whether

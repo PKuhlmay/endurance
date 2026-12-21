@@ -41,6 +41,9 @@ export interface RefreshFailure {
   needsSignIn: boolean
 }
 
+/** How long typing in the search box has to pause before the tree is cut down to it (IDE-184). */
+export const jiraSearchDelayMs = 120
+
 /**
  * The tickets of the Jira project of the project in front, read only. What the store holds is
  * read through the getters below, and changed through its actions (IDE-197).
@@ -65,6 +68,9 @@ export const useJiraStore = defineStore('jira', () => {
   const view = ref<JiraView>(defaultJiraView(locale.value))
   /** The search box; not kept. */
   const search = ref('')
+  /** The search the tree is cut down to: `search`, once typing has paused. */
+  const treeSearch = ref('')
+  let searchTimer: ReturnType<typeof setTimeout> | undefined
   /** Every status of the Jira project, as Jira lists them; empty until known. */
   const projectStatuses = ref<string[]>([])
 
@@ -77,7 +83,7 @@ export const useJiraStore = defineStore('jira', () => {
   )
   const tree = computed(() =>
     list.value.kind === 'ready'
-      ? buildJiraTree(list.value.issues, list.value.doneChildren, activeFilter.value, search.value)
+      ? buildJiraTree(list.value.issues, list.value.doneChildren, activeFilter.value, treeSearch.value)
       : { epics: [], loose: [] },
   )
 
@@ -152,7 +158,7 @@ export const useJiraStore = defineStore('jira', () => {
       if (mine !== request) return
       viewRequest++
       view.value = kept
-      search.value = ''
+      setSearch('')
       // Both go to Jira: asked together, they take one round trip of time and not two. The
       // list does not wait for the statuses, which are only for the filter dialog.
       const statuses = askStatuses(projectId)
@@ -347,9 +353,12 @@ export const useJiraStore = defineStore('jira', () => {
     return changeView(projectId, { ...view.value, collapsed: [...folded] })
   }
 
-  /** What the user typed in the search box. */
+  /** What the user typed in the search box. An emptied one gives the whole tree back at once. */
   function setSearch(text: string): void {
     search.value = text
+    clearTimeout(searchTimer)
+    if (text === '') treeSearch.value = ''
+    else searchTimer = setTimeout(() => (treeSearch.value = text), jiraSearchDelayMs)
   }
 
   function setWindowPinned(pinned: boolean): void {

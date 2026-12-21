@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import type { JiraIssue, JiraKind } from '../../../../shared/jira'
 import type { JiraRow } from '../../../../shared/jira-tree'
 import { announce } from '../../a11y/announcer'
-import { t } from '../../i18n'
+import { locale, t } from '../../i18n'
 import { rowPositions } from './tree-position'
 
 /**
@@ -73,9 +73,32 @@ function focusRow(id: string | undefined): void {
   )
 }
 
-function onKeydown(event: KeyboardEvent, index: number): void {
+/**
+ * Everything the template reads for a row. A row whose values are the same is not rendered again
+ * (IDE-184): an arrow key then costs two rows, not all of them. The handlers of such a row are
+ * the ones of its last rendering, so they may only use what is in here, and never its index.
+ */
+function shownOf(row: JiraRow, position: { size: number; position: number } | undefined): unknown[] {
+  return [
+    locale.value,
+    row.level,
+    row.expandable,
+    row.expanded,
+    row.node?.issue,
+    row.node?.plain,
+    row.node?.progress?.done,
+    row.node?.progress?.total,
+    position?.size,
+    position?.position,
+    row.id === tabbable.value,
+    described.value.has(row.id),
+  ]
+}
+
+function onKeydown(event: KeyboardEvent, id: string): void {
   // Keys of the buttons inside a row stay with them.
   if (event.target !== event.currentTarget) return
+  const index = props.rows.findIndex((each) => each.id === id)
   const row = props.rows[index]
   if (!row) return
   const move = (to: number): void => {
@@ -108,7 +131,13 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 <template>
   <ul ref="tree" role="tree" :aria-label="t('jira.tree.label')" class="tree">
     <!-- The shell has no role of its own, so that the description can lie beside its treeitem (IDE-173). -->
-    <li v-for="(row, index) in rows" :key="row.id" role="none" class="item">
+    <li
+      v-for="(row, index) in rows"
+      :key="row.id"
+      v-memo="shownOf(row, positions[index])"
+      role="none"
+      class="item"
+    >
       <div
         role="treeitem"
         class="row"
@@ -126,7 +155,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         :aria-expanded="row.expandable ? row.expanded : undefined"
         :tabindex="row.id === tabbable ? 0 : -1"
         :style="{ marginLeft: `${(row.level - 1) * 16}px` }"
-        @keydown="onKeydown($event, index)"
+        @keydown="onKeydown($event, row.id)"
         @focus.self="current = row.id"
         @click="activate(row)"
       >

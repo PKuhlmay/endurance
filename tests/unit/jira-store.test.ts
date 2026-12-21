@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
-import { useJiraStore } from '../../src/renderer/src/stores/jira'
+import { jiraSearchDelayMs, useJiraStore } from '../../src/renderer/src/stores/jira'
 import { message } from '../../src/shared/i18n'
 import {
   defaultJiraView,
@@ -91,6 +91,34 @@ describe('opening the window again', () => {
     await jira.open('p1')
     expect(jira.search).toBe('Ticket')
     expect(jira.view.collapsed).toEqual(['IDE-10'])
+  })
+
+  it('cuts the tree down once typing has paused, and gives it back at once (IDE-184)', async () => {
+    const jira = useJiraStore()
+    issues.mockResolvedValueOnce(answer(issue('IDE-1', 'Test'), issue('IDE-2', 'Test')))
+    await jira.open('p1')
+    const keys = (): string[] => jira.tree.loose.map((node) => node.issue.key)
+    vi.useFakeTimers()
+    try {
+      jira.setSearch('IDE-')
+      vi.advanceTimersByTime(jiraSearchDelayMs - 1)
+      jira.setSearch('IDE-2')
+      vi.advanceTimersByTime(jiraSearchDelayMs - 1)
+      expect(jira.search).toBe('IDE-2')
+      expect(keys()).toEqual(['IDE-1', 'IDE-2'])
+      vi.advanceTimersByTime(1)
+      expect(keys()).toEqual(['IDE-2'])
+
+      jira.setSearch('')
+      expect(keys()).toEqual(['IDE-1', 'IDE-2'])
+      // What was typed right before must not come back.
+      jira.setSearch('IDE-1')
+      jira.setSearch('')
+      vi.advanceTimersByTime(jiraSearchDelayMs)
+      expect(keys()).toEqual(['IDE-1', 'IDE-2'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('loads from scratch for another project', async () => {
