@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { followReducedMotion, reducedMotionQuery } from '../../src/renderer/src/reduced-motion'
+import {
+  cursorBlinkRate,
+  followReducedMotion,
+  reducedMotionQuery,
+} from '../../src/renderer/src/reduced-motion'
 
 /** A stand-in for window.matchMedia with one setting that can change. */
 function fakeMedia(initial: boolean): {
@@ -27,6 +31,13 @@ function fakeMedia(initial: boolean): {
     listeners: () => listeners.size,
   }
 }
+
+describe('the blink rate of the cursor of the editor (IDE-176)', () => {
+  it('blinks as CodeMirror does by default, and not at all under "reduce motion"', () => {
+    expect(cursorBlinkRate(false)).toBe(1200)
+    expect(cursorBlinkRate(true)).toBe(0)
+  })
+})
 
 describe('following the setting "reduce motion" (IDE-164)', () => {
   it.each([true, false])('tells the setting that holds now (%s)', (initial) => {

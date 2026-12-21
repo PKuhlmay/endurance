@@ -1,11 +1,12 @@
 /** The terminals: programs in pseudo-terminals of the main process. */
-import { app, dialog, shell, type BrowserWindow, type MessageBoxOptions } from 'electron'
+import { app, shell, type BrowserWindow, type MessageBoxOptions } from 'electron'
 import { spawn } from 'node-pty'
 import type { MainContext } from '../domain'
 import { getUserEnvironment } from '../environment'
 import { approveDiscarding } from '../editor/unload'
 import type { UnsavedRegistry } from '../editor/unsaved'
 import { externalOpener } from '../files/system'
+import { showQuestion, showQuestionSync } from '../native-dialog'
 import { currentPlatform } from '../platform'
 import { isHiddenTestRun } from '../window/test-run'
 import { registerTerminalHandlers, type TerminalHost } from './host'
@@ -30,7 +31,7 @@ export type { PtySession } from './pty-service'
 /** The button that the user pressed; the first one (the "no") without a window. */
 async function ask(window: BrowserWindow | null, question: MessageBoxOptions): Promise<number> {
   if (!window) return 0
-  const { response } = await dialog.showMessageBox(window, question)
+  const { response } = await showQuestion(window, question)
   return response
 }
 
@@ -43,7 +44,7 @@ const askNow =
   (question) => {
     // The question hangs on the window; in a minimized one it would not be seen.
     if (window.isMinimized()) window.restore()
-    return dialog.showMessageBoxSync(window, question)
+    return showQuestionSync(window, question)
   }
 
 const confirmNow =

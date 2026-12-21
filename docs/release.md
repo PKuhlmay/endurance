@@ -88,7 +88,8 @@ What it cannot reach, and what to do by hand:
   opens the releases page.
 - **The Windows installer.** It is made for the current user in one step (`oneClick: true` in
   `scripts/make-setup.mts`); nobody has run it by hand yet. On a Windows machine run it, check
-  that no question for administrator rights comes and that the app starts afterwards.
+  that no question for administrator rights comes and that the app starts afterwards. On a German
+  Windows the installer should speak German, on any other one English (`installerLanguages`).
 - **Permissions of programs in the terminal on a Mac** (microphone, camera, AppleScript): the
   entitlements and texts are set (`resources/entitlements.mac.plist`, `extendInfo` in
   `scripts/package-app.mts`) but were not tried in a signed app. In the signed app,

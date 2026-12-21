@@ -31,6 +31,7 @@ import {
 import type { FileText, LineEnding } from '../../../shared/editor'
 import { baseName } from '../../../shared/paths'
 import { t } from '../i18n'
+import { cursorBlinkRate, prefersReducedMotion } from '../reduced-motion'
 import { germanPhrases } from './german'
 import { gitBlame } from './git-blame'
 import { gitLineMarkers } from './git-lines'
@@ -114,7 +115,8 @@ export function createEditorState(path: string, file: FileText): EditorState {
       highlightActiveLineGutter(),
       highlightSpecialChars(),
       undoHistory.of(history()),
-      drawSelection(),
+      // Read when the file is opened: a change of the setting reaches the files opened after it.
+      drawSelection({ cursorBlinkRate: cursorBlinkRate(prefersReducedMotion()) }),
       dropCursor(),
       EditorState.allowMultipleSelections.of(true),
       indentOnInput(),

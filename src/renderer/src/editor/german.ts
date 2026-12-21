@@ -24,6 +24,27 @@ const phrases: Record<string, () => string> = {
   // Other
   'Control character': () => t('editor.phrase.controlCharacter'),
   'Selection deleted': () => t('editor.phrase.selectionDeleted'),
+  // The list of suggestions, the panel of problems and the box that renames (IDE-176)
+  Completions: () => t('editor.phrase.completions'),
+  Diagnostics: () => t('editor.phrase.diagnostics'),
+  'No diagnostics': () => t('editor.phrase.noDiagnostics'),
+  'New name': () => t('editor.phrase.newName'),
+  rename: () => t('editor.phrase.rename'),
+  'Reference list': () => t('editor.phrase.referenceList'),
+  // Folding
+  'Folded lines': () => t('editor.phrase.foldedLines'),
+  'Unfolded lines': () => t('editor.phrase.unfoldedLines'),
+  to: () => t('editor.phrase.to'),
+  'folded code': () => t('editor.phrase.foldedCode'),
+  unfold: () => t('editor.phrase.unfold'),
+  'Fold line': () => t('editor.phrase.foldLine'),
+  'Unfold line': () => t('editor.phrase.unfoldLine'),
+  // What the language client says when a request fails; the reason follows after a colon
+  'Formatting request failed': () => t('editor.phrase.formatFailed'),
+  'Rename request failed': () => t('editor.phrase.renameFailed'),
+  'Signature request failed': () => t('editor.phrase.signatureFailed'),
+  'Find definition failed': () => t('editor.phrase.definitionFailed'),
+  'Finding references failed': () => t('editor.phrase.referencesFailed'),
 }
 
 /**

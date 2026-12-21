@@ -1,5 +1,6 @@
-import { dialog, type BrowserWindow } from 'electron'
+import type { BrowserWindow } from 'electron'
 import { t } from '../i18n'
+import { showQuestion } from '../native-dialog'
 import type { TrashCandidate } from './operations'
 
 function detailOf(kind: TrashCandidate['kind']): string {
@@ -33,12 +34,13 @@ export async function confirmTrash(
   { name, kind, unsaved }: TrashCandidate,
 ): Promise<boolean> {
   if (window === null) return false
-  const { response } = await dialog.showMessageBox(window, {
+  const { response } = await showQuestion(window, {
     type: 'warning',
     message: t('files.main.trash.title', { name }),
     detail: [detailOf(kind), unsavedOf(unsaved)].filter(Boolean).join('\n\n'),
     buttons: [t('files.main.trash.confirm'), t('common.cancel')],
-    defaultId: 0,
+    // Cancelling is the default: Enter must not delete.
+    defaultId: 1,
     cancelId: 1,
   })
   return response === 0

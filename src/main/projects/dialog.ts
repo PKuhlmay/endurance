@@ -1,5 +1,6 @@
 import { dialog, type BrowserWindow } from 'electron'
 import { t } from '../i18n'
+import { showQuestion } from '../native-dialog'
 
 /**
  * The native folder dialog. What the user picks here gets access, so the UI has no say in it:
@@ -8,6 +9,8 @@ import { t } from '../i18n'
 export async function chooseProjectFolders(window: BrowserWindow | null): Promise<string[]> {
   if (window === null) return []
   const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+    // `message` is shown on a Mac only; the others show the title.
+    title: t('projects.main.chooseFolder.message'),
     message: t('projects.main.chooseFolder.message'),
     buttonLabel: t('projects.main.chooseFolder.button'),
     properties: ['openDirectory', 'multiSelections', 'createDirectory'],
@@ -24,7 +27,7 @@ export type AskTrust = (root: string) => Promise<boolean>
  */
 export async function askToTrust(window: BrowserWindow | null, root: string): Promise<boolean> {
   if (window === null) return false
-  const { response } = await dialog.showMessageBox(window, {
+  const { response } = await showQuestion(window, {
     type: 'question',
     message: t('projects.main.trust.message'),
     detail: t('projects.main.trust.detail', { folder: root }),

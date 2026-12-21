@@ -1,7 +1,8 @@
 /** The Claude sessions: the unchanged `claude` program, run in terminals of the app. */
-import { app, dialog, Notification, shell } from 'electron'
+import { app, Notification, shell } from 'electron'
 import { join } from 'node:path'
 import type { MainContext } from '../domain'
+import { showQuestion } from '../native-dialog'
 import { currentPlatform, findOnPath } from '../platform'
 import type { SessionStore } from '../state/session'
 import { getUserEnvironment, refreshUserEnvironment } from '../environment'
@@ -37,7 +38,7 @@ export function registerClaudeIpc(
         const window = context.window()
         if (!window) return false
         // The second button is "remove"; the first one, which keeps, is the default.
-        return (await dialog.showMessageBox(window, question)).response === 1
+        return (await showQuestion(window, question)).response === 1
       },
       trash: (path) => shell.trashItem(path),
     },

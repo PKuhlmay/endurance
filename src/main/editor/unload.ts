@@ -1,5 +1,6 @@
-import { dialog, type BrowserWindow, type WebContents } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 import { t } from '../i18n'
+import { showQuestionSync } from '../native-dialog'
 
 /** How long an answer of "without saving" holds: the window closes at once after it. */
 const approvalMs = 5000
@@ -35,7 +36,7 @@ export function askBeforeDiscarding(window: BrowserWindow, onKept: () => void = 
     }
     // The question hangs on the window. In a minimized one, quitting would seem to do nothing.
     if (window.isMinimized()) window.restore()
-    const choice = dialog.showMessageBoxSync(window, {
+    const choice = showQuestionSync(window, {
       type: 'warning',
       message: t('editor.main.discardMessage'),
       detail: t('editor.main.discardDetail'),

@@ -2,6 +2,8 @@ import type { MenuItemConstructorOptions } from 'electron'
 import type { BlameMenuState } from '../../shared/git-blame'
 import type { Platform } from '../platform'
 import { t } from '../i18n'
+// The name of the app in the menu and in native questions; `productName` is "Endurance IDE".
+import { appName } from '../native-dialog'
 import { languageChoices, languageNames, type LanguageChoice } from '../../shared/i18n/choice'
 import type { MenuCommand } from '../../shared/menu'
 import {
@@ -14,8 +16,6 @@ import {
 } from '../../shared/shortcuts'
 import type { Appearance } from '../window/appearance'
 
-/** The name of the app in the menu. `productName` is "Endurance IDE", which names the data folder. */
-const appName = 'Endurance'
 
 /** The choices of "Sprache": "system" in the active language, each language in its own. */
 const languageLabel = (choice: LanguageChoice): string =>

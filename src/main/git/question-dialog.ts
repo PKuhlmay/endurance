@@ -1,6 +1,7 @@
-import { dialog, type BrowserWindow, type MessageBoxOptions } from 'electron'
+import type { BrowserWindow, MessageBoxOptions } from 'electron'
 import type { GitActivity } from '../../shared/git-commit'
 import { t } from '../i18n'
+import { showQuestion } from '../native-dialog'
 import type { GitQuestion } from './questions'
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
@@ -73,6 +74,6 @@ function discardManyDetail({ paths, trashed, lost }: Extract<GitQuestion, { kind
 /** The native question. No window, no yes. */
 export async function askNative(window: BrowserWindow | null, question: GitQuestion): Promise<boolean> {
   if (window === null) return false
-  const { response } = await dialog.showMessageBox(window, questionMessage(question))
+  const { response } = await showQuestion(window, questionMessage(question))
   return response === 0
 }

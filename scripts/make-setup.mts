@@ -47,6 +47,12 @@ try {
         oneClick: true,
         perMachine: false,
         deleteAppDataOnUninstall: false,
+        // The installer speaks the two languages of the app and chooses by the language of
+        // Windows (IDE-176). Without the list electron-builder bundles every language it has, so
+        // the installer could open in one that the app itself does not know. Spelled out, it is
+        // the same two as the app; English comes first, as the fallback.
+        multiLanguageInstaller: true,
+        installerLanguages: ['en_US', 'de_DE'],
       },
     },
   })

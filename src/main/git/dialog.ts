@@ -1,5 +1,6 @@
-import { dialog, type BrowserWindow, type MessageBoxOptions } from 'electron'
+import type { BrowserWindow, MessageBoxOptions } from 'electron'
 import { t } from '../i18n'
+import { showQuestion } from '../native-dialog'
 import type { DiscardQuestion } from './discard'
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
@@ -53,6 +54,6 @@ export async function confirmDiscard(
   question: DiscardQuestion,
 ): Promise<boolean> {
   if (window === null) return false
-  const { response } = await dialog.showMessageBox(window, discardMessage(question))
+  const { response } = await showQuestion(window, discardMessage(question))
   return response === 0
 }

@@ -9,6 +9,8 @@ import { t } from '../i18n'
 export async function chooseCloneParent(window: BrowserWindow | null): Promise<string | null> {
   if (window === null) return null
   const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+    // `message` is shown on a Mac only; the others show the title.
+    title: t('start.main.dialog.cloneMessage'),
     message: t('start.main.dialog.cloneMessage'),
     buttonLabel: t('start.main.dialog.cloneButton'),
     properties: ['openDirectory', 'createDirectory'],
