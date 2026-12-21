@@ -24,7 +24,7 @@ export const search: Translated<typeof german> = {
   'search.quickOpen.field': 'File name',
   'search.quickOpen.placeholder': 'Find file in {project}',
   'search.quickOpen.options': 'Matching files',
-  'search.quickOpen.loading': 'Reading files …',
+  'search.quickOpen.loading': 'Loading files …',
   'search.quickOpen.noFiles': 'No files.',
   'search.quickOpen.noMatch': 'No matching file.',
   'search.quickOpen.shown': '{shown} of {total} files. Type more to narrow down.',

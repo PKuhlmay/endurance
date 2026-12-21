@@ -10,8 +10,8 @@ export const code = {
 
   // Usages (the list in the sidebar)
   'code.usages.title': 'Verwendungen',
-  'code.usages.idle': 'Mit ⌥F7 im Editor zeigt Endurance, wo ein Name verwendet wird.',
-  'code.usages.searching': 'Sucht …',
+  'code.usages.idle': 'Mit {shortcut} im Editor zeigt Endurance, wo ein Name verwendet wird.',
+  'code.usages.searching': 'Suche läuft …',
   'code.usages.none': 'Keine Verwendungen.',
   'code.usages.noneOf': 'Keine Verwendungen von „{symbol}“.',
   'code.usages.count': { one: '{count} Verwendung', other: '{count} Verwendungen' },
@@ -42,7 +42,7 @@ export const code = {
   'code.rename.nothingChanged': '{message} Es wurde nichts geändert.',
   'code.rename.locked': '„{name}“ ist geöffnet und lässt sich gerade nicht ändern.',
   'code.rename.unsaved':
-    '„{name}“ hat Änderungen im Editor, die der Server nicht kennt. Erst speichern oder schließen.',
+    '„{name}“ hat Änderungen im Editor, die der Server nicht kennt. Speichere die Datei zuerst oder schließe sie.',
   'code.rename.mismatch': 'Die Antwort des Servers passt nicht zum Text von „{name}“.',
   'code.rename.unreadable': '„{name}“ lässt sich nicht lesen.',
   'code.rename.notText': '„{name}“ lässt sich nicht lesen oder ist keine Textdatei.',
@@ -67,5 +67,5 @@ export const code = {
   'code.rename.files': { one: '{count} Datei', other: '{count} Dateien' },
   'code.rename.done': '„{name}“ wurde in {files} zu „{newName}“ umbenannt.',
   'code.rename.doneUnsaved': '„{name}“ wurde in {files} zu „{newName}“ umbenannt. {note}',
-  'code.rename.unsavedNote': 'Geöffnete Dateien sind noch nicht gespeichert (⌘S).',
+  'code.rename.unsavedNote': 'Geöffnete Dateien sind noch nicht gespeichert ({shortcut}).',
 } as const

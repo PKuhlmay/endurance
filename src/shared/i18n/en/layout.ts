@@ -23,7 +23,7 @@ export const layout: Translated<typeof german> = {
   'layout.rail.search': 'Search in project',
   'layout.rail.searchTitle': 'Search in project ({shortcut})',
   'layout.rail.usages': 'Usages',
-  'layout.rail.usagesTitle': 'Usages (⌥F7 in the editor)',
+  'layout.rail.usagesTitle': 'Usages ({shortcut} in the editor)',
   'layout.rail.problems': 'Problems',
   'layout.rail.leftColumn': 'Left column (files)',
   'layout.rail.leftColumnTitle': 'Show or hide the left column ({shortcut})',

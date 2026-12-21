@@ -3,7 +3,7 @@ export const problems = {
   'problems.title': 'Probleme',
   'problems.region': 'Probleme im Projekt',
   'problems.show': 'Probleme anzeigen',
-  'problems.empty': 'Keine Fehler gemeldet',
+  'problems.empty': 'Keine Fehler gemeldet.',
   'problems.none': 'Keine Fehler',
   'problems.limited': 'Es werden nur die ersten {count} Probleme gezeigt. Die Zahlen oben zählen alle.',
   'problems.hint':

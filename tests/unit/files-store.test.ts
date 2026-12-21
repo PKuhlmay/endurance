@@ -536,7 +536,7 @@ describe('files store: opening, creating, renaming, deleting', () => {
 
     expect(bridge.rename).not.toHaveBeenCalled()
     expect(state.editError).toBe(
-      '„readme.md“ ist im Editor noch ungespeichert offen. Erst speichern oder den Tab schließen.',
+      '„readme.md“ ist im Editor noch ungespeichert offen. Speichere die Datei zuerst oder schließe den Tab.',
     )
   })
 

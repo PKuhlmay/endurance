@@ -102,7 +102,7 @@ test('lists an error with its place, jumps to it, and counts it until it is fixe
   await page.keyboard.type('export const x: number = 1\n')
   await expect(count(page)).toHaveText('Keine Fehler', slow)
   await expect(entries(page)).toHaveCount(0)
-  await expect(pane(page).getByTestId('problem-empty')).toHaveText('Keine Fehler gemeldet')
+  await expect(pane(page).getByTestId('problem-empty')).toHaveText('Keine Fehler gemeldet.')
   expect(errors).toEqual([])
 })
 

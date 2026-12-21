@@ -58,7 +58,7 @@ test('lists changed, new and deleted files, and shows branch and count below', a
   await openFolders(endurance, root)
 
   await expectChanges(page, edited)
-  await expect(changes(page).getByTestId('git-file-count')).toHaveText('3 von 3 Dateien')
+  await expect(changes(page).getByTestId('git-file-count')).toHaveText('3 von 3 Änderungen')
   await expect(branch(page)).toHaveText('main')
   await expect(count(page)).toHaveText('3 Änderungen')
   for (const path of ['useForecast.ts', 'ForecastChart.vue', 'useForecast.spec.ts']) {
@@ -321,7 +321,7 @@ test('stays quick and in its place with very many files and long names', async (
 
   await openFolders(endurance, root)
 
-  await expect(changes(page).getByTestId('git-file-count')).toHaveText('3001 von 3001 Dateien')
+  await expect(changes(page).getByTestId('git-file-count')).toHaveText('3001 von 3001 Änderungen')
   await expect(count(page)).toHaveText('3001 Änderungen')
   expect(await changeRows(page).count()).toBeLessThan(80)
 

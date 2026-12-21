@@ -8,7 +8,7 @@ export const git = {
   'git.retry': 'Erneut versuchen',
 
   // --- State of the repository --------------------------------------------------------------
-  'git.status.loading': 'Wird gelesen …',
+  'git.status.loading': 'Der Stand wird geladen …',
   'git.status.noRepository': 'Kein Git-Repository.',
   'git.status.noRepositoryNext':
     'Leg im Terminal eines an („git init“), dann erscheinen hier Änderungen und Verlauf.',
@@ -39,14 +39,14 @@ export const git = {
   'git.changes.empty': 'Keine Änderungen.',
   'git.changes.none': 'Keine Änderungen',
   'git.changes.count': { one: '{count} Änderung', other: '{count} Änderungen' },
-  'git.changes.fileCount': { one: '{count} Datei', other: '{count} Dateien' },
+  'git.changes.fileCount': { one: '{count} Änderung', other: '{count} Änderungen' },
   'git.changes.selected': {
-    one: '{checked} von {count} Datei',
-    other: '{checked} von {count} Dateien',
+    one: '{checked} von {count} Änderung',
+    other: '{checked} von {count} Änderungen',
   },
   'git.changes.folderLabel': {
-    one: 'Ordner {name}, {count} Datei',
-    other: 'Ordner {name}, {count} Dateien',
+    one: 'Ordner {name}, {count} Änderung',
+    other: 'Ordner {name}, {count} Änderungen',
   },
   'git.changes.truncated': 'Nur die ersten {count} werden angezeigt.',
   'git.changes.discard': 'Verwerfen …',
@@ -56,7 +56,7 @@ export const git = {
   'git.discard.gone': '„{name}“ hat keine Änderungen mehr.',
   'git.discard.changed': '„{name}“ hat sich inzwischen geändert. Nichts wurde verworfen.',
   'git.discard.inTheWay':
-    '„{name}“ wurde nicht verworfen: Das würde auch etwas anderes ändern. Sieh im Terminal nach.',
+    '„{name}“ wurde nicht verworfen: Das würde auch eine andere Änderung überschreiben, etwa eine neue Datei unter dem alten Namen. Verwirf zuerst diese.',
   'git.discard.notPossible': '„{name}“ lässt sich hier nicht verwerfen.',
   'git.discard.busy': 'Es läuft noch eine andere Rückfrage zum Verwerfen.',
   'git.discard.failed': '„{name}“ konnte nicht verworfen werden.',
@@ -96,7 +96,7 @@ export const git = {
   'git.branch.dialog': 'Zweig wechseln oder anlegen',
   'git.branch.search': 'Zweig suchen',
   'git.branch.list': 'Zweige',
-  'git.branch.loading': 'Zweige werden gelesen …',
+  'git.branch.loading': 'Zweige werden geladen …',
   'git.branch.none': 'Keine Zweige.',
   'git.branch.noMatch': 'Kein passender Zweig.',
   'git.branch.more': '{shown} von {total} Zweigen. Tippe mehr, um einzugrenzen.',
@@ -113,7 +113,7 @@ export const git = {
   'git.branch.exists': 'Den Zweig „{name}“ gibt es schon.',
   'git.branch.gone': 'Den Zweig „{target}“ gibt es nicht mehr, oder er hat jetzt einen lokalen Zweig.',
   'git.branch.elsewhere':
-    '„{target}“ ist in einer anderen Arbeitskopie ausgecheckt ({folder}) und lässt sich hier nicht wechseln.',
+    '„{target}“ ist in einer anderen Kopie ausgecheckt ({folder}) und lässt sich hier nicht wechseln.',
   'git.branch.cancelled': 'Das Wechseln wurde abgebrochen.',
   'git.branch.switchedButGit': 'Zu „{target}“ ist gewechselt, aber git meldet:\n{detail}',
   'git.branch.switchFailed':
@@ -130,9 +130,9 @@ export const git = {
     '{files}. Der Text bleibt erhalten. Ändert der Zweig eine dieser Dateien, fragt der Editor danach, welche Fassung gilt.',
   'git.branchQuestion.uncommittedLead': 'Nicht committete Änderungen:',
   'git.branchQuestion.uncommitted': {
-    one: '{count} Datei. git nimmt sie mit, solange der Zweig dieselben Dateien nicht ändert. Sonst bricht git ab und lässt alles, wie es ist.',
+    one: '{count} Änderung. git nimmt sie mit, solange der Zweig dieselben Dateien nicht ändert. Sonst bricht git ab und lässt alles, wie es ist.',
     other:
-      '{count} Dateien. git nimmt sie mit, solange der Zweig dieselben Dateien nicht ändert. Sonst bricht git ab und lässt alles, wie es ist.',
+      '{count} Änderungen. git nimmt sie mit, solange der Zweig dieselben Dateien nicht ändert. Sonst bricht git ab und lässt alles, wie es ist.',
   },
   'git.branchQuestion.uncommittedUnknown':
     'git konnte nicht sagen, ob es welche gibt. git nimmt sie mit, solange der Zweig dieselben Dateien nicht ändert. Sonst bricht git ab und lässt alles, wie es ist.',
@@ -151,9 +151,9 @@ export const git = {
   'git.commitForm.hintNoMessage': 'Schreib eine Nachricht.',
   'git.commitForm.hintNothingToPush': 'Kein Zweig ausgecheckt: Es gibt nichts zu pushen.',
   'git.commitForm.hintCreates': 'Committet und legt den Zweig danach auf dem Server an.',
-  'git.commitForm.creating': 'Legt an …',
-  'git.commitForm.pushing': 'Pusht …',
-  'git.commitForm.committing': 'Committet …',
+  'git.commitForm.creating': 'Wird angelegt …',
+  'git.commitForm.pushing': 'Push läuft …',
+  'git.commitForm.committing': 'Commit läuft …',
   'git.commitForm.commit': 'Commit',
   'git.commitForm.commitSelected': 'Commit ({checked} von {count})',
   'git.commitForm.partlyStaged': {
@@ -166,21 +166,21 @@ export const git = {
 
   // --- The result of a commit ---------------------------------------------------------------
   'git.commit.activity.merge':
-    'Gerade läuft ein Merge. Dabei lassen sich keine einzelnen Dateien committen. Schließe ihn im Terminal ab (Konflikte lösen, „git add“, dann „git commit“) oder brich ihn mit „git merge --abort“ ab.',
+    'Gerade läuft ein Merge. Dabei lassen sich keine einzelnen Dateien committen. Löse die Konflikte und markiere die Dateien im Menü der Änderungsliste als gelöst, dann schließt „git commit“ im Terminal den Merge ab. Oder brich ihn mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.commit.activity.rebase':
-    'Gerade läuft ein Rebase. Führe ihn im Terminal mit „git rebase --continue“ zu Ende oder brich ihn mit „git rebase --abort“ ab.',
+    'Gerade läuft ein Rebase. Löse die Konflikte, markiere die Dateien im Menü der Änderungsliste als gelöst und führe ihn im Terminal mit „git rebase --continue“ zu Ende. Oder brich ihn mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.commit.activity.cherryPick':
-    'Gerade läuft ein Cherry-Pick. Führe ihn im Terminal mit „git cherry-pick --continue“ zu Ende oder brich ihn mit „git cherry-pick --abort“ ab.',
+    'Gerade läuft ein Cherry-Pick. Löse die Konflikte, markiere die Dateien im Menü der Änderungsliste als gelöst und führe ihn im Terminal mit „git cherry-pick --continue“ zu Ende. Oder brich ihn mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.commit.activity.revert':
-    'Gerade läuft ein Revert. Führe ihn im Terminal mit „git revert --continue“ zu Ende oder brich ihn mit „git revert --abort“ ab.',
+    'Gerade läuft ein Revert. Löse die Konflikte, markiere die Dateien im Menü der Änderungsliste als gelöst und führe ihn im Terminal mit „git revert --continue“ zu Ende. Oder brich ihn mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.commit.activity.am':
-    'Gerade läuft „git am“. Führe es im Terminal mit „git am --continue“ zu Ende oder brich es mit „git am --abort“ ab.',
+    'Gerade läuft „git am“. Löse die Konflikte, markiere die Dateien im Menü der Änderungsliste als gelöst und führe es im Terminal mit „git am --continue“ zu Ende. Oder brich es mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.commit.emptyMessage': 'Schreib zuerst eine Nachricht für den Commit.',
   'git.commit.nothingChecked': 'Wähle mindestens eine Datei für den Commit aus.',
   'git.commit.nothingToCommit':
     'Die ausgewählten Dateien unterscheiden sich nicht vom letzten Commit. Es wurde nichts committet.',
   'git.commit.conflicts':
-    'Es gibt noch ungelöste Konflikte. Löse sie im Terminal und markiere sie mit „git add“, dann lässt sich committen.',
+    'Es gibt noch ungelöste Konflikte. Löse sie in den Dateien und markiere jede im Menü der Änderungsliste als gelöst, dann lässt sich committen.',
   'git.commit.headMoved':
     'Der Zweig hat sich inzwischen geändert. Es wurde nichts committet. Sieh dir den Stand an und committe dann erneut.',
   'git.commit.cancelled': 'Der Commit wurde abgebrochen. Deine Nachricht bleibt erhalten.',
@@ -228,15 +228,15 @@ export const git = {
   'git.sync.pull': 'Pull',
   'git.sync.group': 'Pull und Push',
   'git.sync.activity.merge':
-    'Ein Merge ist noch nicht abgeschlossen. Schließe ihn im Terminal ab („git commit“) oder brich ihn mit „git merge --abort“ ab.',
+    'Ein Merge ist noch nicht abgeschlossen. Schließe ihn im Terminal ab („git commit“) oder brich ihn mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.sync.activity.rebase':
-    'Ein Rebase ist noch nicht abgeschlossen. Führe ihn im Terminal mit „git rebase --continue“ zu Ende oder brich ihn mit „git rebase --abort“ ab.',
+    'Ein Rebase ist noch nicht abgeschlossen. Führe ihn im Terminal mit „git rebase --continue“ zu Ende oder brich ihn mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.sync.activity.cherryPick':
-    'Ein Cherry-Pick ist noch nicht abgeschlossen. Führe ihn im Terminal mit „git cherry-pick --continue“ zu Ende oder brich ihn mit „git cherry-pick --abort“ ab.',
+    'Ein Cherry-Pick ist noch nicht abgeschlossen. Führe ihn im Terminal mit „git cherry-pick --continue“ zu Ende oder brich ihn mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.sync.activity.revert':
-    'Ein Revert ist noch nicht abgeschlossen. Führe ihn im Terminal mit „git revert --continue“ zu Ende oder brich ihn mit „git revert --abort“ ab.',
+    'Ein Revert ist noch nicht abgeschlossen. Führe ihn im Terminal mit „git revert --continue“ zu Ende oder brich ihn mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.sync.activity.am':
-    '„git am“ ist noch nicht abgeschlossen. Führe es im Terminal mit „git am --continue“ zu Ende oder brich es mit „git am --abort“ ab.',
+    '„git am“ ist noch nicht abgeschlossen. Führe es im Terminal mit „git am --continue“ zu Ende oder brich es mit dem Knopf im Bereich „Änderungen“ ab.',
   'git.sync.branchThis': 'Dieser Zweig',
   'git.sync.branchNamed': 'Der Zweig „{branch}“',
   'git.sync.branchPlaceholder': '<Zweig>',
@@ -283,8 +283,9 @@ export const git = {
   'git.sync.noRemote':
     'Dieses Projekt kennt noch keinen Server, auf den der Zweig gehen könnte. Richte einen im Terminal ein, zum Beispiel mit „git remote add origin <Adresse>“.',
   'git.sync.conflict':
-    'Beim Pull ist ein Konflikt entstanden. {how} „git status“ zeigt dort die Dateien mit Konflikt.',
-  'git.sync.conflictSolve': 'Löse ihn im Terminal.',
+    'Beim Pull ist ein Konflikt entstanden. Die Dateien mit Konflikt stehen im Bereich „Änderungen“. {how}',
+  'git.sync.conflictSolve':
+    'Löse sie dort und markiere sie im Menü der Änderungsliste als gelöst.',
   'git.sync.stashConflict':
     'Der Pull ist durch, aber deine nicht committeten Änderungen passen nicht auf den neuen Stand. Sie liegen sicher im Stash, und die betroffenen Dateien enthalten jetzt Konfliktmarkierungen. Löse sie im Terminal; der Stash bleibt, bis du ihn mit „git stash drop“ löschst.',
   'git.sync.authentication':
@@ -304,7 +305,7 @@ export const git = {
     other: 'Pull: {count} Commits von {upstream} zu holen',
   },
   'git.sync.pushNoUpstream':
-    'Auf dem Server anlegen: Dieser Zweig hat noch kein Gegenstück dort. Er wird gepusht und folgt danach dem Zweig auf dem Server',
+    'Dieser Zweig hat noch kein Gegenstück auf dem Server. Ein Klick pusht ihn dorthin, danach folgt er dem Zweig auf dem Server',
   'git.sync.pushGone': 'Push: {upstream} gibt es nicht mehr',
   'git.sync.pushNothing': 'Push: nichts nach {upstream} zu senden',
   'git.sync.pushCommits': {
@@ -422,10 +423,10 @@ export const git = {
   'git.log.noteTooMany':
     'So viele Commits sind noch nicht gepusht, dass sie nicht einzeln markiert werden.',
   'git.ref.tag': 'Tag {name}',
-  'git.ref.remote': 'Remote-Branch {name}',
-  'git.ref.detached': 'HEAD ohne Branch',
-  'git.ref.currentBranch': 'Aktueller Branch {name}',
-  'git.ref.branch': 'Branch {name}',
+  'git.ref.remote': 'Zweig {name} auf dem Server',
+  'git.ref.detached': 'HEAD ohne Zweig',
+  'git.ref.currentBranch': 'Aktueller Zweig {name}',
+  'git.ref.branch': 'Zweig {name}',
 
   // --- The files of a commit ----------------------------------------------------------------
   'git.logDetail.label': 'Änderungen des Commits',
@@ -460,7 +461,7 @@ export const git = {
   'git.worktree.title': 'Zweige und Kopien',
   'git.worktree.heading': 'Kopien (Worktrees)',
   'git.worktree.branches': 'Zweige',
-  'git.worktree.loading': 'Kopien werden gelesen …',
+  'git.worktree.loading': 'Kopien werden geladen …',
   'git.worktree.listFailed': 'Die Kopien konnten nicht gelesen werden.',
   'git.worktree.subtitle': '{copies} · {total}',
   'git.worktree.noCopies': 'keine weiteren Kopien',

@@ -119,10 +119,10 @@ test('lists the commits with dots for the unpushed ones, "N voraus" and the lege
 
   // The dots say it in words, too, and by their shape.
   await expect(rows(page).first()).toHaveAccessibleName(
-    `[FEATURE] WS-12 - Add hourly forecast chart, ${shortId(root)}, noch nicht gepusht, Aktueller Branch main`,
+    `[FEATURE] WS-12 - Add hourly forecast chart, ${shortId(root)}, noch nicht gepusht, Aktueller Zweig main`,
   )
   await expect(rows(page).nth(2)).toHaveAccessibleName(
-    `[TASK] WS-11 - Update dependencies, ${shortId(root, 'HEAD~2')}, gepusht, Remote-Branch origin/main`,
+    `[TASK] WS-11 - Update dependencies, ${shortId(root, 'HEAD~2')}, gepusht, Zweig origin/main auf dem Server`,
   )
   const dot = (index: number): Promise<{ fill: string; border: string }> =>
     rows(page)
@@ -215,8 +215,8 @@ test('shows the refs at the commits, and a new tag, a fetch and a push without a
   await expect(older).toHaveText(['v0.9.0', 'origin/main'])
   expect(await kindsOf(newest)).toEqual(['branch'])
   expect(await kindsOf(older)).toEqual(['tag', 'remote'])
-  await expect(rows(page).first()).toHaveAccessibleName(/, Aktueller Branch main$/)
-  await expect(rows(page).nth(1)).toHaveAccessibleName(/, Tag v0\.9\.0, Remote-Branch origin\/main$/)
+  await expect(rows(page).first()).toHaveAccessibleName(/, Aktueller Zweig main$/)
+  await expect(rows(page).nth(1)).toHaveAccessibleName(/, Tag v0\.9\.0, Zweig origin\/main auf dem Server$/)
 
   // Colour is not the only signal: each kind has its own icon, and its own colours.
   const look = async (label: Locator) =>
@@ -289,7 +289,7 @@ test('keeps a row on one line with many refs: "+N" for the rest, and the tooltip
   await expect(first.getByTestId('git-log-refs')).toHaveAttribute(
     'title',
     [
-      'Aktueller Branch main',
+      'Aktueller Zweig main',
       ...[1, 2, 3, 4, 5, 6].map((n) => `Tag release-${n}`),
     ].join('\n'),
   )

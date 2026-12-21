@@ -85,7 +85,7 @@ export const keyboard = {
 
   // What the editor says about itself to a screen reader.
   'keyboard.editor.description':
-    'Tab rückt ein. Zum Verlassen des Editors Escape drücken, dann Tab.',
+    'Tab rückt ein. Um den Editor zu verlassen, drücke Escape, dann Tab.',
 
   // The answers of the menu items that need a place the focus is not in.
   'keyboard.command.unavailable': '„{name}“ geht hier gerade nicht.',

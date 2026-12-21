@@ -69,7 +69,7 @@ test('shows every worktree and branch in a window from the rail, and follows the
   await expect(branchRows(page).first()).toHaveAttribute('aria-disabled', 'true')
   // Disabled for assistive technology, but a click still has to be answered.
   await branchRows(page).first().click({ force: true })
-  await expect(failure(page)).toContainText('in einer anderen Arbeitskopie ausgecheckt')
+  await expect(failure(page)).toContainText('in einer anderen Kopie ausgecheckt')
   expect(head(root)).toBe('main')
 
   // The list follows the repository while the window is open.
@@ -105,7 +105,7 @@ test('asks before a switch that can cost something, with the same answers as the
   await branchRows(page).filter({ hasText: 'feature/alpha' }).click()
   const question = windowOf(page).getByRole('group', { name: /wechseln\?/ })
   await expect(question).toBeVisible()
-  await expect(question.getByTestId('branch-warning-uncommitted')).toContainText('1 Datei')
+  await expect(question.getByTestId('branch-warning-uncommitted')).toContainText('1 Änderung')
   await expect(question.getByRole('button', { name: 'Abbrechen' })).toBeFocused()
   expect(head(root)).toBe('main')
 

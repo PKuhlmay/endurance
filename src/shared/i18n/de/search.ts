@@ -22,7 +22,7 @@ export const search = {
   'search.quickOpen.field': 'Dateiname',
   'search.quickOpen.placeholder': 'Datei in {project} suchen',
   'search.quickOpen.options': 'Passende Dateien',
-  'search.quickOpen.loading': 'Dateien werden gelesen …',
+  'search.quickOpen.loading': 'Dateien werden geladen …',
   'search.quickOpen.noFiles': 'Keine Dateien.',
   'search.quickOpen.noMatch': 'Keine passende Datei.',
   'search.quickOpen.shown': '{shown} von {total} Dateien. Tippe mehr, um einzugrenzen.',
@@ -32,7 +32,7 @@ export const search = {
   'search.pane.header': 'Suche',
   'search.pane.label': 'Suche im Projekt',
   'search.pane.field': 'Im Projekt suchen',
-  'search.pane.searching': 'Sucht …',
+  'search.pane.searching': 'Suche läuft …',
   'search.pane.noHits': 'Keine Treffer.',
   'search.pane.summary': {
     one: '{hits} Treffer in {count} Datei',

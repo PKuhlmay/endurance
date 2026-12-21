@@ -20,7 +20,7 @@ export const layout = {
   'layout.rail.search': 'Suche im Projekt',
   'layout.rail.searchTitle': 'Suche im Projekt ({shortcut})',
   'layout.rail.usages': 'Verwendungen',
-  'layout.rail.usagesTitle': 'Verwendungen (⌥F7 im Editor)',
+  'layout.rail.usagesTitle': 'Verwendungen ({shortcut} im Editor)',
   'layout.rail.problems': 'Probleme',
   'layout.rail.leftColumn': 'Linke Spalte (Dateien)',
   'layout.rail.leftColumnTitle': 'Linke Spalte ein- und ausblenden ({shortcut})',
@@ -28,7 +28,7 @@ export const layout = {
   'layout.rail.rightColumnTitle': 'Rechte Spalte ein- und ausblenden ({shortcut})',
   'layout.window.size': 'Größe ändern',
   'layout.window.sizeHint':
-    'Mit den Pfeiltasten Breite und Höhe ändern, mit Umschalt in großen Schritten.',
+    'Ändere Breite und Höhe mit den Pfeiltasten, mit Umschalt in großen Schritten.',
   'layout.window.sizeNow': 'Fenster {width} mal {height} Pixel',
   'layout.window.pin': 'Anheften',
   'layout.window.pinTitle': 'Anheften – das Fenster bleibt offen, während du arbeitest',

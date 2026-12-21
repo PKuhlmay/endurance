@@ -130,7 +130,7 @@ export const claude: Translated<typeof german> = {
   'claude.main.create.subfolder':
     'The project folder is only a subfolder of the git repository in “{top}”. An own copy exists only for its top folder: open that as a project.',
   'claude.main.create.isCopy':
-    'This project folder is already a copy itself (a git worktree). Create new copies from the main folder of the repository: {folder}',
+    'This project folder is already a copy itself. Create new copies from the main folder of the repository: {folder}',
   'claude.main.create.noCommit':
     'The repository has no commit yet. A copy starts at the last commit: create one first.',
   'claude.main.create.branchTaken':

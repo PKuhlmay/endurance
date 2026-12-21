@@ -4055,6 +4055,19 @@ rewrites a message that is already on screen. Texts that never leave the main pr
 native dialogs) are written with `t(...)` of the main process when they are built; a change of
 language builds them anew.
 
+**Which words** are used for a thing, the form of address, the loading and empty texts and the
+letters of the git status are fixed in `docs/glossar.md`; `tests/unit/glossary.test.ts` checks the
+dictionary against it. **Native questions** (IDE-176) go through `showQuestion` /
+`showQuestionSync` in `src/main/native-dialog.ts`, which gives each the title "Endurance" (Windows
+and Linux show it, a screen reader reads it first); a test finds any other call of
+`dialog.showMessageBox`. The question before something goes to the Trash has "Abbrechen" as its
+default, so that Enter does not delete. **CodeMirror's own texts** (suggestions, problems, folding,
+the box that renames, the errors of the language client) are translated by `editor/german.ts` from
+the keys `editor.phrase.*`; `tests/unit/editor-phrases.test.ts` reads every `phrase("…")` out of
+the packages in use, so that a new one after an update fails there. The cursor of the editor does
+not blink under "reduce motion" (`cursorBlinkRate` in `reduced-motion.ts`, read when a file is
+opened).
+
 **The language is a choice** (IDE-125), modelled like the appearance: `system`, or one of the
 `locales`. The menu "Darstellung" > "Sprache" sets it; the choice is saved as `language.json` in
 the data folder (`src/main/window/language-choice.ts`). `system` takes the first of
@@ -4460,9 +4473,10 @@ itself (`buildPlatform` and `buildArch` in `scripts/app-bundle.mts`).
 electron-builder): one click, for the current user, without administrator rights and without a
 choice of folder (`oneClick: true`; with `false` electron-builder shows a page "for me / for all
 users" whose second answer needs administrator rights), keeping the data folder on update and
-removal. It is not signed. The installer is multi-language (electron-builder builds one unless
-`multiLanguageInstaller` is `false`), so it is not English only; which language it shows on a
-German Windows has not been looked at. Nobody has run it by hand yet; CI only installs it with
+removal. It is not signed. The installer is multi-language and offers the two languages of the app
+(`installerLanguages: ['en_US', 'de_DE']`, IDE-176; without the list electron-builder bundles every
+language it has), chosen by the language of Windows; whether it shows German on a German Windows
+has not been looked at. Nobody has run it by hand yet; CI only installs it with
 `/S`. The icon is an `.ico` written by `scripts/icon.mts`; node-pty comes
 with its ConPTY and winpty files. The package workflow (below) builds it, installs it silently
 and starts it once with a screenshot; `tests/e2e/windows-smoke.spec.ts` runs in the E2E matrix.

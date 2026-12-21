@@ -689,7 +689,7 @@ test('refreshes the list without losing the view', async ({ endurance }) => {
 
     // While it loads, the old list stays, the button is off, and the state is announced.
     await expect(refresh).toBeDisabled()
-    await expect(refresh).toHaveText('Aktualisiert …')
+    await expect(refresh).toHaveText('Wird aktualisiert …')
     await expect(jiraWindow(page).getByRole('status')).toHaveText('Tickets werden aktualisiert …')
     await expect(rows(page)).toHaveCount(3)
     await expect(rows(page).last()).toContainText('Zur Entwicklung ausgewählt')
@@ -896,7 +896,7 @@ test('shows the tickets at once when the window opens again, and updates them in
     expect(await rows(page).count()).toBe(8)
     expect(await window.getByText('Tickets werden geladen …').count()).toBe(0)
     await expect(third).toContainText('Zur Entwicklung ausgewählt')
-    await expect(window.getByTestId('jira-refresh')).toHaveText('Aktualisiert …')
+    await expect(window.getByTestId('jira-refresh')).toHaveText('Wird aktualisiert …')
     delayMs = 0
 
     // Then the new state is there.

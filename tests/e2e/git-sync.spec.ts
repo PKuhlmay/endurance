@@ -161,7 +161,7 @@ test('says clearly when a pull ends in a conflict, and leaves it to the terminal
   const alert = message(page).getByTestId('commit-failure')
   await expect(alert).toContainText('Konflikt')
   await expect(alert).toContainText('git rebase --continue')
-  await expect(alert).toContainText('git rebase --abort')
+  await expect(alert).toContainText('Knopf im Bereich „Änderungen“')
   await expect(message(page).getByTestId('notice-details')).toContainText('CONFLICT')
 
   // The terminal does the rest, and everything is as before.
@@ -182,7 +182,7 @@ test('creates a new branch on the server from the status bar, and follows it fro
   await openFolders(endurance, root)
 
   await expect(pushButton(page)).toHaveText('Auf dem Server anlegen')
-  await expect(pushButton(page)).toHaveAttribute('title', /Auf dem Server anlegen/)
+  await expect(pushButton(page)).toHaveAttribute('title', /Gegenstück auf dem Server/)
   // There is nothing on the server to pull from yet.
   await expect(pullButton(page)).toBeHidden()
   await pushButton(page).click()

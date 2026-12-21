@@ -6,7 +6,7 @@ export const problems: Translated<typeof german> = {
   'problems.title': 'Problems',
   'problems.region': 'Problems in the project',
   'problems.show': 'Show problems',
-  'problems.empty': 'No errors reported',
+  'problems.empty': 'No errors reported.',
   'problems.none': 'No errors',
   'problems.limited': 'Only the first {count} problems are shown. The numbers above count all of them.',
   'problems.hint':

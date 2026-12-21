@@ -449,9 +449,10 @@ describe('commit', () => {
   })
 
   it.each([
-    ['merge', /Merge.*git merge --abort/],
-    ['rebase', /Rebase.*git rebase --continue.*git rebase --abort/],
-    ['cherry-pick', /Cherry-Pick.*git cherry-pick --abort/],
+    // The way out is the button of the area "Änderungen", and the way on is the command (IDE-198).
+    ['merge', /Merge.*git commit.*Knopf im Bereich „Änderungen“/],
+    ['rebase', /Rebase.*git rebase --continue.*Knopf im Bereich „Änderungen“/],
+    ['cherry-pick', /Cherry-Pick.*git cherry-pick --continue.*Knopf im Bereich „Änderungen“/],
   ] as const)('says in German what to do during a %s', async (activity, text) => {
     const { commits, state } = await opened()
     state.message = 'x'

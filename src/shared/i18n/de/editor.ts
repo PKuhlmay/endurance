@@ -77,7 +77,7 @@ export const editor = {
   'editor.prompt.manyTitle': 'Änderungen an {count} Dateien speichern?',
   'editor.prompt.closeAnywayTitle': '„{name}“ trotzdem schließen?',
   'editor.prompt.closeAnywayMessage':
-    'Die Datei wurde außerhalb geändert, gelöscht oder umbenannt. Zum Speichern erst im Editor entscheiden. Beim Verwerfen geht der Text des Editors verloren.',
+    'Die Datei wurde außerhalb geändert, gelöscht oder umbenannt. Willst du speichern, entscheide zuerst im Editor, welche Fassung gilt. Beim Verwerfen geht der Text des Editors verloren.',
   'editor.unsaved.discard': 'Verwerfen',
   'editor.unsaved.cancel': 'Abbrechen',
   'editor.unsaved.save': 'Speichern',
@@ -122,9 +122,27 @@ export const editor = {
   'editor.phrase.go': 'Los',
   'editor.phrase.controlCharacter': 'Steuerzeichen',
   'editor.phrase.selectionDeleted': 'Auswahl gelöscht',
+  'editor.phrase.completions': 'Vorschläge',
+  'editor.phrase.diagnostics': 'Probleme',
+  'editor.phrase.noDiagnostics': 'Keine Probleme',
+  'editor.phrase.newName': 'Neuer Name',
+  'editor.phrase.rename': 'Umbenennen',
+  'editor.phrase.referenceList': 'Liste der Verwendungen',
+  'editor.phrase.foldedLines': 'Eingeklappte Zeilen',
+  'editor.phrase.unfoldedLines': 'Ausgeklappte Zeilen',
+  'editor.phrase.to': 'bis',
+  'editor.phrase.foldedCode': 'eingeklappter Code',
+  'editor.phrase.unfold': 'Ausklappen',
+  'editor.phrase.foldLine': 'Zeile einklappen',
+  'editor.phrase.unfoldLine': 'Zeile ausklappen',
+  'editor.phrase.formatFailed': 'Formatieren fehlgeschlagen',
+  'editor.phrase.renameFailed': 'Umbenennen fehlgeschlagen',
+  'editor.phrase.signatureFailed': 'Parameterhilfe fehlgeschlagen',
+  'editor.phrase.definitionFailed': 'Suche nach der Definition fehlgeschlagen',
+  'editor.phrase.referencesFailed': 'Suche nach Verwendungen fehlgeschlagen',
 
   // The native question when the page would unload with unsaved text (src/main/editor/unload.ts)
   'editor.main.discardMessage': 'Ungespeicherte Änderungen verwerfen?',
   'editor.main.discardDetail':
-    'Mindestens eine Datei ist nicht gespeichert. Beim Schließen, Beenden oder Neuladen geht dieser Text verloren. Zum Speichern „Abbrechen“ wählen.',
+    'Mindestens eine Datei ist nicht gespeichert. Beim Schließen, Beenden oder Neuladen geht dieser Text verloren. Willst du speichern, wähle „Abbrechen“ und speichere zuerst.',
 } as const

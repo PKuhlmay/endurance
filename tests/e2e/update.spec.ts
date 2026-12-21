@@ -119,9 +119,9 @@ test('the dialog of a new version shows what is new, points to the download page
   await expect.poll(() => openedUrls(app)).toEqual(['https://github.com/PKuhlmay/endurance/releases'])
 
   await show({ ...offer, phase: 'downloading', progress: 0.4 })
-  await expect(page.getByTestId('update-progress')).toContainText('Wird geladen… 40%')
+  await expect(page.getByTestId('update-progress')).toContainText('Wird geladen … 40 %')
   // Said once at the start, not at every percent.
-  await expect(page.getByTestId('live-polite')).toHaveText('Wird geladen…')
+  await expect(page.getByTestId('live-polite')).toHaveText('Wird geladen …')
   await expect(page.getByRole('button', { name: 'Später' })).toBeDisabled()
   // Escape means "Später", which has to wait until the update is installed or has failed.
   await page.keyboard.press('Escape')

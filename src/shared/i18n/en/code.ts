@@ -12,7 +12,7 @@ export const code: Translated<typeof german> = {
 
   // Usages (the list in the sidebar)
   'code.usages.title': 'Usages',
-  'code.usages.idle': 'Press ⌥F7 in the editor and Endurance shows where a name is used.',
+  'code.usages.idle': 'Press {shortcut} in the editor and Endurance shows where a name is used.',
   'code.usages.searching': 'Searching …',
   'code.usages.none': 'No usages.',
   'code.usages.noneOf': 'No usages of “{symbol}”.',
@@ -66,5 +66,5 @@ export const code: Translated<typeof german> = {
   'code.rename.files': { one: '{count} file', other: '{count} files' },
   'code.rename.done': '“{name}” was renamed to “{newName}” in {files}.',
   'code.rename.doneUnsaved': '“{name}” was renamed to “{newName}” in {files}. {note}',
-  'code.rename.unsavedNote': 'Open files aren’t saved yet (⌘S).',
+  'code.rename.unsavedNote': 'Open files aren’t saved yet ({shortcut}).',
 }

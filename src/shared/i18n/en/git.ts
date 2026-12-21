@@ -11,7 +11,7 @@ export const git: Translated<typeof german> = {
   'git.retry': 'Try again',
 
   // --- State of the repository --------------------------------------------------------------
-  'git.status.loading': 'Reading …',
+  'git.status.loading': 'Loading the status …',
   'git.status.noRepositoryNext':
     'Create one in the terminal (“git init”), and the changes and history appear here.',
   'git.status.noRepository':'Not a Git repository.',
@@ -42,14 +42,14 @@ export const git: Translated<typeof german> = {
   'git.changes.empty': 'No changes.',
   'git.changes.none': 'No changes',
   'git.changes.count': { one: '{count} change', other: '{count} changes' },
-  'git.changes.fileCount': { one: '{count} file', other: '{count} files' },
+  'git.changes.fileCount': { one: '{count} change', other: '{count} changes' },
   'git.changes.selected': {
-    one: '{checked} of {count} file',
-    other: '{checked} of {count} files',
+    one: '{checked} of {count} change',
+    other: '{checked} of {count} changes',
   },
   'git.changes.folderLabel': {
-    one: 'Folder {name}, {count} file',
-    other: 'Folder {name}, {count} files',
+    one: 'Folder {name}, {count} change',
+    other: 'Folder {name}, {count} changes',
   },
   'git.changes.truncated': 'Only the first {count} are shown.',
   'git.changes.discard': 'Discard …',
@@ -59,7 +59,7 @@ export const git: Translated<typeof german> = {
   'git.discard.gone': '“{name}” has no changes anymore.',
   'git.discard.changed': '“{name}” has changed in the meantime. Nothing was discarded.',
   'git.discard.inTheWay':
-    '“{name}” wasn’t discarded: that would change something else too. Check in the terminal.',
+    '“{name}” wasn’t discarded: that would also overwrite another change, such as a new file under the old name. Discard that one first.',
   'git.discard.notPossible': '“{name}” can’t be discarded here.',
   'git.discard.busy': 'Another question about discarding is still open.',
   'git.discard.failed': '“{name}” couldn’t be discarded.',
@@ -96,7 +96,7 @@ export const git: Translated<typeof german> = {
   'git.branch.dialog': 'Switch or create branch',
   'git.branch.search': 'Find branch',
   'git.branch.list': 'Branches',
-  'git.branch.loading': 'Reading branches …',
+  'git.branch.loading': 'Loading branches …',
   'git.branch.none': 'No branches.',
   'git.branch.noMatch':'No matching branch.',
   'git.branch.more': '{shown} of {total} branches. Type more to narrow down.',
@@ -130,9 +130,9 @@ export const git: Translated<typeof german> = {
     '{files}. The text is kept. If the branch changes one of these files, the editor asks which version to keep.',
   'git.branchQuestion.uncommittedLead': 'Uncommitted changes:',
   'git.branchQuestion.uncommitted': {
-    one: '{count} file. git takes it along as long as the branch doesn’t change the same files. Otherwise git aborts and leaves everything as it is.',
+    one: '{count} change. git takes it along as long as the branch doesn’t change the same files. Otherwise git aborts and leaves everything as it is.',
     other:
-      '{count} files. git takes them along as long as the branch doesn’t change the same files. Otherwise git aborts and leaves everything as it is.',
+      '{count} changes. git takes them along as long as the branch doesn’t change the same files. Otherwise git aborts and leaves everything as it is.',
   },
   'git.branchQuestion.uncommittedUnknown':
     'git could not say whether there are any. git takes them along as long as the branch doesn’t change the same files. Otherwise git aborts and leaves everything as it is.',
@@ -166,21 +166,21 @@ export const git: Translated<typeof german> = {
 
   // --- The result of a commit ---------------------------------------------------------------
   'git.commit.activity.merge':
-    'A merge is in progress. Individual files can’t be committed during a merge. Finish it in the terminal (resolve conflicts, “git add”, then “git commit”) or abort it with “git merge --abort”.',
+    'A merge is in progress. Individual files can’t be committed during a merge. Resolve the conflicts and mark the files as resolved in the menu of the list of changes, then “git commit” in the terminal finishes the merge. Or abort it with the button in the “Changes” area.',
   'git.commit.activity.rebase':
-    'A rebase is in progress. Finish it in the terminal with “git rebase --continue” or abort it with “git rebase --abort”.',
+    'A rebase is in progress. Resolve the conflicts, mark the files as resolved in the menu of the list of changes and finish it in the terminal with “git rebase --continue”. Or abort it with the button in the “Changes” area.',
   'git.commit.activity.cherryPick':
-    'A cherry-pick is in progress. Finish it in the terminal with “git cherry-pick --continue” or abort it with “git cherry-pick --abort”.',
+    'A cherry-pick is in progress. Resolve the conflicts, mark the files as resolved in the menu of the list of changes and finish it in the terminal with “git cherry-pick --continue”. Or abort it with the button in the “Changes” area.',
   'git.commit.activity.revert':
-    'A revert is in progress. Finish it in the terminal with “git revert --continue” or abort it with “git revert --abort”.',
+    'A revert is in progress. Resolve the conflicts, mark the files as resolved in the menu of the list of changes and finish it in the terminal with “git revert --continue”. Or abort it with the button in the “Changes” area.',
   'git.commit.activity.am':
-    '“git am” is in progress. Finish it in the terminal with “git am --continue” or abort it with “git am --abort”.',
+    '“git am” is in progress. Resolve the conflicts, mark the files as resolved in the menu of the list of changes and finish it in the terminal with “git am --continue”. Or abort it with the button in the “Changes” area.',
   'git.commit.emptyMessage': 'Write a commit message first.',
   'git.commit.nothingChecked': 'Select at least one file to commit.',
   'git.commit.nothingToCommit':
     'The selected files don’t differ from the last commit. Nothing was committed.',
   'git.commit.conflicts':
-    'There are still unresolved conflicts. Resolve them in the terminal and mark them with “git add”, then you can commit.',
+    'There are still unresolved conflicts. Resolve them in the files and mark each one as resolved in the menu of the list of changes, then you can commit.',
   'git.commit.headMoved':
     'The branch has changed in the meantime. Nothing was committed. Look at the current state, then commit again.',
   'git.commit.cancelled': 'The commit was cancelled. Your message is kept.',
@@ -227,15 +227,15 @@ export const git: Translated<typeof german> = {
   'git.sync.pull': 'Pull',
   'git.sync.group': 'Pull and push',
   'git.sync.activity.merge':
-    'A merge isn’t finished yet. Finish it in the terminal (“git commit”) or abort it with “git merge --abort”.',
+    'A merge isn’t finished yet. Finish it in the terminal (“git commit”) or abort it with the button in the “Changes” area.',
   'git.sync.activity.rebase':
-    'A rebase isn’t finished yet. Finish it in the terminal with “git rebase --continue” or abort it with “git rebase --abort”.',
+    'A rebase isn’t finished yet. Finish it in the terminal with “git rebase --continue” or abort it with the button in the “Changes” area.',
   'git.sync.activity.cherryPick':
-    'A cherry-pick isn’t finished yet. Finish it in the terminal with “git cherry-pick --continue” or abort it with “git cherry-pick --abort”.',
+    'A cherry-pick isn’t finished yet. Finish it in the terminal with “git cherry-pick --continue” or abort it with the button in the “Changes” area.',
   'git.sync.activity.revert':
-    'A revert isn’t finished yet. Finish it in the terminal with “git revert --continue” or abort it with “git revert --abort”.',
+    'A revert isn’t finished yet. Finish it in the terminal with “git revert --continue” or abort it with the button in the “Changes” area.',
   'git.sync.activity.am':
-    '“git am” isn’t finished yet. Finish it in the terminal with “git am --continue” or abort it with “git am --abort”.',
+    '“git am” isn’t finished yet. Finish it in the terminal with “git am --continue” or abort it with the button in the “Changes” area.',
   'git.sync.branchThis': 'This branch',
   'git.sync.branchNamed': 'The branch “{branch}”',
   'git.sync.branchPlaceholder': '<branch>',
@@ -281,8 +281,8 @@ export const git: Translated<typeof german> = {
   'git.sync.noRemote':
     'This project has no server yet for the branch to go to. Set one up in the terminal, for example with “git remote add origin <address>”.',
   'git.sync.conflict':
-    'The pull caused a conflict. {how} “git status” shows the files with conflicts there.',
-  'git.sync.conflictSolve': 'Resolve it in the terminal.',
+    'The pull caused a conflict. The files with conflicts are in the “Changes” area. {how}',
+  'git.sync.conflictSolve': 'Resolve them there and mark them as resolved in the menu of the list of changes.',
   'git.sync.stashConflict':
     'The pull went through, but your uncommitted changes don’t fit the new state. They are safe in the stash, and the affected files now contain conflict markers. Resolve them in the terminal; the stash stays until you delete it with “git stash drop”.',
   'git.sync.authentication':
@@ -302,7 +302,7 @@ export const git: Translated<typeof german> = {
     other: 'Pull: {count} commits to fetch from {upstream}',
   },
   'git.sync.pushNoUpstream':
-    'Create on server: this branch has no counterpart there yet. It will be pushed and then follow the branch on the server',
+    'This branch has no counterpart on the server yet. A click pushes it there, and it then follows the branch on the server',
   'git.sync.pushGone': 'Push: {upstream} no longer exists',
   'git.sync.pushNothing': 'Push: nothing to send to {upstream}',
   'git.sync.pushCommits': {
@@ -455,7 +455,7 @@ export const git: Translated<typeof german> = {
   'git.worktree.title': 'Branches and copies',
   'git.worktree.heading': 'Copies (worktrees)',
   'git.worktree.branches': 'Branches',
-  'git.worktree.loading': 'Reading copies …',
+  'git.worktree.loading': 'Loading copies …',
   'git.worktree.listFailed': 'The copies could not be read.',
   'git.worktree.subtitle': '{copies} · {total}',
   'git.worktree.noCopies': 'no other copies',

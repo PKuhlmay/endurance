@@ -6,7 +6,7 @@ import WorktreesButton from '../git/WorktreesButton.vue'
 import { useLayoutStore } from '../../stores/layout'
 import { useProjectsStore } from '../../stores/projects'
 import { useSearchStore } from '../../stores/search'
-import { mainKey, otherKey, shortcutAria, shortcutKeys, shortcutLabel } from '../../platform'
+import { mainKey, otherKey, shortcutAria, shortcutKeys } from '../../platform'
 
 // Loaded when it is first opened, not before the first paint (IDE-186).
 const JiraWindow = defineAsyncComponent(() => import('../jira/JiraWindow.vue'))
@@ -75,7 +75,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
   <button
     type="button"
     :aria-label="t('layout.rail.usages')"
-    :title="shortcutLabel(t('layout.rail.usagesTitle'))"
+    :title="t('layout.rail.usagesTitle', { shortcut: shortcutKeys('findUsages') })"
     :aria-pressed="view === 'usages'"
     @click="showUsages"
   >

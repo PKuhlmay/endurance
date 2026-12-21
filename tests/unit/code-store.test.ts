@@ -220,7 +220,7 @@ describe('files that are open', () => {
     expect(applied).toEqual({
       ok: false,
       message:
-        '„b.ts“ hat Änderungen im Editor, die der Server nicht kennt. Erst speichern oder schließen. Es wurde nichts geändert.',
+        '„b.ts“ hat Änderungen im Editor, die der Server nicht kennt. Speichere die Datei zuerst oder schließe sie. Es wurde nichts geändert.',
     })
     expect(write).not.toHaveBeenCalled()
     expect(disk('a.ts')).toBe('old\n')

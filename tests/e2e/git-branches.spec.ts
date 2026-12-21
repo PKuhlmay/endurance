@@ -94,7 +94,7 @@ test('lists the branches, marks the one of a copy, and switches with the keyboar
   await filter(page).fill('login')
   await expect(options(page)).toHaveCount(1)
   await page.keyboard.press('Enter')
-  await expect(failure(page)).toContainText('in einer anderen Arbeitskopie ausgecheckt')
+  await expect(failure(page)).toContainText('in einer anderen Kopie ausgecheckt')
   expect(head(root)).toBe('main')
 
   // Filter, arrows, Return.
@@ -185,7 +185,7 @@ test('warns about unsaved text and uncommitted changes, and cancels by default',
     'Ungespeicherter Text im Editor: a.txt',
   )
   await expect(picker(page).getByTestId('branch-warning-uncommitted')).toContainText(
-    'Nicht committete Änderungen: 1 Datei',
+    'Nicht committete Änderungen: 1 Änderung',
   )
   const abort = picker(page).getByRole('button', { name: 'Abbrechen' })
   await expect(abort).toBeFocused()
@@ -233,7 +233,7 @@ test('shows what git says when it refuses, and changes nothing', async ({ endura
   await listLoaded(page)
   await filter(page).fill('other')
   await page.keyboard.press('Enter')
-  await expect(picker(page).getByTestId('branch-warning-uncommitted')).toContainText('1 Datei')
+  await expect(picker(page).getByTestId('branch-warning-uncommitted')).toContainText('1 Änderung')
   await expect(picker(page).getByTestId('branch-warning-unsaved')).toHaveCount(0)
   await picker(page).getByRole('button', { name: 'Trotzdem wechseln' }).click()
 

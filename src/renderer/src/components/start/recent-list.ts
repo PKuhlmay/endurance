@@ -16,7 +16,7 @@ export function formatOpenedAt(openedAt: number, now: number): string {
   if (days === 0) return t('start.time.today')
   if (days === 1) return t('start.time.yesterday')
   if (days < 7) return t('start.time.days', { count: days })
-  if (days < 14) return t('start.time.lastWeek')
+  // From seven days on whole weeks, so 7 to 13 days read "vor 1 Woche", not "letzte Woche".
   if (days <= 28) return t('start.time.weeks', { count: Math.floor(days / 7) })
   return new Intl.DateTimeFormat(locale.value, {
     day: '2-digit',

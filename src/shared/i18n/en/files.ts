@@ -41,7 +41,8 @@ export const files: Translated<typeof german> = {
 
   // What went wrong
   'files.error.exists': '“{name}” already exists.',
-  'files.error.invalidName': '“{name}” is not a valid name.',
+  'files.error.invalidName':
+    '“{name}” is not a valid name: it can’t be empty, can’t be “.” or “..” and can’t contain “/”.',
   'files.error.folderGone': 'The folder is gone.',
   'files.error.gone': '“{name}” is gone.',
   'files.error.denied': 'Permission is missing for that.',

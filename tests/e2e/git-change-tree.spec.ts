@@ -89,7 +89,7 @@ test('shows the changes as a tree: files of the root on top, then the folders', 
   await expect(changeRow(page, 'client.ts')).toHaveAttribute('aria-level', '3')
   await expect(changeRow(page, 'README.md')).not.toHaveAttribute('aria-expanded', /.*/)
   // The header counts files, not folders.
-  await expect(changes(page).getByTestId('git-file-count')).toHaveText('6 von 6 Dateien')
+  await expect(changes(page).getByTestId('git-file-count')).toHaveText('6 von 6 Änderungen')
   expect(errors).toEqual([])
 })
 

@@ -95,15 +95,15 @@ describe('the ref labels (IDE-69)', () => {
 
   it('says in words what a ref is, for the screen reader and the tooltip', () => {
     expect(refWord(tag)).toBe('Tag v1.0.0')
-    expect(refWord(feature)).toBe('Branch feature/x')
-    expect(refWord(main)).toBe('Aktueller Branch main')
-    expect(refWord(origin)).toBe('Remote-Branch origin/main')
-    expect(refWord(detached)).toBe('HEAD ohne Branch')
+    expect(refWord(feature)).toBe('Zweig feature/x')
+    expect(refWord(main)).toBe('Aktueller Zweig main')
+    expect(refWord(origin)).toBe('Zweig origin/main auf dem Server')
+    expect(refWord(detached)).toBe('HEAD ohne Zweig')
   })
 
   it('lists all refs in the tooltip, one per line', () => {
     expect(refsHint([main, tag, origin])).toBe(
-      'Aktueller Branch main\nTag v1.0.0\nRemote-Branch origin/main',
+      'Aktueller Zweig main\nTag v1.0.0\nZweig origin/main auf dem Server',
     )
     expect(refsHint([])).toBe('')
   })
@@ -118,7 +118,7 @@ describe('the ref labels (IDE-69)', () => {
 
   it('gives the refs to the screen reader as part of the name of the commit', () => {
     expect(commitLabel(commit({ refs: [main, tag] }), info())).toBe(
-      'Add chart, a3f9c21, noch nicht gepusht, Aktueller Branch main, Tag v1.0.0',
+      'Add chart, a3f9c21, noch nicht gepusht, Aktueller Zweig main, Tag v1.0.0',
     )
   })
 })

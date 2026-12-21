@@ -38,7 +38,8 @@ export const files = {
 
   // What went wrong
   'files.error.exists': '„{name}“ gibt es schon.',
-  'files.error.invalidName': '„{name}“ ist kein gültiger Name.',
+  'files.error.invalidName':
+    '„{name}“ ist kein gültiger Name: Er darf nicht leer sein, nicht „.“ oder „..“ heißen und kein „/“ enthalten.',
   'files.error.folderGone': 'Der Ordner ist nicht mehr da.',
   'files.error.gone': '„{name}“ ist nicht mehr da.',
   'files.error.denied': 'Dafür fehlen die Zugriffsrechte.',
@@ -48,7 +49,7 @@ export const files = {
   'files.error.revealFailed': '„{name}“ konnte nicht im {manager} gezeigt werden.',
   'files.error.openFailed': '„{name}“ konnte nicht im Browser geöffnet werden.',
   'files.error.unsavedInEditor':
-    '„{name}“ ist im Editor noch ungespeichert offen. Erst speichern oder den Tab schließen.',
+    '„{name}“ ist im Editor noch ungespeichert offen. Speichere die Datei zuerst oder schließe den Tab.',
   'files.error.copyPathFailed': 'Der Pfad von „{name}“ konnte nicht kopiert werden.',
   'files.notice.expandLimit':
     'Aufklappen bei {limit} offenen Ordnern beendet, die übrigen bleiben zu.',

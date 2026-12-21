@@ -13,7 +13,7 @@ export const jira = {
   'jira.withoutEpic': 'Ohne Epic',
 
   // The window: sign-in.
-  'jira.window.loading': 'Lädt …',
+  'jira.window.loading': 'Wird geladen …',
   'jira.signIn.title': 'Bei Jira anmelden',
   'jira.signIn.intro': 'Mit deinem Atlassian-Konto und einem API-Token. Mehr braucht es nicht.',
   'jira.signIn.site': 'Jira-Adresse',
@@ -30,7 +30,7 @@ export const jira = {
     'Der Token wird verschlüsselt im {store} gehalten und verlässt ihn nur Richtung Jira.',
 
   // The window: account, project key, list.
-  'jira.window.refreshing': 'Aktualisiert …',
+  'jira.window.refreshing': 'Wird aktualisiert …',
   'jira.window.refresh': 'Aktualisieren',
   'jira.window.signOut': 'Abmelden',
   'jira.window.refreshingStatus': 'Tickets werden aktualisiert …',
@@ -98,7 +98,7 @@ export const jira = {
   'jira.dialog.modeLabel': '{criterion}: Auswahl einschließen oder ausschließen',
   'jira.dialog.include': 'ist eins von',
   'jira.dialog.exclude': 'ist keins von',
-  'jira.dialog.nameMissing': 'Bitte einen Namen eintragen.',
+  'jira.dialog.nameMissing': 'Bitte gib einen Namen ein.',
   'jira.dialog.cancel': 'Abbrechen',
   'jira.dialog.save': 'Speichern',
 
@@ -113,8 +113,8 @@ export const jira = {
   'jira.main.failed': 'Jira hat unerwartet geantwortet. Versuche es später noch einmal.',
   'jira.main.siteInvalid': 'Die Adresse ist ungültig. Beispiel: firma.atlassian.net',
   'jira.main.siteNoJira': 'Unter {site} gibt es kein Jira. Prüfe die Adresse.',
-  'jira.main.emailMissing': 'Bitte die E-Mail-Adresse eintragen.',
-  'jira.main.tokenMissing': 'Bitte den API-Token eintragen.',
+  'jira.main.emailMissing': 'Bitte gib die E-Mail-Adresse ein.',
+  'jira.main.tokenMissing': 'Bitte gib den API-Token ein.',
   'jira.main.notSignedIn': 'Du bist nicht bei Jira angemeldet.',
   'jira.main.noProjectKey': 'Für dieses Projekt ist noch kein Jira-Projekt festgelegt.',
 

@@ -130,14 +130,14 @@ test('commits only the staged part of a file that is staged in part, and says so
   await expect(changeRow(page, 'a.txt')).toHaveAttribute('title', /teilweise vorgemerkt/)
   await expect(changeRow(page, 'a.txt').locator('[data-partial]')).toBeVisible()
   await expect(changeRow(page, 'b.txt').locator('[data-partial]')).toHaveCount(0)
-  await expect(changes(page).getByTestId('git-file-count')).toHaveText('2 von 2 Dateien')
+  await expect(changes(page).getByTestId('git-file-count')).toHaveText('2 von 2 Änderungen')
   await expect(commitButton(page)).toHaveText('Commit (2 von 2)')
   await expect(changes(page).getByTestId('commit-partly-staged')).toContainText(
     '„a.txt“ ist teilweise vorgemerkt',
   )
 
   await checkbox(page, 'b.txt').click()
-  await expect(changes(page).getByTestId('git-file-count')).toHaveText('1 von 2 Dateien')
+  await expect(changes(page).getByTestId('git-file-count')).toHaveText('1 von 2 Änderungen')
   await expect(commitButton(page)).toHaveText('Commit (1 von 2)')
   await checkbox(page, 'b.txt').click()
   await message(page).fill('Take the staged part')
@@ -294,7 +294,7 @@ test('says in German what to do during a merge', async ({ endurance }) => {
   await commitButton(page).click()
 
   await expect(failure(page)).toContainText('Gerade läuft ein Merge')
-  await expect(failure(page)).toContainText('git merge --abort')
+  await expect(failure(page)).toContainText('Knopf im Bereich „Änderungen“')
   await expect(message(page)).toHaveValue('Not during a merge')
   expect(git(root, 'rev-list', '--count', 'HEAD')).toBe('2')
   expect(git(root, 'status', '--porcelain')).toContain(' M sub/c.txt')

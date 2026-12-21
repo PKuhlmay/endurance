@@ -383,7 +383,7 @@ describe('git store: discarding', () => {
   it.each([
     [{ ok: false, reason: 'gone' }, '„a.ts“ hat keine Änderungen mehr.'],
     [{ ok: false, reason: 'changed' }, '„a.ts“ hat sich inzwischen geändert. Nichts wurde verworfen.'],
-    [{ ok: false, reason: 'in-the-way' }, '„a.ts“ wurde nicht verworfen: Das würde auch etwas anderes ändern. Sieh im Terminal nach.'],
+    [{ ok: false, reason: 'in-the-way' }, '„a.ts“ wurde nicht verworfen: Das würde auch eine andere Änderung überschreiben, etwa eine neue Datei unter dem alten Namen. Verwirf zuerst diese.'],
     [{ ok: false, reason: 'not-possible' }, '„a.ts“ lässt sich hier nicht verwerfen.'],
     [{ ok: false, reason: 'busy' }, 'Es läuft noch eine andere Rückfrage zum Verwerfen.'],
     [{ ok: false, reason: 'failed', detail: 'index.lock', trashed: false }, '„a.ts“ konnte nicht verworfen werden.\nindex.lock'],

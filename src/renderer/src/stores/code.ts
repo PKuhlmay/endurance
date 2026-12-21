@@ -23,7 +23,7 @@ import { useEditorStore, type FileBuffer, type TextPosition } from './editor'
 import { createProjectStates } from './project-state'
 import { useProjectsStore } from './projects'
 import { useSearchStore } from './search'
-import { shortcutLabel } from '../platform'
+import { shortcutKeys } from '../platform'
 
 /** The usages of a name, in the shape of the results of the project search. */
 export interface UsagesState {
@@ -514,7 +514,7 @@ export const useCodeStore = defineStore('code', () => {
         applied.unsaved
           ? t('code.rename.doneUnsaved', {
               ...done,
-              note: shortcutLabel(t('code.rename.unsavedNote')),
+              note: t('code.rename.unsavedNote', { shortcut: shortcutKeys('save') }),
             })
           : t('code.rename.done', done),
       )

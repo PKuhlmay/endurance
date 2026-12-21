@@ -570,9 +570,9 @@ describe('what the user is told', () => {
   it.each([
     ['rejected', 'Pull'],
     ['refused', 'Hook'],
-    ['no-upstream', 'Auf dem Server anlegen'],
+    ['no-upstream', 'Gegenstück auf dem Server'],
     ['no-remote', 'git remote add origin'],
-    ['conflict', 'Terminal'],
+    ['conflict', 'Änderungen'],
     ['stash-conflict', 'Stash'],
     ['authentication', 'Anmeldung'],
     ['network', 'nicht erreichbar'],
@@ -594,7 +594,8 @@ describe('what the user is told', () => {
       'main',
     )
     expect(message.text).toContain('git rebase --continue')
-    expect(message.text).toContain('git rebase --abort')
+    // The way out is the button of the area "Änderungen", not a command (IDE-198).
+    expect(message.text).toContain('Knopf im Bereich „Änderungen“')
   })
 
   it('says that the server has the branch already, when creating it was refused', () => {

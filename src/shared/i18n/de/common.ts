@@ -3,7 +3,7 @@ export const common = {
   'common.close': 'Schließen',
   'common.copy': 'Kopieren',
   'common.details': 'Details',
-  'common.loading': 'Lädt …',
+  'common.loading': 'Wird geladen …',
   // The shared notice (IDE-195): the name of its kind, for a screen reader; the ×; the status bar's variant
   'common.notice.information': 'Hinweis',
   'common.notice.warning': 'Warnung',

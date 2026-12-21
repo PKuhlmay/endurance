@@ -129,7 +129,7 @@ export const claude = {
   'claude.main.create.subfolder':
     'Der Projektordner ist nur ein Unterordner des Git-Repositorys in „{top}“. Eine eigene Kopie gibt es nur für dessen obersten Ordner: Öffne ihn als Projekt.',
   'claude.main.create.isCopy':
-    'Dieser Projektordner ist selbst schon eine Kopie (ein Git-Worktree). Lege neue Kopien vom Hauptordner des Repositorys aus an: {folder}',
+    'Dieser Projektordner ist selbst schon eine Kopie. Lege neue Kopien vom Hauptordner des Repositorys aus an: {folder}',
   'claude.main.create.noCommit':
     'Das Repository hat noch keinen Commit. Eine Kopie beginnt beim letzten Commit: Lege zuerst einen an.',
   'claude.main.create.branchTaken':

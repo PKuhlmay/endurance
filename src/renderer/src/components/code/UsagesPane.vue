@@ -4,7 +4,7 @@ import { childPath } from '../../../../shared/files'
 import type { Project } from '../../../../shared/projects'
 import type { FileHits, SearchHit } from '../../../../shared/search'
 import { t } from '../../i18n'
-import { shortcutLabel } from '../../platform'
+import { shortcutKeys } from '../../platform'
 import { useCodeStore } from '../../stores/code'
 import { useEditorStore } from '../../stores/editor'
 import { focusArea } from '../layout/area-focus'
@@ -19,7 +19,7 @@ const usages = computed(() => code.stateOf(props.project.id)?.usages)
 
 const summary = computed(() => {
   const state = usages.value
-  if (!state || state.status === 'idle') return shortcutLabel(t('code.usages.idle'))
+  if (!state || state.status === 'idle') return t('code.usages.idle', { shortcut: shortcutKeys('findUsages') })
   if (state.status === 'searching') return t('code.usages.searching')
   if (state.status !== 'done') return ''
   const symbol = state.symbol
