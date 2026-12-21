@@ -12,6 +12,7 @@ export const keyboard = {
   'keyboard.shortcut.search': 'Im Projekt suchen…',
   'keyboard.shortcut.copyPath': 'Relativen Pfad kopieren',
   'keyboard.shortcut.renameTab': 'Terminal- oder Claude-Tab umbenennen',
+  'keyboard.shortcut.closeProject': 'Projekt schließen',
   'keyboard.shortcut.reload': 'Neu laden',
   'keyboard.shortcut.forceReload': 'Neu laden ohne Cache',
   'keyboard.shortcut.nextArea': 'Nächster Bereich',

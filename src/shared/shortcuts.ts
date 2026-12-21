@@ -74,6 +74,8 @@ export const shortcuts = [
   { id: 'search', group: 'general', scope: 'window', keys: [{ mod: true, shift: true, key: 'F' }], menu: 'go' },
   { id: 'copyPath', group: 'general', scope: 'window', keys: [{ mod: true, shift: true, key: 'C' }], menu: 'edit' },
   { id: 'renameTab', group: 'general', scope: 'tabs', keys: [{ key: 'F2' }], menu: 'window' },
+  // On a project tab; Backspace does not close it (IDE-176).
+  { id: 'closeProject', group: 'general', scope: 'tabs', keys: [{ key: 'Delete' }] },
   { id: 'reload', group: 'general', scope: 'window', keys: [{ mod: true, key: 'R' }], menu: 'view', main: true },
   {
     id: 'forceReload',

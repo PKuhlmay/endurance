@@ -40,7 +40,8 @@ const keys: Partial<Record<string, TreeKey>> = {
 export function treeKey(event: TreeKeyEvent, platform?: Platform): TreeKey | null {
   if (otherKey(event, platform) || event.altKey) return null
   const { key } = event
-  const isDelete = key === 'Delete' || key === 'Backspace'
+  // A bare Backspace deletes nothing: only Delete, and Backspace with the main key (IDE-198).
+  const isDelete = key === 'Delete' || (key === 'Backspace' && mainKey(event, platform))
   // Everything else with ⌘ belongs to the app and its menu.
   if (mainKey(event, platform) && !isDelete) return null
   if (isDelete) return 'delete'

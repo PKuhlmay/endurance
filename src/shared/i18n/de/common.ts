@@ -21,6 +21,7 @@ export const common = {
   'common.key.alt': 'Alt',
   'common.key.shift': 'Umschalt',
   'common.key.backspace': 'Rückschritt',
+  'common.key.delete': 'Entf',
   // What the system calls things, see platform.ts.
   'common.fileManager.other': 'Dateimanager',
   'common.secretStore.darwin': 'Schlüsselbund',

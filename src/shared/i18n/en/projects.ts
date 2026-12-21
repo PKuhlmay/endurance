@@ -15,7 +15,7 @@ export const projects: Translated<typeof german> = {
   'projects.tabs.parked': 'Parked projects',
   'projects.tabs.add': 'Open another project',
   'projects.tabs.menu': 'Actions for {name}',
-  'projects.tabs.keys': 'Backspace or Delete closes the project.',
+  'projects.tabs.keys': '{shortcut} closes the project.',
   'projects.tabs.parkedState': 'parked',
   'projects.tab.close': 'Close {name}',
   'projects.tab.unsaved': 'Unsaved changes',

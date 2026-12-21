@@ -23,6 +23,7 @@ export const common: Translated<typeof german> = {
   'common.key.alt': 'Alt',
   'common.key.shift': 'Shift',
   'common.key.backspace': 'Backspace',
+  'common.key.delete': 'Delete',
   // What the system calls things, see platform.ts.
   'common.fileManager.other': 'file manager',
   'common.secretStore.darwin': 'Keychain',

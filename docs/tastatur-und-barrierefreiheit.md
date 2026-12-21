@@ -76,6 +76,7 @@ tun: Umschalt+F6 ist im Editor „Symbol umbenennen“ und sonst „Voriger Bere
 | Im Projekt suchen… | ⇧⌘F | Strg+Umschalt+F | Im ganzen Fenster |
 | Relativen Pfad kopieren | ⇧⌘C | Strg+Umschalt+C | Im ganzen Fenster |
 | Terminal- oder Claude-Tab umbenennen | F2 | F2 | Auf einem Terminal- oder Claude-Tab |
+| Projekt schließen | ⌦ | Entf | Auf einem Projekt-Tab |
 | Neu laden | ⌘R | Strg+R | Im ganzen Fenster |
 | Neu laden ohne Cache | ⇧⌘R | Strg+Umschalt+R | Im ganzen Fenster |
 | Nächster Bereich | F6 | F6 | Im ganzen Fenster |

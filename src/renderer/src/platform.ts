@@ -55,6 +55,8 @@ function keyName(key: string, platform: Platform): string {
   switch (key) {
     case 'Backspace':
       return mac ? '⌫' : t('common.key.backspace')
+    case 'Delete':
+      return mac ? '⌦' : t('common.key.delete')
     case 'Enter':
       return mac ? '↩' : t('keyboard.key.enter')
     case 'Escape':

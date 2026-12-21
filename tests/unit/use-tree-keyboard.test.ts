@@ -23,7 +23,8 @@ describe('treeKey', () => {
     [' ', 'space'],
     ['F2', 'rename'],
     ['Delete', 'delete'],
-    ['Backspace', 'delete'],
+    // A bare Backspace deletes nothing (IDE-198); with the main key it does, below.
+    ['Backspace', null],
     ['ContextMenu', 'menu'],
   ])('%s is %s', (name, action) => {
     expect(treeKey(key(name), 'darwin')).toBe(action)

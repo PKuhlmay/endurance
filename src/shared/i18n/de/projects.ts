@@ -13,7 +13,7 @@ export const projects = {
   'projects.tabs.parked': 'Geparkte Projekte',
   'projects.tabs.add': 'Weiteres Projekt öffnen',
   'projects.tabs.menu': 'Aktionen für {name}',
-  'projects.tabs.keys': 'Rückschritt- oder Entfernen-Taste schließt das Projekt.',
+  'projects.tabs.keys': '{shortcut} schließt das Projekt.',
   'projects.tabs.parkedState': 'geparkt',
   'projects.tab.close': '{name} schließen',
   'projects.tab.unsaved': 'Ungespeicherte Änderungen',

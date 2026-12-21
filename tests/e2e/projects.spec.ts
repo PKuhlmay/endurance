@@ -201,7 +201,7 @@ test('works the tabs with the keyboard', async ({ endurance }) => {
   await page.keyboard.press('Shift+Tab')
   await expect(tab(page, 'weather')).toBeFocused()
   await expect(tab(page, 'weather')).toHaveCSS('outline-style', 'solid')
-  await expect(tab(page, 'weather')).toHaveAccessibleDescription(/Entfernen-Taste/)
+  await expect(tab(page, 'weather')).toHaveAccessibleDescription(/(Entf|⌦) schließt das Projekt/)
 
   const press = async (key: string, expected: string): Promise<void> => {
     await page.keyboard.press(key)
@@ -219,9 +219,12 @@ test('works the tabs with the keyboard', async ({ endurance }) => {
   await expectActive(page, 'photos')
   await press('ArrowLeft', 'cash')
 
+  // Backspace does not close a project; only Delete does.
+  await page.keyboard.press('Backspace')
+  await expect(projectTabs(page).getByRole('tab')).toHaveCount(3)
   await press('Delete', 'photos')
   await expect(projectTabs(page).getByRole('tab')).toHaveCount(2)
-  await press('Backspace', 'weather')
+  await press('Delete', 'weather')
 
   await page.keyboard.press('Delete')
   await expect(page.getByTestId('start-screen')).toBeVisible()

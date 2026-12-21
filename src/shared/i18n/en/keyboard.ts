@@ -11,6 +11,7 @@ export const keyboard: Translated<typeof german> = {
   'keyboard.shortcut.search': 'Search in Project…',
   'keyboard.shortcut.copyPath': 'Copy Relative Path',
   'keyboard.shortcut.renameTab': 'Rename Terminal or Claude Tab',
+  'keyboard.shortcut.closeProject': 'Close Project',
   'keyboard.shortcut.reload': 'Reload',
   'keyboard.shortcut.forceReload': 'Reload Without Cache',
   'keyboard.shortcut.nextArea': 'Next Area',

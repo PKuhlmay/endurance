@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import type { Project } from '../../../../shared/projects'
 import { projectIndicatorDescription, projectStatus } from '../../claude/status-summary'
 import { t } from '../../i18n'
+import { shortcutKeys } from '../../platform'
 import { useClaudeStore } from '../../stores/claude'
 import { useEditorStore } from '../../stores/editor'
 import { useProjectsStore } from '../../stores/projects'
@@ -168,7 +169,7 @@ async function chooseFromMenu(action: ProjectMenuAction): Promise<void> {
   await focusTab(project.id)
 }
 
-/** The keys of a tab list: arrows, Home and End move and activate; Delete closes. */
+/** The keys of a tab list: arrows, Home and End move and activate; Delete closes (not Backspace). */
 function onKeydown(event: KeyboardEvent, project: Project): void {
   justDragged = false
   if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
@@ -178,7 +179,8 @@ function onKeydown(event: KeyboardEvent, project: Project): void {
     return
   }
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-  if (event.key === 'Delete' || event.key === 'Backspace') {
+  // Not Backspace: a stray press must not close a project, with its open folders and searches (IDE-176).
+  if (event.key === 'Delete') {
     event.preventDefault()
     void closeProject(project)
     return
@@ -307,6 +309,14 @@ function aim(current: Drag, event: PointerEvent): void {
   current.marker = { left, top: (own?.top ?? 0) + 6, height: (own?.height ?? 36) - 8 }
 }
 
+/** The "+" and the × of a tab: nothing in the template may leave a promise unhandled. */
+function openAnother(): void {
+  void projects.openFromDialog()
+}
+function closeFromTab(project: Project): void {
+  void closeProject(project)
+}
+
 function choose(project: Project): void {
   if (justDragged) {
     justDragged = false
@@ -343,7 +353,7 @@ function openMenu(event: MouseEvent, project: Project): void {
       @keydown="onKeydown($event, project)"
       @press="onPress($event, project)"
       @menu="openMenu($event, project)"
-      @close="closeProject(project)"
+      @close="closeFromTab(project)"
     />
   </div>
   <button
@@ -351,12 +361,10 @@ function openMenu(event: MouseEvent, project: Project): void {
     class="add"
     :aria-label="t('projects.tabs.add')"
     :title="t('projects.tabs.add')"
-    @click="projects.openFromDialog()"
+    @click="openAnother"
   >
     +
   </button>
-  <!-- The free room between the groups: it gives way first, and it moves the window. -->
-  <span class="gap" />
   <div
     v-if="parkedTabs.length > 0 || drag"
     ref="parkedStrip"
@@ -383,7 +391,7 @@ function openMenu(event: MouseEvent, project: Project): void {
       @keydown="onKeydown($event, project)"
       @press="onPress($event, project)"
       @menu="openMenu($event, project)"
-      @close="closeProject(project)"
+      @close="closeFromTab(project)"
     />
   </div>
   <ProjectChooser />
@@ -397,12 +405,18 @@ function openMenu(event: MouseEvent, project: Project): void {
     @close="closeMenu"
   />
   <template v-if="drag">
-    <div class="float" :style="{ left: `${drag.x}px`, top: `${drag.y - 18}px` }">
+    <!-- Only for the eye: the tab itself is still there, as a place holder. -->
+    <div
+      class="float"
+      aria-hidden="true"
+      :style="{ left: `${drag.x}px`, top: `${drag.y - 18}px` }"
+    >
       {{ drag.name }}
     </div>
     <div
       v-if="drag.marker"
       class="marker"
+      aria-hidden="true"
       data-testid="drop-marker"
       :style="{
         left: `${drag.marker.left}px`,
@@ -411,7 +425,7 @@ function openMenu(event: MouseEvent, project: Project): void {
       }"
     />
   </template>
-  <span id="project-tabs-keys" hidden>{{ t('projects.tabs.keys') }}</span>
+  <span id="project-tabs-keys" hidden>{{ t('projects.tabs.keys', { shortcut: shortcutKeys('closeProject') }) }}</span>
   <span id="project-tabs-parked" hidden>{{ t('projects.tabs.parkedState') }}</span>
 </template>
 
@@ -430,9 +444,6 @@ html[data-project-tab-drag] * {
 </style>
 
 <style scoped>
-button {
-}
-
 /* The active group. Tabs shrink to their minimum first, then the strip scrolls; it never gets
    narrower than a tab. The overlap of 1 px lets the active tab cover the line under the title
    bar. */
@@ -447,22 +458,16 @@ button {
   -webkit-app-region: no-drag;
 }
 
-/* What is left between the groups gives way before anything scrolls. */
-.gap {
-  flex: 1 1 0;
-  align-self: stretch;
-  min-width: 0;
-}
-
-/* The parked group, at the right end. It gives way after the room between the groups, and has
-   its own limit: more than half of the room scrolls, so the active tabs keep theirs. */
+/* The parked group, at the right end: the free room between the groups is its auto margin, which
+   gives way before anything scrolls. The group gives way after that, and has its own limit: more
+   than half of the room scrolls, so the active tabs keep theirs. */
 .parked {
   display: flex;
   flex: 0 1 auto;
   gap: var(--space-1);
   min-width: 0;
   max-width: 50%;
-  margin-bottom: -1px;
+  margin: 0 0 -1px auto;
   overflow-x: auto;
   scrollbar-width: none;
   border-radius: 8px 8px 0 0;
@@ -473,7 +478,7 @@ button {
 .parked--empty {
   flex: none;
   min-width: 140px;
-  height: 36px;
+  height: var(--project-tab-height);
   outline: 1px dashed color-mix(in srgb, var(--color-accent) 40%, transparent);
   outline-offset: -1px;
 }
@@ -506,10 +511,13 @@ button {
 .float {
   position: fixed;
   z-index: var(--z-drag);
-  display: flex;
-  align-items: center;
-  min-height: 36px;
+  /* A block, so that a long name ends in "…": one line as high as a tab, inside its border. */
+  max-width: 240px;
+  height: var(--project-tab-height);
   padding: 0 var(--space-3);
+  overflow: hidden;
+  line-height: calc(var(--project-tab-height) - 2px);
+  text-overflow: ellipsis;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: 8px 8px 0 0;
