@@ -133,12 +133,12 @@ test('searches the contents and jumps to a hit at its line and column', async ({
   put(tempDir, 'outside/secret.txt')
   symlinkSync(join(tempDir, 'outside'), join(root, 'elsewhere'))
   await expect(page.getByRole('tree')).toBeVisible()
-  await expect(rail(page, 'Dateien')).toHaveAttribute('aria-pressed', 'true')
+  await expect(rail(page, 'Dateien')).toHaveAttribute('aria-current', 'true')
 
   await rail(page, 'Suche im Projekt').click()
 
   await expect(field(page)).toBeFocused()
-  await expect(rail(page, 'Suche im Projekt')).toHaveAttribute('aria-pressed', 'true')
+  await expect(rail(page, 'Suche im Projekt')).toHaveAttribute('aria-current', 'true')
   await expect(page.getByRole('tree')).toHaveCount(0)
   const left = await page.getByTestId('area-files').boundingBox()
   const results = await pane(page).boundingBox()
@@ -221,7 +221,7 @@ test('keeps the search of each project apart, and says what it cut off', async (
   await expect(pane(page)).toContainText('Gekürzt: weitere Treffer in dieser Datei.')
 
   await projectTab('second').click()
-  await expect(rail(page, 'Dateien')).toHaveAttribute('aria-pressed', 'true')
+  await expect(rail(page, 'Dateien')).toHaveAttribute('aria-current', 'true')
   await expect(page.getByRole('tree', { name: 'Dateien von second' })).toBeVisible()
   await page.keyboard.press('ControlOrMeta+Shift+f')
   await expect(field(page)).toHaveValue('')
@@ -247,7 +247,7 @@ test('keeps the search of each project apart, and says what it cut off', async (
   await expect(quickOpen(page)).toHaveCount(0)
   await expect(chooser.getByRole('searchbox')).toBeFocused()
   await chooser.getByRole('button', { name: 'Zurück zu den Projekten' }).click()
-  await expect(rail(page, 'Dateien')).toHaveAttribute('aria-pressed', 'true')
+  await expect(rail(page, 'Dateien')).toHaveAttribute('aria-current', 'true')
   expect(errors).toEqual([])
 })
 

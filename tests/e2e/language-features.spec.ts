@@ -512,7 +512,7 @@ test.describe('usages', () => {
       '3export const counter = useCounter()',
     ])
     await expect(page.getByRole('button', { name: 'Verwendungen', exact: true })).toHaveAttribute(
-      'aria-pressed',
+      'aria-current',
       'true',
     )
 
