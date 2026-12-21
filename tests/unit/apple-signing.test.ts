@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { findCode, holdsEntitlements, isMachO, signingOrder } from '../../scripts/apple-signing.mts'
 
@@ -25,18 +25,25 @@ describe('which files of a bundle are code that has to be signed (IDE-141)', () 
 
 describe('the order the parts of a bundle are signed in (IDE-141)', () => {
   it('signs what is inside before what holds it', () => {
-    const order = signingOrder([
-      '/A.app',
-      '/A.app/Contents/Frameworks/F.framework',
-      '/A.app/Contents/Frameworks/F.framework/Versions/A/F',
-      '/A.app/Contents/Frameworks/F.framework/Versions/A/Libraries/libx.dylib',
-    ])
-    expect(order).toEqual([
-      '/A.app/Contents/Frameworks/F.framework/Versions/A/Libraries/libx.dylib',
-      '/A.app/Contents/Frameworks/F.framework/Versions/A/F',
-      '/A.app/Contents/Frameworks/F.framework',
-      '/A.app',
-    ])
+    // The depth is counted by the separator of the system the script runs on (a Mac): spell the
+    // paths with it, so that the test holds on Windows as well.
+    const spelled = (path: string): string => path.split('/').join(sep)
+    const order = signingOrder(
+      [
+        '/A.app',
+        '/A.app/Contents/Frameworks/F.framework',
+        '/A.app/Contents/Frameworks/F.framework/Versions/A/F',
+        '/A.app/Contents/Frameworks/F.framework/Versions/A/Libraries/libx.dylib',
+      ].map(spelled),
+    )
+    expect(order).toEqual(
+      [
+        '/A.app/Contents/Frameworks/F.framework/Versions/A/Libraries/libx.dylib',
+        '/A.app/Contents/Frameworks/F.framework/Versions/A/F',
+        '/A.app/Contents/Frameworks/F.framework',
+        '/A.app',
+      ].map(spelled),
+    )
   })
 
   it('signs the main executable of a bundle after the helpers beside it, which it seals', () => {
@@ -88,7 +95,9 @@ describe('finding the code in a bundle (IDE-141)', () => {
     writeFileSync(join(contents, 'Resources', 'tool.sh'), '#!/bin/sh\n')
     writeFileSync(join(contents, 'Resources', 'addon.node'), machO64)
 
-    const found = findCode(join(bundle, 'Endurance.app')).map((path) => path.slice(bundle.length + 1))
+    const found = findCode(join(bundle, 'Endurance.app')).map((path) =>
+      path.slice(bundle.length + 1).split(sep).join('/'),
+    )
     expect(found.sort()).toEqual(
       [
         'Endurance.app/Contents/Frameworks/Lib.framework',

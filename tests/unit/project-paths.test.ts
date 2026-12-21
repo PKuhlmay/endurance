@@ -104,9 +104,15 @@ describe('resolveInside: what is allowed', () => {
   })
 
   it('names that only look like a way up', async () => {
-    await expect(resolveInside(identity, within('..data', '...'))).resolves.toBe(
-      within('..data', '...'),
+    // "..." is no name on Windows, which drops the dots at the end: there it is refused (below).
+    const dots = onWindows ? '..more' : '...'
+    await expect(resolveInside(identity, within('..data', dots))).resolves.toBe(
+      within('..data', dots),
     )
+  })
+
+  it.runIf(onWindows)('a name of dots only is no name on Windows, which would drop them', async () => {
+    await expect(resolveInside(identity, within('..data', '...'))).resolves.toBeNull()
   })
 
   it('a path through a link that stays inside, as the place it really is', async () => {

@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, parse } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LanguageSetupError, watchState } from '../../src/main/language/prepare'
@@ -44,7 +44,9 @@ import { onWindows } from './mac-only'
 
 let box: string
 beforeEach(() => {
-  box = realpathSync(mkdtempSync(join(tmpdir(), 'endurance-xcode-')))
+  // `.native` also expands the 8.3 short names of a Windows temp folder (C:\Users\RUNNER~1): the
+  // code under test resolves links with the native call, and would list both spellings.
+  box = realpathSync.native(mkdtempSync(join(tmpdir(), 'endurance-xcode-')))
 })
 afterEach(() => rmSync(box, { recursive: true, force: true }))
 
@@ -599,7 +601,7 @@ describe('preparing an Xcode project', () => {
 
         expect(folders).toContain(join(box, 'elsewhere'))
         expect(folders).toContain(box)
-        expect(folders.at(-1)).toBe('/')
+        expect(folders.at(-1)).toBe(parse(box).root)
       })
 
       it('is refused for a file in a folder that has one, as deep as the file and wherever between', async () => {

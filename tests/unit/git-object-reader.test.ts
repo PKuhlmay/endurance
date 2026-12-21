@@ -89,6 +89,8 @@ describe('the process that reads objects', () => {
   })
 
   it('finds entries whatever the names are: a line break, spaces, a dash, a colon, either Unicode form', async () => {
+    // Windows cannot have a file with a line break or a colon in its name, so there the working
+    // tree gets none of those. The reader takes names as bytes on a pipe, the same on every system.
     const names = [
       'two\nlines.txt',
       'with space.txt',
@@ -96,10 +98,11 @@ describe('the process that reads objects', () => {
       'a:b.txt',
       'HEAD:x',
       'ä-composed.txt',
-    ]
+    ].filter((name) => !onWindows || !/[\n:]/.test(name))
     const files: Record<string, string> = {}
     for (const name of names) files[name] = `content of ${name}\n`
-    files['dir\nwith break/inner file.txt'] = 'inner\n'
+    files[onWindows ? 'dir with space/inner file.txt' : 'dir\nwith break/inner file.txt'] = 'inner\n'
+    const folder = onWindows ? 'dir with space' : 'dir\nwith break'
     const repo = sandbox.repository('odd', files)
     const odd = createObjectReader({ args: ['-C', repo], env: sandbox.env, signal: abort.signal })
 
@@ -111,8 +114,8 @@ describe('the process that reads objects', () => {
     }
     // The decomposed form of "ä" names the same entry as the composed one.
     expect(await odd.entryAt('HEAD^{tree}', 'a\u0308-composed.txt')).not.toBeNull()
-    expect(await odd.entryAt('HEAD^{tree}', 'two\nlines.txt/more')).toBeNull()
-    expect(await odd.entryAt('HEAD^{tree}', 'dir\nwith break')).toMatchObject({ mode: '40000' })
+    expect(await odd.entryAt('HEAD^{tree}', `${onWindows ? 'with space.txt' : 'two\nlines.txt'}/more`)).toBeNull()
+    expect(await odd.entryAt('HEAD^{tree}', folder)).toMatchObject({ mode: '40000' })
     expect(await odd.entryAt('HEAD^{tree}', 'missing/inner')).toBeNull()
     expect(await odd.entryAt('0000000000000000000000000000000000000001^{tree}', 'x')).toBeUndefined()
   })

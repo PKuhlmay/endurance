@@ -154,14 +154,15 @@ describe('the interpreter of a project', () => {
     it('is not read from a settings file that is far larger than any real one', () => {
       const python = file(join(project, 'tools/python'))
       const padding = ' '.repeat(300 * 1024)
-      file(settingsFile(), `{ "python.defaultInterpreterPath": "${python}"${padding} }`)
+      // JSON.stringify: a Windows path holds backslashes, which a JSON string has to escape.
+      file(settingsFile(), `{ "python.defaultInterpreterPath": ${JSON.stringify(python)}${padding} }`)
 
       expect(findInterpreter(project, { home })).toBeNull()
     })
 
     it('is read from one of ordinary size', () => {
       const python = file(join(project, 'tools/python'))
-      file(settingsFile(), `{ "python.defaultInterpreterPath": "${python}" }`)
+      file(settingsFile(), `{ "python.defaultInterpreterPath": ${JSON.stringify(python)} }`)
 
       expect(findInterpreter(project, { home })).toEqual({ path: python, source: 'settings' })
     })

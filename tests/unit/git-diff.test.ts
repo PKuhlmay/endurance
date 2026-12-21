@@ -186,7 +186,11 @@ describe('comparing both sides of a change', () => {
 
       expect(await working(project, 'secret')).toEqual({ kind: 'unchanged', onDisk: true })
       expect(await working(project, '.git/config')).toEqual({ kind: 'unchanged', onDisk: true })
-      expect(await working(project, '*.txt')).toEqual({ kind: 'unchanged', onDisk: false })
+      // A wildcard is no name on Windows, where it is refused before any look at the disk.
+      expect(await working(project, '*.txt')).toMatchObject(
+        onWindows ? { kind: 'refused', reason: 'no-access' } : { kind: 'unchanged', onDisk: false },
+      )
+      expect(await working(project, 'src/[ab].txt')).toEqual({ kind: 'unchanged', onDisk: false })
       // A folder is not a file, whatever lies below it.
       expect(await working(project, 'src')).toEqual({ kind: 'unchanged', onDisk: false })
     })

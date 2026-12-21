@@ -62,10 +62,13 @@ describe('a clean path', () => {
       'C:\\project\\a.txt:hidden',
       '\\\\server\\share\\con',
       'C:\\project\\a\u0001',
+      // Windows drops the dots and spaces at the end of a name: `...` would not be the name.
+      'C:\\project\\...',
+      'C:\\project\\a. ',
     ]) {
       expect(isCleanPath(path, 'win32'), path).toBe(false)
     }
-    for (const path of ['C:\\project\\a.txt', 'C:\\', '\\\\server\\share\\project\\src']) {
+    for (const path of ['C:\\project\\a.txt', 'C:\\', '\\\\server\\share\\project\\src', 'C:\\project\\..data']) {
       expect(isCleanPath(path, 'win32'), path).toBe(true)
     }
   })

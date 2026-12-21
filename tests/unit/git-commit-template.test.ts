@@ -8,6 +8,12 @@ import { createGitApp, createSandbox, type GitApp, type Sandbox } from './git-fi
 
 vi.mock('electron', () => ({ dialog: {} }))
 
+// Absolute and clean on every system: on Windows a path needs a drive, `/p/old` is not one.
+const root = process.platform === 'win32' ? 'C:\\p' : '/p'
+const old = join(root, 'old')
+const older = join(root, 'older')
+const fresh = join(root, 'new')
+
 let folder: string
 let file: string
 beforeEach(() => {
@@ -21,40 +27,40 @@ afterEach(() => {
 
 describe('the folders that have the commit template (IDE-193)', () => {
   it('keeps it on for the folders that were known before there was a choice, once', () => {
-    const first = createCommitTemplates(file, () => ['/p/old', '/p/older'])
-    expect(first.isOn('/p/old')).toBe(true)
-    expect(first.isOn('/p/older')).toBe(true)
+    const first = createCommitTemplates(file, () => [old, older])
+    expect(first.isOn(old)).toBe(true)
+    expect(first.isOn(older)).toBe(true)
     // Written at once: a folder opened later is never taken for one of the old ones.
     expect(existsSync(file)).toBe(true)
 
-    const second = createCommitTemplates(file, () => ['/p/old', '/p/older', '/p/new'])
-    expect(second.isOn('/p/old')).toBe(true)
-    expect(second.isOn('/p/new')).toBe(false)
+    const second = createCommitTemplates(file, () => [old, older, fresh])
+    expect(second.isOn(old)).toBe(true)
+    expect(second.isOn(fresh)).toBe(false)
   })
 
   it('is off for a folder that is new', () => {
     const templates = createCommitTemplates(file, () => [])
-    expect(templates.isOn('/p/new')).toBe(false)
+    expect(templates.isOn(fresh)).toBe(false)
   })
 
   it('remembers a choice, in both directions', () => {
-    const templates = createCommitTemplates(file, () => ['/p/old'])
-    templates.set('/p/new', true)
-    templates.set('/p/old', false)
+    const templates = createCommitTemplates(file, () => [old])
+    templates.set(fresh, true)
+    templates.set(old, false)
 
-    const again = createCommitTemplates(file, () => ['/p/old'])
-    expect(again.isOn('/p/new')).toBe(true)
-    expect(again.isOn('/p/old')).toBe(false)
+    const again = createCommitTemplates(file, () => [old])
+    expect(again.isOn(fresh)).toBe(true)
+    expect(again.isOn(old)).toBe(false)
   })
 
   it('does not switch the template on again for the old folders when the file is damaged', () => {
     writeFileSync(file, '{ not json')
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const templates = createCommitTemplates(file, () => ['/p/old'])
-    expect(templates.isOn('/p/old')).toBe(false)
+    const templates = createCommitTemplates(file, () => [old])
+    expect(templates.isOn(old)).toBe(false)
     // The damaged file is not overwritten before the user chooses: then a copy is kept.
     expect(readFileSync(file, 'utf8')).toBe('{ not json')
-    templates.set('/p/new', true)
+    templates.set(fresh, true)
     expect(readdirSync(folder).some((name) => name.includes('.damaged-'))).toBe(true)
   })
 })

@@ -39,7 +39,8 @@ describe('the paths of the servers', () => {
   })
 
   it('are looked for next to the archive in a packaged app, not inside of it', () => {
-    expect(serverRoot('/A/Resources/app.asar', true)).toBe('/A/Resources/language-servers')
+    // Joined by the system's own separator (a Windows path has backslashes).
+    expect(serverRoot(join('/A', 'Resources', 'app.asar'), true)).toBe(join('/A', 'Resources', 'language-servers'))
     expect(serverRoot('/work/endurance', false)).toBe('/work/endurance')
   })
 
