@@ -9,7 +9,7 @@ import { useFilesStore, type FilesState, type TreeRow } from '../../stores/files
 import { useGitIgnoreStore } from '../../stores/git-ignore'
 import { useGitMarkersStore } from '../../stores/git-markers'
 import GitMarker from '../git/GitMarker.vue'
-import ContextMenu from './ContextMenu.vue'
+import ContextMenu from '../app/ContextMenu.vue'
 import FileIcon from './FileIcon.vue'
 import NameField from './NameField.vue'
 import { pathKinds } from './path-menu'

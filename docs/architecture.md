@@ -2922,7 +2922,7 @@ are the same as before.
   reads the snapshot every 3 s while a measurement runs, since the event only goes to the project
   that started it.
 **Actions (IDE-94)** on the selected row, also in its context menu (right click, ContextMenu key
-or ⇧F10; `files/ContextMenu.vue`, whose items got an optional `title` for the reason):
+or ⇧F10; `app/ContextMenu.vue`, whose items got an optional `title` for the reason):
 
 | | |
 |---|---|

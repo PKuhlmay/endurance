@@ -9,7 +9,7 @@ import { useTabStrip } from '../../composables/use-tab-strip'
 import { t } from '../../i18n'
 import { useLayoutStore } from '../../stores/layout'
 import { useTerminalStore, type TerminalTab } from '../../stores/terminal'
-import ContextMenu from '../files/ContextMenu.vue'
+import ContextMenu from '../app/ContextMenu.vue'
 import TerminalView from './TerminalView.vue'
 
 /** The "terminal" area of one project: terminal tabs and the terminals. */

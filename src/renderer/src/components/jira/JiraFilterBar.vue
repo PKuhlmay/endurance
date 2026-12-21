@@ -4,7 +4,7 @@ import { allFilterId, type JiraFilter } from '../../../../shared/jira'
 import { usePointerDrag } from '../../composables/use-pointer-drag'
 import { placeAfterDrop, slotAt } from '../../jira/filter-order'
 import { t } from '../../i18n'
-import ContextMenu from '../files/ContextMenu.vue'
+import ContextMenu from '../app/ContextMenu.vue'
 
 /**
  * The saved filters as a row of buttons, one of them in use, and the search box. The buttons can

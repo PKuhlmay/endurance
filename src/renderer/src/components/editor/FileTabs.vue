@@ -10,7 +10,7 @@ import { useFilesStore } from '../../stores/files'
 import { useGitBlameStore } from '../../stores/git-blame'
 import { useGitDiffStore, type DiffTab } from '../../stores/git-diff'
 import { useProjectsStore } from '../../stores/projects'
-import ContextMenu from '../files/ContextMenu.vue'
+import ContextMenu from '../app/ContextMenu.vue'
 import { pathKinds, pathTargetOf, type PathMenuAction } from '../files/path-menu'
 import { editorPanelId, editorTabId, folderHints, overflowOf, type Overflow } from './tab-names'
 import {

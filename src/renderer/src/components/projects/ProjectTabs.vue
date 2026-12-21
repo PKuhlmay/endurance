@@ -7,7 +7,7 @@ import { useClaudeStore } from '../../stores/claude'
 import { useEditorStore } from '../../stores/editor'
 import { useProjectsStore } from '../../stores/projects'
 import { usePointerDrag } from '../../composables/use-pointer-drag'
-import ContextMenu from '../files/ContextMenu.vue'
+import ContextMenu from '../app/ContextMenu.vue'
 import ProjectChooser from '../start/ProjectChooser.vue'
 import ProjectTab from './ProjectTab.vue'
 import {
