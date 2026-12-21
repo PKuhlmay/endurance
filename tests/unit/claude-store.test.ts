@@ -9,6 +9,7 @@ import type {
   TerminalDisplayOptions,
   TerminalContext,
 } from '../../src/renderer/src/terminal/display'
+import { claudeScrollbackLines } from '../../src/renderer/src/terminal/display'
 import { newLineKey } from '../../src/renderer/src/terminal/keys'
 import { resolve as german } from '../../src/shared/i18n'
 import type {
@@ -290,6 +291,8 @@ describe('claude store', () => {
     })
     expect(store().displayOf('session-1')).toBe(display())
     expect(display().options.keys).toBe(newLineKey)
+    expect(display().options.scrollback).toBe(claudeScrollbackLines)
+    expect(claudeScrollbackLines).toBeLessThan(10_000)
 
     started()
     await settle()

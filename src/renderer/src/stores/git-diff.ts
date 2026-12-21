@@ -1,8 +1,8 @@
 /**
  * The side-by-side view of a change (IDE-33). Each comparison has a tab in the editor area of
  * its project. While one is in front, no file is (see `coverFiles` of the editor store). The
- * one in front is read again whenever what it shows may have changed; the others are read when
- * they are seen again.
+ * one in front is read again whenever what it shows may have changed; the others hold no text
+ * (IDE-185) and are read when they are seen again.
  */
 import { defineStore } from 'pinia'
 import { onScopeDispose, shallowReactive, watch } from 'vue'
@@ -18,7 +18,7 @@ export interface DiffTab {
   readonly key: string
   /** Replaced when the change is asked for again. */
   request: DiffRequest
-  /** Null until the first answer is there. Only replaced by a different one. */
+  /** Null until the answer is there, and again once the tab is not seen. Only replaced by a different one. */
   result: DiffResult | null
   /** Where the view of the two sides was scrolled to. */
   scrollTop: number
@@ -101,6 +101,8 @@ export const useGitDiffStore = defineStore('git-diff', () => {
     do {
       reading.again = false
       const result = await fetchResult(tab.request)
+      // An answer for a tab that went behind meanwhile is dropped (IDE-185).
+      if (seen() !== tab) break
       // The same answer keeps the same object, so that the view is left as it is.
       if (!isSameResult(result, tab.result)) tab.result = result
     } while (reading.again)
@@ -135,7 +137,7 @@ export const useGitDiffStore = defineStore('git-diff', () => {
     }
     show(request.projectId, key)
     // One that comes to the front is read anyway, see below.
-    if (wasInFront) void load(existing)
+    if (wasInFront && seen() === existing) void load(existing)
   }
 
   function close(projectId: string, key: string): void {
@@ -168,7 +170,12 @@ export const useGitDiffStore = defineStore('git-diff', () => {
     if (tab && !isFinal(tab)) void load(tab)
   }
 
-  watch(seen, readSeen)
+  // The texts are held only while the tab is seen (IDE-185). Without a result the view says
+  // "loading" until the read that comes with the next showing is there; `scrollTop` stays.
+  watch(seen, (now, before) => {
+    if (before && before !== now) before.result = null
+    readSeen()
+  })
 
   // The git domain watches the project's files, the index and HEAD.
   const stop = window.endurance.git.onChanged(({ projectId }) => {

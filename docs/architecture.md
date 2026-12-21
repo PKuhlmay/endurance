@@ -1689,9 +1689,14 @@ const connection = useTerminalStore().connect({
     })
   },
   keys: (event) => null, // optional: what a key sends instead, see "Claude sessions"
+  scrollback: 3_000, // optional: lines of history, 10,000 if not given
   onStarted, onExit, onFailed, // all optional
 })
 ```
+
+A terminal keeps 10,000 lines of history (`defaultScrollbackLines`). Claude sessions keep 3,000
+(`claudeScrollbackLines`, IDE-185): Claude Code redraws its interface itself and holds the
+history of the session. There is no setting for it.
 
 ```vue
 <TerminalView :display="connection.display" :shown="active && isInFront" />
@@ -2530,6 +2535,12 @@ the branch it joined into (note `merge`), the first commit has no left side (`fi
 and a file that the commit left alone says so (`unchanged`). The call does not move the
 focus, and one commit and file have one tab; asking again reads it again. Nothing in the main
 process needs to be touched.
+
+**Texts only while seen (IDE-185).** A tab holds the two texts (`result`) only while it is the
+one the user sees. When another comparison, a file or another project comes to the front,
+`result` is set to null (the scroll position stays), and an answer that arrives after that is
+dropped. Showing the tab reads it again, a commit's too; until the answer is there the view says
+"loading", and the scroll position is restored when the sides are built.
 
 **Reading** (`readDiff`, main). The guard rejects a `commit` that is not 4 to 64 hex digits,
 so nothing but an id reaches git. Then:

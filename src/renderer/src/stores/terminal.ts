@@ -54,6 +54,8 @@ export interface ConnectOptions {
   start(id: string, size: TerminalSize): Promise<StartedTerminal>
   extend?: TerminalExtension
   keys?: TerminalKeys
+  /** Lines of history, if fewer than a terminal keeps by default. */
+  scrollback?: number
   /** The title of the tab, which the input of the terminal carries in its name (IDE-166). */
   title?(): string
   onStarted?(started: StartedTerminal): void
@@ -168,6 +170,7 @@ export const useTerminalStore = defineStore('terminal', () => {
       openHtml: (path) => void openHtmlFile(path),
       extend: options.extend,
       keys: options.keys,
+      scrollback: options.scrollback,
     })
 
     const stopTitle = options.title

@@ -347,6 +347,81 @@ describe('keeping the comparison in front current', () => {
     expect(readDiff.mock.calls).toEqual([[change('b.ts')]])
   })
 
+  describe('holding the texts only while in front (IDE-185)', () => {
+    const resultOf = (name: string): DiffResult | null | undefined =>
+      useGitDiffStore()
+        .tabsOf(app.id)
+        .find((tab) => tab.request.path === `/p/app/${name}`)?.result
+
+    it('lets go of the texts of one that goes behind, keeps where it was scrolled, and reads it again', async () => {
+      const diffs = useGitDiffStore()
+      diffs.openDiff(change('a.ts'))
+      await settled()
+      const first = diffs.frontOf(app.id)
+      if (first) first.scrollTop = 120
+
+      diffs.openDiff(change('b.ts'))
+      await settled()
+      expect(resultOf('a.ts')).toBeNull()
+      expect(resultOf('b.ts')).toEqual(result('/p/app/b.ts'))
+      expect(first?.scrollTop).toBe(120)
+
+      diffs.show(app.id, first?.key ?? '')
+      await settled()
+      expect(resultOf('a.ts')).toEqual(result('/p/app/a.ts'))
+      expect(resultOf('b.ts')).toBeNull()
+      expect(first?.scrollTop).toBe(120)
+    })
+
+    it('lets go of the texts while a file is in front, and of a commit too, and reads both again', async () => {
+      const diffs = useGitDiffStore()
+      const editor = useEditorStore()
+      editor.openFile(app.id, '/p/app/open.ts')
+      const commit: DiffRequest = { ...change('a.ts'), kind: 'commit', commit: 'abc1234' }
+      diffs.openDiff(commit)
+      await settled()
+      expect(resultOf('a.ts')).not.toBeNull()
+
+      editor.openFile(app.id, '/p/app/open.ts')
+      await settled()
+      expect(resultOf('a.ts')).toBeNull()
+
+      readDiff.mockClear()
+      diffs.show(app.id, diffs.tabsOf(app.id)[0]?.key ?? '')
+      await settled()
+      expect(readDiff).toHaveBeenCalledTimes(1)
+      expect(resultOf('a.ts')).toEqual(result('/p/app/a.ts'))
+    })
+
+    it('lets go of the texts of a project that goes behind', async () => {
+      const diffs = useGitDiffStore()
+      diffs.openDiff(change('a.ts'))
+      await settled()
+
+      useProjectsStore().activate(other.id)
+      await settled()
+      expect(resultOf('a.ts')).toBeNull()
+
+      useProjectsStore().activate(app.id)
+      await settled()
+      expect(resultOf('a.ts')).toEqual(result('/p/app/a.ts'))
+    })
+
+    it('does not put an answer back that arrives after the tab went behind', async () => {
+      const waiting: ((answer: DiffResult) => void)[] = []
+      readDiff.mockImplementation(() => new Promise((resolve) => waiting.push(resolve)))
+      const diffs = useGitDiffStore()
+      diffs.openDiff(change('a.ts'))
+      await settled()
+      diffs.openDiff(change('b.ts'))
+      await settled()
+
+      waiting[0]?.(result('late\n'))
+      await settled()
+      expect(resultOf('a.ts')).toBeNull()
+    })
+  })
+
   it('reads one at a time, and once more for what came in between', async () => {
     const waiting: ((answer: DiffResult) => void)[] = []
     readDiff.mockImplementation(() => new Promise((resolve) => waiting.push(resolve)))

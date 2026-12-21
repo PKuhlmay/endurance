@@ -18,7 +18,18 @@ export interface TerminalContext {
  */
 export type TerminalExtension = (context: TerminalContext) => void
 
+/** Lines of history that a terminal keeps unless its owner asks for less. */
+export const defaultScrollbackLines = 10_000
+
+/**
+ * Lines of history for a Claude session (IDE-185). Claude Code redraws its interface itself and
+ * keeps the history of the session, so what scrolls out of the terminal is rarely read again.
+ */
+export const claudeScrollbackLines = 3_000
+
 export interface TerminalDisplayOptions {
+  /** Lines of history; `defaultScrollbackLines` if not given. */
+  scrollback?: number
   /** Typed or pasted text, and the answers of the terminal to queries. */
   send(data: string): void
   resize(size: TerminalSize): void

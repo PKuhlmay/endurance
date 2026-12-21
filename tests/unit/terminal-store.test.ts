@@ -747,6 +747,8 @@ describe('terminal store', () => {
 
       expect(start).toHaveBeenCalledExactlyOnceWith(connection.id, { cols: 80, rows: 24 })
       expect(display().options.extend).toBe(extend)
+      // No limit of its own: the display keeps its default history.
+      expect(display().options.scrollback).toBeUndefined()
       expect(connection.display).toBe(display())
       expect(onStarted).toHaveBeenCalledExactlyOnceWith({ title: 'Claude' })
       exit({ id: connection.id, exitCode: 1, signal: null })

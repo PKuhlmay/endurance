@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/claude'
 import { initialClaudeStatus, type ClaudeStatus } from '../../../shared/claude-status'
 import { programStatusReporting } from '../claude/program-status'
+import { claudeScrollbackLines } from '../terminal/display'
 import { message, type LocalizedText } from '../../../shared/i18n'
 import type { TerminalDisplay } from '../terminal/display'
 import { newLineKey } from '../terminal/keys'
@@ -154,6 +155,7 @@ export const useClaudeStore = defineStore('claude', () => {
       start: (terminalId, size) => bridge.start(tab.id, terminalId, size),
       extend: programStatusReporting((data) => bridge.reportProgramStatus(tab.id, data)),
       keys: newLineKey,
+      scrollback: claudeScrollbackLines,
       title: () => tab.title,
       onStarted() {
         if (tab.status === 'starting') tab.status = 'running'

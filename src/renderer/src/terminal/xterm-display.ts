@@ -10,7 +10,7 @@ import { navigationKey } from '../navigation-keys'
 import { currentPlatform } from '../platform'
 import { followReducedMotion } from '../reduced-motion'
 import { useFontsStore } from '../stores/fonts'
-import type { TerminalDisplay, TerminalDisplayOptions } from './display'
+import { defaultScrollbackLines, type TerminalDisplay, type TerminalDisplayOptions } from './display'
 import { loadTerminalFonts, terminalFontFamily } from './fonts'
 import { createHtmlLinkProvider, registerHtmlLinkSource } from './html-links'
 import { clipboardKey, wordJump } from './keys'
@@ -43,7 +43,7 @@ export function createTerminalDisplay(options: TerminalDisplayOptions): Terminal
     fontSize: fonts.sizes.terminal,
     lineHeight: 1.2,
     cursorBlink: true,
-    scrollback: 10_000,
+    scrollback: options.scrollback ?? defaultScrollbackLines,
     // Has to stay off: German keyboards need ⌥ for @ [ ] { } | \ ~
     macOptionIsMeta: false,
     // ConPTY redraws lines itself when the size changes; xterm.js must not wrap them again.
