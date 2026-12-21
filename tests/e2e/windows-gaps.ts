@@ -19,7 +19,8 @@ export const ignoredOnWindows: Record<string, string> = {
   'language-python': 'the specs build a POSIX virtual environment, .venv/bin/python',
 }
 
-const notFound = 'a row, tab or folder of the spec is not found on Windows; not diagnosed yet'
+const notFound =
+  'a row, tab or folder of the spec was not found on Windows; not tried again since `rowSelector` (git-fixtures.ts) escapes the backslash'
 const locked = 'Windows will not rename or remove a folder that the app has open (EBUSY, EPERM)'
 const stateChecks = 'a check of the saved state or the tab bar differs on Windows; not diagnosed yet'
 

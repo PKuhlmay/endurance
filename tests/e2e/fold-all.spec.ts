@@ -1,5 +1,5 @@
 import { mkdirSync, symlinkSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import {
   changeRows,
@@ -10,8 +10,8 @@ import {
   expectChanges,
   folderRow,
   folderRows,
-  nativePath,
   openFolders,
+  rowSelector,
   test,
   write,
 } from './git-fixtures'
@@ -23,7 +23,7 @@ const expandAll = (area: Locator): Locator => area.getByRole('button', { name: '
 const collapseAll = (area: Locator): Locator => area.getByRole('button', { name: 'Alle zuklappen' })
 /** A row of the file tree, by its path below the project. */
 const entry = (page: Page, path: string): Locator =>
-  files(page).locator(`li[data-path$="${sep}${nativePath(path)}"]`)
+  files(page).locator(rowSelector(path))
 const openFoldersOf = (page: Page): Promise<string[]> =>
   files(page)
     .locator('li[aria-expanded="true"]')

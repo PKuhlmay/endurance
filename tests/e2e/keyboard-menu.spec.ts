@@ -83,6 +83,8 @@ test('runs the script of the line of the cursor, from the menu and from the key'
   await editor.locator('.cm-line', { hasText: '"hello"' }).click()
   await clickMenu(app, 'shortcut-runScript')
   await expect(terminalTabs(page).filter({ hasText: /^hello/ })).toHaveCount(1)
+  // The end of the script is said as well, and the last text wins: not in the middle of the next.
+  await expect(live(page)).toHaveText('„hello“ ist beendet.', { timeout: 30_000 })
 
   // The same by key; a line without a script says so.
   await editor.locator('.cm-line', { hasText: '"name"' }).click()

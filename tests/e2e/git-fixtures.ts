@@ -105,11 +105,17 @@ export const folderCheckbox = (page: Page, dir: string): Locator =>
   folderRow(page, dir).locator('input[type=checkbox]')
 /** A path below the project as the app spells it in `data-path`: with the separator of the system. */
 export const nativePath = (path: string): string => path.split('/').join(sep)
+/**
+ * The CSS selector of a row, by the path below the project. The backslash of Windows is doubled:
+ * in CSS it starts an escape, and `\a` is a line break.
+ */
+export const rowSelector = (path: string): string =>
+  `li[data-path$="${`${sep}${nativePath(path)}`.replaceAll('\\', '\\\\')}"]`
 /** The checkbox of a row, by the file's path below the project. */
 export const checkbox = (page: Page, path: string): Locator =>
-  changeList(page).locator(`li[data-path$="${sep}${nativePath(path)}"] input[type=checkbox]`)
+  changeList(page).locator(`${rowSelector(path)} input[type=checkbox]`)
 export const changeRow = (page: Page, path: string): Locator =>
-  changeList(page).locator(`li[data-path$="${sep}${nativePath(path)}"]`)
+  changeList(page).locator(rowSelector(path))
 export const allCheckbox = (page: Page): Locator =>
   changes(page).getByRole('checkbox', { name: 'Alle Änderungen auswählen' })
 

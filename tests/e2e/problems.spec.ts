@@ -4,6 +4,7 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { expect, test, type Endurance } from './harness'
 
 interface StoresOfTheApp {
@@ -210,7 +211,7 @@ test('draws a long list only while it is shown, and not more than 1,000 entries 
   const root = await projectWith(endurance, { 'a.ts': 'export const ok = 1\n' })
   // What a language server would publish: 3 files with 500 errors each.
   await page.evaluate(
-    ([projectRoot]) => {
+    ([projectRoot, folderUri]) => {
       const host = document.querySelector('#app') as unknown as {
         __vue_app__: { config: { globalProperties: { $pinia: { _s: StoresOfTheApp } } } }
       }
@@ -228,10 +229,10 @@ test('draws a long list only while it is shown, and not more than 1,000 entries 
           severity: 1,
           message: `problem ${name}${line}`,
         }))
-        stores.get('problems').report(project.id, 'typescript', `file://${projectRoot}/${name}.ts`, diagnostics, true)
+        stores.get('problems').report(project.id, 'typescript', `${folderUri}/${name}.ts`, diagnostics, true)
       }
     },
-    [root] as const,
+    [root, pathToFileURL(root).href] as const,
   )
   await expect(count(page)).toHaveText('1500 Fehler')
 

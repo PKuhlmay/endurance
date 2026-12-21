@@ -296,11 +296,18 @@ test('keeps the unfolded folders and the left view across a reload, a restart an
   await expect.poll(() => stateText(endurance)).not.toContain('gone')
 
   // Closing the project and opening it again brings the view back as well.
-  await second.page.getByTitle('weather schließen').click()
+  // Again if need be: while the shell of the terminal starts, the app may ask about a running
+  // process, and the harness answers that with "Abbrechen".
+  const openFolder = second.page.getByRole('button', { name: 'Ordner öffnen …' })
+  await expect(async () => {
+    const close = second.page.getByTitle('weather schließen')
+    if (await close.isVisible()) await close.click()
+    await expect(openFolder).toBeVisible({ timeout: 3000 })
+  }).toPass({ timeout: 30_000 })
   await second.app.evaluate((_electron, folder) => {
     globalThis.dialogStub.folders = [folder]
   }, weather)
-  await second.page.getByRole('button', { name: 'Ordner öffnen …' }).click()
+  await openFolder.click()
   await seeUnfolded(second.page)
   expect(second.errors).toEqual([])
 })
@@ -493,6 +500,13 @@ const countQuestions = (app: ElectronApplication): Promise<void> =>
       globalThis.unloadQuestions++
       return answer
     }) as typeof dialog.showMessageBoxSync
+    // On Windows the question before the window closes does not block (IDE-154).
+    const harnessStub = dialog.showMessageBox as (...args: unknown[]) => Promise<unknown>
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      const { message } = args.at(-1) as Electron.MessageBoxOptions
+      if (message !== 'Endurance beenden?') return harnessStub(...args)
+      return { response: dialog.showMessageBoxSync({ message }), checkboxChecked: false }
+    }) as typeof dialog.showMessageBox
   }, stay)
 
 const questions = (app: ElectronApplication): Promise<number | 'the app has quit'> =>

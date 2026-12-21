@@ -95,8 +95,10 @@ test('keeps the folded columns across a restart, and the zoom with them', async 
   await app.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.webContents.setZoomLevel(1)
   })
-  await expect.poll(() => stateText(endurance)).toContain('"left": true')
-  expect(JSON.parse(stateText(endurance)).foldedColumns).toEqual({ left: true, right: false })
+  // Between the clicks a state may be saved that has both columns folded.
+  await expect
+    .poll(() => stateText(endurance).replace(/\s/g, ''))
+    .toContain('"foldedColumns":{"left":true,"right":false}')
   await app.close()
 
   const second = await launchApp(endurance.userData, join(endurance.tempDir, 'zsh'))

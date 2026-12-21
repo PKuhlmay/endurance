@@ -67,10 +67,11 @@ test('gives each separator its size in words', async ({ endurance }) => {
   expect(text).toBe(`${now} Pixel`)
 
   await left.focus()
-  await page.keyboard.press('ArrowRight')
+  // Narrower: on a small screen the column is as wide as it may be from the start.
+  await page.keyboard.press('ArrowLeft')
   await expect
     .poll(async () => ({ now: await left.getAttribute('aria-valuenow'), text: await left.getAttribute('aria-valuetext') }))
-    .toEqual({ now: String(Number(now) + 10), text: `${Number(now) + 10} Pixel` })
+    .toEqual({ now: String(Number(now) - 10), text: `${Number(now) - 10} Pixel` })
   expect(errors).toEqual([])
 })
 
