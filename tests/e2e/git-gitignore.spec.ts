@@ -139,8 +139,11 @@ test('offers the entry in the file tree, greyed out for tracked and ignored path
 
   // Not for the project folder itself.
   const tree = page.getByTestId('area-files').getByRole('tree')
-  const box = await tree.boundingBox()
-  await tree.click({ button: 'right', position: { x: 20, y: (box?.height ?? 0) - 5 } })
+  // Measured anew for each try: the list of changes below may still grow and take room from it.
+  await expect(async () => {
+    const box = await tree.boundingBox()
+    await tree.click({ button: 'right', position: { x: 20, y: (box?.height ?? 0) - 5 }, timeout: 2000 })
+  }).toPass({ timeout: 20_000 })
   await expect(menu(page).getByRole('menuitem', { name: /gitignore/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
