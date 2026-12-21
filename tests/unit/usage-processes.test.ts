@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { setMainLocale } from '../../src/main/i18n'
 import { footprintArguments, parseFootprint } from '../../src/main/usage/footprint'
 import { processName } from '../../src/main/usage/names'
 import { parseProcessTable, summarizeTree } from '../../src/main/usage/processes'
@@ -12,6 +13,28 @@ const helper = (kind: string, args: string): string =>
 describe('usage domain, process names', () => {
   it('calls the process that runs the app the main process', () => {
     expect(processName(`${app}/MacOS/Endurance IDE`, true)).toBe('Hauptprozess')
+  })
+
+  it('speaks the language of the app', () => {
+    const utility = (subType: string): string =>
+      helper('', `--type=utility --utility-sub-type=${subType}`)
+    setMainLocale('en')
+    try {
+      expect(processName(`${app}/MacOS/Endurance IDE`, true)).toBe('Main process')
+      expect(processName(helper(' (Renderer)', '--type=renderer'), false)).toBe('Window (renderer)')
+      expect(processName(helper(' (GPU)', '--type=gpu-process'), false)).toBe('Graphics (GPU)')
+      expect(processName(utility('network.mojom.NetworkService'), false)).toBe('Network service')
+      expect(processName(utility('audio.mojom.AudioService'), false)).toBe('Service (audio)')
+      expect(processName(helper('', '--type=utility'), false)).toBe('Service')
+      expect(processName(helper('', '--type=broker'), false)).toBe('Service (broker)')
+      expect(processName('claude', false)).toBe('Claude session')
+      expect(processName('node /x/node_modules/@anthropic-ai/claude-code/cli.js', false)).toBe(
+        'Claude session',
+      )
+      expect(processName('', false)).toBe('Process')
+    } finally {
+      setMainLocale('de')
+    }
   })
 
   it('tells Electron helpers apart by their type', () => {

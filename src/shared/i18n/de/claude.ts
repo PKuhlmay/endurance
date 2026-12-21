@@ -109,6 +109,9 @@ export const claude = {
 
   // --- Texts of the main process -------------------------------------------------------------
 
+  // The name of a new session, until the user gives it another one
+  'claude.main.sessionTitle': 'Sitzung {number}',
+
   // The name of a copy that cannot be used
   'claude.main.name.empty': 'Bitte gib der Kopie einen Namen.',
   'claude.main.name.tooLong': 'Der Name darf höchstens {limit} Zeichen lang sein.',

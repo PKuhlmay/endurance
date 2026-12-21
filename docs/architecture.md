@@ -776,7 +776,8 @@ no chart library; the item is disabled until the first sample.
   (…)"); `claude` is "Claude-Sitzung"; shells by their name (`-zsh` is "zsh"); a node program
   (or Electron's binary without a type: `ELECTRON_RUN_AS_NODE`) as "node (script.js)", with the
   package folder for scripts that say nothing (`lib/cli.mjs` of `typescript-language-server`);
-  anything else by its program. The sample lists the eight biggest by memory (`processes`) and
+  anything else by its program. The words come from the dictionary, in the language of the app
+  when the sample is taken. The sample lists the eight biggest by memory (`processes`) and
   adds the rest up (`others`).
 - **History** (`renderer/src/usage/history.ts`, `stores/usage.ts`): the store appends one point
   per sample, stamped with the arrival time, and drops points older than ten minutes before the
@@ -1125,7 +1126,7 @@ Writing, resizing, output and exit go through the terminal bridge.
 |---|---|
 | `id` | UUID made by the main process. The key of the session, and what claude gets as its first `--session-id` |
 | `projectId` | |
-| `title` | "Sitzung 1", with the lowest number free in the project, or what the user chose |
+| `title` | "Sitzung 1" ("Session 1" when the app is in English as the session is made; it keeps that name), with the lowest number free in the project, or what the user chose |
 | `folder` | The folder claude runs in (`cwd`). Set only by the main process: the project's root or a copy |
 | `terminalId` | The terminal it was started in, null before. Stays set after claude has ended: a second start needs `restart`. A failed start resets it |
 | `claudeSessionId`, `resume`, `unused`, `problem` | See "Resuming after a restart" |

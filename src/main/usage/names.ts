@@ -1,4 +1,5 @@
 import { baseName, pathParts } from '../../shared/paths'
+import { t } from '../i18n'
 
 /** On a Mac, Electron's helpers run from the Frameworks folder of the app bundle and have "Helper" in the name. */
 const helperPattern = /\/Contents\/Frameworks\/.*Helper/
@@ -23,13 +24,13 @@ const innerFolders = new Set(['lib', 'bin', 'dist', 'src', 'build', 'out', 'esm'
 const optionsWithValue = new Set(['-r', '--require', '--import', '--loader', '-e', '--eval', '-p', '--print'])
 
 function helperName(type: string, command: string): string {
-  if (type === 'renderer') return 'Fenster (Renderer)'
-  if (type === 'gpu-process') return 'Grafik (GPU)'
-  if (type !== 'utility') return `Dienst (${type})`
+  if (type === 'renderer') return t('usage.name.window')
+  if (type === 'gpu-process') return t('usage.name.graphics')
+  if (type !== 'utility') return t('usage.name.namedService', { name: type })
   const subType = subTypePattern.exec(command)?.[1]
-  if (subType === undefined) return 'Dienst'
-  if (subType.startsWith('network.')) return 'Netzwerkdienst'
-  return `Dienst (${subType.split('.')[0]})`
+  if (subType === undefined) return t('usage.name.service')
+  if (subType.startsWith('network.')) return t('usage.name.network')
+  return t('usage.name.namedService', { name: subType.split('.')[0] ?? subType })
 }
 
 /** Case does not count for the names that are compared, nor does the ending. */
@@ -88,20 +89,20 @@ export function isElectronHelper(command: string): boolean {
 }
 
 export function processName(command: string, isMain: boolean): string {
-  if (isMain) return 'Hauptprozess'
+  if (isMain) return t('usage.group.main')
   const helper = isElectronHelper(command)
   const type = helper ? typePattern.exec(command)?.[1] : undefined
   if (type !== undefined) return helperName(type, command)
 
   const { executable, args } = split(command)
-  if (executable === 'claude') return 'Claude-Sitzung'
+  if (executable === 'claude') return t('usage.name.claude')
   // Electron's own binary without a type runs a script (ELECTRON_RUN_AS_NODE), as node does.
   if (executable === 'node' || helper) {
     // A relative path does not show that it is one of Windows.
     const script = scriptOf(args)?.replaceAll('\\', '/')
     if (script === undefined) return 'node'
-    if (script.includes('/claude-code/')) return 'Claude-Sitzung'
+    if (script.includes('/claude-code/')) return t('usage.name.claude')
     return `node (${scriptLabel(script)})`
   }
-  return executable === '' ? 'Prozess' : executable
+  return executable === '' ? t('usage.popover.process') : executable
 }
