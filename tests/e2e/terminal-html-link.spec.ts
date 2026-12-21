@@ -296,8 +296,10 @@ test('opens the last path of a terminal with F9 and from the menu, and says when
 
   const first = makePage(other, 'one.html')
   const last = makePage(other, 'two.html')
-  await enter(page, `print -r -- '${first}'; print -r -- 'Fertig: ${last}.'`)
-  await pointAt(page, 'terminal', 'Fertig: ', 0)
+  // The word is split in the command, so only the output has it whole: the shell shows what is typed
+  // before it prints, and wraps it in a way that may leave no path to find yet.
+  await enter(page, `print -r -- '${first}'; print -r -- 'Fer''tig: ${last}.'`)
+  await pointAt(page, 'terminal', `Fertig: ${last}.`, 0)
   await page.keyboard.press('F9')
   await expect.poll(() => openedUrls(app)).toEqual([`file://${other}/two.html`])
 
