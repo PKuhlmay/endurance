@@ -133,7 +133,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       <span class="id" data-testid="git-log-detail-id">{{ shortId(detail.commit) }}</span>
       <button
         type="button"
-        class="copy"
+        class="button button--small copy"
         :aria-label="t('git.logDetail.copyId', { id: shortId(detail.commit) })"
         :title="t('git.logDetail.copyId', { id: shortId(detail.commit) })"
         data-testid="git-log-copy-id"
@@ -213,7 +213,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
     <!-- Last in the tab order, drawn in the corner. -->
     <button
       type="button"
-      class="close"
+      class="icon-button close"
       :aria-label="t('git.logDetail.close')"
       @click="emit('close')"
     >
@@ -238,7 +238,8 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   flex: none;
   align-items: baseline;
   gap: 10px;
-  padding: var(--space-1) var(--space-8) var(--space-05) var(--space-3);
+  /* Room on the right for the close button, which stands in the corner above it. */
+  padding: var(--space-1) calc(var(--control-height-s) + var(--space-2)) var(--space-05) var(--space-3);
 }
 
 .id {
@@ -247,12 +248,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   font-size: var(--font-size-small);
 }
 
-/* Beside the id: a text button, small, so that it does not take the line from the author. */
+/* Beside the id: a small button, so that it does not take the line from the author. */
 .copy {
-  flex: none;
-  padding: 0 6px;
-  border: 1px solid var(--color-line-strong);
-  border-radius: 5px;
+  align-self: center;
   font-size: var(--font-size-small);
 }
 
@@ -276,10 +274,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 
 .close {
   position: absolute;
-  top: 2px;
-  right: 6px;
-  padding: 0 var(--space-15);
-  border-radius: var(--radius);
+  top: var(--space-05);
+  right: var(--space-1);
+  font-size: var(--font-size-ui);
 }
 
 .message {

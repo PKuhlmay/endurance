@@ -92,7 +92,6 @@ onBeforeUnmount(() => clearTimeout(timer))
 .sync-message {
   position: fixed;
   inset: auto auto calc(var(--statusbar-height) + 6px) 12px;
-  box-sizing: border-box;
   width: 440px;
   max-width: calc(100vw - var(--dialog-inset-x));
   margin: 0;

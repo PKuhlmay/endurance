@@ -118,6 +118,7 @@ button:hover {
   background: var(--color-chrome);
 }
 
+/* After the hover: same weight, so this one wins while the button is pressed and hovered. */
 button[aria-pressed='true'] {
   background: var(--color-selection);
   box-shadow: var(--mark-chosen-bar);
@@ -146,7 +147,7 @@ svg {
   align-items: center;
   justify-content: center;
   min-width: 16px;
-  height: 16px;
+  min-height: 16px;
   padding: 0 var(--space-1);
   background: var(--color-waiting-mark);
   border: 1px solid var(--color-rail);

@@ -291,7 +291,8 @@ onMounted(() => void load())
 .panel {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - var(--dialog-inset-y));
+  /* The dialog's own limit, so that the two cannot drift apart. */
+  max-height: inherit;
 }
 
 .field {
@@ -316,7 +317,6 @@ onMounted(() => void load())
 
 .option {
   display: flex;
-  flex: none;
   align-items: center;
   gap: 10px;
   min-height: var(--row-height-roomy);

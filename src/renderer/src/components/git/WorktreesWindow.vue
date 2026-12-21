@@ -536,8 +536,8 @@ watch(
 
 <style scoped>
 .content {
-  /* The rows reach the window's edges: the body's own padding is taken back. */
-  margin: 0 -16px;
+  /* The rows reach the window's edges: the body's own side padding (`--space-4`) is taken back. */
+  margin: 0 calc(-1 * var(--space-4));
 }
 
 h3 {

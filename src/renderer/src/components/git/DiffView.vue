@@ -201,7 +201,7 @@ function scrolled(top: number): void {
   flex-shrink: 0;
   align-items: center;
   gap: var(--space-3);
-  height: var(--breadcrumb-height);
+  min-height: var(--breadcrumb-height);
   padding: 0 var(--space-2) 0 var(--space-4);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
@@ -243,8 +243,9 @@ function scrolled(top: number): void {
   user-select: none;
 }
 
+/* The same inset as the bar and the notes above, so that the titles line up with them. */
 .titles span {
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-4);
 }
 
 .titles span + span {

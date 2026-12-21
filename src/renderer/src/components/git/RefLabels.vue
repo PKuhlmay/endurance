@@ -109,6 +109,7 @@ const split = computed(() => splitRefs(props.refs, props.limit))
   color: var(--color-text);
 }
 
+/* After `.ref`, which it overrides: same weight, the later rule wins. */
 .ref--more {
   flex: none;
 }

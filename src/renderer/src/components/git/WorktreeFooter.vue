@@ -135,7 +135,7 @@ watch(
 
 /* The form of the Claude column, here without the column's frame. */
 .copy-form {
-  margin: 0 -16px var(--space-2);
+  margin: 0 calc(-1 * var(--space-4)) var(--space-2);
 }
 
 .copy-form :deep(.choice) {

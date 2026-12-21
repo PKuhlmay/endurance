@@ -185,8 +185,9 @@ function readMore(): void {
   color: var(--color-text-muted);
 }
 
+/* Starts where the rows do (the list's padding), like the other lines under the list. */
 .note {
-  padding: var(--space-15) var(--space-3) var(--space-1) 31px;
+  padding-top: var(--space-15);
   font-size: var(--font-size-small);
 }
 </style>

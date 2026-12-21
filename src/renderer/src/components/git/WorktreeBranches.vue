@@ -211,7 +211,8 @@ ul {
   user-select: none;
 }
 
-.branch:hover {
+/* Not on the current branch, which has its own fill, nor on one that cannot be picked. */
+.branch:hover:not(.branch--current, .branch--unavailable) {
   background: var(--color-hover);
 }
 

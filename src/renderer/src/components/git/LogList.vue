@@ -365,7 +365,8 @@ function dotStyle(index: number): Record<string, string> {
   cursor: pointer;
 }
 
-.row:hover {
+/* Not on the chosen row: `:hover` weighs more than `.row--chosen`, and would take its fill away. */
+.row:hover:not(.row--chosen) {
   background: var(--color-hover);
 }
 
@@ -398,7 +399,6 @@ function dotStyle(index: number): Record<string, string> {
 .dot {
   position: absolute;
   top: 50%;
-  box-sizing: border-box;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -431,22 +431,15 @@ function dotStyle(index: number): Record<string, string> {
   text-overflow: ellipsis;
 }
 
-.merge {
-  flex: none;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-small);
-}
-
-.time {
+.merge,
+.time,
+.id {
   flex: none;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
 }
 
 .id {
-  flex: none;
-  color: var(--color-text-muted);
   font-family: var(--font-code);
-  font-size: var(--font-size-small);
 }
 </style>

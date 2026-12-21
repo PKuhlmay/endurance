@@ -337,9 +337,6 @@ function onKeydown(event: KeyboardEvent, index: number, row: ChangeRow): void {
   event.preventDefault()
 }
 
-const indent = (level: number): { paddingLeft: string } => ({
-  paddingLeft: `${12 + (level - 1) * 16}px`,
-})
 </script>
 
 <template>
@@ -361,7 +358,7 @@ const indent = (level: number): { paddingLeft: string } => ({
         :key="row.id"
         class="row"
         :class="row.kind === 'file' ? `row--${row.change.kind}` : 'row--folder'"
-        :style="{ top: `${index * rowHeight}px`, ...indent(row.level) }"
+        :style="{ top: `${index * rowHeight}px`, '--level': row.level }"
         role="treeitem"
         :data-row="row.id"
         :data-path="row.kind === 'file' ? row.change.path : undefined"
@@ -468,7 +465,8 @@ const indent = (level: number): { paddingLeft: string } => ({
   align-items: center;
   gap: var(--space-2);
   height: var(--row-height);
-  padding: 0 var(--space-3);
+  /* One step in for each level of the tree; `--level` is set on the row, from 1. */
+  padding: 0 var(--space-3) 0 calc(var(--space-3) + (var(--level, 1) - 1) * var(--space-4));
   /* Cut, not run into the next row, if a style sheet of the user asks for more line height (IDE-175). */
   overflow: hidden;
   white-space: nowrap;
