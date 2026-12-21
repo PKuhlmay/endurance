@@ -7,8 +7,9 @@ Pushing a tag `v<version>` runs `.github/workflows/release.yml`, in four steps:
 2. **`package`**: `.github/workflows/package.yml`, the same workflow CI runs on every push. It
    builds the app and the installer on macOS, Ubuntu 22.04 and Windows, **unsigned and with no
    secret**, and starts each package for 20 s with a data folder of its own.
-3. **`sign`**: on macOS, with the environment `release`. **The job waits until a reviewer of that
-   environment approves it**; only then it can read the `APPLE_*` secrets. It signs the unsigned
+3. **`sign`**: on macOS, with the `APPLE_*` secrets. It names the environment `release`; if that has
+   a reviewer, the job waits for the approval, otherwise it signs at once (that is how it is set up
+   today, see "The environment `release` and the secrets"). It signs the unsigned
    app with the Developer ID certificate, notarizes it, starts the signed app, and makes the disk
    image (signed and notarized as well), the zip and the update file. It runs no `pnpm install` and
    no code of the dependency tree, only Node's own modules and Apple's tools.
@@ -155,8 +156,9 @@ by hand.
    (`scripts/release-gate.mts`: the newest run of the commit counts; one that is still going
    counts as not green; a manual run with a spec filter is ignored). If you tagged too early,
    open the failed run and press "Re-run all jobs" once CI is green; the tag stays.
-4. When the packages are built, the job `sign` waits for the approval: open the run, "Review
-   deployments", check that it is the tag you set, approve. (GitHub mails the reviewers.)
+4. When the packages are built, the job `sign` runs. Only with a reviewer on the environment
+   `release` does it wait: open the run, "Review deployments", check that it is the tag you set,
+   approve. (GitHub mails the reviewers.)
 5. Open the draft under Releases, check the files and the text, and publish.
 
 The files are named `Endurance_<version>_<system>-<arch>[-<kind>].<extension>`, with the system
@@ -194,13 +196,14 @@ anyone else:
 
 ## The environment `release` and the secrets
 
-The six signing secrets live in the **environment `release`**, not in the repository's own
-secrets, so that only the job `sign` can read them, and only after a reviewer approved it. A
-workflow cannot create or check the settings of an environment, so this is set up by hand, once.
-**Do all four steps before the next tag.** As long as the secrets are still among the repository's
-own, the job `sign` finds them there and signs **without asking anybody**: GitHub makes a missing
-environment by itself, without a reviewer. Only when they are gone there and not yet in the
-environment does it stop, with "Missing secrets in the environment 'release'".
+**Today the six signing secrets are among the repository's own**, and a tag signs without asking
+anybody: GitHub makes the missing environment `release` by itself, without a reviewer.
+
+An own environment is **optional** and stricter: only the job `sign` can then read the secrets, and
+only after a reviewer approved it. A workflow cannot create or check the settings of an
+environment, so it is set up by hand, once, with all four steps. If the secrets are gone from the
+repository and not yet in the environment, the job stops with "Missing secrets in the environment
+'release'".
 
 1. Settings → Environments → New environment, name `release` (exactly).
 2. "Required reviewers": tick it and add yourself. Tick "Prevent self-review" only if somebody
