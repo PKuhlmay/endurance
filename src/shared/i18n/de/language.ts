@@ -14,6 +14,8 @@ export const language = {
   // The main process refuses to start a server for a folder that is not trusted (IDE-130)
   'language.restricted': 'Eingeschränkter Ordner: Sprachserver starten erst, wenn du ihm vertraust',
 
-  // The error of a rename that the language proxy refuses (src/main/language/merge.ts)
+  // The errors of a rename that the language proxy refuses (src/main/language/merge.ts)
   'language.rename.nodeModules': 'Umbenennen abgebrochen: Es würde Dateien in node_modules ändern.',
+  'language.rename.fileOperations':
+    'Umbenennen abgebrochen: Es würde Dateien anlegen, verschieben oder löschen.',
 } as const

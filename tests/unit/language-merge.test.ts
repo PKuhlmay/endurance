@@ -140,7 +140,9 @@ describe('rename', () => {
   })
 
   it('refuses file operations', () => {
-    expect(() => mergeRename([{ documentChanges: [{ kind: 'rename' }] }])).toThrow('File operations')
+    expect(() => mergeRename([{ documentChanges: [{ kind: 'rename' }] }])).toThrow(
+      'Umbenennen abgebrochen',
+    )
   })
 
   it('refuses to change a library', () => {

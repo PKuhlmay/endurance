@@ -169,7 +169,7 @@ export function mergeRename(answers: readonly unknown[]): { changes: Record<stri
     for (const [uri, edits] of Object.entries(answer?.changes ?? {})) add(uri, edits)
     for (const change of answer?.documentChanges ?? []) {
       if (!('textDocument' in change)) {
-        throw new Error('File operations in a rename are not supported')
+        throw new Error(t('language.rename.fileOperations'))
       }
       add(change.textDocument.uri, change.edits)
     }

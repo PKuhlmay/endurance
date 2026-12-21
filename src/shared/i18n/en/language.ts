@@ -17,6 +17,7 @@ export const language: Translated<typeof german> = {
   // The main process refuses to start a server for a folder that is not trusted (IDE-130)
   'language.restricted': 'Restricted folder: language servers only start once you trust it',
 
-  // The error of a rename that the language proxy refuses (src/main/language/merge.ts)
+  // The errors of a rename that the language proxy refuses (src/main/language/merge.ts)
   'language.rename.nodeModules': 'Rename cancelled: it would change files in node_modules.',
+  'language.rename.fileOperations': 'Rename cancelled: it would create, move or delete files.',
 }
