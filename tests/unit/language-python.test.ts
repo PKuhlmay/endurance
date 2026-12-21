@@ -47,32 +47,32 @@ function poetryEnvName(name: string, folder: string, version: string): string {
 }
 
 describe('the interpreter of a project', () => {
-  it('is the one of a .venv in the project, as uv and Poetry (with virtualenvs.in-project) make it', () => {
+  it('is the one of a .venv in the project, as uv and Poetry (with virtualenvs.in-project) make it', async () => {
     const python = file(join(project, '.venv/bin/python'))
 
-    expect(findInterpreter(project, { home })).toEqual({ path: python, source: 'venv' })
+    expect(await findInterpreter(project, { home })).toEqual({ path: python, source: 'venv' })
   })
 
-  it('is looked for in .venv, venv, env and .env, in that order', () => {
+  it('is looked for in .venv, venv, env and .env, in that order', async () => {
     const dotEnv = file(join(project, '.env/bin/python'))
-    expect(findInterpreter(project, { home })?.path).toBe(dotEnv)
+    expect((await findInterpreter(project, { home }))?.path).toBe(dotEnv)
     const env = file(join(project, 'env/bin/python'))
-    expect(findInterpreter(project, { home })?.path).toBe(env)
+    expect((await findInterpreter(project, { home }))?.path).toBe(env)
     const venv = file(join(project, 'venv/bin/python'))
-    expect(findInterpreter(project, { home })?.path).toBe(venv)
+    expect((await findInterpreter(project, { home }))?.path).toBe(venv)
     const dotVenv = file(join(project, '.venv/bin/python'))
-    expect(findInterpreter(project, { home })?.path).toBe(dotVenv)
+    expect((await findInterpreter(project, { home }))?.path).toBe(dotVenv)
   })
 
-  it('skips a folder of that name that is no environment, such as a .env of variables', () => {
+  it('skips a folder of that name that is no environment, such as a .env of variables', async () => {
     file(join(project, '.env'), 'SECRET=1\n')
     mkdirSync(join(project, 'venv/lib'), { recursive: true })
     const python = file(join(project, 'env/bin/python3'))
 
-    expect(findInterpreter(project, { home })?.path).toBe(python)
+    expect((await findInterpreter(project, { home }))?.path).toBe(python)
   })
 
-  it('is the one that the editor settings of the project name, ahead of any environment folder', () => {
+  it('is the one that the editor settings of the project name, ahead of any environment folder', async () => {
     file(join(project, '.venv/bin/python'))
     const chosen = file(join(box, 'elsewhere/bin/python'))
     file(
@@ -81,43 +81,43 @@ describe('the interpreter of a project', () => {
       `{\n  // the interpreter\n  "python.defaultInterpreterPath": ${JSON.stringify(chosen)}, /* really */\n}\n`,
     )
 
-    expect(findInterpreter(project, { home })).toEqual({ path: chosen, source: 'settings' })
+    expect(await findInterpreter(project, { home })).toEqual({ path: chosen, source: 'settings' })
   })
 
-  it('leaves a comma inside of a string alone, also in front of a closing brace (IDE-147)', () => {
+  it('leaves a comma inside of a string alone, also in front of a closing brace (IDE-147)', async () => {
     file(join(project, '.venv/bin/python'))
     const chosen = file(join(box, 'odd,} folder/bin/python'))
     file(join(project, '.vscode/settings.json'), `{\n  "python.defaultInterpreterPath": ${JSON.stringify(chosen)},\n}\n`)
 
-    expect(findInterpreter(project, { home })).toEqual({ path: chosen, source: 'settings' })
+    expect(await findInterpreter(project, { home })).toEqual({ path: chosen, source: 'settings' })
   })
 
-  it('takes python.pythonPath too, with ${workspaceFolder}, ~ and relative paths', () => {
+  it('takes python.pythonPath too, with ${workspaceFolder}, ~ and relative paths', async () => {
     const inside = file(join(project, 'tools/py/bin/python'))
     const homeBound = file(join(home, 'envs/a/bin/python'))
     const settings = join(project, '.vscode/settings.json')
 
     file(settings, JSON.stringify({ 'python.pythonPath': '${workspaceFolder}/tools/py/bin/python' }))
-    expect(findInterpreter(project, { home })?.path).toBe(inside)
+    expect((await findInterpreter(project, { home }))?.path).toBe(inside)
     file(settings, JSON.stringify({ 'python.pythonPath': './tools/py/bin/python' }))
-    expect(findInterpreter(project, { home })?.path).toBe(inside)
+    expect((await findInterpreter(project, { home }))?.path).toBe(inside)
     file(settings, JSON.stringify({ 'python.pythonPath': '~/envs/a/bin/python' }))
-    expect(findInterpreter(project, { home })?.path).toBe(homeBound)
+    expect((await findInterpreter(project, { home }))?.path).toBe(homeBound)
   })
 
-  it('does not take a setting that names no file, or only a program name', () => {
+  it('does not take a setting that names no file, or only a program name', async () => {
     const venv = file(join(project, '.venv/bin/python'))
     const settings = join(project, '.vscode/settings.json')
 
     file(settings, JSON.stringify({ 'python.defaultInterpreterPath': 'python3' }))
-    expect(findInterpreter(project, { home })?.path).toBe(venv)
+    expect((await findInterpreter(project, { home }))?.path).toBe(venv)
     file(settings, JSON.stringify({ 'python.defaultInterpreterPath': '${workspaceFolder}/gone/bin/python' }))
-    expect(findInterpreter(project, { home })?.path).toBe(venv)
+    expect((await findInterpreter(project, { home }))?.path).toBe(venv)
     file(settings, '{ this is not json')
-    expect(findInterpreter(project, { home })?.path).toBe(venv)
+    expect((await findInterpreter(project, { home }))?.path).toBe(venv)
   })
 
-  it('is the environment that Poetry made for this folder in its cache', () => {
+  it('is the environment that Poetry made for this folder in its cache', async () => {
     file(join(project, 'pyproject.toml'), '[tool.poetry]\nname = "My App"\nversion = "0.1.0"\n')
     const cache = poetryCache()
     mkdirSync(join(box, 'work', 'other'))
@@ -125,67 +125,74 @@ describe('the interpreter of a project', () => {
     file(join(cache, poetryEnvName('my_app', project, '3.9'), 'bin/python'))
     const newest = file(join(cache, poetryEnvName('my_app', project, '3.12'), 'bin/python'))
 
-    expect(findInterpreter(project, { home })).toEqual({ path: newest, source: 'poetry' })
+    expect(await findInterpreter(project, { home })).toEqual({ path: newest, source: 'poetry' })
   })
 
-  it('finds the Poetry environment of a project that is a link, and of one named in [project]', () => {
+  it('finds the Poetry environment of a project that is a link, and of one named in [project]', async () => {
     const real = join(box, 'real')
     mkdirSync(real)
     symlinkSync(real, join(box, 'link'))
     file(join(real, 'pyproject.toml'), '[project]\nname = "tool"\n\n[tool.poetry]\npackages = []\n')
     const python = file(join(poetryCache(), poetryEnvName('tool', real, '3.11'), 'bin/python'))
 
-    expect(findInterpreter(join(box, 'link'), { home })?.path).toBe(python)
+    expect((await findInterpreter(join(box, 'link'), { home }))?.path).toBe(python)
   })
 
-  it('looks into the cache of another place when that is where Poetry works', () => {
+  it('looks into the cache of another place when that is where Poetry works', async () => {
     file(join(project, 'pyproject.toml'), '[tool.poetry]\nname = "demo"\n')
     const python = file(join(home, '.cache/pypoetry/virtualenvs', poetryEnvName('demo', project, '3.12'), 'bin/python'))
 
     expect(
-      findInterpreter(project, { home, poetryCaches: [poetryCache(), join(home, '.cache/pypoetry/virtualenvs')] })
-        ?.path,
+      (
+        await findInterpreter(project, {
+          home,
+          poetryCaches: [poetryCache(), join(home, '.cache/pypoetry/virtualenvs')],
+        })
+      )?.path,
     ).toBe(python)
   })
 
   describe('named by a configuration file that is not a small regular file (IDE-131)', () => {
     const settingsFile = (): string => join(project, '.vscode/settings.json')
 
-    it('is not read from a settings file that is far larger than any real one', () => {
+    it('is not read from a settings file that is far larger than any real one', async () => {
       const python = file(join(project, 'tools/python'))
       const padding = ' '.repeat(300 * 1024)
       // JSON.stringify: a Windows path holds backslashes, which a JSON string has to escape.
       file(settingsFile(), `{ "python.defaultInterpreterPath": ${JSON.stringify(python)}${padding} }`)
 
-      expect(findInterpreter(project, { home })).toBeNull()
+      expect(await findInterpreter(project, { home })).toBeNull()
     })
 
-    it('is read from one of ordinary size', () => {
+    it('is read from one of ordinary size', async () => {
       const python = file(join(project, 'tools/python'))
       file(settingsFile(), `{ "python.defaultInterpreterPath": ${JSON.stringify(python)} }`)
 
-      expect(findInterpreter(project, { home })).toEqual({ path: python, source: 'settings' })
+      expect(await findInterpreter(project, { home })).toEqual({ path: python, source: 'settings' })
     })
 
-    it.skipIf(onWindows)('is not waited for when the file is a FIFO, which a reader would block on for good', () => {
-      mkdirSync(join(project, '.vscode'))
-      execFileSync('mkfifo', [settingsFile()])
-      execFileSync('mkfifo', [join(project, 'pyproject.toml')])
+    it.skipIf(onWindows)(
+      'is not waited for when the file is a FIFO, which a reader would block on for good',
+      async () => {
+        mkdirSync(join(project, '.vscode'))
+        execFileSync('mkfifo', [settingsFile()])
+        execFileSync('mkfifo', [join(project, 'pyproject.toml')])
 
-      expect(findInterpreter(project, { home })).toBeNull()
-    })
+        expect(await findInterpreter(project, { home })).toBeNull()
+      },
+    )
 
-    it('is not taken from a folder that has the name of the file', () => {
+    it('is not taken from a folder that has the name of the file', async () => {
       mkdirSync(settingsFile(), { recursive: true })
 
-      expect(findInterpreter(project, { home })).toBeNull()
+      expect(await findInterpreter(project, { home })).toBeNull()
     })
   })
 
-  it('is nothing for a project without any of this', () => {
+  it('is nothing for a project without any of this', async () => {
     file(join(project, 'pyproject.toml'), '[project]\nname = "demo"\n')
 
-    expect(findInterpreter(project, { home })).toBeNull()
+    expect(await findInterpreter(project, { home })).toBeNull()
   })
 })
 
@@ -257,23 +264,23 @@ describe('the forwarder of file changes, set up for Python', () => {
 })
 
 describe('the settings of the Python server', () => {
-  it('name the interpreter, and let pyright look at the files that are open', () => {
+  it('name the interpreter, and let pyright look at the files that are open', async () => {
     const python = file(join(project, '.venv/bin/python'))
 
-    const settings = pyrightSettings(project, { home })
+    const settings = await pyrightSettings(project, { home })
 
     expect(settingFor(settings, 'python.pythonPath')).toBe(python)
     expect(settingFor(settings, 'python.analysis')).toMatchObject({ diagnosticMode: 'openFilesOnly' })
   })
 
-  it('leave the interpreter out when none is found, so that pyright asks the python on the PATH', () => {
-    const settings = pyrightSettings(project, { home })
+  it('leave the interpreter out when none is found, so that pyright asks the python on the PATH', async () => {
+    const settings = await pyrightSettings(project, { home })
 
     expect(settingFor(settings, 'python.pythonPath')).toBeNull()
     expect(settingFor(settings, 'python.analysis')).toMatchObject({ autoSearchPaths: true })
   })
 
-  it('answer the other section that pyright asks for with an object', () => {
-    expect(settingFor(pyrightSettings(project, { home }), 'pyright')).toEqual({})
+  it('answer the other section that pyright asks for with an object', async () => {
+    expect(settingFor(await pyrightSettings(project, { home }), 'pyright')).toEqual({})
   })
 })

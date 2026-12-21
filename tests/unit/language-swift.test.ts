@@ -295,10 +295,10 @@ describe('launching the Swift server', () => {
     tsdk: '/ts/lib',
   }
 
-  it('runs the program itself, with the project as its folder', () => {
+  it('runs the program itself, with the project as its folder', async () => {
     touch('Package.swift')
 
-    const spec = launchSpec('swift', paths, box, '/X/sourcekit-lsp')
+    const spec = await launchSpec('swift', paths, box, '/X/sourcekit-lsp')
 
     expect(spec).toMatchObject({
       label: 'swift',

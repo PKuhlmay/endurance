@@ -127,13 +127,14 @@ export function vueLaunchSpec(paths: ServerPaths, projectRoot: string): LaunchSp
   }
 }
 
-export function launchSpec(
+/** Asynchronous because the Python server looks at the project's files for its interpreter (IDE-131). */
+export async function launchSpec(
   server: LanguageServerId,
   paths: ServerPaths,
   projectRoot: string,
   /** The path of a native server's program, looked up when the server starts. */
   program?: string,
-): LaunchSpec {
+): Promise<LaunchSpec> {
   switch (server) {
     case 'swift':
       return swiftLaunchSpec(projectRoot, program)
@@ -161,7 +162,7 @@ export function launchSpec(
         args: ['--stdio'],
         cwd: projectRoot,
         // Looked up when the process starts, so a restart finds an environment made since.
-        settings: pyrightSettings(projectRoot),
+        settings: await pyrightSettings(projectRoot),
         workspaceFolders: true,
       }
   }

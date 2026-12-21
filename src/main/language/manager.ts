@@ -52,10 +52,16 @@ export interface ManagerOptions {
    */
   isTrusted(projectId: string): boolean
   /**
-   * What it takes to start the server of a project. Throws if it cannot be started (a project
-   * without a Swift package): `start` then answers `failed`.
+   * What it takes to start the server of a project, asked for at every process, so also for a
+   * restart. Throws or rejects if it cannot be started (a project without a Swift package):
+   * `start` then answers `failed`. It may look at the project's files, which is why it can
+   * take a while (IDE-131): a process that was dropped meanwhile is not started.
    */
-  specFor(server: LanguageServerId, projectRoot: string, program: string | undefined): LaunchSpec
+  specFor(
+    server: LanguageServerId,
+    projectRoot: string,
+    program: string | undefined,
+  ): LaunchSpec | Promise<LaunchSpec>
   /**
    * The program of a native server (sourcekit-lsp), looked up at every `start`; undefined for a
    * server that runs on Node. A rejection fails that start (it answers `failed`), nothing else.
@@ -186,13 +192,17 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     notice: entry.notice,
   })
 
-  /** Starts a process for the entry, which gets the next generation. */
-  function run(entry: Entry): void {
+  /**
+   * Starts a process for the entry, which gets the next generation. The entry may be dropped
+   * while the spec is looked up: then no process starts.
+   */
+  async function run(entry: Entry): Promise<void> {
     entry.generation += 1
     generations.set(keyOf(entry.projectId, entry.server), entry.generation)
     entry.state = 'running'
     const { generation } = entry
-    const spec = specFor(entry.server, entry.root, entry.program)
+    const spec = await specFor(entry.server, entry.root, entry.program)
+    if (entry.dropped) return
     const label = `${spec.label} ${entry.projectId}`
     const handlers: ConnectionHandlers = {
       // What a process says after it was dropped or replaced is not for the UI any more.
@@ -231,14 +241,15 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     entry.restart = setTimeout(() => {
       entry.restart = null
       if (entry.dropped) return
-      try {
-        run(entry)
-      } catch (error) {
+      run(entry).then(
+        () => {
+          if (!entry.dropped) sendStatus(statusOf(entry))
+        },
         // Nothing to wait for: the process never existed, so no exit will report it.
-        crashed(entry, `could not start: ${messageOf(error)}`)
-        return
-      }
-      sendStatus(statusOf(entry))
+        (error: unknown) => {
+          if (!entry.dropped) crashed(entry, `could not start: ${messageOf(error)}`)
+        },
+      )
     }, policy.delayMs)
   }
 
@@ -258,12 +269,12 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     await old.shutdown()
     if (entry.dropped) return
     try {
-      run(entry)
+      await run(entry)
     } catch (error) {
-      crashed(entry, `could not start: ${messageOf(error)}`)
+      if (!entry.dropped) crashed(entry, `could not start: ${messageOf(error)}`)
       return
     }
-    sendStatus(statusOf(entry))
+    if (!entry.dropped) sendStatus(statusOf(entry))
   }
 
   /**
@@ -393,13 +404,15 @@ export function createLanguageManager(options: ManagerOptions): LanguageManager 
     }
     entries.set(key, entry)
     try {
-      run(entry)
+      await run(entry)
     } catch (error) {
       // No process, so nothing will report an end: this start has failed.
       entry.dropped = true
-      entries.delete(key)
+      if (entries.get(key) === entry) entries.delete(key)
       return failed(messageOf(error))
     }
+    // The servers were ended while the spec was looked up: no process was started.
+    if (entry.dropped) return failed('the project was closed or the server stopped while it started')
     const watch = prepared?.watch
     if (watch) {
       entry.watch = watchState({

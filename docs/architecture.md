@@ -3742,7 +3742,9 @@ line tool of the same package; `langserver.index.js` has no `--version`).
   no Python server starts for a folder that is not trusted (see "Project trust"); in one that
   is, the interpreter of the project is used as the user would expect. `.vscode/settings.json`
   and `pyproject.toml` are only read if they are regular files of at most 256 KiB (a FIFO would
-  block the main process, which reads them synchronously).
+  never be done being read). All of it is asynchronous (`fs/promises`): `launchSpec` returns a
+  promise, and so does `specFor` of the manager, which asks for it at every process, so a restart
+  searches anew. A server that is stopped while the search runs does not start afterwards.
 - **File changes.** pyright watches nothing. The file tree's events for `.py` and `.pyi` files go
   to it as `workspace/didChangeWatchedFiles` through the forwarder of the SCSS server
   (`createWatchedFilesForwarder` with `pythonWatchOptions`, see `isPythonPath` for what is left out:

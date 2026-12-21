@@ -107,8 +107,8 @@ export class LanguageClient {
     this.manager = createLanguageManager({
       projectRoot: () => root,
       isTrusted: () => true,
-      specFor: (server, projectRoot) => {
-        const spec = launchSpec(server, paths, projectRoot)
+      specFor: async (server, projectRoot) => {
+        const spec = await launchSpec(server, paths, projectRoot)
         const { companion } = spec
         if (!options.specFor || !companion) return spec
         return { ...options.specFor(spec), companion: options.specFor(companion) }

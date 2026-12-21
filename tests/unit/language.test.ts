@@ -617,6 +617,46 @@ describe('starts that overlap (IDE-145)', () => {
     expect(harness.pids).toEqual([])
   })
 
+  it('starts no process when the servers are ended while the launch spec is looked up (IDE-131)', async () => {
+    const entered = gate()
+    const released = gate<undefined>()
+    const launches: string[] = []
+    harness = makeHarness(quick, {}, undefined, {
+      specFor: async () => {
+        entered.open()
+        await released.promise
+        return { label: 'fake', script: fakeServer, args: [], cwd: box, settings }
+      },
+      launch: (spec) => {
+        launches.push(spec.label)
+        throw new Error('must not start')
+      },
+    })
+    const starting = harness.manager.start('p1', 'typescript')
+    await entered.promise
+
+    await harness.manager.stopProject('p1')
+    released.open(undefined)
+
+    expect(await starting).toMatchObject({ state: 'failed' })
+    expect(launches).toEqual([])
+    expect(harness.manager.isRunning('p1', 'typescript')).toBe(false)
+  })
+
+  it('looks the launch spec up again for a restart (IDE-131)', async () => {
+    let lookups = 0
+    harness = makeHarness(quick, {}, undefined, {
+      specFor: () => {
+        lookups += 1
+        return Promise.resolve({ label: 'fake', script: fakeServer, args: [], cwd: box, settings })
+      },
+    })
+    harness.behaviour.crashOnStart = true
+    await harness.manager.start('p1', 'typescript')
+
+    await vi.waitFor(() => expect(lookups).toBeGreaterThan(1), wait)
+  })
+
   it('starts no process when the folder stops being trusted while the server is prepared', async () => {
     const hold = holdingPrepare()
     const starting = harness.manager.start('p1', 'typescript')
@@ -1041,7 +1081,7 @@ describe('the domain', () => {
     await manager.stopAll()
   })
 
-  it('launches vtsls for the TypeScript server, with the project as its folder', () => {
+  it('launches vtsls for the TypeScript server, with the project as its folder', async () => {
     const paths: ServerPaths = {
       vtslsBin: '/s/vtsls.js',
       somesassBin: '/s/some-sass',
@@ -1051,12 +1091,12 @@ describe('the domain', () => {
       tsdk: '/ts/lib',
     }
 
-    const spec = launchSpec('typescript', paths, '/p/demo')
+    const spec = await launchSpec('typescript', paths, '/p/demo')
 
     expect(spec).toMatchObject({ script: '/s/vtsls.js', args: ['--stdio'], cwd: '/p/demo' })
   })
 
-  it('launches some-sass-language-server for the SCSS server, with the project as its folder', () => {
+  it('launches some-sass-language-server for the SCSS server, with the project as its folder', async () => {
     const paths: ServerPaths = {
       vtslsBin: '/s/vtsls.js',
       somesassBin: '/s/some-sass',
@@ -1066,12 +1106,12 @@ describe('the domain', () => {
       tsdk: '/ts/lib',
     }
 
-    const spec = launchSpec('scss', paths, '/p/demo')
+    const spec = await launchSpec('scss', paths, '/p/demo')
 
     expect(spec).toMatchObject({ script: '/s/some-sass', args: ['--stdio'], cwd: '/p/demo' })
   })
 
-  it('launches pyright for the Python server, with the project as its folder and the interpreter in its settings', () => {
+  it('launches pyright for the Python server, with the project as its folder and the interpreter in its settings', async () => {
     const paths: ServerPaths = {
       vtslsBin: '/s/vtsls.js',
       somesassBin: '/s/some-sass',
@@ -1083,7 +1123,7 @@ describe('the domain', () => {
     mkdirSync(join(box, '.venv/bin'), { recursive: true })
     writeFileSync(join(box, '.venv/bin/python'), '')
 
-    const spec = launchSpec('python', paths, box)
+    const spec = await launchSpec('python', paths, box)
 
     expect(spec).toMatchObject({
       label: 'python',
@@ -1095,7 +1135,7 @@ describe('the domain', () => {
     expect(settingFor(spec.settings, 'python.pythonPath')).toBe(join(box, '.venv/bin/python'))
   })
 
-  it('has the Vue server beside vtsls, on the same TypeScript', () => {
+  it('has the Vue server beside vtsls, on the same TypeScript', async () => {
     const paths: ServerPaths = {
       vtslsBin: '/s/vtsls.js',
       somesassBin: '/s/some-sass',
@@ -1105,7 +1145,7 @@ describe('the domain', () => {
       tsdk: '/ts/lib',
     }
 
-    const { companion } = launchSpec('typescript', paths, '/p/demo')
+    const { companion } = await launchSpec('typescript', paths, '/p/demo')
 
     expect(companion).toMatchObject({
       label: 'vue',

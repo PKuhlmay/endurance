@@ -4,7 +4,7 @@
  * packages are; without one it asks the `python` on the PATH, which knows none of them.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileChangeType, type ForwarderOptions } from './scss'
@@ -32,9 +32,18 @@ export const environmentFolders: readonly string[] = ['.venv', 'venv', 'env', '.
 /** The settings of the Python extension of VS Code, newest name first. */
 const interpreterSettings: readonly string[] = ['python.defaultInterpreterPath', 'python.pythonPath']
 
-const isFile = (path: string): boolean => {
+const isFile = async (path: string): Promise<boolean> => {
   try {
-    return statSync(path).isFile()
+    return (await stat(path)).isFile()
+  } catch {
+    return false
+  }
+}
+
+const exists = async (path: string): Promise<boolean> => {
+  try {
+    await stat(path)
+    return true
   } catch {
     return false
   }
@@ -45,13 +54,14 @@ const maxConfigBytes = 256 * 1024
 
 /**
  * The text of a configuration file of the project, or null if it is not a regular file, is too
- * large, or cannot be read. A project from somewhere else may put a FIFO there, which blocks the
- * main process for good when it is opened, or a file that is huge (IDE-131).
+ * large, or cannot be read. A project from somewhere else may put a FIFO there, which would
+ * wait for good when it is opened, or a file that is huge (IDE-131). Asynchronous, so that
+ * neither holds up the main process.
  */
-function readConfigFile(path: string): string | null {
+async function readConfigFile(path: string): Promise<string | null> {
   try {
-    const stats = statSync(path)
-    return stats.isFile() && stats.size <= maxConfigBytes ? readFileSync(path, 'utf8') : null
+    const stats = await stat(path)
+    return stats.isFile() && stats.size <= maxConfigBytes ? await readFile(path, 'utf8') : null
   } catch {
     return null
   }
@@ -106,8 +116,8 @@ function dropTrailingCommas(text: string): string {
 }
 
 /** The interpreter named in `.vscode/settings.json`, if it names a file that is there. */
-function fromEditorSettings(projectRoot: string, home: string): string | null {
-  const text = readConfigFile(join(projectRoot, '.vscode', 'settings.json'))
+async function fromEditorSettings(projectRoot: string, home: string): Promise<string | null> {
+  const text = await readConfigFile(join(projectRoot, '.vscode', 'settings.json'))
   if (text === null) return null
   let settings: unknown
   try {
@@ -125,13 +135,13 @@ function fromEditorSettings(projectRoot: string, home: string): string | null {
       .replace(/^~(?=[\\/]|$)/, home)
     // `resolve` also settles the separators: on Windows a setting mixes "/" with "\".
     const path = resolve(projectRoot, expanded)
-    if (isFile(path)) return path
+    if (await isFile(path)) return path
   }
   return null
 }
 
 /** The interpreter of the first folder of the project that is a virtual environment. */
-function fromEnvironmentFolder(projectRoot: string): string | null {
+async function fromEnvironmentFolder(projectRoot: string): Promise<string | null> {
   // An environment made on Windows has `Scripts/python.exe`, not `bin/python`.
   const executables =
     process.platform === 'win32'
@@ -140,7 +150,7 @@ function fromEnvironmentFolder(projectRoot: string): string | null {
   for (const folder of environmentFolders) {
     for (const executable of executables) {
       const path = join(projectRoot, folder, executable)
-      if (existsSync(path)) return path
+      if (await exists(path)) return path
     }
   }
   return null
@@ -165,12 +175,12 @@ function tomlName(text: string, section: string): string | null {
  * URL-safe base64 of the SHA-256 of the real path of the project. A project with several Python
  * versions has several; the highest wins.
  */
-function fromPoetry(projectRoot: string, caches: readonly string[]): string | null {
-  const manifest = readConfigFile(join(projectRoot, 'pyproject.toml'))
+async function fromPoetry(projectRoot: string, caches: readonly string[]): Promise<string | null> {
+  const manifest = await readConfigFile(join(projectRoot, 'pyproject.toml'))
   if (manifest === null) return null
   let real: string
   try {
-    real = realpathSync(projectRoot)
+    real = await realpath(projectRoot)
   } catch {
     return null
   }
@@ -182,7 +192,7 @@ function fromPoetry(projectRoot: string, caches: readonly string[]): string | nu
   for (const cache of caches) {
     let entries: string[]
     try {
-      entries = readdirSync(cache)
+      entries = await readdir(cache)
     } catch {
       continue
     }
@@ -191,7 +201,7 @@ function fromPoetry(projectRoot: string, caches: readonly string[]): string | nu
       .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
     for (const entry of versions) {
       const path = join(cache, entry, 'bin', 'python')
-      if (existsSync(path)) return path
+      if (await exists(path)) return path
     }
   }
   return null
@@ -203,20 +213,20 @@ function fromPoetry(projectRoot: string, caches: readonly string[]): string | nu
  * make, and Poetry with `virtualenvs.in-project`), then Poetry's own cache. A `venv` in
  * `pyrightconfig.json` or `pyproject.toml` is pyright's to read; it goes before what is found here.
  */
-export function findInterpreter(
+export async function findInterpreter(
   projectRoot: string,
   options: DetectionOptions = {},
-): PythonInterpreter | null {
+): Promise<PythonInterpreter | null> {
   const home = options.home ?? homedir()
   const caches = options.poetryCaches ?? [
     join(home, 'Library', 'Caches', 'pypoetry', 'virtualenvs'),
     join(home, '.cache', 'pypoetry', 'virtualenvs'),
   ]
-  const settings = fromEditorSettings(projectRoot, home)
+  const settings = await fromEditorSettings(projectRoot, home)
   if (settings !== null) return { path: settings, source: 'settings' }
-  const venv = fromEnvironmentFolder(projectRoot)
+  const venv = await fromEnvironmentFolder(projectRoot)
   if (venv !== null) return { path: venv, source: 'venv' }
-  const poetry = fromPoetry(projectRoot, caches)
+  const poetry = await fromPoetry(projectRoot, caches)
   if (poetry !== null) return { path: poetry, source: 'poetry' }
   return null
 }
@@ -253,8 +263,8 @@ export const pythonWatchOptions: Pick<ForwarderOptions, 'matches' | 'closedFileC
  * `python.analysis`, and `pyright`, which it wants as an object too. Without `pythonPath` it
  * asks the `python` on the PATH.
  */
-export function pyrightSettings(projectRoot: string, options: DetectionOptions = {}): Json {
-  const interpreter = findInterpreter(projectRoot, options)
+export async function pyrightSettings(projectRoot: string, options: DetectionOptions = {}): Promise<Json> {
+  const interpreter = await findInterpreter(projectRoot, options)
   return {
     python: {
       ...(interpreter ? { pythonPath: interpreter.path } : {}),
