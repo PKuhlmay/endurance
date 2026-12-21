@@ -184,14 +184,14 @@ function build(): void {
 onMounted(build)
 onBeforeUnmount(destroy)
 watch(
-  () => [
-    props.before,
-    props.after,
-    props.beforePath,
-    props.afterPath,
-    props.beforeLabel,
-    props.afterLabel,
-    props.expanded,
+  [
+    () => props.before,
+    () => props.after,
+    () => props.beforePath,
+    () => props.afterPath,
+    () => props.beforeLabel,
+    () => props.afterLabel,
+    () => props.expanded,
   ],
   build,
   { flush: 'post' },

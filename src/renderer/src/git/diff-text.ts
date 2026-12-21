@@ -9,8 +9,10 @@ import {
   type DiffResult,
 } from '../../../shared/git-diff'
 import { show, t } from '../i18n'
+import { shortId } from './log-text'
 
-export const shortCommit = (commit: string): string => commit.slice(0, 7)
+/** The same short id as the history shows; the name stays for the tab titles. */
+export const shortCommit = shortId
 
 const megabytes = maxDiffBytes / 1024 / 1024
 

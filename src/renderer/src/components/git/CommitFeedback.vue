@@ -16,7 +16,7 @@ defineProps<{
    */
   quiet?: boolean
 }>()
-defineEmits<{ dismiss: [] }>()
+const emit = defineEmits<{ dismiss: [] }>()
 </script>
 
 <template>
@@ -29,7 +29,7 @@ defineEmits<{ dismiss: [] }>()
     kind="error"
     :announced="!quiet"
     data-testid="commit-failure"
-    @dismiss="$emit('dismiss')"
+    @dismiss="emit('dismiss')"
   />
   <AppNotice
     v-else-if="notice"
@@ -37,7 +37,7 @@ defineEmits<{ dismiss: [] }>()
     :text="notice"
     :announced="!quiet"
     data-testid="commit-notice"
-    @dismiss="$emit('dismiss')"
+    @dismiss="emit('dismiss')"
   />
 </template>
 

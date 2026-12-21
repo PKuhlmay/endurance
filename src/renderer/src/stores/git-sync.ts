@@ -2,6 +2,7 @@
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, watch } from 'vue'
 import { fetchIntervalMs, type FetchOutcome, type SyncResult } from '../../../shared/git-sync'
+import { shortId } from '../git/log-text'
 import { failureOf, noticeOf, type SyncAction } from '../git/sync-text'
 import { t } from '../i18n'
 import { useGitStore } from './git'
@@ -167,7 +168,7 @@ export const useGitSyncStore = defineStore('git-sync', () => {
         created,
       )
       const commit = git.stateOf(projectId)?.status
-      const id = commit?.kind === 'repository' ? (commit.head.commit ?? '').slice(0, 7) : ''
+      const id = commit?.kind === 'repository' ? shortId(commit.head.commit ?? '') : ''
       commits.setFailure(projectId, {
         text:
           id === ''

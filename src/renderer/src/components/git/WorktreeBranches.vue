@@ -14,7 +14,7 @@ const props = defineProps<{
   /** Null until the first read. */
   listing: BranchListing | null
   /** The worktrees, to say where a branch is checked out. */
-  worktrees: Worktree[]
+  worktrees: readonly Worktree[]
 }>()
 const emit = defineEmits<{ pick: [entry: BranchEntry] }>()
 

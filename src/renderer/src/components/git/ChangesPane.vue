@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watchEffect } from 'vue'
+import { computed, useTemplateRef, watchEffect } from 'vue'
 import { isCheckable } from '../../../../shared/git'
 import { useSaidText } from '../../a11y/say-text'
 import { keepFocusInChanges } from '../../git/changes-focus'
@@ -51,7 +51,7 @@ const countText = computed(() => {
 
 const fold = useChangeFolders(project, changes)
 
-const all = ref<HTMLInputElement | null>(null)
+const all = useTemplateRef<HTMLInputElement>('all')
 watchEffect(
   () => {
     if (all.value) all.value.indeterminate = checkedCount.value > 0 && !allChecked.value

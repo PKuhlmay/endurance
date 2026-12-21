@@ -268,6 +268,12 @@ test('works with the keyboard, and gives a click to the comparison', async ({ en
   await expect(changeRow(page, 'useForecast.spec.ts')).toBeFocused()
 
   await answerQuestions(app, agree)
+  // A bare Backspace discards nothing: only Delete and ⌘⌫ do (IDE-198).
+  await page.keyboard.press('Backspace')
+  // A discard is asynchronous (the question, then the Trash): give one the time to show.
+  await page.waitForTimeout(500)
+  await expect(changeRow(page, 'useForecast.spec.ts')).toBeFocused()
+  expect(await trashed(app)).toHaveLength(0)
   await page.keyboard.press('ControlOrMeta+Backspace')
   await expectChanges(page, [
     'D ForecastChart.vue app/components',

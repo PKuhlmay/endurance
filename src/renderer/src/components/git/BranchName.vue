@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import type { Project } from '../../../../shared/projects'
+import { shortId } from '../../git/log-text'
 import { t } from '../../i18n'
 import { isModalOpen } from '../../modal'
 import { useGitStore } from '../../stores/git'
@@ -24,8 +25,6 @@ const status = computed(() => {
   const state = projects.active ? git.stateOf(projects.active.id) : undefined
   return state?.status?.kind === 'repository' ? state.status : null
 })
-
-const shortId = (commit: string): string => commit.slice(0, 7)
 
 /** The branch, or the short id of the commit while HEAD is detached. */
 const name = computed(() => {

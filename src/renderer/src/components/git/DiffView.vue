@@ -5,7 +5,7 @@ import { breadcrumbs } from '../../../../shared/paths'
 import { useSaidText } from '../../a11y/say-text'
 import { insteadOfSides, noteText, sideTitles } from '../../git/diff-text'
 import { t } from '../../i18n'
-import { shortcutLabel } from '../../platform'
+import { shortcutKeys } from '../../platform'
 import { useGitDiffStore } from '../../stores/git-diff'
 import { isUnsaved, useEditorStore } from '../../stores/editor'
 import type DiffEditorsComponent from './DiffEditors.vue'
@@ -120,7 +120,7 @@ function scrolled(top: number): void {
         <button
           type="button"
           class="button button--small"
-          :title="t('git.diff.previousHint', { shortcut: shortcutLabel('⇧F7') })"
+          :title="t('git.diff.previousHint', { shortcut: shortcutKeys('previousChange') })"
           @click="editors?.go(-1)"
         >
           {{ t('git.diff.previous') }}
@@ -128,7 +128,7 @@ function scrolled(top: number): void {
         <button
           type="button"
           class="button button--small"
-          :title="t('git.diff.nextHint', { shortcut: shortcutLabel('F7') })"
+          :title="t('git.diff.nextHint', { shortcut: shortcutKeys('nextChange') })"
           @click="editors?.go(1)"
         >
           {{ t('git.diff.next') }}

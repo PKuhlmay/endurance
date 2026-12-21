@@ -10,6 +10,7 @@ import {
 } from '../../../shared/git-commit'
 import type { LocalizedText } from '../../../shared/i18n'
 import { nameOf } from '../git/change-text'
+import { shortId } from '../git/log-text'
 import { show, t } from '../i18n'
 import { useGitStore } from './git'
 import { createProjectStates } from './project-state'
@@ -92,7 +93,7 @@ function failureOf(result: Extract<CommitResult, { ok: false }>): CommitFailure 
 }
 
 function noticeOf(result: Extract<CommitResult, { ok: true }>): string {
-  const lines = [t('git.commit.created', { id: result.commit.slice(0, 7) })]
+  const lines = [t('git.commit.created', { id: shortId(result.commit) })]
   if (result.keptOnDisk.length > 0) {
     lines.push(
       t('git.commit.keptOnDisk', {

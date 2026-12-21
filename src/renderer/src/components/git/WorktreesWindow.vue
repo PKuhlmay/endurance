@@ -22,6 +22,7 @@ import {
   sizeOfRow,
   totalSize,
   totalText,
+  type SizeCell,
 } from '../../git/size-text'
 import {
   copiesText,
@@ -118,7 +119,9 @@ const sessionCopies = computed(() =>
 const indicatorOf = (worktree: Worktree) =>
   sessionIndicator(worktree.folder, tabs.value, sessionCopies.value)
 
-const rowKey = (row: (typeof rows.value)[number]): string =>
+type ListRow = (typeof rows.value)[number]
+
+const rowKey = (row: ListRow): string =>
   row.kind === 'group' ? `group:${row.id}` : row.worktree.folder
 
 function toggleGroup(id: string): void {
@@ -126,6 +129,11 @@ function toggleGroup(id: string): void {
   if (!next.delete(id)) next.add(id)
   expanded.value = next
 }
+
+/** What the rows get while nothing is known yet; one object, so that a redraw does not make a new one. */
+const noChanges: Readonly<Record<string, number | null | undefined>> = {}
+const pendingSize: SizeCell = { kind: 'pending' }
+const sizeAt = (index: number): SizeCell => cells.value[index] ?? pendingSize
 
 // --- What can be done with a worktree -------------------------------------------------------
 
@@ -207,6 +215,20 @@ const menuItems = computed(() => {
 
 function openMenu(worktree: Worktree, x: number, y: number): void {
   menu.value = { folder: worktree.folder, x, y }
+}
+
+// What a row reports, as a function each: only a worktree row has actions, only a group row folds.
+function selectRow(row: ListRow): void {
+  selectedFolder.value = row.kind === 'worktree' ? row.worktree.folder : null
+}
+function toggleRow(row: ListRow): void {
+  if (row.kind === 'group') toggleGroup(row.id)
+}
+function actOn(kind: ActionKind, row: ListRow): void {
+  if (row.kind === 'worktree') void act(kind, row.worktree)
+}
+function menuOn(row: ListRow, x: number, y: number): void {
+  if (row.kind === 'worktree') openMenu(row.worktree, x, y)
 }
 
 function closeMenu(back: boolean): void {
@@ -467,16 +489,16 @@ watch(
             :selected="row.kind === 'worktree' && row.worktree.folder === selectedFolder"
             :tab-stop="index === tabStopIndex"
             :indicator="row.kind === 'worktree' ? indicatorOf(row.worktree) : null"
-            :changes="state?.changes ?? {}"
-            :size="cells[index] ?? { kind: 'pending' }"
-            :fraction="barFraction(cells[index] ?? { kind: 'pending' }, largest)"
+            :changes="state?.changes ?? noChanges"
+            :size="sizeAt(index)"
+            :fraction="barFraction(sizeAt(index), largest)"
             :actions="row.kind === 'worktree' ? actionsOf(row.worktree) : null"
-            @select="selectedFolder = row.kind === 'worktree' ? row.worktree.folder : null"
-            @toggle="row.kind === 'group' && toggleGroup(row.id)"
-            @open="row.kind === 'worktree' && act('open', row.worktree)"
-            @reveal="row.kind === 'worktree' && act('reveal', row.worktree)"
-            @remove="row.kind === 'worktree' && act('remove', row.worktree)"
-            @menu="(x, y) => row.kind === 'worktree' && openMenu(row.worktree, x, y)"
+            @select="selectRow(row)"
+            @toggle="toggleRow(row)"
+            @open="actOn('open', row)"
+            @reveal="actOn('reveal', row)"
+            @remove="actOn('remove', row)"
+            @menu="(x, y) => menuOn(row, x, y)"
           />
         </ul>
         <!-- What an action did is said either way; it is red only if it did not work. -->

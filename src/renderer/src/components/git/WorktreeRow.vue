@@ -43,6 +43,11 @@ const removeBlocked = computed(() =>
   props.actions?.remove.kind === 'blocked' ? props.actions.remove.reason : null,
 )
 
+/** A blocked "Entfernen" is `aria-disabled`, not `disabled`, so it still gets the click: it does nothing. */
+function remove(): void {
+  if (removeBlocked.value === null) emit('remove')
+}
+
 function onContextMenu(event: MouseEvent): void {
   if (!props.actions) return
   event.preventDefault()
@@ -159,7 +164,7 @@ const subline = computed(() => {
           data-testid="worktree-remove"
           :aria-disabled="removeBlocked !== null ? true : undefined"
           :aria-describedby="removeBlocked !== null ? reasonId : undefined"
-          @click.stop="removeBlocked === null && emit('remove')"
+          @click.stop="remove"
         >
           {{ t('git.worktree.remove') }}
         </button>

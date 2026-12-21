@@ -20,7 +20,7 @@ import { useGitStore } from '../../stores/git'
 import { useGitIgnoreStore } from '../../stores/git-ignore'
 import ContextMenu from '../files/ContextMenu.vue'
 import FileIcon from '../files/FileIcon.vue'
-import { shortcutLabel } from '../../platform'
+import { mainKey, shortcutKeys } from '../../platform'
 import { treeKey } from '../../composables/use-tree-keyboard'
 import { useVirtualRows } from '../../composables/use-virtual-rows'
 import { rowHeights } from '../../row-heights'
@@ -241,7 +241,7 @@ function itemsFor({ path, change, below }: MenuTarget): { action: MenuAction; la
     items.push({
       action: 'discard-folder',
       label: t('git.discard.folder'),
-      key: shortcutLabel('⌘⌫'),
+      key: shortcutKeys('discardChange'),
     })
   }
   // A conflict is not discarded: it is solved in the file, and then marked as solved.
@@ -249,7 +249,7 @@ function itemsFor({ path, change, below }: MenuTarget): { action: MenuAction; la
     items.push({ action: 'resolve', label: t('git.conflicts.markResolved') })
   }
   if (change && isDiscardable(change)) {
-    items.push({ action: 'discard', label: t('git.changes.discard'), key: shortcutLabel('⌘⌫') })
+    items.push({ action: 'discard', label: t('git.changes.discard'), key: shortcutKeys('discardChange') })
   }
   if (ignores.canIgnore(props.project.id, path)) {
     items.push({ action: 'ignore', label: t('git.changes.ignore') })
@@ -304,6 +304,8 @@ watch(rows, (now) => {
 function onKeydown(event: KeyboardEvent, index: number, row: ChangeRow): void {
   const action = treeKey(event)
   if (action === null) return
+  // A bare Backspace discards nothing: only Delete and ⌘⌫ do.
+  if (action === 'delete' && event.key === 'Backspace' && !mainKey(event)) return
   const file = row.kind === 'file' ? row.change : null
 
   if (action === 'delete') {
