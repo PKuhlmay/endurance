@@ -90,6 +90,9 @@ export function useNavigation(): void {
     },
   }
 
+  /** The menu key is down, and a menu of the app has opened for it. */
+  let menuKeyTaken = false
+
   function onKeydown(event: KeyboardEvent): void {
     // Also in a field of a dialog: the menu of a text field belongs to the field (IDE-196).
     if (!event.isComposing && !event.defaultPrevented && isTextMenuKey(event)) {
@@ -98,8 +101,9 @@ export function useNavigation(): void {
         event.preventDefault()
         window.endurance.menu.showTextMenu(request)
       }
-      return
     }
+    if (event.key === 'ContextMenu') menuKeyTaken = event.defaultPrevented
+    if (isTextMenuKey(event)) return
     if (event.isComposing || event.defaultPrevented || isModalOpen()) return
     const key = navigationKey(event)
     if (key === null) return
@@ -107,6 +111,19 @@ export function useNavigation(): void {
     actions[key]()
   }
 
-  onMounted(() => window.addEventListener('keydown', onKeydown))
-  onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+  /** On Windows, Chromium opens its menu when the menu key is let go of: it would be a second one. */
+  function onKeyup(event: KeyboardEvent): void {
+    if (event.key !== 'ContextMenu') return
+    if (menuKeyTaken) event.preventDefault()
+    menuKeyTaken = false
+  }
+
+  onMounted(() => {
+    window.addEventListener('keydown', onKeydown)
+    window.addEventListener('keyup', onKeyup)
+  })
+  onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onKeydown)
+    window.removeEventListener('keyup', onKeyup)
+  })
 }
