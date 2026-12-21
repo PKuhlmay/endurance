@@ -29,6 +29,12 @@ export function nativeFilesOf(platform: string, arch: string): string[] {
 export const nativeFiles = nativeFilesOf(buildPlatform, buildArch)
 
 /**
+ * What the packager leaves outside of `app.asar`: the folders that hold only the native files.
+ * The JavaScript of node-pty stays inside, where the integrity fuse seals it (IDE-140).
+ */
+export const unpackedPattern = '**/node_modules/node-pty/{build,prebuilds}/**'
+
+/**
  * node-pty 1.1.0 publishes its prebuilt `spawn-helper` without the execute bit. Without it,
  * every spawn fails with "posix_spawnp failed".
  */

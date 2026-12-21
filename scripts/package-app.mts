@@ -27,7 +27,7 @@ import {
   languageServerModules,
   verifyPackagedLanguageServers,
 } from './language-servers.mts'
-import { copyNodePty } from './node-pty.mts'
+import { copyNodePty, unpackedPattern } from './node-pty.mts'
 import { verifyPackagedImports } from './packaged-imports.mts'
 import { signNodePty, verifyPackagedPty } from './packaged-pty.mts'
 import { updaterPackages, verifyPackagedUpdater, writeUpdateConfig } from './updater-package.mts'
@@ -112,10 +112,10 @@ await packager({
   arch: buildArch as 'arm64' | 'x64',
   icon,
   // A program cannot be started from inside of the archive: node-pty's native files and its
-  // helper. All the JavaScript that the main process loads (the built app, electron-updater and
-  // what it needs) stays inside, where the integrity fuse seals it. The servers run in other
-  // processes and sit outside of the archive altogether.
-  asar: { unpack: '**/node_modules/node-pty/**' },
+  // helper. All the JavaScript that the main process loads (the built app, node-pty's own,
+  // electron-updater and what it needs) stays inside, where the integrity fuse seals it. The
+  // servers run in other processes and sit outside of the archive altogether.
+  asar: { unpack: unpackedPattern },
   prune: false,
   overwrite: true,
 })

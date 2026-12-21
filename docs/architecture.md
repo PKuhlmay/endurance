@@ -4396,8 +4396,9 @@ can be erased and import each other with the `.mts` extension.
   depends on TypeScript 5.9 for the version it falls back to, runs on the TypeScript 6 of the
   app. They cannot be inside the archive: tsserver sets `process.noAsar` and reads `lib.d.ts`
   and the other servers read their own folders as real files. Nor is that the `app.asar.unpacked`
-  folder: that one holds only `node-pty` (`asar: { unpack: '**/node_modules/node-pty/**' }`), so
-  nothing the main process `require`s lives outside the sealed archive. The servers are copied
+  folder: that one holds only the native files of `node-pty` (`unpackedPattern` in
+  `scripts/node-pty.mts`), so no JavaScript that the main process `require`s lives outside the
+  sealed archive. The servers are copied
   after the packager has run (`copyLanguageServers`), and the main process looks there
   (`serverRoot` in `main/language/servers.ts`). They are started in utility processes, so the fuse
   `RunAsNode` can be off, see "Fuses" and "Processes" under "Language servers". Their code is
@@ -4406,10 +4407,12 @@ can be erased and import each other with the `.mts` extension.
   darwin-arm64 `pty.node` and `spawn-helper`. It is native, so it needs no rebuild (N-API).
   node-pty 1.1.0 publishes `spawn-helper` without the execute bit: `postinstall` sets it, and
   so does the copy. pnpm skips `postinstall` when it finds nothing to install; then
-  `pnpm run postinstall` does it. It stays outside of the archive (`app.asar.unpacked`),
-  because a program cannot be started from inside of `app.asar`. Its two binaries are signed
-  one by one before the bundle. The integrity check covers `app.asar`, not these files.
-- **Check:** at the end, `pnpm build` verifies both signatures and the execute bit, and starts a
+  `pnpm run postinstall` does it. Its native files stay outside of the archive
+  (`app.asar.unpacked`), because a program cannot be started from inside of `app.asar`; its
+  JavaScript is inside. The two binaries are signed one by one before the bundle. The integrity
+  check covers `app.asar`, not these files.
+- **Check:** at the end, `pnpm build` verifies that nothing but the native files is outside of the
+  archive (`verifyOnlyNativeUnpacked`), both signatures and the execute bit, and starts a
   shell through the packaged node-pty (`scripts/packaged-pty.mts`). That check runs with the
   Electron of the checkout (`checkoutElectron()` in `scripts/app-bundle.mts`: the unflipped
   `node_modules/electron` with `ELECTRON_RUN_AS_NODE=1`), as plain Node and without a window; the

@@ -10,7 +10,8 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { copyNodePty, makeSpawnHelperExecutable } from '../../scripts/node-pty.mts'
+import { copyNodePty, makeSpawnHelperExecutable, nativeFiles } from '../../scripts/node-pty.mts'
+import { unpackedNodePty, verifyOnlyNativeUnpacked } from '../../scripts/packaged-pty.mts'
 import { onMac, onWindows } from './mac-only'
 
 let box: string
@@ -128,6 +129,14 @@ describe('node-pty', () => {
       'prebuilds/win32-x64/winpty-agent.exe',
       'prebuilds/win32-x64/winpty.dll',
     ])
+  })
+
+  it('leaves only its native files outside of the sealed archive (IDE-140)', () => {
+    for (const file of nativeFiles) write(unpackedNodePty(box), file)
+    expect(() => verifyOnlyNativeUnpacked(box)).not.toThrow()
+
+    write(unpackedNodePty(box), 'lib/index.js')
+    expect(() => verifyOnlyNativeUnpacked(box)).toThrow(/index\.js/)
   })
 
   it('refuses to package a node-pty without its native files', () => {
