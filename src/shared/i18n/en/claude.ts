@@ -116,6 +116,9 @@ export const claude: Translated<typeof german> = {
 
   // --- Texts of the main process -------------------------------------------------------------
 
+  // The name of a new session, until the user gives it another one
+  'claude.main.sessionTitle': 'Session {number}',
+
   // The name of a copy that cannot be used
   'claude.main.name.empty': 'Please give the copy a name.',
   'claude.main.name.tooLong': 'The name can be at most {limit} characters long.',

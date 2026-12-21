@@ -1,6 +1,7 @@
 /** What the main process keeps about each Claude session. */
 import { randomUUID } from 'node:crypto'
 import type { ResumeProblem } from '../../shared/claude'
+import { t } from '../i18n'
 
 export interface ClaudeSessionRecord {
   /** The key of the session, and what claude gets as its first `--session-id`. */
@@ -43,6 +44,10 @@ export interface SessionRecords {
   removeProject(projectId: string): void
 }
 
+/** In the language at the time the session is made: the user can change the name, so it is kept as words. */
+const defaultTitle = (number: number): string =>
+  t('claude.main.sessionTitle', { number: String(number) })
+
 export function createSessionRecords(newId: () => string = randomUUID): SessionRecords {
   const records = new Map<string, ClaudeSessionRecord>()
 
@@ -54,8 +59,8 @@ export function createSessionRecords(newId: () => string = randomUUID): SessionR
   function freeTitle(projectId: string): string {
     const taken = new Set(list(projectId).map((record) => record.title))
     let number = 1
-    while (taken.has(`Sitzung ${number}`)) number++
-    return `Sitzung ${number}`
+    while (taken.has(defaultTitle(number))) number++
+    return defaultTitle(number)
   }
 
   return {

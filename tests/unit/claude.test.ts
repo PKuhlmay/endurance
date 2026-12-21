@@ -9,6 +9,7 @@ import type { HookService } from '../../src/main/claude/status/hook-service'
 import { registerClaudeHandlers, type ClaudeService } from '../../src/main/claude/service'
 import { createSessionTracking, type SessionTracking } from '../../src/main/claude/session-tracking'
 import type { UserEnvironment } from '../../src/main/environment'
+import { setMainLocale } from '../../src/main/i18n'
 import type { Guard, IpcRegistrar } from '../../src/main/ipc/handle'
 import { createProjectRegistry, type ProjectRegistry } from '../../src/main/projects/registry'
 import type { TerminalHost, TerminalRequest } from '../../src/main/terminal/host'
@@ -278,6 +279,20 @@ describe('a new session', () => {
     await invoke(claudeChannels.close, one.id)
 
     await expect(create()).resolves.toMatchObject({ title: 'Sitzung 1' })
+  })
+
+  it('is named in the language of the app, and keeps that name when the language changes', async () => {
+    const german = await create()
+    setMainLocale('en')
+    try {
+      const one = await create()
+      const two = await create()
+
+      expect([one.title, two.title]).toEqual(['Session 1', 'Session 2'])
+      await expect(invoke(claudeChannels.rename, german.id, ' ')).resolves.toBe('Sitzung 1')
+    } finally {
+      setMainLocale('de')
+    }
   })
 
   it('does not read the profile again while claude is there', async () => {
