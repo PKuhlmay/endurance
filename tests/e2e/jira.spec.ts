@@ -1146,3 +1146,50 @@ test('says so when the saved account cannot be used, and keeps the rest of the f
   expect(requests, 'the token went nowhere').toEqual([])
   expect(readFileSync(join(userData, 'jira.json'), 'utf8')).toContain('IDE-1')
 })
+
+/** What has the focus: the test id or the accessible name of the element, or "body". */
+const focusedName = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const element = document.activeElement
+    if (element === null || element === document.body) return 'body'
+    return element.getAttribute('data-testid') ?? element.textContent?.trim() ?? element.tagName
+  })
+
+test('keeps the focus in the window when "Erneut versuchen" and "Zurück zu" take their buttons away (IDE-171)', async ({
+  endurance,
+}) => {
+  const { page, errors } = endurance
+  await openTree(endurance)
+  const window = jiraWindow(page)
+
+  // No ticket matches: the way back is a button that goes with the message.
+  await window.getByRole('searchbox', { name: 'Tickets suchen' }).fill('gibt-es-nicht')
+  const back = window.getByRole('button', { name: /^Zurück zu/ })
+  await back.focus()
+  await back.press('Enter')
+  await expect(back).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(8)
+  await expect.poll(() => focusedName(page)).not.toBe('body')
+  expect(await page.evaluate(() => document.activeElement?.closest('[data-testid="jira-window"]') !== null)).toBe(
+    true,
+  )
+
+  // The list cannot be loaded: "Erneut versuchen" starts loading, and the message is gone.
+  await new Promise<void>((done) => server.close(() => done()))
+  try {
+    await window.getByRole('button', { name: 'Übernehmen' }).click()
+    await expect(window.getByTestId('jira-list-problem')).toContainText('Keine Verbindung zu Jira')
+  } finally {
+    await new Promise<void>((done) => server.listen(port, '127.0.0.1', done))
+  }
+  const retry = window.getByRole('button', { name: 'Erneut versuchen' })
+  await retry.focus()
+  await retry.press('Enter')
+  await expect(retry).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(8)
+  await expect.poll(() => focusedName(page)).not.toBe('body')
+  expect(await page.evaluate(() => document.activeElement?.closest('[data-testid="jira-window"]') !== null)).toBe(
+    true,
+  )
+  expect(errors.filter((message) => !message.includes('Failed to load resource'))).toEqual([])
+})

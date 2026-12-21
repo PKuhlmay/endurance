@@ -406,8 +406,13 @@ test('skips what is gone and restores the rest', async ({ endurance }) => {
   await expectTabs(page, ['notes.md'], 'notes.md')
   const notice = page.getByTestId('state-notice').filter({ hasText: 'Nicht wiederhergestellt' })
   await expect(notice).toContainText(cash)
-  await notice.getByRole('button', { name: 'Hinweis ausblenden' }).click()
+  await notice.getByRole('button', { name: 'Hinweis ausblenden' }).focus()
+  await notice.getByRole('button', { name: 'Hinweis ausblenden' }).press('Enter')
   await expect(notice).toHaveCount(0)
+  // The × had the focus; it must not fall to the page (IDE-171).
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement === document.body))
+    .toBe(false)
 
   await projectTab(page, 'weather').click()
   await expectTabs(page, ['z.ts', 'a.ts'], 'a.ts')
@@ -432,6 +437,15 @@ test('starts despite a broken state file, and keeps a copy of it', async ({ endu
   expect(readFileSync(join(endurance.userData, copies[0] ?? ''), 'utf8')).toBe(
     '{"version": 1, "proj',
   )
+
+  // On the start screen the × leaves the focus on the page of the start screen, not on the body (IDE-171).
+  const dismiss = next.page.getByTestId('state-notice').getByRole('button', { name: 'Hinweis ausblenden' })
+  await dismiss.focus()
+  await dismiss.press('Enter')
+  await expect(next.page.getByTestId('state-notice')).toHaveCount(0)
+  await expect
+    .poll(() => next.page.evaluate(() => document.activeElement === document.body))
+    .toBe(false)
   expect(next.errors).toEqual([])
 })
 

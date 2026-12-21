@@ -143,13 +143,15 @@ const epics = computed(() =>
 /** The filter dialog that is open: a new filter, or one to change or rename. */
 const editing = ref<{ mode: 'create' | 'edit' | 'rename'; filter: JiraFilter | null } | null>(null)
 
+/** The filter in use: it stays when a dialog, a message or its button has gone. */
+const activeFilterButton = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>(
+    '[data-testid="jira-window"] [data-testid="jira-filter"][aria-current="true"]',
+  )
+
 // The dialog was opened from a menu that is gone by then, so it has no opener to return to.
 watch(editing, (now) => {
-  if (now === null) {
-    keepFocus(() =>
-      document.querySelector<HTMLElement>('[data-testid="jira-window"] [data-testid="jira-filter"][aria-current="true"]'),
-    )
-  }
+  if (now === null) keepFocus(activeFilterButton)
 })
 
 function edit(mode: 'edit' | 'rename', id: string): void {
@@ -170,6 +172,8 @@ function useFilter(id: string): void {
 function showAll(): void {
   jira.setSearch('')
   useFilter(allFilterId)
+  // The button goes with the message (IDE-171); the filter bar stays.
+  keepFocus(activeFilterButton)
 }
 
 function openIssue(key: string): void {
@@ -223,7 +227,12 @@ function saveKey(): void {
 }
 
 function retry(): void {
-  if (projectId.value) void jira.load(projectId.value)
+  if (!projectId.value) return
+  void jira.load(projectId.value)
+  // The message, and its button, give way to "loading" (IDE-171); the refresh button stays.
+  keepFocus(() =>
+    document.querySelector<HTMLElement>('[data-testid="jira-window"] [data-testid="jira-refresh"]'),
+  )
 }
 
 function refresh(): void {

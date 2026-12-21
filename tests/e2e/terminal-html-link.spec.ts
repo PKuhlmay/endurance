@@ -258,8 +258,13 @@ test('opens nothing for other files, a drag over the path, or a page that is gon
   await clickPath(page, terminal, 'terminal', gone)
   const linkNotice = page.getByTestId('link-notice')
   await expect(linkNotice).toContainText(/„gone\.html“ ist nicht mehr da\./)
-  await linkNotice.getByRole('button', { name: 'Hinweis ausblenden' }).click()
+  await linkNotice.getByRole('button', { name: 'Hinweis ausblenden' }).focus()
+  await linkNotice.getByRole('button', { name: 'Hinweis ausblenden' }).press('Enter')
   await expect(linkNotice).toHaveCount(0)
+  // The × had the focus; it must not fall to the page (IDE-171).
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement === document.body))
+    .toBe(false)
 
   expect(await openedUrls(app)).toEqual([])
   expect(errors).toEqual([])

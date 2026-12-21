@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { announce } from '../../a11y/announcer'
+import { keepFocus } from '../../a11y/focus'
 import { t } from '../../i18n'
+import { areaOf, focusTarget } from '../layout/area-focus'
 import type { NoticeKind } from './notice'
 
 /**
@@ -74,6 +76,22 @@ function hold(on: boolean): void {
 onMounted(arm)
 watch(() => [props.text, props.autoDismissMs], arm)
 onBeforeUnmount(() => clearTimeout(timer))
+
+/**
+ * The × takes itself away with the notice. Whoever handles `dismiss` may have put the focus
+ * somewhere by then; if not, it goes back to the area the notice was in, else to the project
+ * tabs, else to the search of the start screen (IDE-171).
+ */
+function dismiss(): void {
+  const area = areaOf(root.value)
+  emit('dismiss')
+  keepFocus(
+    () =>
+      (area === null ? null : focusTarget(area)) ??
+      focusTarget('project-tabs') ??
+      document.querySelector<HTMLElement>('input[type="search"]'),
+  )
+}
 
 /** The whole text of a compact notice, opened over the status bar. */
 const open = ref(false)
@@ -168,7 +186,7 @@ watch(
       :aria-label="dismissLabel ?? t('common.notice.dismiss')"
       :title="dismissLabel ?? t('common.notice.dismiss')"
       data-testid="notice-dismiss"
-      @click="emit('dismiss')"
+      @click="dismiss"
     >
       {{ dismissLabel ?? '×' }}
     </button>
