@@ -3,6 +3,40 @@
 One section per version; the text of a version is what the release notes on GitHub show
 (`scripts/changelog-section.sh`). English first, then German.
 
+## 1.9.0 - 2026-12-21
+
+### English
+
+**Install this version by hand once.** 1.8.0 and 1.8.1 find it but cannot download it. From 1.9.0 on the Mac app installs updates itself; on Windows and Linux the notice opens the download page, because those builds are not signed.
+
+- **English interface.** Endurance speaks German and English. It follows the system; the menu "Darstellung" > "Sprache" ("View" > "Language") sets it by hand.
+- **Trust for project folders.** Endurance asks before a folder may run code of its own (language servers with project settings, Python interpreters, Swift build servers). A clone is always asked about. Until you agree you can read, edit, search and use git.
+- **Security.** Programs are never started from the project folder by their bare name, the quiet git fetch hands no credentials to a redirecting repository, the Markdown preview loads nothing from outside the project, network paths on Windows are refused, and the page and the app are hardened further.
+- **Nothing gets lost.** Closing a project, the window or the app asks one question that names unsaved files, running jobs, Claude sessions and git work, with a button that saves everything first. A crashed page reloads, a damaged session file is kept as a copy, and untouched deleted files no longer count as unsaved.
+- **Git.** A file that is staged in part is committed as staged. Conflicts can be marked as resolved, and a merge, rebase, cherry-pick or revert can be aborted from the changes. Push and pull can be cancelled, whole folders can be discarded (the content goes to the Trash), and the commit template is a setting per project.
+- **Claude and terminals.** An ended session or terminal can be continued or restarted from its tab, and finished and failed sessions are shown and announced.
+- **Keyboard.** F6 moves between the areas, also out of a terminal. F1 shows type, documentation and problem at the cursor, F8 goes to the next problem, Option+Command+Left (Alt+Left) goes back to where a jump started. The menu lists every shortcut, and the Help menu has an overview. A bare Backspace no longer closes or deletes anything; use Delete or Command+Backspace.
+- **Accessibility.** Terminals and Claude sessions can be read by a screen reader, results and messages are announced, comparisons no longer rely on color alone, contrasts are higher, and the settings for contrast and reduced motion are followed.
+- **View.** Font size from the menu, columns that fold away, usable at 200 % zoom, a window title with file and project, unfolded folders that survive a restart, and context menus in text fields and the editor.
+- **Faster.** Large file trees, search results and problem lists draw only what is in sight, far fewer git processes run, background work rests while the window is hidden, and the app starts with less script.
+- Many smaller fixes, among them language servers that stayed behind after a restart, git locks after a failed commit, and freezes when closing on Windows.
+
+### Deutsch
+
+**Diese Version einmal von Hand installieren.** 1.8.0 und 1.8.1 finden sie, können sie aber nicht herunterladen. Ab 1.9.0 installiert die Mac-App Updates selbst; unter Windows und Linux öffnet der Hinweis die Download-Seite, weil diese Fassungen nicht signiert sind.
+
+- **Englische Oberfläche.** Endurance spricht Deutsch und Englisch. Es folgt dem System; im Menü „Darstellung“ > „Sprache“ lässt sich die Sprache festlegen.
+- **Vertrauen für Projektordner.** Endurance fragt, bevor ein Ordner eigenen Code ausführen darf (Sprachserver mit Projekteinstellungen, Python-Interpreter, Swift-Build-Server). Bei einem Klon fragt es immer. Bis dahin gehen Lesen, Bearbeiten, Suchen und Git.
+- **Sicherheit.** Programme werden nie über ihren bloßen Namen aus dem Projektordner gestartet, der stille Git-Abruf gibt keine Zugangsdaten an ein umleitendes Repository, die Markdown-Vorschau lädt nichts von außerhalb des Projekts, Netzwerkpfade unter Windows werden abgelehnt, und Oberfläche und App sind weiter gehärtet.
+- **Nichts geht verloren.** Beim Schließen eines Projekts, des Fensters oder der App kommt eine einzige Frage. Sie nennt ungespeicherte Dateien, laufende Aufgaben, Claude-Sitzungen und Git-Vorgänge und bietet an, zuerst alles zu speichern. Eine abgestürzte Oberfläche lädt neu, eine beschädigte Sitzungsdatei bleibt als Kopie erhalten, und unveränderte gelöschte Dateien gelten nicht mehr als ungespeichert.
+- **Git.** Eine nur zum Teil vorgemerkte Datei wird so committet, wie sie vorgemerkt ist. Konflikte lassen sich als gelöst markieren, und Merge, Rebase, Cherry-Pick oder Revert lassen sich im Bereich „Änderungen“ abbrechen. Push und Pull sind abbrechbar, ganze Ordner lassen sich verwerfen (der Inhalt kommt in den Papierkorb), und die Commit-Vorlage ist eine Einstellung je Projekt.
+- **Claude und Terminals.** Eine beendete Sitzung oder ein beendetes Terminal lässt sich aus dem Tab fortsetzen oder neu starten; fertige und fehlgeschlagene Sitzungen werden angezeigt und gemeldet.
+- **Tastatur.** F6 wechselt zwischen den Bereichen, auch aus dem Terminal heraus. F1 zeigt Typ, Dokumentation und Problem an der Schreibmarke, F8 springt zum nächsten Problem, ⌥⌘← (Alt+←) zurück zur Stelle vor dem Sprung. Das Menü nennt jedes Kürzel, und unter „Hilfe“ gibt es eine Übersicht. Die bloße Rücktaste schließt und löscht nichts mehr; dafür gibt es Entfernen und ⌘⌫.
+- **Barrierefreiheit.** Terminals und Claude-Sitzungen sind für Screenreader lesbar, Ergebnisse und Meldungen werden angesagt, Vergleiche verlassen sich nicht mehr allein auf Farbe, Kontraste sind höher, und die Einstellungen für Kontrast und reduzierte Bewegung werden beachtet.
+- **Ansicht.** Schriftgröße über das Menü, einklappbare Spalten, bedienbar bei 200 % Zoom, Fenstertitel mit Datei und Projekt, aufgeklappte Ordner überstehen den Neustart, Kontextmenüs in Textfeldern und im Editor.
+- **Schneller.** Große Dateibäume, Suchergebnisse und Problemlisten zeichnen nur, was zu sehen ist, es laufen deutlich weniger Git-Prozesse, Hintergrundarbeit ruht bei verdecktem Fenster, und die App startet mit weniger Skript.
+- Viele kleinere Korrekturen, darunter Sprachserver, die nach einem Neustart zurückblieben, Git-Sperren nach einem gescheiterten Commit und das Einfrieren beim Schließen unter Windows.
+
 ## 1.8.1 - 2026-12-16
 
 ### English
