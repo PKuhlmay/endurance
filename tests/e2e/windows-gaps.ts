@@ -15,7 +15,7 @@ export const ignoredOnWindows: Record<string, string> = {
   terminal: 'the specs are written for zsh; the shell here is PowerShell',
   'terminal-html-link': 'the specs write into a zsh terminal',
   'open-in-browser': 'the specs need a file name with a question mark, which Windows cannot hold',
-  language: 'the specs list the processes with `ps -axo`',
+  language: 'not tried yet since the specs do without `ps` (language-servers.ts)',
   'language-python': 'the specs build a POSIX virtual environment, .venv/bin/python',
 }
 
@@ -66,7 +66,7 @@ export const skippedOnWindows: Record<string, string> = {
   'a test run shows nothing, and the page still behaves like one on screen': stateChecks,
   'opens the history and the biggest processes above the usage item, and closes them again': stateChecks,
   // language-vue
-  'runs the Vue server only for .vue files, starts both again when one ends, and ends both with the project': 'the spec lists the processes with `ps -axo`',
+  'runs the Vue server only for .vue files, starts both again when one ends, and ends both with the project': 'not tried yet since the spec does without `ps` (language-servers.ts)',
   // package-scripts
   'shows a green play icon at each script of a package.json and runs it in a new tab': 'the spec waits for the output of zsh',
   // projects, start, state
