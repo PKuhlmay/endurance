@@ -8,6 +8,7 @@ import {
   changeTreeOf,
   folderCheckState,
   folderCheckStates,
+  selectionToDiscard,
   visibleRows,
   type ChangeRow,
   type FolderRow,
@@ -205,14 +206,24 @@ async function discard(change: GitChange): Promise<void> {
  * (IDE-193).
  */
 async function discardFolder(row: FolderRow): Promise<void> {
-  const files = row.changes.filter(isDiscardable)
+  await discardMany(row.changes.filter(isDiscardable), row.name, row.id)
+}
+
+/** "Ausgewählte verwerfen": the checked changes, with one question (IDE-193). */
+async function discardSelected(change: GitChange): Promise<void> {
+  const files = selectionToDiscard(git.checkedChanges(props.project.id), change)
+  await discardMany(files, t('git.discard.selection'), change.path)
+}
+
+/** The focus goes to where the row `rowId` was, as after a single discard. */
+async function discardMany(files: GitChange[], name: string, rowId: string): Promise<void> {
   if (files.length === 0) return
-  const index = rows.value.findIndex((each) => each.id === row.id)
+  const index = rows.value.findIndex((each) => each.id === rowId)
   const hadFocus = viewport.value?.contains(document.activeElement) ?? false
   const discarded = await git.discardMany(
     props.project.id,
     files.map((change) => change.path),
-    row.name,
+    name,
   )
   if (!discarded || !hadFocus) return
   await nextTick()
@@ -230,7 +241,7 @@ interface MenuTarget {
   below: GitChange[]
 }
 
-type MenuAction = 'discard' | 'discard-folder' | 'ignore' | 'resolve'
+type MenuAction = 'discard' | 'discard-selected' | 'discard-folder' | 'ignore' | 'resolve'
 
 /** The open context menu. */
 const menu = ref<({ x: number; y: number } & MenuTarget) | null>(null)
@@ -250,6 +261,10 @@ function itemsFor({ path, change, below }: MenuTarget): { action: MenuAction; la
   }
   if (change && isDiscardable(change)) {
     items.push({ action: 'discard', label: t('git.changes.discard'), key: shortcutKeys('discardChange') })
+    // Several checked, this one among them: all of them with one question (IDE-193).
+    if (selectionToDiscard(git.checkedChanges(props.project.id), change).length > 0) {
+      items.push({ action: 'discard-selected', label: t('git.discard.selected') })
+    }
   }
   if (ignores.canIgnore(props.project.id, path)) {
     items.push({ action: 'ignore', label: t('git.changes.ignore') })
@@ -287,6 +302,9 @@ function chooseMenuItem(action: MenuAction): void {
   if (action === 'discard' && target.change) {
     const { change } = target
     void nextTick(() => discard(change))
+  } else if (action === 'discard-selected' && target.change) {
+    const { change } = target
+    void nextTick(() => discardSelected(change))
   } else if (action === 'discard-folder') {
     const row = rows.value.find((each) => each.id === target.id)
     if (row?.kind === 'folder') void nextTick(() => discardFolder(row))

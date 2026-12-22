@@ -3,7 +3,7 @@
  * what `visibleRows` returns, and the stores say which folders are open and which files are
  * checked.
  */
-import { isCheckable, type GitChange } from '../../../shared/git'
+import { isCheckable, isDiscardable, type GitChange } from '../../../shared/git'
 import { breadcrumbs } from '../../../shared/paths'
 
 export interface FileNode {
@@ -213,4 +213,13 @@ export function folderCheckState(
     indeterminate: count > 0 && count < checkable.length,
     disabled: false,
   }
+}
+
+/**
+ * What "Ausgewählte verwerfen" discards when the menu is open on `change` (IDE-193): the checked
+ * changes that can be discarded, when there are several and `change` is one of them; else none.
+ */
+export function selectionToDiscard(checked: readonly GitChange[], change: GitChange): GitChange[] {
+  const selected = checked.filter(isDiscardable)
+  return selected.length > 1 && selected.some((each) => each.path === change.path) ? selected : []
 }

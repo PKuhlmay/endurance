@@ -65,6 +65,8 @@ export const git: Translated<typeof german> = {
   'git.discard.busy': 'Another question about discarding is still open.',
   'git.discard.failed': '“{name}” couldn’t be discarded.',
   'git.discard.folder': 'Discard everything in this folder …',
+  'git.discard.selected': 'Discard selected …',
+  'git.discard.selection': 'Selection',
   'git.discard.manyNothing': 'There is nothing in “{name}” that could be discarded.',
   'git.discard.manyChanged': 'Something has changed in the meantime. Nothing was discarded.',
   'git.discard.manyFailed': {

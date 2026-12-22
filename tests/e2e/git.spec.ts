@@ -166,7 +166,7 @@ test('discards one file by right click, only after the native question', async (
 
   await answerQuestions(app, refuse)
   await changeRow(page, 'useForecast.ts').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Verwerfen …' }).click()
+  await page.getByRole('menuitem', { name: 'Verwerfen …', exact: true }).click()
   await expect.poll(() => questions(app)).toHaveLength(1)
   expect((await questions(app))[0]?.[0]).toBe('Änderungen an „useForecast.ts“ verwerfen?')
   expect(readFileSync(file, 'utf8')).toBe('export const hours = 2\n')
@@ -174,18 +174,55 @@ test('discards one file by right click, only after the native question', async (
 
   await answerQuestions(app, agree)
   await changeRow(page, 'useForecast.ts').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Verwerfen …' }).click()
+  await page.getByRole('menuitem', { name: 'Verwerfen …', exact: true }).click()
   await expectChanges(page, [edited[0], edited[2]] as string[])
   expect(readFileSync(file, 'utf8')).toBe('export const hours = 1\n')
 
   await changeRow(page, 'useForecast.spec.ts').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Verwerfen …' }).click()
+  await page.getByRole('menuitem', { name: 'Verwerfen …', exact: true }).click()
   await expectChanges(page, [edited[0]] as string[])
   // The edited file is in the Trash too, before it was overwritten (IDE-193).
   expect(await trashed(app)).toEqual([file, join(root, 'tests/unit/useForecast.spec.ts')])
   expect(readFileSync(join(bin, '1'), 'utf8')).toBe('export const hours = 2\n')
   expect(readFileSync(join(bin, '2'), 'utf8')).toBe('test\n')
   expect(git(root, 'status', '--porcelain')).toBe(' D app/components/ForecastChart.vue')
+  expect(errors).toEqual([])
+})
+
+test('discards the checked files with one question, to the Trash (IDE-193)', async ({
+  endurance,
+}) => {
+  const { app, page, errors } = endurance
+  const root = createRepository(endurance, 'weather', sample)
+  edit(root)
+  await openFolders(endurance, root)
+  await expectChanges(page, edited)
+  const bin = await stubTrash(endurance)
+  const file = join(root, 'app/composables/useForecast.ts')
+  // The deleted file stays: it is not checked.
+  await checkbox(page, 'ForecastChart.vue').uncheck()
+
+  await answerQuestions(app, refuse)
+  await changeRow(page, 'useForecast.ts').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Ausgewählte verwerfen …' }).click()
+  await expect.poll(() => questions(app)).toHaveLength(1)
+  expect((await questions(app))[0]?.[0]).toBe('2 Dateien verwerfen?')
+  expect(readFileSync(file, 'utf8')).toBe('export const hours = 2\n')
+  await expectChanges(page, ['-D ForecastChart.vue app/components', ...edited.slice(1)])
+
+  await answerQuestions(app, agree)
+  await changeRow(page, 'useForecast.ts').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Ausgewählte verwerfen …' }).click()
+  await expectChanges(page, ['-D ForecastChart.vue app/components'])
+  expect(readFileSync(file, 'utf8')).toBe('export const hours = 1\n')
+  // Both went to the Trash: the edited content, and the new file.
+  expect(await trashed(app)).toEqual([file, join(root, 'tests/unit/useForecast.spec.ts')])
+  expect(readFileSync(join(bin, '1'), 'utf8')).toBe('export const hours = 2\n')
+  expect(git(root, 'status', '--porcelain')).toBe(' D app/components/ForecastChart.vue')
+
+  // One checked change is no selection: there is nothing "selected" to discard.
+  await changeRow(page, 'ForecastChart.vue').click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Ausgewählte verwerfen …' })).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -263,7 +300,7 @@ test('works with the keyboard, and gives a click to the comparison', async ({ en
   await expect(changeRow(page, 'useForecast.spec.ts')).toBeFocused()
 
   await page.keyboard.press('Shift+F10')
-  await expect(page.getByRole('menuitem', { name: 'Verwerfen …' })).toBeFocused()
+  await expect(page.getByRole('menuitem', { name: 'Verwerfen …', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(changeRow(page, 'useForecast.spec.ts')).toBeFocused()
 

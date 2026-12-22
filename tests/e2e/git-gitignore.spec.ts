@@ -59,13 +59,15 @@ test('adds an untracked file or folder from the list of changes', async ({ endur
 
   // A tracked file that changed has "Verwerfen …", and nothing to ignore.
   await changeRow(page, 'README.md').click({ button: 'right' })
-  await expect(menu(page).getByRole('menuitem')).toHaveText([/Verwerfen/])
+  // With several changes checked, "Ausgewählte verwerfen …" is there too (IDE-193).
+  await expect(menu(page).getByRole('menuitem')).toHaveText([/Verwerfen/, /Ausgewählte verwerfen/])
   await page.keyboard.press('Escape')
 
   // A new file: the entry is there next to "Verwerfen …".
   await changeRow(page, 'secret.env').click({ button: 'right' })
   await expect(menu(page).getByRole('menuitem')).toHaveText([
     /Verwerfen/,
+    /Ausgewählte verwerfen/,
     /Zu \.gitignore hinzufügen/,
   ])
   await ignoreItem(page).click()

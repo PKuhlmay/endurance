@@ -3,6 +3,7 @@ import {
   buildChangeTree,
   folderCheckState,
   folderCheckStates,
+  selectionToDiscard,
   visibleRows,
   type ChangeRow,
   type TreeNode,
@@ -322,5 +323,26 @@ describe('folderCheckStates (IDE-187)', () => {
       if (row.kind === 'folder') expect(states.get(row.id)).toEqual(folderCheckState(row.changes, isChecked))
     }
     expect(states.get('folder:src')?.indeterminate).toBe(true)
+  })
+})
+
+describe('selectionToDiscard (IDE-193)', () => {
+  const a = change('a.ts')
+  const b = change('b.ts', 'added')
+  const c = change('c.ts')
+  const conflict = change('d.ts', 'conflicted')
+  const submodule = change('lib', 'modified', { repository: 'submodule' })
+
+  it('is every checked change that can be discarded, when the row is one of them', () => {
+    expect(selectionToDiscard([a, b, conflict, submodule], b)).toEqual([a, b])
+  })
+
+  it('is nothing for a single checked change', () => {
+    expect(selectionToDiscard([a, conflict], a)).toEqual([])
+  })
+
+  it('is nothing when the row is not among them', () => {
+    expect(selectionToDiscard([a, b], c)).toEqual([])
+    expect(selectionToDiscard([a, b, conflict], conflict)).toEqual([])
   })
 })

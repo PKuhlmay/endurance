@@ -2368,7 +2368,10 @@ restored, or the file at the path is spelled differently (case). Restoring runs 
 hooks of the repository, as in a terminal.
 
 `discardMany` (`git:discard-many`, `shared/git-discard.ts`; the menu of a folder in the change
-list and ⌘⌫ on it, IDE-193) discards several paths after **one** question that counts what goes
+list and ⌘⌫ on it, and "Ausgewählte verwerfen …" in the menu of a file row, which discards all
+checked changes that can be discarded and is offered when more than one is checked and the row
+is among them; no key for it, since everything is checked by default, IDE-193) discards several
+paths after **one** question that counts what goes
 to the Trash and what is lost. It plans all paths again under the lock and does nothing at all
 if any path differs from what the question was about (`changed`); it stops at the first file
 that fails. Limit: content that was only staged (staged differs from the worktree, or staged

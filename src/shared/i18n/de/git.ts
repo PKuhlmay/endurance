@@ -62,6 +62,8 @@ export const git = {
   'git.discard.busy': 'Es läuft noch eine andere Rückfrage zum Verwerfen.',
   'git.discard.failed': '„{name}“ konnte nicht verworfen werden.',
   'git.discard.folder': 'Alles in diesem Ordner verwerfen …',
+  'git.discard.selected': 'Ausgewählte verwerfen …',
+  'git.discard.selection': 'Auswahl',
   'git.discard.manyNothing': 'In „{name}“ gibt es nichts, was sich verwerfen ließe.',
   'git.discard.manyChanged':
     'Etwas hat sich inzwischen geändert. Nichts wurde verworfen.',
