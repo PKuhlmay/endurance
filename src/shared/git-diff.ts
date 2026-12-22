@@ -15,7 +15,7 @@ export const maxDiffLines = 50_000
  * `originalPath` is where a renamed file was before, otherwise null. Both come from the UI, so
  * the main process has to check them.
  */
-export type DiffRequest =
+export type GitDiffRequest =
   /** The file on disk against the last commit. */
   | { kind: 'working-tree'; projectId: string; path: string; originalPath: string | null }
   /** A file as a commit changed it, against the commit's first parent (IDE-37). */
@@ -27,6 +27,15 @@ export type DiffRequest =
       path: string
       originalPath: string | null
     }
+
+/**
+ * What every comparison tab asks for. `unsaved` is answered in the page, from the file on disk
+ * and the text in the editor, so it also works without git (IDE-192); it is never sent.
+ */
+export type DiffRequest =
+  | GitDiffRequest
+  /** The file as it is on disk now against the text in the editor. */
+  | { kind: 'unsaved'; projectId: string; path: string; originalPath: null }
 
 /** A full or abbreviated commit id. Nothing else that git would understand, such as a branch. */
 export const isCommitId = (value: string): boolean => /^[0-9a-f]{4,64}$/i.test(value)
@@ -81,5 +90,5 @@ export type DiffResult =
 
 export interface GitDiffApi {
   /** Reads both sides of a change. It only looks: nothing is written. */
-  readDiff(request: DiffRequest): Promise<DiffResult>
+  readDiff(request: GitDiffRequest): Promise<DiffResult>
 }

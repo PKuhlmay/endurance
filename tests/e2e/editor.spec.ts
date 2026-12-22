@@ -478,6 +478,32 @@ test('never overwrites a change from outside: the user chooses', async ({ endura
   expect(errors).toEqual([])
 })
 
+test('shows the two versions side by side before the user chooses (IDE-192)', async ({ endurance }) => {
+  const { page, errors } = endurance
+  // A folder that is no repository: the comparison does not need git.
+  const root = await projectWith(endurance, { 'a.ts': 'base\n' })
+  const path = join(root, 'a.ts')
+  await dirty(page, root, 'a.ts', 'mine ')
+  replaceOutside(path, 'theirs\n')
+  await expect(notice(page)).toContainText('außerhalb von Endurance geändert')
+
+  const showButton = notice(page).getByRole('button', { name: 'Unterschiede anzeigen' })
+  await expect(showButton).toBeVisible()
+  await showButton.click()
+
+  const comparison = page.getByTestId('git-diff')
+  await expect(comparison.getByTestId('git-diff-before')).toHaveText('Auf der Platte')
+  await expect(comparison.getByTestId('git-diff-after')).toHaveText('Im Editor')
+  await expect(comparison.locator('.cm-merge-a .cm-line')).toHaveText(['theirs', ''])
+  await expect(comparison.locator('.cm-merge-b .cm-line')).toHaveText(['mine base', ''])
+
+  // Nothing is decided: back in the file, the notice and the file on disk are as they were.
+  await comparison.getByRole('button', { name: 'Datei öffnen' }).click()
+  await expect(notice(page)).toContainText('außerhalb von Endurance geändert')
+  expect(readFileSync(path, 'utf8')).toBe('theirs\n')
+  expect(errors).toEqual([])
+})
+
 test('keeps the text of a file that is deleted or renamed outside, and says so', async ({
   endurance,
 }) => {

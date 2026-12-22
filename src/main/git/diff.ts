@@ -14,7 +14,7 @@ import {
   maxDiffLines,
   type DiffNote,
   type DiffRefusal,
-  type DiffRequest,
+  type GitDiffRequest,
   type DiffResult,
 } from '../../shared/git-diff'
 import { message } from '../../shared/i18n'
@@ -379,7 +379,7 @@ async function compareCommit(
   )
 }
 
-async function readDiff(git: GitContext, request: DiffRequest): Promise<DiffResult> {
+async function readDiff(git: GitContext, request: GitDiffRequest): Promise<DiffResult> {
   const found = await git.status.lookup(request.projectId)
   if (found.kind !== 'repository') {
     const detail =
@@ -415,7 +415,7 @@ async function readDiff(git: GitContext, request: DiffRequest): Promise<DiffResu
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
-function isDiffRequest(value: unknown): value is DiffRequest {
+function isDiffRequest(value: unknown): value is GitDiffRequest {
   if (typeof value !== 'object' || value === null) return false
   const { kind, projectId, path, originalPath, commit } = value as Record<string, unknown>
   if (!isString(projectId) || !isString(path)) return false

@@ -68,6 +68,9 @@ export const editor = {
   'editor.notice.recreate': 'Datei neu anlegen',
   'editor.notice.keepMine': 'Meine Fassung speichern',
   'editor.notice.keepMineHint': 'Ersetzt die Datei durch den Text im Editor',
+  'editor.notice.showDiff': 'Unterschiede anzeigen',
+  'editor.notice.showDiffHint':
+    'Zeigt die Datei auf der Platte neben deinem Text im Editor. „Datei öffnen“ bringt dich hierher zurück.',
   'editor.notice.takeDisk': 'Fassung der Datei laden',
   'editor.notice.takeDiskHint':
     'Ersetzt den Text im Editor durch die Datei. ⌘Z holt deinen Text zurück.',

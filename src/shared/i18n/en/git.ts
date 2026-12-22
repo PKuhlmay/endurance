@@ -349,6 +349,8 @@ export const git: Translated<typeof german> = {
   'git.diff.unreadable': 'The comparison couldn’t be read.',
   'git.diff.lastCommit': 'Last commit',
   'git.diff.onDisk': 'On disk',
+  'git.diff.inEditor': 'In the editor',
+  'git.diff.unsavedClosed': 'The file is no longer open in the editor.',
   'git.diff.beforeCommit': 'Before commit {commit}',
   'git.diff.atCommit': 'Commit {commit}',
   'git.diff.sideMissing': '{title}: doesn’t exist',

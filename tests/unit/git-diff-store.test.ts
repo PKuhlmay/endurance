@@ -4,14 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { useEditorStore } from '../../src/renderer/src/stores/editor'
 import { useGitDiffStore } from '../../src/renderer/src/stores/git-diff'
 import { useProjectsStore } from '../../src/renderer/src/stores/projects'
-import type { DiffRequest, DiffResult } from '../../src/shared/git-diff'
+import type { DiskFile } from '../../src/shared/editor'
+import type { DiffRequest, DiffResult, GitDiffRequest } from '../../src/shared/git-diff'
 import { resolve as writeOut } from '../../src/shared/i18n'
 import type { Project } from '../../src/shared/projects'
 
 const app: Project = { id: 'id-app', root: '/p/app', name: 'app' }
 const other: Project = { id: 'id-other', root: '/p/other', name: 'other' }
 
-const change = (name: string, project: Project = app): DiffRequest => ({
+const change = (name: string, project: Project = app): GitDiffRequest => ({
   kind: 'working-tree',
   projectId: project.id,
   path: `${project.root}/${name}`,
@@ -31,10 +32,13 @@ let answers: Map<string, DiffResult>
 let report: (projectId: string) => void
 let focus: () => void
 let closeTab: () => void
-let readDiff: Mock<(request: DiffRequest) => Promise<DiffResult>>
+let readDiff: Mock<(request: GitDiffRequest) => Promise<DiffResult>>
+/** What the editor's read of any file says. */
+let disk: DiskFile
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  disk = { kind: 'missing' }
   answers = new Map()
   report = () => {}
   closeTab = () => {}
@@ -53,7 +57,7 @@ beforeEach(() => {
       editor: {
         watch: async () => {},
         focus: () => {},
-        read: async () => ({ kind: 'missing' }),
+        read: async () => disk,
         onChanged: () => () => {},
         onCloseTab: (listener: () => void) => {
           closeTab = listener
@@ -454,5 +458,130 @@ describe('keeping the comparison in front current', () => {
       detail: 'Der Vergleich konnte nicht gelesen werden.',
       onDisk: false,
     })
+  })
+})
+
+describe('the comparison of the text in the editor with the file (IDE-192)', () => {
+  const path = '/p/app/a.ts'
+  const unsaved: DiffRequest = { kind: 'unsaved', projectId: app.id, path, originalPath: null }
+  const onDisk = (text: string): DiskFile => ({ kind: 'text', version: text, text, eol: 'lf', bom: false })
+  const front = (): DiffResult | null | undefined => useGitDiffStore().frontOf(app.id)?.result
+
+  /** A file tab with typed text, while the file on disk says something else. */
+  async function conflict(): Promise<void> {
+    const editor = useEditorStore()
+    disk = onDisk('saved\n')
+    editor.openFile(app.id, path)
+    const buffer = editor.ensureBuffer(app.id, path)
+    await settled()
+    if (buffer) editor.editText(buffer, { changes: { from: 0, insert: 'mine ' } })
+    disk = onDisk('theirs\n')
+  }
+
+  it('shows the file on disk against the text in the editor, without asking git', async () => {
+    await conflict()
+    useGitDiffStore().openDiff(unsaved)
+    await settled()
+
+    expect(front()).toEqual({
+      kind: 'compared',
+      before: 'theirs\n',
+      after: 'mine saved\n',
+      notes: [],
+      onDisk: true,
+    })
+    expect(readDiff).not.toHaveBeenCalled()
+  })
+
+  it('reads the file again when it is shown again, and lets go of the texts while it is behind', async () => {
+    await conflict()
+    const editor = useEditorStore()
+    const diffs = useGitDiffStore()
+    diffs.openDiff(unsaved)
+    await settled()
+    const tab = diffs.frontOf(app.id)
+
+    editor.openFile(app.id, path)
+    await settled()
+    expect(tab?.result).toBeNull()
+
+    disk = onDisk('theirs again\n')
+    diffs.show(app.id, tab?.key ?? '')
+    await settled()
+    expect(tab?.result).toMatchObject({ before: 'theirs again\n', after: 'mine saved\n' })
+  })
+
+  it('has its own tab, apart from the change of the same file', async () => {
+    await conflict()
+    const diffs = useGitDiffStore()
+    diffs.openDiff(change('a.ts'))
+    diffs.openDiff(unsaved)
+    await settled()
+
+    expect(diffs.tabsOf(app.id)).toHaveLength(2)
+  })
+
+  it('says the sides are the same once the conflict is decided', async () => {
+    await conflict()
+    const diffs = useGitDiffStore()
+    diffs.openDiff(unsaved)
+    await settled()
+    // "Meine Fassung speichern" has written the text of the editor.
+    disk = onDisk('mine saved\n')
+
+    useEditorStore().openFile(app.id, path)
+    await settled()
+    diffs.show(app.id, diffs.tabsOf(app.id)[0]?.key ?? '')
+    await settled()
+
+    expect(front()).toMatchObject({
+      kind: 'compared',
+      before: 'mine saved\n',
+      after: 'mine saved\n',
+    })
+  })
+
+  it('says so when the tab of the file was closed', async () => {
+    await conflict()
+    const diffs = useGitDiffStore()
+    diffs.openDiff(unsaved)
+    await settled()
+    // The file in front, so that it can close, and the comparison behind it.
+    useEditorStore().openFile(app.id, path)
+    await settled()
+    const closing = useEditorStore().closeFile(app.id, path)
+    await settled()
+    useEditorStore().answer('discard')
+    await closing
+    useEditorStore().openFile(app.id, '/p/app/other.ts')
+    await settled()
+    diffs.show(app.id, diffs.tabsOf(app.id)[0]?.key ?? '')
+    await settled()
+
+    const shown = front()
+    expect(shown?.kind === 'failed' ? writeOut('de', shown.detail) : shown).toBe(
+      'Die Datei ist im Editor nicht mehr geöffnet.',
+    )
+  })
+
+  it('refuses what the comparison does not take, as on the other ways', async () => {
+    await conflict()
+    disk = { kind: 'refused', reason: 'binary', version: 'x' }
+    useGitDiffStore().openDiff(unsaved)
+    await settled()
+    expect(front()).toEqual({ kind: 'refused', reason: 'binary', notes: [], onDisk: true })
+
+    disk = onDisk('x\n'.repeat(50_001))
+    useGitDiffStore().openDiff(unsaved)
+    await settled()
+    expect(front()).toMatchObject({ kind: 'refused', reason: 'too-large' })
+  })
+
+  it('shows a file that is gone from the disk as missing on the left', async () => {
+    await conflict()
+    disk = { kind: 'missing' }
+    useGitDiffStore().openDiff(unsaved)
+    await settled()
+    expect(front()).toMatchObject({ kind: 'compared', before: null, after: 'mine saved\n', onDisk: false })
   })
 })

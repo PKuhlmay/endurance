@@ -6,12 +6,14 @@ import { t } from '../../i18n'
 import { refusalMessage, saveFailureMessage } from './messages'
 import { shortcutLabel } from '../../platform'
 import { keepFocus } from '../../a11y/focus'
+import { useGitDiffStore } from '../../stores/git-diff'
 import AppNotice from '../app/AppNotice.vue'
 import { focusTarget } from '../layout/area-focus'
 
 /** What the user has to know or decide about the file of a buffer. */
 const props = defineProps<{ buffer: FileBuffer }>()
 const editor = useEditorStore()
+const diffs = useGitDiffStore()
 
 const name = computed(() => baseName(props.buffer.path))
 const issue = computed(() => props.buffer.disk)
@@ -61,6 +63,17 @@ async function retrySave(): Promise<void> {
     keepFocus(() => focusTarget('editor'))
   }
 }
+/** Shows the two versions side by side; the decision stays open, in the notice of the file. */
+function showDiff(): void {
+  diffs.openDiff({
+    kind: 'unsaved',
+    projectId: props.buffer.projectId,
+    path: props.buffer.path,
+    originalPath: null,
+  })
+  // The notice goes behind the comparison, and the button that had the focus with it.
+  keepFocus(() => focusTarget('editor'))
+}
 const keepMine = (): Promise<void> => decide(editor.keepMine)
 const takeDisk = (): Promise<void> => decide(editor.takeDisk)
 </script>
@@ -91,6 +104,16 @@ const takeDisk = (): Promise<void> => decide(editor.takeDisk)
       @click="keepMine"
     >
       {{ t('editor.notice.keepMine') }}
+    </button>
+    <button
+      v-if="issue?.kind === 'changed'"
+      type="button"
+      class="button"
+      :title="t('editor.notice.showDiffHint')"
+      data-testid="disk-notice-diff"
+      @click="showDiff"
+    >
+      {{ t('editor.notice.showDiff') }}
     </button>
     <button
       v-if="issue?.kind === 'changed'"

@@ -71,6 +71,9 @@ export const editor: Translated<typeof german> = {
   'editor.notice.recreate': 'Recreate file',
   'editor.notice.keepMine': 'Save my version',
   'editor.notice.keepMineHint': 'Replaces the file with the text in the editor',
+  'editor.notice.showDiff': 'Show differences',
+  'editor.notice.showDiffHint':
+    'Shows the file on disk next to your text in the editor. “Open file” brings you back here.',
   'editor.notice.takeDisk': 'Load file version',
   'editor.notice.takeDiskHint':
     'Replaces the text in the editor with the file. ⌘Z brings your text back.',

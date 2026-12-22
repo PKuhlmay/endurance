@@ -2616,6 +2616,20 @@ read for the project, which the list of changes does as soon as the project is i
 commit takes; with unsaved text in the editor the view says so. The alternative, comparing the editor's text, would mix
 two things (what is committed and what is typed) and would not follow disk changes.
 
+**Disk against editor (IDE-192).** The one exception is the notice of a file that changed
+outside while the editor held unsaved text (`FileNotice.vue`, `disk.kind === 'changed'`): its
+button "Unterschiede anzeigen" opens a comparison of `kind: 'unsaved'` (left "Auf der Platte",
+right "Im Editor"), so the user sees both versions before choosing. It is answered in the page,
+not by `readDiff`: `fetchResult` of the store reads the file with `editor.read` (so refusals
+and the size limits are the editor's, plus `maxDiffBytes`/`maxDiffLines` on both sides) and
+takes the right side from the buffer (`fileTextOf`). It needs no repository and works for
+untracked files. It behaves like the other tabs: the texts are held only while it is in front
+and it is read again whenever it is shown or the window gets the focus. The notice stays in
+the file's tab, so "Datei öffnen" (or the file's tab) is the way back to the decision. Once
+the conflict is decided the two sides are equal and the view says so; if the file's tab was
+closed meanwhile, the view says that the file is no longer open. The kind never leaves the
+renderer (`GitDiffRequest` is what the IPC takes).
+
 **The view** is `@codemirror/merge`'s `MergeView`, read only (`readOnly`, not editable, but
 reachable by Tab, so the keyboard scrolls), with the languages of `editor/languages.ts` by file
 name (the old name for the left side), `werkbankTheme` and `diff-theme.ts`. Lines wrap, because

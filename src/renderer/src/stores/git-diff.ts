@@ -6,7 +6,12 @@
  */
 import { defineStore } from 'pinia'
 import { onScopeDispose, shallowReactive, watch } from 'vue'
-import type { DiffRequest, DiffResult } from '../../../shared/git-diff'
+import {
+  maxDiffBytes,
+  maxDiffLines,
+  type DiffRequest,
+  type DiffResult,
+} from '../../../shared/git-diff'
 import { message } from '../../../shared/i18n'
 import { useEditorStore } from './editor'
 import { createProjectStates } from './project-state'
@@ -36,8 +41,18 @@ interface Reading {
   again: boolean
 }
 
+// The word cannot be a commit id, so the three kinds never share a tab.
 const keyOf = (request: DiffRequest): string =>
-  JSON.stringify([request.kind === 'commit' ? request.commit : null, request.path])
+  JSON.stringify([
+    request.kind === 'commit' ? request.commit : request.kind === 'unsaved' ? 'unsaved' : null,
+    request.path,
+  ])
+
+const countLines = (text: string): number => text.split('\n').length
+
+/** A side that the comparison would refuse, by the same limits as the main process (`textOf`). */
+const isTooLarge = (text: string): boolean =>
+  text.length > maxDiffBytes || countLines(text) > maxDiffLines
 
 /**
  * Whether two answers say the same. The texts are compared as they are: turning a large file
@@ -81,8 +96,31 @@ export const useGitDiffStore = defineStore('git-diff', () => {
     return state.tabs.find((tab) => tab.key === state.currentKey)
   }
 
+  /**
+   * The file as it is on disk now against the text in the editor (IDE-192). It asks the editor
+   * for the file, not git, so it works in a folder that is no repository too.
+   */
+  async function readUnsaved(projectId: string, path: string): Promise<DiffResult> {
+    const file = await window.endurance.editor.read(projectId, path)
+    if (file.kind === 'refused') {
+      return { kind: 'refused', reason: file.reason, notes: [], onDisk: true }
+    }
+    const buffer = editor.bufferOf(projectId, path)
+    const mine = buffer && editor.fileTextOf(buffer)?.text
+    const onDisk = file.kind === 'text'
+    if (mine === undefined) {
+      return { kind: 'failed', detail: message('git.diff.unsavedClosed'), onDisk }
+    }
+    const before = file.kind === 'text' ? file.text : null
+    if (isTooLarge(mine) || (before !== null && isTooLarge(before))) {
+      return { kind: 'refused', reason: 'too-large', notes: [], onDisk }
+    }
+    return { kind: 'compared', before, after: mine, notes: [], onDisk }
+  }
+
   async function fetchResult(request: DiffRequest): Promise<DiffResult> {
     try {
+      if (request.kind === 'unsaved') return await readUnsaved(request.projectId, request.path)
       return await window.endurance.git.readDiff(request)
     } catch (cause) {
       console.error(cause)

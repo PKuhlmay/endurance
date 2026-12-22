@@ -352,6 +352,8 @@ export const git = {
   'git.diff.unreadable': 'Der Vergleich konnte nicht gelesen werden.',
   'git.diff.lastCommit': 'Letzter Commit',
   'git.diff.onDisk': 'Auf der Platte',
+  'git.diff.inEditor': 'Im Editor',
+  'git.diff.unsavedClosed': 'Die Datei ist im Editor nicht mehr geöffnet.',
   'git.diff.beforeCommit': 'Vor Commit {commit}',
   'git.diff.atCommit': 'Commit {commit}',
   'git.diff.sideMissing': '{title}: gibt es nicht',

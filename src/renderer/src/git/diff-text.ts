@@ -77,6 +77,10 @@ export function sideTitles(request: DiffRequest, result: DiffResult | null): [st
   const commit = request.kind === 'commit' ? shortCommit(request.commit) : null
   let before = commit === null ? t('git.diff.lastCommit') : t('git.diff.beforeCommit', { commit })
   let after = commit === null ? t('git.diff.onDisk') : t('git.diff.atCommit', { commit })
+  if (request.kind === 'unsaved') {
+    before = t('git.diff.onDisk')
+    after = t('git.diff.inEditor')
+  }
   if (result?.kind === 'compared') {
     if (result.before === null) before = t('git.diff.sideMissing', { title: before })
     if (result.after === null) {
