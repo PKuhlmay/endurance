@@ -30,14 +30,29 @@ pnpm only. `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e` must b
 | `pnpm install` | Dependencies and the Electron binary |
 | `pnpm dev` | App with hot reload |
 | `pnpm dev:own` | Like `pnpm dev`, with its own data folder `~/.endurance-dev`: use it while the installed Endurance runs, which has the real one |
-| `pnpm build` | Build into `out/` (no packaged `.app` yet) |
-| `pnpm release` | `pnpm build`, then the installer `dist/Endurance_<version>_macOS-arm64.dmg` (local, not notarized); on Linux an AppImage |
+| `pnpm build` | Build into `out/`, then package it: `dist/…/Endurance.app` on a Mac (signed ad hoc for this Mac, unless the environment names a Developer ID), `dist/Endurance-linux-x64` or `dist/Endurance-win32-x64` |
+| `pnpm release` | `pnpm build`, then the installer of the system it runs on, `dist/Endurance_<version>_<System>-<arch>…`: a disk image and the update files on a Mac (signed and notarized only with a Developer ID), an AppImage on Linux, a setup program on Windows |
+| `pnpm install:app` | Copies the app of `pnpm build` to `/Applications` (Mac only) |
+| `pnpm notices` | Writes the license texts of the production dependencies into `src/renderer/public/licenses/`; run it after changing dependencies and commit the result |
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | `tsc` and `vue-tsc`, including `.vue` files |
 | `pnpm test` | Vitest, `tests/unit/` |
 | `pnpm test:e2e` | Build, then Playwright against the built app, `tests/e2e/` |
+| `pnpm check` | `pnpm lint`, `pnpm typecheck` and `pnpm test` in one |
+| `pnpm test:update` | The update run against a server on 127.0.0.1 in a temporary folder, without installing (IDE-201); see `docs/release.md` |
+| `pnpm clean` | Removes what the build and the tests leave in the checkout; `node_modules` stays |
 
 `ENDURANCE_USER_DATA=<folder>` replaces Electron's data folder.
+
+Pitfalls:
+
+- `CHANGELOG.md` is bilingual: each version has `### English` first, then `### Deutsch`, and
+  `scripts/changelog-section.sh` cuts the release notes out of it. Write both.
+- After adding, removing or updating a production dependency, run `pnpm notices` and commit the
+  license file with it, or the app ships an outdated list of packages.
+- How the systems differ (paths, shells, file manager, processes) belongs in `src/main/platform/`:
+  new code takes what it needs from there, with the platform as a parameter so that a unit test
+  can check the Windows and Linux ways on a Mac, instead of asking `process.platform` itself.
 
 | Path | Content |
 |---|---|
