@@ -171,6 +171,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </p>
       </div>
     </template>
+    <!-- With a comparison in front, a note of the tabs (a copied path, IDE-195) stands above it. -->
+    <FilesNotice v-else :project="project" origin="editor" />
     <!-- A comparison is shown in the same place as a file: the panel of the tabs. -->
     <DiffView :id="editorPanelId(project.id)" role="tabpanel" :project="project" />
   </template>

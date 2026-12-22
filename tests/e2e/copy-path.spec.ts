@@ -117,6 +117,8 @@ test('copies the path from the menu of a file tab and of a comparison', async ({
   await menuItem(page, 'Pfad kopieren').click()
   await expect.poll(() => copiedTexts(app)).toHaveLength(3)
   expect((await copiedTexts(app))[2]).toBe('src/main/git/log.ts')
+  // The note stands above the comparison too, not only above a file (IDE-195).
+  await expect(copied(page)).toContainText('Pfad kopiert')
   expect(errors).toEqual([])
 })
 
