@@ -8,6 +8,7 @@ import type { GitBranchesApi } from './git-branches'
 import type { GitCommitApi } from './git-commit'
 import type { GitConflictsApi } from './git-conflicts'
 import type { GitCopyApi } from './git-copy'
+import type { GitCopyMergeApi } from './git-copy-merge'
 import type { GitDiscardApi } from './git-discard'
 import type { GitDiffApi } from './git-diff'
 import type { GitIgnoreApi } from './git-ignore'
@@ -175,6 +176,7 @@ export interface GitApi
     GitCommitApi,
     GitConflictsApi,
     GitCopyApi,
+    GitCopyMergeApi,
     GitDiscardApi,
     GitIgnoreApi,
     GitSyncApi,

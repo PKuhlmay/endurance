@@ -26,7 +26,7 @@ let removeCopy: Mock<(projectId: string, name: string) => Promise<RemovedCopy>>
 beforeEach(() => {
   vi.useFakeTimers()
   setActivePinia(createPinia())
-  removeCopy = vi.fn(async () => ({ status: 'removed', notice: null }))
+  removeCopy = vi.fn(async () => ({ status: 'removed', notice: null, branch: null }))
   listWorktrees = vi.fn(async () => listing('app'))
   vi.stubGlobal('window', {
     endurance: {
@@ -132,15 +132,45 @@ describe('git worktrees store: the answer to a removal (IDE-194)', () => {
     return result === null ? null : { text: resolve('de', result.text), problem: result.problem }
   }
 
-  it('says that the copy is gone, as a note and not as a problem', async () => {
-    const result = await note()
+  it('says that the copy is in the Trash, and that its branch is deleted, as a note and not as a problem', async () => {
+    removeCopy.mockResolvedValue({
+      status: 'removed',
+      notice: null,
+      branch: { name: 'claude/charts', deleted: true },
+    })
 
-    expect(result?.problem).toBe(false)
-    expect(result?.text).toContain('charts')
+    await expect(note()).resolves.toEqual({
+      text: 'Kopie „charts“ liegt im Papierkorb. Zweig claude/charts ist gelöscht.',
+      problem: false,
+    })
+  })
+
+  it('says that the branch stays where it was not merged', async () => {
+    removeCopy.mockResolvedValue({
+      status: 'removed',
+      notice: null,
+      branch: { name: 'claude/charts', deleted: false },
+    })
+
+    await expect(note()).resolves.toEqual({
+      text: 'Kopie „charts“ liegt im Papierkorb. Zweig claude/charts bleibt.',
+      problem: false,
+    })
+  })
+
+  it('says only that the copy is in the Trash where it had no branch', async () => {
+    await expect(note()).resolves.toEqual({
+      text: 'Kopie „charts“ liegt im Papierkorb.',
+      problem: false,
+    })
   })
 
   it('passes on what is left, such as a branch, as a note and not as a problem', async () => {
-    removeCopy.mockResolvedValue({ status: 'removed', notice: 'Der Zweig claude/charts bleibt.' })
+    removeCopy.mockResolvedValue({
+      status: 'removed',
+      notice: 'Der Zweig claude/charts bleibt.',
+      branch: { name: 'claude/charts', deleted: false },
+    })
 
     await expect(note()).resolves.toEqual({ text: 'Der Zweig claude/charts bleibt.', problem: false })
   })

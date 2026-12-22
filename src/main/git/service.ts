@@ -15,6 +15,7 @@ import {
 import { gitDiscardChannels } from '../../shared/git-discard'
 import { registerGitConflicts } from './conflicts'
 import type { GitContext } from './context'
+import { registerGitCopyMerge } from './copy-merge'
 import { registerGitCopy } from './copy'
 import { registerGitDiff } from './diff'
 import { createDiscard, type DiscardActions } from './discard'
@@ -93,6 +94,7 @@ export function registerGitHandlers(
   registerGitCommitTemplate(git, commitTemplates)
   registerGitConflicts(git, ask)
   registerGitCopy(git, writeClipboard)
+  registerGitCopyMerge(git)
   registerGitIgnore(git)
   registerGitSync(git)
   registerGitBranches(git)

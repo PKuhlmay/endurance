@@ -64,12 +64,26 @@ export interface CopyInfo {
   branch: string | null
 }
 
+/** Whether the branch of a session's copy can be merged back into the project (IDE-194). */
+export type CopyMerge =
+  /** Nothing to merge: no commit of its own, merged already, or no branch to merge into. */
+  | { state: 'none' }
+  /** `target` is the branch checked out in the project: "Zweig … mergen" is offered. */
+  | { state: 'ready'; branch: string; target: string }
+  /** Commits to merge, but the project is on another branch than `target`. */
+  | { state: 'elsewhere'; branch: string; target: string }
+
+/** A copy that a session works in. */
+export interface SessionCopy extends CopyInfo {
+  merge: CopyMerge
+}
+
 /** Where the work of a project's window happens, as far as copies are involved. */
 export interface ProjectCopies {
   /** The copy that the project folder itself is, with the name of the folder it is from. */
   own: (CopyInfo & { source: string }) | null
   /** By session id: the sessions of the project that work in a copy elsewhere. */
-  sessions: Record<string, CopyInfo>
+  sessions: Record<string, SessionCopy>
 }
 
 export type CreatedCopySession =
@@ -81,10 +95,20 @@ export type OpenedCopy =
   | { status: 'opened'; project: Project }
   | { status: 'failed'; message: LocalizedText }
 
+/** What became of the branch `claude/<name>` when its copy was removed. */
+export interface RemovedBranch {
+  name: string
+  /** False: the branch stays, because commits of it are in no other branch. */
+  deleted: boolean
+}
+
 /** The answer to "remove this copy" from the window of worktrees. */
 export type RemovedCopy =
-  /** It went to the Trash; `notice` is what is left for the user to know, such as git's words. */
-  | { status: 'removed'; notice: LocalizedText | null }
+  /**
+   * It went to the Trash; `notice` is what is left for the user to know, such as git's words.
+   * `branch` says what became of the copy's branch; null if there was none (IDE-194).
+   */
+  | { status: 'removed'; notice: LocalizedText | null; branch: RemovedBranch | null }
   /** The user answered the question with "Kopie behalten". */
   | { status: 'kept' }
   /** Nothing was done, and why. */

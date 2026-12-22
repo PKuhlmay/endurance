@@ -13,7 +13,15 @@ import type { Env } from '../environment/shell-env'
 import { t } from '../i18n'
 import { keptText, reasonText, type KeepReason } from './keep-reasons'
 import type { ClaudeSessionRecord } from './records'
-import { checkCopy, readCopy, removeCopy, type Copy, type CopyCheck, type CopyLosses } from './worktree'
+import {
+  checkCopy,
+  readCopy,
+  removeCopy,
+  type Copy,
+  type CopyCheck,
+  type CopyLosses,
+  type CopyRemoval,
+} from './worktree'
 
 export interface CopyRemovalActions {
   /** Asks the user. True means: remove, which is the second button. */
@@ -149,15 +157,15 @@ export function createCopyRemoval({
 
     const outcome = await askAndRemove(copy)
     if (outcome.kind === 'kept') keep(outcome.reason)
-    else if (outcome.kind === 'removed' && outcome.problem !== null) {
-      notify(session.projectId, outcome.problem)
+    else if (outcome.kind === 'removed' && outcome.removal.notice !== null) {
+      notify(session.projectId, outcome.removal.notice)
     }
   }
 
   type Outcome =
     | { kind: 'declined' }
     | { kind: 'kept'; reason: KeepReason }
-    | { kind: 'removed'; problem: LocalizedText | null }
+    | { kind: 'removed'; removal: CopyRemoval }
 
   /**
    * The question and, on a yes, the removal: the checks, the dialog, and all checks again after
@@ -182,8 +190,9 @@ export function createCopyRemoval({
     const late = userOf(copy.folder)
     if (late !== null) return { kind: 'kept', reason: late }
 
-    const problem = await removeCopy(now, check.mergedInto === null ? null : check.branch, env, trash)
-    return { kind: 'removed', problem }
+    const branch =
+      check.branch === null ? null : { name: check.branch, merged: check.mergedInto !== null }
+    return { kind: 'removed', removal: await removeCopy(now, branch, env, trash) }
   }
 
   return {
@@ -220,7 +229,7 @@ export function createCopyRemoval({
         const outcome = await askAndRemove(copy, true)
         if (outcome.kind === 'declined') return { status: 'kept' }
         if (outcome.kind === 'kept') return { status: 'refused', message: reasonText(outcome.reason) }
-        return { status: 'removed', notice: outcome.problem }
+        return { status: 'removed', ...outcome.removal }
       } catch (error) {
         console.error(error)
         return { status: 'refused', message: message('claude.main.copyStays', { name }) }

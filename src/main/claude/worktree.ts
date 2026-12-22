@@ -11,6 +11,8 @@ import {
   copyBranchOf,
   copyNameProblem,
   type CopyInfo,
+  type CopyMerge,
+  type RemovedBranch,
 } from '../../shared/claude'
 import { message, type LocalizedText } from '../../shared/i18n'
 import { isAtOrBelowPath, isSamePath, nativePath } from '../../shared/paths'
@@ -84,6 +86,11 @@ export interface Copy {
   adminDir: string
   /** What is checked out; null while it is on no branch. */
   branch: string | null
+  /**
+   * The branch of the repository's folder that the copy was made from, where its work is
+   * merged back (IDE-194). Null for a copy made on no branch, or before this was written down.
+   */
+  base: string | null
 }
 
 export const copyInfoOf = ({ name, folder, branch }: Copy): CopyInfo => ({ name, folder, branch })
@@ -149,7 +156,7 @@ export async function readCopy(folder: string): Promise<Copy | null> {
 
     const note: unknown = JSON.parse(await readFile(join(adminDir, noteName), 'utf8'))
     if (typeof note !== 'object' || note === null) return null
-    const { folder: noted, repository, name } = note as Record<string, unknown>
+    const { folder: noted, repository, name, base } = note as Record<string, unknown>
     if (noted !== folder || typeof repository !== 'string' || typeof name !== 'string') return null
     if (!isCleanPath(repository) || copyNameProblem(name) !== null) return null
     if (folder !== join(copiesFolderOf(repository), name)) return null
@@ -158,7 +165,14 @@ export async function readCopy(folder: string): Promise<Copy | null> {
 
     const head = await readFile(join(adminDir, 'HEAD'), 'utf8')
     const branch = /^ref: refs\/heads\/(.+?)\n?$/.exec(head)?.[1] ?? null
-    return { folder, repository, name, adminDir, branch }
+    return {
+      folder,
+      repository,
+      name,
+      adminDir,
+      branch,
+      base: typeof base === 'string' && base !== '' ? base : null,
+    }
   } catch {
     // Anything that is missing or cannot be read: not a copy that is safe to treat as one.
     return null
@@ -315,6 +329,9 @@ export async function createCopy(
 
   try {
     const head = await startingPoint(git, root)
+    // Where the work of the copy is merged back to; nothing if the project is on no branch.
+    const onBranch = await git(['symbolic-ref', '--quiet', '--short', 'HEAD'])
+    const base = onBranch.code === 0 ? onBranch.stdout.trim() : ''
     await assertFree(git, folder, branch)
 
     if (await makeFolder(parent, resolve(parent, '..'))) {
@@ -345,7 +362,7 @@ export async function createCopy(
     const adminDir = await gitDirNamedIn(folder)
     await writeFile(
       join(adminDir, noteName),
-      `${JSON.stringify({ folder, repository: root, name })}\n`,
+      `${JSON.stringify({ folder, repository: root, name, base })}\n`,
       { flag: 'wx' },
     )
     if (!(await readCopy(folder))) throw refusal(failedMessage())
@@ -513,37 +530,79 @@ export async function checkCopy(copy: Copy, env: Readonly<Env>): Promise<CopyChe
 /**
  * Moves the copy to the Trash, so that nothing in it is gone for good, then has Git forget it.
  * The branch goes only if it is merged, which Git checks once more. Only right after
- * `readCopy` and `checkCopy` have passed. Resolves to what the user has to know, or null.
+ * `readCopy` and `checkCopy` have passed. `branch` is the branch that Endurance made for the
+ * copy, if it is still there, and whether it is merged. Resolves to what the user has to know,
+ * or null, and to what became of the branch (IDE-194).
  */
 export async function removeCopy(
   copy: Copy,
-  mergedBranch: string | null,
+  branch: { name: string; merged: boolean } | null,
   env: Readonly<Env>,
   trash: (path: string) => Promise<void>,
-): Promise<LocalizedText | null> {
+): Promise<CopyRemoval> {
+  const stays = branch === null ? null : { name: branch.name, deleted: false }
   try {
     await trash(copy.folder)
   } catch (error) {
     console.error(error)
-    return message('claude.main.removed.trashFailed', { name: copy.name, folder: copy.folder })
+    return {
+      notice: message('claude.main.removed.trashFailed', { name: copy.name, folder: copy.folder }),
+      branch: stays,
+    }
   }
   const git = gitIn(copy.repository, env)
   // Only this worktree, never `prune`: others may be away just for now. Not forced.
   const forgotten = await git(['worktree', 'remove', '--', copy.folder])
   if (forgotten.code !== 0) {
-    return message('claude.main.removed.worktreeKept', {
-      name: copy.name,
-      detail: forgotten.stderr.trim(),
-    })
-  }
-  if (mergedBranch === null) return null
-  // `-d`, never `-D`: Git refuses a branch whose commits it would lose.
-  const deleted = await git(['branch', '-d', '--', mergedBranch])
-  return deleted.code === 0
-    ? null
-    : message('claude.main.removed.branchKept', {
+    return {
+      notice: message('claude.main.removed.worktreeKept', {
         name: copy.name,
-        branch: mergedBranch,
-        detail: deleted.stderr.trim(),
-      })
+        detail: forgotten.stderr.trim(),
+      }),
+      branch: stays,
+    }
+  }
+  if (branch === null || !branch.merged) return { notice: null, branch: stays }
+  // `-d`, never `-D`: Git refuses a branch whose commits it would lose.
+  const deleted = await git(['branch', '-d', '--', branch.name])
+  if (deleted.code === 0) return { notice: null, branch: { name: branch.name, deleted: true } }
+  return {
+    notice: message('claude.main.removed.branchKept', {
+      name: copy.name,
+      branch: branch.name,
+      detail: deleted.stderr.trim(),
+    }),
+    branch: stays,
+  }
+}
+
+/** What `removeCopy` has to tell. */
+export interface CopyRemoval {
+  notice: LocalizedText | null
+  /** Null if the copy had no branch of Endurance's any more. */
+  branch: RemovedBranch | null
+}
+
+// --- Merging it back ----------------------------------------------------------------------
+
+/**
+ * Whether the branch of the copy can be merged into the branch it was made from (IDE-194), as
+ * far as a look tells. The merge itself checks all again (`main/git/copy-merge.ts`).
+ */
+export async function mergeOf(copy: Copy, env: Readonly<Env>): Promise<CopyMerge> {
+  const none: CopyMerge = { state: 'none' }
+  if (copy.base === null) return none
+  const git = gitIn(copy.repository, env)
+  const branch = copyBranchOf(copy.name)
+  // Code 1: the commits are not all there; 128 and the like: one of the branches is gone.
+  const merged = await git([
+    'merge-base',
+    '--is-ancestor',
+    `refs/heads/${branch}`,
+    `refs/heads/${copy.base}`,
+  ])
+  if (merged.code !== 1) return none
+  const current = await git(['symbolic-ref', '--quiet', '--short', 'HEAD'])
+  const state = current.code === 0 && current.stdout.trim() === copy.base ? 'ready' : 'elsewhere'
+  return { state, branch, target: copy.base }
 }

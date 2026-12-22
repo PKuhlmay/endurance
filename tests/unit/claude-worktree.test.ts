@@ -54,8 +54,8 @@ const said = (text: LocalizedText | null): string => (text === null ? '' : germa
  */
 type Said<T> = T extends { status: 'failed' | 'refused'; message: LocalizedText }
   ? { status: T['status']; message: string }
-  : T extends { status: 'removed'; notice: LocalizedText | null }
-    ? { status: 'removed'; notice: string | null }
+  : T extends { status: 'removed'; notice: LocalizedText | null; branch: infer B }
+    ? { status: 'removed'; notice: string | null; branch: B }
     : T
 
 function sayAll<T extends object>(answer: T): Said<T> {
@@ -423,7 +423,9 @@ describe('a session in a copy of its own', () => {
     expect(program.args.slice(0, 2)).toEqual(['--resume', id])
     await expect(next.copies(project)).resolves.toEqual({
       own: null,
-      sessions: { [id]: { name: 'charts', folder: copy, branch: 'claude/charts' } },
+      sessions: {
+        [id]: { name: 'charts', folder: copy, branch: 'claude/charts', merge: { state: 'none' } },
+      },
     })
     expect(worktrees(root)).toEqual([root, copy])
   })
@@ -725,11 +727,43 @@ describe('which copy a window is in', () => {
 
     expect(before).toEqual({
       own: null,
-      sessions: { [id]: { name: 'charts', folder: copy, branch: 'claude/charts' } },
+      sessions: {
+        [id]: { name: 'charts', folder: copy, branch: 'claude/charts', merge: { state: 'none' } },
+      },
     })
     expect(switched.sessions[id]?.branch).toBe('feature/other')
     expect(detached.sessions[id]?.branch).toBeNull()
     expect(Object.keys(detached.sessions)).not.toContain(plain)
+  })
+
+  it('says whether the branch of a copy can be merged back, and into which branch (IDE-194)', async () => {
+    const { root, app, project, id, copy } = await withCopy()
+    const merge = async () => (await app.copies(project)).sessions[id]?.merge
+
+    // No commit of its own: nothing to merge.
+    expect(await merge()).toEqual({ state: 'none' })
+
+    commit(copy, 'new.txt')
+    expect(await merge()).toEqual({ state: 'ready', branch: 'claude/charts', target: 'main' })
+
+    // The project is on another branch than the one the copy was made from.
+    git(root, 'switch', '--quiet', '-c', 'feature/other')
+    expect(await merge()).toEqual({ state: 'elsewhere', branch: 'claude/charts', target: 'main' })
+
+    git(root, 'switch', '--quiet', 'main')
+    git(root, 'merge', '--quiet', '--ff-only', 'claude/charts')
+    expect(await merge()).toEqual({ state: 'none' })
+  })
+
+  it('offers no merge for a copy that was made on no branch', async () => {
+    const root = repository()
+    git(root, 'switch', '--quiet', '--detach')
+    const app = await run()
+    const project = await app.open(root)
+    const id = await app.copySession(project, 'charts')
+    commit(copyFolder(root, 'charts'), 'new.txt')
+
+    expect((await app.copies(project)).sessions[id]?.merge).toEqual({ state: 'none' })
   })
 
   it('opens the copy of a session as a project of its own', async () => {
@@ -1331,7 +1365,11 @@ describe('removing a copy from the window of worktrees', () => {
 
     const result = await app.removeCopy(project, 'charts')
 
-    expect(result).toEqual({ status: 'removed', notice: null })
+    expect(result).toEqual({
+      status: 'removed',
+      notice: null,
+      branch: { name: 'claude/charts', deleted: true },
+    })
     expect(app.asked).toHaveLength(1)
     expect(app.asked[0]).toMatchObject({
       message: 'Kopie „charts“ entfernen?',
@@ -1363,9 +1401,26 @@ describe('removing a copy from the window of worktrees', () => {
 
     const result = await app.removeCopy(project, 'charts')
 
-    expect(result).toEqual({ status: 'removed', notice: null })
+    expect(result).toEqual({
+      status: 'removed',
+      notice: null,
+      branch: { name: 'claude/charts', deleted: false },
+    })
     expect(detailOf(app)).toContain('Der Zweig claude/charts bleibt')
     expect(branches(root).sort()).toEqual(['claude/charts', 'main'])
+  })
+
+  it('says that there was no branch to deal with when the copy had none any more (IDE-194)', async () => {
+    const { root, app, project, copy } = await idleCopy()
+    git(copy, 'switch', '--quiet', '-c', 'feature/other')
+    git(root, 'branch', '--delete', 'claude/charts')
+    app.answer.remove = true
+
+    await expect(app.removeCopy(project, 'charts')).resolves.toEqual({
+      status: 'removed',
+      notice: null,
+      branch: null,
+    })
   })
 
   it('names what would be lost, as after a session', async () => {

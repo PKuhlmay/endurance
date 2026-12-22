@@ -321,6 +321,45 @@ test('opens the copy as a project of its own, which it still is after a restart'
   }
 })
 
+test('offers to merge the branch of a copy once its session has ended, and merges it (IDE-194)', async ({
+  claudes,
+}) => {
+  const { page, errors } = claudes
+  const weather = await openRepository(claudes)
+  const copy = await sessionInCopy(claudes, 'charts')
+  writeFileSync(join(copy, 'only-in-copy.txt'), 'new\n')
+  git(copy, 'add', '--all')
+  git(copy, 'commit', '--quiet', '-m', 'work of claude')
+  const merge = copyBar(page).getByTestId('copy-merge')
+  const later = copyBar(page).getByTestId('copy-merge-later')
+
+  // While claude works there, nothing is offered.
+  await expect(copyBar(page)).toBeVisible()
+  await expect(merge).toHaveCount(0)
+
+  // "!" makes the fake claude end, as `/exit` or a crash would.
+  await page.keyboard.type('!')
+  await expect(tabs(page)).toHaveText(['Sitzung 1 · beendet (Code 3)'])
+  await expect(merge).toHaveText('Zweig claude/charts in main mergen')
+
+  // The project is on another branch: no button, and a note instead.
+  git(weather, 'switch', '--quiet', '-c', 'feature')
+  await expect(later).toContainText('sobald main im Projekt ausgecheckt ist')
+  await expect(merge).toHaveCount(0)
+  git(weather, 'switch', '--quiet', 'main')
+  await expect(merge).toBeVisible()
+  expect(existsSync(join(weather, 'only-in-copy.txt'))).toBe(false)
+
+  await merge.click()
+
+  await expect(copyNotice(page)).toContainText('Der Zweig claude/charts ist in main gemergt.')
+  await expect(merge).toHaveCount(0)
+  await expect(later).toHaveCount(0)
+  expect(readFileSync(join(weather, 'only-in-copy.txt'), 'utf8')).toBe('new\n')
+  expect(git(weather, 'merge-base', '--is-ancestor', 'claude/charts', 'main')).toBe('')
+  expect(errors).toEqual([])
+})
+
 test('keeps the copy unless the user says to remove it', async ({ claudes }) => {
   const { page, app, errors } = claudes
   const weather = await openRepository(claudes)

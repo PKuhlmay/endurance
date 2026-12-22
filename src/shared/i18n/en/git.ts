@@ -501,7 +501,10 @@ export const git: Translated<typeof german> = {
   'git.worktree.openFailed': 'The copy couldn’t be opened as a project.',
   'git.worktree.revealFailed': 'The folder couldn’t be shown in the {fileManager}.',
   'git.worktree.removeFailed': 'The copy couldn’t be removed.',
-  'git.worktree.removed': 'The copy “{name}” is removed.',
+  // What a removal says: the folder is in the Trash, and what became of the branch (IDE-194).
+  'git.worktree.removed': 'Copy “{name}” is in the Trash.',
+  'git.worktree.removedBranchDeleted': 'Copy “{name}” is in the Trash. Branch {branch} is deleted.',
+  'git.worktree.removedBranchStays': 'Copy “{name}” is in the Trash. Branch {branch} stays.',
 
   // --- Disk space ---------------------------------------------------------------------------
   'git.size.pending': 'measuring …',
@@ -556,6 +559,21 @@ export const git: Translated<typeof german> = {
   'git.main.worktree.notOpened': 'The folder {folder} couldn’t be opened.',
   'git.main.worktree.notVerified':
     'The folder {folder} is named in the project’s Git data but doesn’t point back to this repository. Open it with “Open folder” if you mean it.',
+
+  // Merging the branch of a session's copy back (IDE-194).
+  'git.main.copyMerge.noRepository': 'The project has no Git repository.',
+  'git.main.copyMerge.unknownCopy': 'The copy “{name}” doesn’t belong to this project.',
+  'git.main.copyMerge.noTarget':
+    'Which branch the copy “{name}” was made from isn’t recorded. Merge its branch in the terminal.',
+  'git.main.copyMerge.inProgress':
+    'A merge, rebase or the like is going on in the project. End it first, in the change list or in the terminal.',
+  'git.main.copyMerge.wrongBranch':
+    '“{target}” isn’t checked out in the project. Switch to it to merge “{branch}”.',
+  'git.main.copyMerge.alreadyMerged': 'Branch “{branch}” is in “{target}” already.',
+  'git.main.copyMerge.branchGone': 'Branch “{branch}” or “{target}” is gone.',
+  'git.main.copyMerge.failed':
+    'git refused to merge “{branch}” into “{target}”; nothing was changed.\n{detail}',
+  'git.main.copyMerge.unavailable': 'The project can’t be reached right now.',
 
   // The question before something is discarded (native dialog).
   'git.main.discard.confirm': 'Discard',

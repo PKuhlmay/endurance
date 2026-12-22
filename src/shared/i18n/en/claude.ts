@@ -17,6 +17,13 @@ export const claude: Translated<typeof german> = {
   'claude.pane.copyHint':
     "Claude's changes are in the copy. Editor and terminal stay in the project folder: open the copy as a project to see and commit them.",
   'claude.pane.openCopy': 'Open copy as project',
+  // After the session has ended and its branch is not merged yet (IDE-194).
+  'claude.pane.merge': 'Merge branch {branch} into {target}',
+  'claude.pane.mergeElsewhere':
+    'Branch {branch} can be merged into {target} once {target} is checked out in the project.',
+  'claude.pane.merged': 'Branch {branch} is merged into {target}.',
+  'claude.pane.mergeConflict':
+    'Merging {branch} into {target} has conflicts. Resolve them in the change list.',
   'claude.pane.empty': 'No Claude session yet.',
   'claude.pane.start': 'Start session',
   'claude.pane.startInCopy': 'In own copy …',
@@ -115,6 +122,7 @@ export const claude: Translated<typeof german> = {
   'claude.error.createSession': 'The Claude session could not be created.',
   'claude.error.alreadyCreating': 'A session is already being created.',
   'claude.error.openCopy': 'The copy could not be opened as a project.',
+  'claude.error.mergeCopy': 'The copy’s branch could not be merged.',
   'claude.error.restart': 'The Claude session could not be restarted.',
   'claude.error.close': 'The Claude session could not be closed.',
 

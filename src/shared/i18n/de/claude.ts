@@ -14,6 +14,13 @@ export const claude = {
   'claude.pane.copyHint':
     'Claudes Änderungen liegen in der Kopie. Editor und Terminal bleiben im Projektordner: Öffne die Kopie als Projekt, um sie zu sehen und zu committen.',
   'claude.pane.openCopy': 'Kopie als Projekt öffnen',
+  // After the session has ended and its branch is not merged yet (IDE-194).
+  'claude.pane.merge': 'Zweig {branch} in {target} mergen',
+  'claude.pane.mergeElsewhere':
+    'Der Zweig {branch} lässt sich in {target} mergen, sobald {target} im Projekt ausgecheckt ist.',
+  'claude.pane.merged': 'Der Zweig {branch} ist in {target} gemergt.',
+  'claude.pane.mergeConflict':
+    'Beim Mergen von {branch} in {target} gibt es Konflikte. Löse sie in der Änderungsliste.',
   'claude.pane.empty': 'Noch keine Claude-Sitzung.',
   'claude.pane.start': 'Sitzung starten',
   'claude.pane.startInCopy': 'In eigener Kopie …',
@@ -114,6 +121,7 @@ export const claude = {
   'claude.error.createSession': 'Die Claude-Sitzung konnte nicht angelegt werden.',
   'claude.error.alreadyCreating': 'Es wird gerade schon eine Sitzung angelegt.',
   'claude.error.openCopy': 'Die Kopie konnte nicht als Projekt geöffnet werden.',
+  'claude.error.mergeCopy': 'Der Zweig der Kopie ließ sich nicht mergen.',
   'claude.error.restart': 'Die Claude-Sitzung konnte nicht neu gestartet werden.',
   'claude.error.close': 'Die Claude-Sitzung konnte nicht geschlossen werden.',
 

@@ -12,6 +12,7 @@ import type {
 import { claudeScrollbackLines } from '../../src/renderer/src/terminal/display'
 import { newLineKey } from '../../src/renderer/src/terminal/keys'
 import { resolve as german } from '../../src/shared/i18n'
+import type { GitCopyMergeApi } from '../../src/shared/git-copy-merge'
 import type {
   ClaudeApi,
   CopyNotice,
@@ -153,6 +154,7 @@ describe('the key for a new line in claude', () => {
 describe('claude store', () => {
   type Bridge<Api> = { [Key in keyof Api]: ReturnType<typeof vi.fn> & Api[Key] }
   let bridge: Bridge<ClaudeApi>
+  let mergeCopy: ReturnType<typeof vi.fn<GitCopyMergeApi['mergeCopy']>>
   let terminal: {
     confirmCloseProject: ReturnType<typeof vi.fn<TerminalApi['confirmCloseProject']>>
   }
@@ -178,6 +180,7 @@ describe('claude store', () => {
     notify = () => {}
     projectCalls = []
     next = 0
+    mergeCopy = vi.fn<GitCopyMergeApi['mergeCopy']>()
     setActivePinia(createPinia())
     bridge = {
       create: vi.fn(
@@ -230,6 +233,7 @@ describe('claude store', () => {
     vi.stubGlobal('window', {
       endurance: {
         claude: bridge,
+        git: { mergeCopy },
         terminal: terminalBridge,
         projects: { close: async (id: string) => void projectCalls.push(id) },
       },
@@ -342,7 +346,16 @@ describe('claude store', () => {
   })
 
   describe('sessions in copies of their own', () => {
-    const inCopy = { name: 'charts', folder: '/dev/a-kopien/charts', branch: 'claude/charts' }
+    const inCopy = {
+      name: 'charts',
+      folder: '/dev/a-kopien/charts',
+      branch: 'claude/charts',
+      merge: { state: 'none' as const },
+    }
+    const readyToMerge = {
+      ...inCopy,
+      merge: { state: 'ready' as const, branch: 'claude/charts', target: 'main' },
+    }
 
     async function openInCopy(): Promise<string> {
       const asked = store().createCopySession('a', 'charts')
@@ -441,6 +454,73 @@ describe('claude store', () => {
 
       expect(store().stateOf('a')?.error).toBe('weg')
       expect(useProjectsStore().activeId).toBe('a')
+    })
+
+    describe('merging the branch of the copy back (IDE-194)', () => {
+      /** A session in a copy whose branch can be merged. */
+      async function openReady(): Promise<string> {
+        const id = await openInCopy()
+        bridge.copies.mockResolvedValue({ own: null, sessions: { [id]: readyToMerge } })
+        await store().refreshCopies('a')
+        return id
+      }
+
+      it('asks for the merge by the name of the copy, says it is done, and asks for the copies again', async () => {
+        const id = await openReady()
+        mergeCopy.mockResolvedValueOnce({ status: 'merged', branch: 'claude/charts', target: 'main' })
+        bridge.copies.mockResolvedValue({ own: null, sessions: { [id]: inCopy } })
+        bridge.copies.mockClear()
+
+        await store().mergeCopy('a', id)
+
+        expect(mergeCopy).toHaveBeenCalledExactlyOnceWith('a', 'charts')
+        expect(german('de', store().stateOf('a')?.copyNotice ?? '')).toBe(
+          'Der Zweig claude/charts ist in main gemergt.',
+        )
+        expect(store().stateOf('a')?.error).toBeNull()
+        expect(bridge.copies).toHaveBeenCalledWith('a')
+        expect(store().stateOf('a')?.copies.sessions[id]?.merge).toEqual({ state: 'none' })
+      })
+
+      it('points to the change list where the merge stopped with conflicts', async () => {
+        const id = await openReady()
+        mergeCopy.mockResolvedValueOnce({ status: 'conflict', branch: 'claude/charts', target: 'main' })
+
+        await store().mergeCopy('a', id)
+
+        expect(german('de', store().stateOf('a')?.copyNotice ?? '')).toContain('Änderungsliste')
+        expect(store().stateOf('a')?.error).toBeNull()
+      })
+
+      it('shows why nothing was merged, and what a failed call is', async () => {
+        const id = await openReady()
+        mergeCopy.mockResolvedValueOnce({ status: 'refused', message: 'Nicht auf main.' })
+        await store().mergeCopy('a', id)
+        expect(store().stateOf('a')?.error).toBe('Nicht auf main.')
+        expect(store().stateOf('a')?.copyNotice).toBeNull()
+
+        mergeCopy.mockRejectedValueOnce(new Error('boom'))
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        await store().mergeCopy('a', id)
+        expect(german('de', store().stateOf('a')?.error ?? '')).toContain('mergen')
+      })
+
+      it('asks for nothing unless the branch can be merged now, and not twice at once', async () => {
+        const id = await openInCopy()
+        await store().mergeCopy('a', id)
+        expect(mergeCopy).not.toHaveBeenCalled()
+
+        bridge.copies.mockResolvedValue({ own: null, sessions: { [id]: readyToMerge } })
+        await store().refreshCopies('a')
+        mergeCopy.mockImplementation(
+          () => new Promise(() => {}),
+        )
+        void store().mergeCopy('a', id)
+        void store().mergeCopy('a', id)
+        await settle()
+
+        expect(mergeCopy).toHaveBeenCalledOnce()
+      })
     })
 
     it('keeps what the main process says about the copy of a closed session', () => {

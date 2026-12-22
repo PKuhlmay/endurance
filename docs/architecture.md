@@ -2138,7 +2138,8 @@ Git runs with the user environment, `gitEnvironment`, no way to ask, and
 `post-checkout`. Filters of the repository's settings (such as Git LFS) do run.
 
 **Which folder is a copy** (`readCopy`, from the file system alone). After `git worktree add`,
-Endurance writes `endurance-copy.json` (folder, repository, name) into the folder in which Git
+Endurance writes `endurance-copy.json` (folder, repository, name, and `base`: the branch the
+project was on, if any, which is where the copy is merged back to, IDE-194) into the folder in which Git
 keeps that worktree, `<repository>/.git/worktrees/<id>/`. A folder counts only if it is its own
 real path; it and that Git folder point to each other; the Git folder belongs to the named
 repository; the note names this folder; and the folder is
@@ -2148,13 +2149,29 @@ the state file says about a session's folder never counts by itself. Limit: whoe
 into the repository can write such a note (the UI can type into a shell, see "Terminal").
 
 **In the window.** `copies(projectId)` says whether the project folder is a copy (`own`) and
-which of its sessions work in a copy elsewhere, each with the branch checked out now.
+which of its sessions work in a copy elsewhere, each with the branch checked out now and `merge`
+(IDE-194): `none` (no commit of its own that the `base` branch lacks, no `base`, or a branch is
+gone), `ready` (commits to merge, and the project has `base` checked out) or `elsewhere` (the
+project is on another branch).
 
 - The Claude column shows for the session in front that it works in a copy, that Claude's
   changes are there and that editor and terminal stay in the project folder (so the copy has to
   be opened as a project to see and commit them, IDE-194), with "Kopie als Projekt öffnen". `openCopy` only opens
   a copy that was made from that session's project. The tab is an ordinary project, so it comes
   back after a restart and is on the list of recent projects.
+- **Merging back (IDE-194).** Once the session in front has ended, the same block offers "Zweig
+  claude/<name> in <base> mergen" while `merge` is `ready`; when it is `elsewhere` it says that
+  the merge is possible once `<base>` is checked out in the project, and shows no button.
+  `git:copy-merge` (`mergeCopy(projectId, name)`, `main/git/copy-merge.ts`, in the git domain
+  because it changes the repository) takes the copy by name as the removal does (`readCopy`, made
+  from this project's repository, a `base` is noted), then runs as an operation: it refuses while
+  a merge, rebase or the like is going on, when `base` is not what the project has checked out,
+  when the branch is merged already or gone; otherwise `git merge --no-edit claude/<name>` in the
+  project's top folder. Answers: `merged`, `conflict` (the merge stays under way, and the change
+  list ends it with "als gelöst markieren" / "Merge abbrechen", IDE-193) or `refused` with the
+  reason (git's words if it refused for changes in the way). A copy made before `base` was noted
+  gets no offer. The store says it in the notice above the sessions and reads the copies again,
+  so the button goes once the branch is merged.
 - The status bar (`CopyStatus.vue`) says "Editor und Terminal: …": in the tab of a copy its
   name, source and branch; otherwise, while such a session is in front, "Projektordner" and
   where the session works. It asks again every 3 s and when the window gets the focus.
@@ -2194,7 +2211,9 @@ only if `readCopy` says Endurance made it from this project's repository (the pr
 folder, or the repository that a copy-project belongs to); a session working in it, an open
 project tab (also one below it) and a lock refuse it before anything is asked, with that
 reason. The answer
-is `removed` (with git's own words in `notice` if something stayed), `kept` or `refused`. Strangers
+is `removed` (with git's own words in `notice` if something stayed, and `branch`: the name of
+`claude/<name>` and whether it was deleted, null if it was gone already), `kept` or `refused`. The
+window then says "Kopie „x“ liegt im Papierkorb. Zweig … ist gelöscht." or "… bleibt." (IDE-194). Strangers
 (Claude Code's own worktrees, a hand-made one) and the main folder never get the button.
 
 **Not covered.** Quitting or a crash while Git makes a copy can leave it half made, with its branch.
@@ -2980,6 +2999,7 @@ or ⇧F10; `app/ContextMenu.vue`, whose items got an optional `title` for the re
 |---|---|
 | `openWorktree(projectId, folder)` | "Als Projekt öffnen". Not for the worktree the project is open in nor a missing one. `main/git/worktree-actions.ts` takes only folders that its own list has and that point back (IDE-138), then `projects.allow(real)` and `openAllowed(real)`, as `openCopy` does |
 | `revealWorktree(projectId, folder)` | "Im Finder zeigen", for every listed folder that exists. The dependency `showInFinder`; a hidden test run hands the path to `globalThis.testShowInFinder` instead (`finderShower` in `files/system.ts`) |
+| `mergeCopy(projectId, name)` | "Zweig … mergen" of a session's copy, see "Merging back" in the Claude section (`git:copy-merge`) |
 | `claude.removeCopy(projectId, name)` | "Entfernen …", see "Removing a kept copy later" in the Claude section. `git/worktree-list.ts` (`worktreeActions`) works out the greyed-out reason for the button (locked, open as a project, a session works there) so it says it before it is pressed; the main process decides |
 | "Neue Kopie …" | In the footer: `NewSessionChoice` as the Claude column has it, so name rules, hint and messages are the same (`createCopySession`). The list reads again when the session is made |
 

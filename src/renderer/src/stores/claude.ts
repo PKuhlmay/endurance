@@ -341,6 +341,40 @@ export const useClaudeStore = defineStore('claude', () => {
     }
   }
 
+  /** The sessions whose copy is being merged, so that a second click does nothing. */
+  const merging = new Set<string>()
+
+  /**
+   * "Zweig … mergen" (IDE-194): merges the branch of the session's copy into the branch it was
+   * made from, in this project. Only while the copies say that it can be done now; the main
+   * process checks all again. A conflict is not an error: it stands in the change list.
+   */
+  async function mergeCopy(projectId: string, id: string): Promise<void> {
+    const view = stateOf(projectId)
+    const copy = view?.copies.sessions[id]
+    if (!view || copy?.merge.state !== 'ready' || merging.has(id)) return
+    merging.add(id)
+    view.error = null
+    try {
+      const result = await window.endurance.git.mergeCopy(projectId, copy.name)
+      if (result.status === 'refused') view.error = result.message
+      else {
+        const { branch, target } = result
+        view.copyNotice = message(
+          result.status === 'merged' ? 'claude.pane.merged' : 'claude.pane.mergeConflict',
+          { branch, target },
+        )
+      }
+    } catch (cause) {
+      console.error(cause)
+      view.error = message('claude.error.mergeCopy')
+    } finally {
+      merging.delete(id)
+      // The button goes once the branch is merged.
+      await refreshCopies(projectId)
+    }
+  }
+
   function activate(projectId: string, id: string, { focus } = { focus: true }): void {
     const view = stateOf(projectId)
     if (!view || !activateTab(view, id, focus)) return
@@ -465,6 +499,7 @@ export const useClaudeStore = defineStore('claude', () => {
     createSession,
     createCopySession,
     openCopy,
+    mergeCopy,
     refreshCopies,
     activate,
     rename,

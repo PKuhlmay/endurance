@@ -161,6 +161,48 @@ test('makes a copy with a session from the window, and removes it once the sessi
   expect(git(weather, 'branch', '--format=%(refname:short)')).toBe('main')
   const asked = await questions(app)
   expect(asked.at(-1)).toMatchObject({ message: 'Kopie „charts“ entfernen?', defaultId: 0 })
+  // What happened, in a neutral note: the folder is in the Trash, the merged branch is gone (IDE-194).
+  await expect(page.getByTestId('worktree-action-message')).toContainText(
+    'Kopie „charts“ liegt im Papierkorb. Zweig claude/charts ist gelöscht.',
+  )
+  expect(errors).toEqual([])
+})
+
+test('says that the branch of a removed copy stays when it has commits that are not merged (IDE-194)', async ({
+  claudes,
+}) => {
+  const { page, app, errors } = claudes
+  const weather = await openRepository(claudes)
+  const copy = join(`${weather}-kopien`, 'charts')
+  await standIns(app, keepCopy)
+
+  await railButton(page).click()
+  await windowOf(page).getByRole('button', { name: 'Anheften' }).click()
+  await windowOf(page).getByTestId('new-copy').click()
+  await windowOf(page).getByRole('textbox', { name: 'Name der Kopie' }).fill('charts')
+  await page.keyboard.press('Enter')
+  await claudes.started(1)
+  writeFileSync(join(copy, 'work.txt'), 'work\n')
+  git(copy, 'add', '--all')
+  git(copy, 'commit', '--quiet', '-m', 'work')
+  // The session ends, and the question that follows is answered with "keep".
+  await input(page).focus()
+  await clickMenu(app, 'close-file-tab')
+  await expect.poll(async () => (await questions(app)).length).toBe(1)
+
+  await setAnswer(app, removeCopy)
+  await rowOf(page, 'charts').click()
+  await remove(page).click()
+
+  const note = page.getByTestId('worktree-action-message')
+  await expect(note).toContainText('Kopie „charts“ liegt im Papierkorb. Zweig claude/charts bleibt.')
+  // News, not a problem.
+  await expect(note).toHaveAttribute('data-notice', 'information')
+  expect(existsSync(copy)).toBe(false)
+  expect(git(weather, 'branch', '--format=%(refname:short)').split('\n').sort()).toEqual([
+    'claude/charts',
+    'main',
+  ])
   expect(errors).toEqual([])
 })
 

@@ -1,6 +1,7 @@
 /** The worktrees of the project's repository (IDE-92): the only caller of the bridge for them. */
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, reactive, ref } from 'vue'
+import type { RemovedBranch } from '../../../shared/claude'
 import type { Worktree, WorktreeListing } from '../../../shared/git-worktrees'
 import type { LocalizedText } from '../../../shared/i18n'
 import { t } from '../i18n'
@@ -30,6 +31,15 @@ interface WorktreeState {
   catchUp: ReturnType<typeof setTimeout> | null
   /** The folders whose changes are being counted. */
   counting: Set<string>
+}
+
+/** What a removal says: the folder is in the Trash, and what became of the copy's branch (IDE-194). */
+function removedText(name: string, branch: RemovedBranch | null): LocalizedText {
+  if (branch === null) return t('git.worktree.removed', { name })
+  return t(branch.deleted ? 'git.worktree.removedBranchDeleted' : 'git.worktree.removedBranchStays', {
+    name,
+    branch: branch.name,
+  })
 }
 
 export const useGitWorktreesStore = defineStore('git-worktrees', () => {
@@ -156,7 +166,8 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
   /**
    * "Entfernen …": the main process asks the question and does the rest. Afterwards the list
    * is read again, whatever the answer was. Resolves to what the user has to be told, or null
-   * where they answered "keep": a removal says that it happened, and only a refusal is a problem.
+   * where they answered "keep": a removal says that it happened and what became of the branch,
+   * and only a refusal is a problem.
    */
   async function removeCopy(projectId: string, name: string): Promise<ActionNote | null> {
     let note: ActionNote | null
@@ -166,7 +177,7 @@ export const useGitWorktreesStore = defineStore('git-worktrees', () => {
         result.status === 'refused'
           ? { text: result.message, problem: true }
           : result.status === 'removed'
-            ? { text: result.notice ?? t('git.worktree.removed', { name }), problem: false }
+            ? { text: result.notice ?? removedText(name, result.branch), problem: false }
             : null
     } catch (cause) {
       console.error(cause)

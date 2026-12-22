@@ -28,7 +28,7 @@ import type { HookService } from './status/hook-service'
 import { createSessionStatus, type SessionStart } from './status/session-status'
 import type { ClaudeStatusSource } from './status/store'
 import { watchUse, type UseWatch } from './unused'
-import { copyInfoOf, createCopy, readCopy } from './worktree'
+import { copyInfoOf, createCopy, mergeOf, readCopy } from './worktree'
 
 export interface ClaudeHandlerOptions {
   terminals: Pick<TerminalHost, 'start' | 'close'>
@@ -340,13 +340,15 @@ export function registerClaudeHandlers(
   ipc.handle(claudeChannels.copies, [isString], async (projectId): Promise<ProjectCopies> => {
     const { root } = openProject(projectId)
     const own = await readCopy(root)
+    const env = (await environment()).env
     const elsewhere = await Promise.all(
       records
         .list(projectId)
         .filter((record) => record.folder !== root)
         .map(async ({ id, folder }) => {
           const copy = await readCopy(folder)
-          return copy?.repository === root ? ([id, copyInfoOf(copy)] as const) : null
+          if (copy?.repository !== root) return null
+          return [id, { ...copyInfoOf(copy), merge: await mergeOf(copy, env) }] as const
         }),
     )
     return {

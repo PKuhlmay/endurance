@@ -507,7 +507,11 @@ export const git = {
   'git.worktree.openFailed': 'Die Kopie konnte nicht als Projekt geöffnet werden.',
   'git.worktree.revealFailed': 'Der Ordner konnte nicht im {fileManager} gezeigt werden.',
   'git.worktree.removeFailed': 'Die Kopie konnte nicht entfernt werden.',
-  'git.worktree.removed': 'Die Kopie „{name}“ ist entfernt.',
+  // What a removal says: the folder is in the Trash, and what became of the branch (IDE-194).
+  'git.worktree.removed': 'Kopie „{name}“ liegt im Papierkorb.',
+  'git.worktree.removedBranchDeleted':
+    'Kopie „{name}“ liegt im Papierkorb. Zweig {branch} ist gelöscht.',
+  'git.worktree.removedBranchStays': 'Kopie „{name}“ liegt im Papierkorb. Zweig {branch} bleibt.',
 
   // --- Disk space ---------------------------------------------------------------------------
   'git.size.pending': 'wird gemessen …',
@@ -562,6 +566,21 @@ export const git = {
   'git.main.worktree.notOpened': 'Der Ordner {folder} ließ sich nicht öffnen.',
   'git.main.worktree.notVerified':
     'Der Ordner {folder} steht in den Git-Daten des Projekts, verweist aber nicht auf dieses Repository zurück. Öffne ihn über „Ordner öffnen“, wenn du ihn meinst.',
+
+  // Merging the branch of a session's copy back (IDE-194).
+  'git.main.copyMerge.noRepository': 'Das Projekt hat kein Git-Repository.',
+  'git.main.copyMerge.unknownCopy': 'Die Kopie „{name}“ gehört nicht zu diesem Projekt.',
+  'git.main.copyMerge.noTarget':
+    'Von welchem Zweig die Kopie „{name}“ abgezweigt wurde, ist nicht festgehalten. Merge ihren Zweig im Terminal.',
+  'git.main.copyMerge.inProgress':
+    'Im Projekt läuft gerade ein Merge, ein Rebase oder Ähnliches. Beende es zuerst, in der Änderungsliste oder im Terminal.',
+  'git.main.copyMerge.wrongBranch':
+    'Im Projekt ist nicht „{target}“ ausgecheckt. Wechsle dorthin, um „{branch}“ zu mergen.',
+  'git.main.copyMerge.alreadyMerged': 'Der Zweig „{branch}“ ist schon in „{target}“.',
+  'git.main.copyMerge.branchGone': 'Der Zweig „{branch}“ oder „{target}“ ist nicht mehr da.',
+  'git.main.copyMerge.failed':
+    'git hat den Merge von „{branch}“ in „{target}“ abgelehnt, es wurde nichts verändert.\n{detail}',
+  'git.main.copyMerge.unavailable': 'Das Projekt ist gerade nicht erreichbar.',
 
   // The question before something is discarded (native dialog).
   'git.main.discard.confirm': 'Verwerfen',

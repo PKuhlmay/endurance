@@ -57,6 +57,22 @@ const inCopy = computed(() => {
   return id && copy ? { id, ...copy } : null
 })
 
+/**
+ * "Zweig … mergen" (IDE-194): once the session in its copy has ended, while its branch is not
+ * merged. `mergeNow` when the project is on the branch to merge into, `mergeLater` when it is
+ * on another one, which is then said instead of offering a button.
+ */
+const mergeAfterEnd = computed(() => {
+  const tab = state.value?.tabs.find((each) => each.id === state.value?.activeId)
+  const ended = tab !== undefined && tab.status !== 'starting' && tab.status !== 'running'
+  const merge = inCopy.value?.merge
+  return ended && merge && merge.state !== 'none' ? merge : null
+})
+const mergeNow = computed(() => (mergeAfterEnd.value?.state === 'ready' ? mergeAfterEnd.value : null))
+const mergeLater = computed(() =>
+  mergeAfterEnd.value?.state === 'elsewhere' ? mergeAfterEnd.value : null,
+)
+
 /** Whether the session that cannot go on had a copy of this project. */
 const lostCopy = computed(
   () =>
@@ -192,9 +208,23 @@ onBeforeUnmount(() => root.value?.removeEventListener(closeTabEvent, onCloseTab)
         {{ t('claude.pane.copyName', { name: inCopy.name, branch: branchText(inCopy.branch) }) }}
       </p>
       <p class="copy-hint">{{ t('claude.pane.copyHint') }}</p>
-      <button type="button" class="button" @click="claude.openCopy(project.id, inCopy.id)">
-        {{ t('claude.pane.openCopy') }}
-      </button>
+      <p v-if="mergeLater" class="copy-hint" data-testid="copy-merge-later">
+        {{ t('claude.pane.mergeElsewhere', mergeLater) }}
+      </p>
+      <div class="copy-actions">
+        <button type="button" class="button" @click="claude.openCopy(project.id, inCopy.id)">
+          {{ t('claude.pane.openCopy') }}
+        </button>
+        <button
+          v-if="mergeNow"
+          type="button"
+          class="button"
+          data-testid="copy-merge"
+          @click="claude.mergeCopy(project.id, inCopy.id)"
+        >
+          {{ t('claude.pane.merge', mergeNow) }}
+        </button>
+      </div>
     </div>
     <ResumeNotice
       v-if="stuck"
@@ -300,6 +330,7 @@ button:focus-visible {
   color: var(--color-text-muted);
 }
 
+.copy-actions,
 .empty-actions {
   display: flex;
   flex-wrap: wrap;
