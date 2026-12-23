@@ -4,10 +4,14 @@
  * packages are; without one it asks the `python` on the PATH, which knows none of them.
  */
 import { createHash } from 'node:crypto'
-import { readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { realpath as realpathCallback } from 'node:fs'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import { fileChangeType, type ForwarderOptions } from './scss'
+
+const realpath = promisify(realpathCallback)
 
 type Json = Record<string, unknown>
 
@@ -180,6 +184,8 @@ async function fromPoetry(projectRoot: string, caches: readonly string[]): Promi
   if (manifest === null) return null
   let real: string
   try {
+    // Not fs/promises: its native realpath expands Windows 8.3 names (RUNNER~1), which changes the
+    // hash; the callback one resolves like realpathSync did before IDE-131.
     real = await realpath(projectRoot)
   } catch {
     return null

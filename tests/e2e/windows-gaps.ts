@@ -62,6 +62,8 @@ export const skippedOnWindows: Record<string, string> = {
   // git-worktree-actions
   'makes a copy with a session from the window, and removes it once the session is over': 'the fake claude is a shebang script',
   'does not offer to remove a locked copy, and says why': 'the fake claude is a shebang script',
+  'says that the branch of a removed copy stays when it has commits that are not merged (IDE-194)':
+    'the fake claude is a shebang script',
   // jira, window, usage
   'resizes the window by its handle without closing it, and closes by a click outside only': 'the window size differs on the runner; not diagnosed yet',
   'a test run shows nothing, and the page still behaves like one on screen': stateChecks,
