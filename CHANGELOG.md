@@ -3,6 +3,28 @@
 One section per version; the text of a version is what the release notes on GitHub show
 (`scripts/changelog-section.sh`). English first, then German.
 
+## 1.9.1 - 2026-12-23
+
+### English
+
+- **Changed on disk.** When an open file changes on disk, the notice can show both versions side by side before you choose which one to keep.
+- **Git.** "Discard selected …" discards all checked changes with one question; the content goes to the Trash.
+- **Claude copies.** Once the session of a copy has ended, Endurance offers to merge its branch. Removing a copy says what became of the branch.
+- **Screen readers and keyboard.** The rows of the worktree window and the ticket tree have names and states. The focus stays in place when a notice is dismissed or the Jira list is loaded again.
+- **Faster and leaner.** The ticket tree filters once typing pauses and redraws only the rows that changed. A comparison holds its texts only while it is in front, Claude sessions keep 3,000 lines of history, and the Python settings of a project are read without blocking the app.
+- A long notice of a language server is shortened in the status bar instead of pushing the usage out of the window, and the note of the file tabs also shows above a comparison.
+- The JavaScript of the terminal library now stays inside the sealed app archive.
+
+### Deutsch
+
+- **Auf der Festplatte geändert.** Ändert sich eine geöffnete Datei auf der Festplatte, zeigt der Hinweis auf Wunsch beide Fassungen nebeneinander, bevor man wählt, welche bleibt.
+- **Git.** „Ausgewählte verwerfen …“ verwirft alle angehakten Änderungen mit einer einzigen Frage; der Inhalt kommt in den Papierkorb.
+- **Claude-Kopien.** Ist die Sitzung einer Kopie beendet, bietet Endurance an, ihren Branch zusammenzuführen. Beim Entfernen einer Kopie steht da, was aus dem Branch geworden ist.
+- **Screenreader und Tastatur.** Die Zeilen des Worktree-Fensters und des Ticket-Baums haben Namen und Zustände. Der Fokus bleibt, wo er war, wenn ein Hinweis geschlossen oder die Jira-Liste neu geladen wird.
+- **Schneller und sparsamer.** Der Ticket-Baum filtert, sobald das Tippen pausiert, und zeichnet nur die Zeilen neu, die sich geändert haben. Ein Vergleich hält seine Texte nur, solange er vorne liegt, Claude-Sitzungen behalten 3.000 Zeilen Verlauf, und die Python-Einstellungen eines Projekts werden gelesen, ohne die App zu blockieren.
+- Ein langer Hinweis eines Sprachservers wird in der Statusleiste gekürzt, statt die Verbrauchsanzeige aus dem Fenster zu schieben, und der Hinweis der Datei-Tabs steht auch über einem Vergleich.
+- Das JavaScript der Terminal-Bibliothek bleibt jetzt im versiegelten App-Archiv.
+
 ## 1.9.0 - 2026-12-21
 
 ### English
