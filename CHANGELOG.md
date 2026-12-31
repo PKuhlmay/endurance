@@ -3,6 +3,22 @@
 One section per version; the text of a version is what the release notes on GitHub show
 (`scripts/changelog-section.sh`). English first, then German.
 
+## 1.10.0 - 2026-12-31
+
+### English
+
+- **Running processes.** The title bar shows what is running, `pnpm dev` for example, with a button that stops it. A click on the name lists the processes of all open projects with their origin, port and run time. A port opens in the browser, and a click on a row goes to its terminal.
+- **Claude's commands too.** What a Claude session has started is listed with the name of the session, after 15 seconds or as soon as it opens a port. MCP servers are left out.
+- **Stop and restart.** "Stop all" asks first. If something does not react within five seconds, it can be ended at once. Scripts of a `package.json` can be restarted, and one that has crashed stays visible until you have looked at its terminal.
+- On Windows the list has no ports and no commands of Claude yet.
+
+### Deutsch
+
+- **Laufende Prozesse.** Die Titelleiste zeigt, was gerade läuft, zum Beispiel `pnpm dev`, mit einem Knopf zum Stoppen. Ein Klick auf den Namen listet die Prozesse aller offenen Projekte mit Herkunft, Port und Laufzeit. Ein Port öffnet sich im Browser, ein Klick auf eine Zeile führt zu ihrem Terminal.
+- **Auch die Befehle von Claude.** Was eine Claude-Sitzung gestartet hat, steht mit dem Namen der Sitzung in der Liste, nach 15 Sekunden oder sobald es einen Port öffnet. MCP-Server bleiben außen vor.
+- **Stoppen und neu starten.** „Alle stoppen“ fragt vorher nach. Reagiert etwas fünf Sekunden lang nicht, lässt es sich sofort beenden. Skripte einer `package.json` lassen sich neu starten, und ein abgestürztes bleibt sichtbar, bis man sein Terminal angesehen hat.
+- Unter Windows fehlen in der Liste noch die Ports und die Befehle von Claude.
+
 ## 1.9.1 - 2026-12-23
 
 ### English

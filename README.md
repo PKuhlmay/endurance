@@ -19,6 +19,8 @@ understands the code, Claude Code with several sessions per project, a terminal 
   terminal. It manages neither your login nor any key for it.
 - **Terminal.** xterm.js on node-pty, several tabs per project. Paths to HTML files in the output
   open in the browser on a click.
+- **Running processes.** The title bar shows what runs in the terminals and Claude sessions, such as
+  a dev server, with its port, and stops it.
 - **Git.** Status, diff, commit, branches, pull and push, and a window for branches and copies
   (worktrees) with their disk space.
 - **Jira window.** The open tickets of a Jira Cloud project next to your code (read only).
