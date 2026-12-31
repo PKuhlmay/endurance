@@ -32,7 +32,21 @@ export interface TerminalRequest {
   size: TerminalSize
 }
 
+/** A terminal whose program runs, for the list of the running processes (IDE-206). */
+export interface RunningTerminal {
+  id: string
+  projectId: string
+  /** The program: the user's shell, a script of a package.json, or claude. */
+  kind: 'shell' | 'script' | 'claude'
+  /** The name of the Claude session, or of the script with its package manager ("pnpm dev"). */
+  title: string
+  /** Of the program; it leads a process group of its own. */
+  pid: number
+  write(data: string): void
+}
+
 export interface TerminalHost {
+  runningTerminals(): RunningTerminal[]
   /**
    * Starts a program in the folder of a project and connects it to the UI under `id`. Only for
    * main-process code: the program is decided here. Rejects if the project is not open, the id
@@ -117,6 +131,8 @@ interface Entry {
     claude: Program['claudeSession']
     /** The folder the program started in. */
     cwd: string
+    /** The script of a package.json with its package manager; null for every other program. */
+    script: string | null
   } | null
 }
 
@@ -219,7 +235,13 @@ export function registerTerminalHandlers(
         size: entry.size,
         graceMs: program.graceMs,
       })
-      entry.running = { session, output: connect(id, session), claude: program.claudeSession, cwd }
+      entry.running = {
+        session,
+        output: connect(id, session),
+        claude: program.claudeSession,
+        cwd,
+        script: program.isScript ? `${program.file} ${program.title}` : null,
+      }
       return session
     } catch (error) {
       if (entries.get(id) === entry) entries.delete(id)
@@ -290,7 +312,7 @@ export function registerTerminalHandlers(
       await start({ projectId, id, size }, async () => {
         const program = await packageScriptProgram(projects, projectId, packageJson, script)
         title = program.title
-        return program
+        return { ...program, isScript: true }
       })
       return { title }
     },
@@ -311,6 +333,21 @@ export function registerTerminalHandlers(
   ipc.handle(terminalChannels.confirmCloseProject, [isString, isFileNames], confirmCloseProject)
 
   return {
+    runningTerminals: () =>
+      [...entries].flatMap(([id, { projectId, running }]): RunningTerminal[] => {
+        if (!running || running.session.exit) return []
+        const { session, claude, script } = running
+        return [
+          {
+            id,
+            projectId,
+            kind: claude ? 'claude' : script === null ? 'shell' : 'script',
+            title: claude?.() ?? script ?? '',
+            pid: session.pid,
+            write: (data) => session.write(data),
+          },
+        ]
+      }),
     start,
     openWork,
     openWorkNow,

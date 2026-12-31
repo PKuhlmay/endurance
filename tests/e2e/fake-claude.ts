@@ -27,7 +27,7 @@ import { join } from 'node:path'
  * It does not get to that while there is a file `hold-refusal` there.
  */
 const script = String.raw`
-const { spawnSync } = require('node:child_process')
+const { spawn, spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const box = process.argv[2]
@@ -89,6 +89,13 @@ setInterval(() => {
     }
     if (step.print !== undefined) process.stdout.write(step.print)
     if (step.hook !== undefined) runHooks(step.hook, step.fields)
+    if (step.server !== undefined) {
+      spawn(process.execPath, step.server, { stdio: ['ignore', 'ignore', 'inherit'] }).unref()
+    }
+    if (step.command !== undefined) {
+      const text = "source /dev/null || true && eval '" + step.command + "' < /dev/null && pwd -P >| /dev/null"
+      spawn('/bin/zsh', ['-c', text], { stdio: 'ignore', detached: true }).unref()
+    }
     write({ type: 'did', refused: step.report !== undefined && !reporting })
   }
 }, 20)
@@ -161,10 +168,14 @@ export interface HookRun {
 }
 
 /**
- * An OSC 7501 report, a hook event with further fields of its payload, or text that it prints
- * as it is (`\r\n` for a new line).
+ * An OSC 7501 report, a hook event with further fields of its payload, text that it prints as it
+ * is (`\r\n` for a new line), or a program that it starts (IDE-206): `server` is an MCP server, a
+ * node script in the process group of claude; `command` is what Claude Code runs for its Bash
+ * tool, in a shell with a group of its own and without a terminal.
  */
 export type FakeStep =
+  | { server: string[] }
+  | { command: string }
   | { report: string }
   | { hook: string; fields?: Record<string, unknown> }
   | { print: string }

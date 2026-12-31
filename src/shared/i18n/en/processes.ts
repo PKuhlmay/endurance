@@ -1,0 +1,43 @@
+import type { Translated } from '../translation'
+import type { processes as german } from '../de/processes'
+
+/** English texts of the area "processes". The same keys as the German file. */
+export const processes: Translated<typeof german> = {
+  'processes.title': 'Running processes',
+  'processes.none': 'Nothing is running',
+  'processes.empty': 'Nothing is running. What starts in a terminal shows up here.',
+  'processes.open.count': { one: '{count} running process', other: '{count} running processes' },
+  'processes.open.named': 'Running processes: {name}',
+  'processes.open.namedMore': 'Running processes: {name} and {more} more',
+  'processes.open.crashed': 'Running processes: {name} has crashed',
+  'processes.more': '+{count}',
+  'processes.stop': 'Stop',
+  'processes.stop.named': 'Stop “{name}”',
+  'processes.force': 'End now',
+  'processes.force.named': 'End “{name}” now',
+  'processes.restart': 'Restart',
+  'processes.restart.named': 'Restart “{name}”',
+  'processes.stopAll': 'Stop all',
+  'processes.current': 'current',
+  'processes.from.terminal': 'Terminal “{title}”',
+  'processes.from.claude': 'Claude “{title}”',
+  'processes.port': 'localhost:{port}',
+  'processes.port.open': 'Open localhost:{port} in the browser',
+  'processes.ending': 'ending …',
+  'processes.stuck': 'not responding',
+  'processes.crashed': 'crashed (code {code})',
+  'processes.time.seconds': '{count} s',
+  'processes.time.minutes': '{count} min',
+  'processes.time.hours': '{hours} h {minutes} min',
+  'processes.time.days': { one: '{count} day', other: '{count} days' },
+  'processes.said.ended': '“{name}” has ended',
+  'processes.said.stuck': '“{name}” is not responding. “End now” is available.',
+  'processes.said.crashed': '“{name}” has crashed',
+  'processes.error.stop': '“{name}” could not be stopped.',
+  'processes.main.question': {
+    one: 'Stop this process?',
+    other: 'Stop these {count} processes?',
+  },
+  'processes.main.named': '“{name}” ({project})',
+  'processes.main.more': { one: 'and {count} more', other: 'and {count} more' },
+}

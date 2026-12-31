@@ -17,6 +17,8 @@ export interface Program {
    * although it holds no job in the foreground, so the app asks about it by this name.
    */
   claudeSession?: () => string
+  /** Set for a script of a package.json: the terminal runs nothing else, so it is one job. */
+  isScript?: true
   /** How long the program may take to end after the hangup before it is killed. */
   graceMs?: number
 }

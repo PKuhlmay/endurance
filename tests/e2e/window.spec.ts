@@ -90,6 +90,7 @@ test('the page reaches the system only through the typed bridge', async ({ endur
       'jira',
       'language',
       'menu',
+      'processes',
       'projects',
       'search',
       'start',

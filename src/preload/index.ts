@@ -8,6 +8,7 @@ import { gitBridge } from './git'
 import { jiraBridge } from './jira'
 import { languageBridge } from './language'
 import { menuBridge } from './menu'
+import { processesBridge } from './processes'
 import { projectsBridge } from './projects'
 import { searchBridge } from './search'
 import { startBridge } from './start'
@@ -26,6 +27,7 @@ const api: EnduranceApi = {
   jira: jiraBridge,
   language: languageBridge,
   menu: menuBridge,
+  processes: processesBridge,
   projects: projectsBridge,
   search: searchBridge,
   start: startBridge,

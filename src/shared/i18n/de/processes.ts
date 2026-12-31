@@ -1,0 +1,43 @@
+/** German texts of the area "processes". Keys start with "processes.". */
+export const processes = {
+  'processes.title': 'Laufende Prozesse',
+  'processes.none': 'Gerade läuft nichts',
+  'processes.empty': 'Gerade läuft nichts. Was in einem Terminal startet, erscheint hier.',
+  // The name of the button in the title bar, for a screen reader and as its tooltip
+  'processes.open.count': { one: '{count} laufender Prozess', other: '{count} laufende Prozesse' },
+  'processes.open.named': 'Laufende Prozesse: {name}',
+  'processes.open.namedMore': 'Laufende Prozesse: {name} und {more} weitere',
+  'processes.open.crashed': 'Laufende Prozesse: {name} ist abgestürzt',
+  'processes.more': '+{count}',
+  'processes.stop': 'Stoppen',
+  'processes.stop.named': '„{name}“ stoppen',
+  'processes.force': 'Sofort beenden',
+  'processes.force.named': '„{name}“ sofort beenden',
+  'processes.restart': 'Neu starten',
+  'processes.restart.named': '„{name}“ neu starten',
+  'processes.stopAll': 'Alle stoppen',
+  'processes.current': 'aktuell',
+  'processes.from.terminal': 'Terminal „{title}“',
+  'processes.from.claude': 'Claude „{title}“',
+  'processes.port': 'localhost:{port}',
+  'processes.port.open': 'localhost:{port} im Browser öffnen',
+  'processes.ending': 'wird beendet …',
+  'processes.stuck': 'reagiert nicht',
+  'processes.crashed': 'abgestürzt (Code {code})',
+  'processes.time.seconds': '{count} s',
+  'processes.time.minutes': '{count} min',
+  'processes.time.hours': '{hours} h {minutes} min',
+  'processes.time.days': { one: '{count} Tag', other: '{count} Tage' },
+  // Said to a screen reader
+  'processes.said.ended': '„{name}“ ist beendet',
+  'processes.said.stuck': '„{name}“ reagiert nicht. „Sofort beenden“ steht bereit.',
+  'processes.said.crashed': '„{name}“ ist abgestürzt',
+  'processes.error.stop': '„{name}“ konnte nicht gestoppt werden.',
+  // The native question before everything is stopped
+  'processes.main.question': {
+    one: 'Diesen Prozess stoppen?',
+    other: 'Diese {count} Prozesse stoppen?',
+  },
+  'processes.main.named': '„{name}“ ({project})',
+  'processes.main.more': { one: 'und {count} weiterer', other: 'und {count} weitere' },
+} as const

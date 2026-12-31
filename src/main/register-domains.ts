@@ -7,6 +7,7 @@ import { registerFilesIpc } from './files'
 import { registerGitIpc } from './git'
 import { registerJiraIpc } from './jira'
 import { registerLanguageIpc } from './language'
+import { registerProcessesIpc } from './processes'
 import { registerProjectsIpc } from './projects'
 import { askToTrust, chooseProjectFolders } from './projects/dialog'
 import { registerSearchIpc } from './search'
@@ -43,6 +44,7 @@ export function registerDomains(
   const restoresOnStart = (): boolean => session.restoresOnStart()
   const terminals = registerTerminalIpc(context, restoresOnStart, { gitRunning, unsaved })
   registerClaudeIpc(context, terminals, session)
+  registerProcessesIpc(context, terminals)
   // After the terminals: the restart asks about what runs in them.
   const updates = registerUpdateIpc(context, terminals, restoresOnStart)
   registerUsageIpc(context)

@@ -23,6 +23,7 @@ import LeftColumn from './components/layout/LeftColumn.vue'
 import ToolRail from './components/layout/ToolRail.vue'
 import WorkbenchLayout from './components/layout/WorkbenchLayout.vue'
 import ProblemCount from './components/problems/ProblemCount.vue'
+import ProcessIndicator from './components/processes/ProcessIndicator.vue'
 import ProjectError from './components/projects/ProjectError.vue'
 import ProjectTabs from './components/projects/ProjectTabs.vue'
 import ProjectTrust from './components/projects/ProjectTrust.vue'
@@ -80,7 +81,7 @@ watch(
     <StartScreen v-if="projects.projects.length === 0" />
     <WorkbenchLayout v-else>
       <template #project-tabs><ProjectTabs /></template>
-      <template #title-search><QuickOpen /></template>
+      <template #title-search><ProcessIndicator /><QuickOpen /></template>
       <template #tool-rail><ToolRail /></template>
       <template #files>
         <ProjectViews area="files" v-slot="{ project, active }">

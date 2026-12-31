@@ -6,6 +6,7 @@ import type { GitApi } from './git'
 import type { JiraApi } from './jira'
 import type { LanguageApi } from './language'
 import type { MenuApi } from './menu'
+import type { ProcessesApi } from './processes'
 import type { ProjectsApi } from './projects'
 import type { SearchApi } from './search'
 import type { StartApi } from './start'
@@ -24,6 +25,7 @@ export interface EnduranceApi {
   jira: JiraApi
   language: LanguageApi
   menu: MenuApi
+  processes: ProcessesApi
   projects: ProjectsApi
   search: SearchApi
   start: StartApi

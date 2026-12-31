@@ -12,6 +12,7 @@ export const ignoredOnWindows: Record<string, string> = {
   'claude-worktree': 'the fake claude is a shebang script',
   'column-fold-claude': 'the fake claude is a shebang script',
   'project-tabs-status': 'the fake claude is a shebang script',
+  processes: 'the specs are written for zsh and signals, and need ports, which are not read there',
   terminal: 'the specs are written for zsh; the shell here is PowerShell',
   'terminal-html-link': 'the specs write into a zsh terminal',
   'open-in-browser': 'the specs need a file name with a question mark, which Windows cannot hold',

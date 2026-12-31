@@ -11,6 +11,7 @@ import { language } from './language'
 import { layout } from './layout'
 import { menu } from './menu'
 import { problems } from './problems'
+import { processes } from './processes'
 import { projects } from './projects'
 import { search } from './search'
 import { start } from './start'
@@ -34,6 +35,7 @@ export const areas = {
   layout,
   menu,
   problems,
+  processes,
   projects,
   search,
   start,
@@ -57,6 +59,7 @@ export const de = {
   ...layout,
   ...menu,
   ...problems,
+  ...processes,
   ...projects,
   ...search,
   ...start,

@@ -28,8 +28,8 @@ reason: [product-decisions.md](product-decisions.md).
 
 ## Domains
 
-Each domain (`app`, `claude`, `editor`, `files`, `git`, `jira`, `language`, `projects`, `search`,
-`start`, `state`, `terminal`, `update`, `usage`) has its own files, so that parallel tickets stay
+Each domain (`app`, `claude`, `editor`, `files`, `git`, `jira`, `language`, `processes`, `projects`,
+`search`, `start`, `state`, `terminal`, `update`, `usage`) has its own files, so that parallel tickets stay
 out of each other's way. `app` (facts about the running application) is the smallest complete
 example.
 
@@ -46,7 +46,7 @@ A new domain adds one line to each collection point (plus its import):
 
 - `src/shared/bridge.ts` (`EnduranceApi`) and `src/preload/index.ts`, in alphabetical order
 - `src/main/register-domains.ts`, in the order in which the domains need each other (the terminals
-  come before `claude` and `update`, which ask them)
+  come before `claude`, `processes` and `update`, which ask them)
 - `src/renderer/src/App.vue`, if it takes a place in the window
 
 When two branches add their lines in the same place, keep both.
@@ -1355,6 +1355,38 @@ app (`app/AppInfo.vue`): it is not in the status bar all the time (IDE-198).
   In a hidden test run the page counts as visible (see "Tests"), so the E2E test sees numbers.
   Reloading the page leaves the main process watching until the new page says so; it stops at
   `will-quit`.
+
+### Running processes (`processes`, IDE-206)
+
+What runs in the terminals and Claude sessions of all open projects, in the title bar left of the
+search field (`processes/ProcessIndicator.vue`): the name of what started last in the project in
+front, "+n" for the rest, and a button that stops it. What runs in other projects only is a number,
+without a button, so that nobody stops what they do not see. The item gives way before the project
+tabs do and is a symbol with a number below 130 px (a container query). A click opens
+`processes/ProcessPopover.vue`: everything by project, the one in front first, with origin, ports,
+run time, stop, restart (scripts only) and "Alle stoppen", which asks first. A click on a row goes
+to its terminal.
+
+`window.endurance.processes` (`shared/processes.ts`); only `stores/processes.ts` calls the bridge. The
+page names entries by an id of the main process, never by a pid.
+
+- **What counts** (`main/processes/detect.ts`), from one `ps` over the whole table: in a shell the
+  group in the foreground of its terminal; of a script tab the script itself; of claude its children
+  with a process group of their own, no terminal and a shell with `-c`, which is how Claude Code runs
+  commands. MCP servers share the group of claude and are therefore never listed.
+- **When it is listed** (`service.ts`): a command in a shell after 2 s, so that `ls` does not flash up;
+  a script at once; a command of Claude after 15 s, or as soon as it listens on a port.
+- **Stopping** signals the process groups of the entry and of everything below it: `SIGINT` for shells and
+  scripts, `SIGTERM` for Claude's commands (in the background they ignore an interrupt). After 5 s
+  the UI offers `SIGKILL`; nothing is killed without that click. The groups of the app, of the shells
+  and of claude never get a signal. A process is the same one only if its start time fits as well, so a pid that was
+  given out again is left alone.
+- **Crashes:** a script that ends with an error and was not stopped from here is shown until its
+  terminal has been in view.
+- **Cost:** one timer, only while the page is visible: every 3 s, 1 s with the list open, 0.5 s while
+  something is ending. `lsof` runs only for the processes of the entries.
+- **Windows:** no ports and no commands of Claude; "stop" writes Ctrl+C into the terminal, "Sofort
+  beenden" ends the process tree. Not tried on a real Windows yet.
 
 ### Updates (`update`, IDE-188)
 
